@@ -259,7 +259,15 @@ table.cap{border-collapse:separate;border-spacing:0;width:100%;min-width:760px}
 .sw-pick{display:flex;gap:4px}
 .sw-pick button{width:22px;height:22px;border-radius:6px;border:2px solid transparent;background:var(--cbg)}
 .sw-pick button.on{border-color:var(--cfg)}
-.sec{font-size:12px;color:var(--muted);font-weight:700;margin:16px 0 8px;padding-top:12px;border-top:1px solid var(--line)}
+.sec{font-size:12px;color:var(--muted);font-weight:700;margin:16px 0 8px;padding-top:12px;border-top:1px solid var(--line);display:flex;gap:8px;align-items:baseline}
+.sec.first{margin-top:0;padding-top:0;border-top:0}
+.sec .hint{font-weight:500}
+.tl .sw{flex:none}
+.tl .tl-row{grid-template-columns:38px 18px 60px 1fr auto;padding:5px 10px}
+.tl .tl-row .tl-meta{max-width:120px;white-space:normal;line-height:1.2}
+.tl-row.off{opacity:.55}
+.tl-row.off .tl-wk{color:var(--faint)}
+.tl .hint{margin-top:4px}
 .wgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
 .wgrid .col{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card2)}
 .wgrid .col h4{margin:0 0 8px;font-size:12px;color:var(--muted);font-weight:700}
@@ -386,6 +394,7 @@ table.cap{border-collapse:separate;border-spacing:0;width:100%;min-width:760px}
         <button class="btn primary" id="addBtn">+ Add task</button>
         <button class="btn" id="settingsBtn">Settings</button>
         <button class="btn" id="undoBtn" disabled>&#8630; Undo</button>
+        <button class="btn" id="redoBtn" disabled>&#8631; Redo</button>
       </div>
     </div>
   </div>
@@ -411,21 +420,23 @@ table.cap{border-collapse:separate;border-spacing:0;width:100%;min-width:760px}
 <div class="ov" id="taskOv">
   <div class="modal">
     <h3 id="taskTitle">Edit task</h3>
+    <div class="sec first">Content <span class="hint">shared by every stage</span></div>
     <div class="f" id="rowCycle"><label>Batch</label><input type="month" id="tCycle" title="Which month's content batch this belongs to. Last month's Post 3/4 posted in early this month still belong to last month."></div>
-    <div class="f" id="rowCycleRel"><label>Batch</label><div><div class="radio" id="tCycleRel"><button data-v="-1">Last month</button><button data-v="0">This month</button><button data-v="1">Next month</button></div><div class="hint" style="margin-top:5px">Which month's content this task belongs to. Finishing last month's Post 3/4 in W1 to W2 = Last month. Planning in W4 for next month = Next month.</div></div></div>
+    <div class="f" id="rowCycleRel"><label>Batch</label><div class="radio" id="tCycleRel" title="Which month's content this task belongs to. Finishing last month's Post 3/4 in W1 to W2 = Last month. Planning in W4 for next month = Next month."><button data-v="-1">Last month</button><button data-v="0">This month</button><button data-v="1">Next month</button></div></div>
     <div class="f"><label>Content</label><div class="two" style="grid-template-columns:1.5fr 1fr"><select id="tType"></select><input type="number" id="tNum" min="1" step="1" placeholder="No."><input id="tItem" placeholder="Name of task"></div></div>
-    <div class="f" id="rowTitle"><label>Name</label><input id="tTitle" placeholder="e.g. Sofa fabric guide (applies to every stage of this content)"></div>
+    <div class="f" id="rowTitle"><label>Name</label><input id="tTitle" placeholder="e.g. Sofa fabric guide"></div>
     <div class="f"><label>Brand</label><select id="tBrand"></select></div>
+    <div class="f" id="rowDate"><label>Posting date</label><input type="date" id="tDate" title="The day this content goes live. Shared by every stage. On a Posting task it also sets the week."></div>
+    <div class="sec" id="secStages">Stages <span class="hint">switch on to add, off to remove · click a row to open it</span></div>
+    <div class="tl" id="tTimeline"></div>
+    <div class="sec" id="secStage">This stage</div>
     <div class="f"><label>Stage</label><select id="tStage"></select></div>
-    <div class="f" id="rowTimeline"><label>Timeline</label><div><div class="tl" id="tTimeline"></div><div class="hint" style="margin-top:5px">Every stage of this content in order. Click one to open it.</div></div></div>
-    <div class="f" id="rowStages"><label>Stages</label><div><div id="tStages" class="stgrid"></div><div class="hint" style="margin-top:5px">Switch a stage on to add it to this content, off to remove it. A new stage lands in the same week; drag it afterwards.</div></div></div>
     <div class="f" id="rowOwner"><label>Done by</label><div class="radio" id="tOwner"><button data-v="personal">Self</button><button data-v="outsource">Outsource</button></div></div>
     <div class="f" id="rowWeek"><label>Week</label><div class="two"><input type="month" id="tMonth"><select id="tWeek"></select></div></div>
-    <div class="f" id="rowDate"><label>Posting date</label><input type="date" id="tDate" title="The day this content goes live. Shared by every stage of this content. On a Posting task it also sets the week."></div>
     <div class="f" id="rowTplWeek"><label>Week</label><select id="tWeek2"><option value="1">W1 (1st week)</option><option value="2">W2 (2nd week)</option><option value="3">W3 (3rd week)</option><option value="4">W4 (4th week)</option></select></div>
     <div class="f" id="rowDays"><label>Est. days</label><input type="number" id="tDays" min="0" step="0.5" placeholder="0"></div>
-    <div class="f"><label>Note</label><textarea id="tNote" placeholder="Optional"></textarea></div>
     <div class="f" id="rowDone"><label>Status</label><div class="radio" id="tDone"><button data-v="0">To do</button><button data-v="1">Done</button></div></div>
+    <div class="f"><label>Note</label><textarea id="tNote" placeholder="Optional"></textarea></div>
     <div class="mfoot">
       <div class="l"><button class="btn danger" id="tDelete">Delete</button><button class="btn" id="tDup" title="Make a copy of this task">Duplicate</button></div>
       <div class="r"><button class="btn" id="tCancel">Cancel</button><button class="btn ink" id="tSave">Save</button></div>
@@ -570,7 +581,7 @@ function dateCmp(a,b){return a.date&&b.date?a.date.localeCompare(b.date):0}
 function shiftDate(ds,n){const [y,m,d]=ds.split('-').map(Number);const last=new Date(y,m-1+n+1,0).getDate();const dt=new Date(y,m-1+n,Math.min(d,last));return dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0')}
 function availMonths(){return [...new Set(allTasks().map(t=>t.cycle||t.month))].filter(Boolean).sort()}
 function monthsLabel(){const n=ui.months.length;if(!n)return 'All';if(n===1)return monthLabel(ui.months[0]);if(n===2)return ui.months.map(monthLabel).join(' + ');return n+' months'}
-const FIELD_LABELS=[['mo','Batch month (SEP, OCT)'],['title','Name'],['date','Posting date (on every stage)'],['days','Est. days'],['note','Note']];
+const FIELD_LABELS=[['mo','Batch month (SEP, OCT)'],['rank','Order in the batch (2/5), by posting date'],['title','Name'],['date','Posting date (on every stage)'],['days','Est. days'],['note','Note']];
 function openFields(){
   $('#fieldsGrid').innerHTML=FIELD_LABELS.map(([k,l])=>`<label><input type="checkbox" data-f="${k}" ${ui.fields[k]?'checked':''}>${l}</label>`).join('');
   $('#fieldsOv').classList.add('show');
@@ -604,7 +615,7 @@ $('#themeBtn').onclick=()=>{const t=document.documentElement.getAttribute('data-
 let state={tasks:{},settings:JSON.parse(JSON.stringify(DEFAULT_SETTINGS)),template:{tasks:[]}};
 const WEEKS_WEEK_DEFAULT=[{dm:0,w:1},{dm:0,w:2},{dm:0,w:3},{dm:0,w:4}];
 const WEEKS_MATRIX_DEFAULT=[{dm:-1,w:4},{dm:0,w:1},{dm:0,w:2},{dm:0,w:3},{dm:0,w:4},{dm:1,w:1},{dm:1,w:2}];
-const FIELDS_DEFAULT={mo:true,title:true,date:true,days:true,note:false};
+const FIELDS_DEFAULT={mo:true,rank:true,title:true,date:true,days:true,note:false};
 let ui={view:'schedule',sub:'week',tplSub:'week',capAxis:'stage',owner:'all',brand:'all',type:'all',status:'all',months:[],month:CUR_YM,weeksWeek:WEEKS_WEEK_DEFAULT.slice(),weeksMatrix:WEEKS_MATRIX_DEFAULT.slice(),tplWeeks:[1,2,3,4],fields:{...FIELDS_DEFAULT}};
 (function(){try{const r=localStorage.getItem('sm-ui');if(r){const o=JSON.parse(r);if(o.weeksWeek)ui.weeksWeek=o.weeksWeek;if(o.weeksMatrix)ui.weeksMatrix=o.weeksMatrix;if(o.tplWeeks)ui.tplWeeks=o.tplWeeks;if(o.fields)ui.fields={...FIELDS_DEFAULT,...o.fields}}}catch(e){}})();
 function saveUi(){try{localStorage.setItem('sm-ui',JSON.stringify({weeksWeek:ui.weeksWeek,weeksMatrix:ui.weeksMatrix,tplWeeks:ui.tplWeeks,fields:ui.fields}))}catch(e){}}
@@ -637,22 +648,29 @@ function capDays(){return Number(state.settings.workDays)||5}
 
 /* ================= persistence ================= */
 /* undo stack: each entry = {label, ops:[{kind:'task',id,prev}|{kind:'template',prev}|{kind:'settings',prev}]} */
-const undoStack=[];
-function pushUndo(label,ops){undoStack.push({label,ops});if(undoStack.length>60)undoStack.shift();updateUndoBtn()}
-function updateUndoBtn(){const b=$('#undoBtn');if(b){b.disabled=!undoStack.length||!canWrite;b.title=undoStack.length?'Undo: '+undoStack[undoStack.length-1].label:'Nothing to undo'}}
+const undoStack=[],redoStack=[];
+function pushUndo(label,ops){undoStack.push({label,ops});if(undoStack.length>60)undoStack.shift();redoStack.length=0;updateUndoBtn()}
+function updateUndoBtn(){const b=$('#undoBtn');if(b){b.disabled=!undoStack.length||!canWrite;b.title=undoStack.length?'Undo: '+undoStack[undoStack.length-1].label:'Nothing to undo'}const r=$('#redoBtn');if(r){r.disabled=!redoStack.length||!canWrite;r.title=redoStack.length?'Redo: '+redoStack[redoStack.length-1].label:'Nothing to redo'}}
+/* Snapshot of what each op currently points at, so the step can be redone after an undo. */
+function inverse(ops){return ops.map(op=>op.kind==='task'?{kind:'task',id:op.id,prev:clone(state.tasks[op.id])||null}:op.kind==='template'?{kind:'template',prev:clone(state.template.tasks)}:{kind:'settings',prev:clone(state.settings)})}
 function clone(x){return x==null?x:JSON.parse(JSON.stringify(x))}
 let undoBusy=false;
+async function applyOps(ops){
+  for(const op of ops){
+    if(op.kind==='task'){if(op.prev)await persistTask(op.prev,{noUndo:true});else await removeTask(op.id,{noUndo:true})}
+    else if(op.kind==='template'){state.template={tasks:op.prev};await persistTemplate({noUndo:true})}
+    else if(op.kind==='settings'){state.settings=op.prev;await persistSettings({noUndo:true})}
+  }
+}
 async function undo(){
   if(undoBusy||!undoStack.length||!canWrite)return;
   const e=undoStack.pop();undoBusy=true;
-  try{
-    for(const op of e.ops){
-      if(op.kind==='task'){if(op.prev)await persistTask(op.prev,{noUndo:true});else await removeTask(op.id,{noUndo:true})}
-      else if(op.kind==='template'){state.template={tasks:op.prev};await persistTemplate({noUndo:true})}
-      else if(op.kind==='settings'){state.settings=op.prev;await persistSettings({noUndo:true})}
-    }
-    toast('Undone: '+e.label);
-  }finally{undoBusy=false;updateUndoBtn()}
+  try{redoStack.push({label:e.label,ops:inverse(e.ops)});await applyOps(e.ops);toast('Undone: '+e.label)}finally{undoBusy=false;updateUndoBtn()}
+}
+async function redo(){
+  if(undoBusy||!redoStack.length||!canWrite)return;
+  const e=redoStack.pop();undoBusy=true;
+  try{undoStack.push({label:e.label,ops:inverse(e.ops)});await applyOps(e.ops);toast('Redone: '+e.label)}finally{undoBusy=false;updateUndoBtn()}
 }
 const SB_URL='https://annzpzubmtrzmejgbqjk.supabase.co';
 const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFubnpwenVibXRyem1lamdicWprIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE1MDYzMjEsImV4cCI6MjEwNzA4MjMyMX0.tAlDGS_Cpf3_RH_EQ4raG9KyZLY1ADyujq3mkLaOzyk';
@@ -758,7 +776,8 @@ function cardHtml(t,o){
   const hasTitle=F.title&&t.title;
   const lbl=o.tpl?t.item:typeLabel(t.item);
   const head=hasTitle?esc(t.title):esc(lbl);
-  const sub=hasTitle?`<div class="tk-sub">${esc(lbl)}${mo}</div>`:(mo?`<div class="tk-sub">${mo.slice(3)}</div>`:'');
+  const rk=!o.tpl&&F.rank&&rankMap[t.cid]?' · '+rankMap[t.cid].i+'/'+rankMap[t.cid].n:'';
+  const sub=hasTitle?`<div class="tk-sub">${esc(lbl)}${mo}${rk}</div>`:((mo||rk)?`<div class="tk-sub">${(mo+rk).slice(3)}</div>`:'');
   const date=!o.tpl&&F.date&&t.date?`<div class="tk-date">${fmtDMY(t.date)}</div>`:'';
   const note=F.note&&t.note?`<div class="tk-ttl">${esc(t.note)}</div>`:'';
   return `<div class="${cls}" draggable="${o.drag&&canWrite?'true':'false'}" data-id="${t.id}" ${o.tpl?'data-tpl="1"':''}><div class="tk-top">${cb}${logoHtml(b)}<span class="tk-ic">${t.done?ICON.check:ICON[st.id]}</span><span class="tk-name">${head}</span></div>${sub}${date}${note}${tags?`<div class="tk-tags">${tags}</div>`:''}</div>`;
@@ -807,7 +826,12 @@ function bindTasks(){
       const w=Number(td.dataset.w),st=td.dataset.s||src.stage;
       if(src.stage!==st){toast('Cards move between weeks only, not between stages');return}
       if(p.tpl){const t=state.template.tasks.find(x=>x.id===p.id);if(!t||(t.week===w&&t.stage===st))return;const prev=clone(state.template.tasks);t.week=w;t.stage=st;persistTemplate({prev,label:'move '+t.item});toast(`${t.item} moved to W${w} · ${STAGES[stageIdx(st)].short}`)}
-      else{const t=state.tasks[p.id];if(!t||(t.month===td.dataset.m&&t.week===w&&t.stage===st))return;persistTask({...t,month:td.dataset.m,week:w,stage:st},{label:'move '+t.item});toast(`${t.item} moved to ${monthShort(td.dataset.m)} W${w} · ${STAGES[stageIdx(st)].short}`)}
+      else{const t=state.tasks[p.id];if(!t||(t.month===td.dataset.m&&t.week===w&&t.stage===st))return;
+        const moved={...t,month:td.dataset.m,week:w,stage:st};const ops=[{kind:'task',id:t.id,prev:clone(t)}],writes=[moved];
+        /* A Posting card moved to another week no longer matches its posting date, so the date is cleared on every stage. */
+        if(t.stage==='post'&&t.date){moved.date='';siblings(t).forEach(x=>{ops.push({kind:'task',id:x.id,prev:clone(x)});writes.push({...x,date:''})})}
+        pushUndo('move '+(t.title||t.item),ops);writes.forEach(x=>persistTask(x,{noUndo:true}));
+        toast(`${t.title||t.item} moved to ${monthShort(td.dataset.m)} W${w}${moved.date===''&&t.date?' · posting date cleared, set it again':''}`,moved.date===''&&t.date?3500:2200)}
     });
   });
 }
@@ -816,7 +840,7 @@ function subsegHtml(id,items,cur){return `<div class="subseg" id="${id}">${items
 
 /* ================= main render ================= */
 function render(){
-  $('#subtitle').textContent=state.settings.subtitle||'';
+  $('#subtitle').textContent=state.settings.subtitle||'';buildRanks();
   renderFilters();
   document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.view===ui.view));
   const isTpl=ui.view==='template';
@@ -846,6 +870,13 @@ function renderLegend(){
 
 /* ---------- schedule (real months) ---------- */
 const SUBS=[['week','By week'],['matrix','Matrix'],['capacity','Capacity']];
+/* Rank of each content among the same brand, type and batch, ordered by posting date (undated last). */
+let rankMap={};
+function buildRanks(){
+  rankMap={};const g={};
+  allTasks().forEach(t=>{if(!t.brand||t.brand==='all')return;const ty=itemType(t.item);if(ty==='general')return;const k=t.brand+'|'+ty+'|'+(t.cycle||t.month);(g[k]=g[k]||{})[t.cid]=g[k][t.cid]||{cid:t.cid,date:'',item:t.item};if(t.date&&(!g[k][t.cid].date||t.date<g[k][t.cid].date))g[k][t.cid].date=t.date});
+  Object.values(g).forEach(m=>{const arr=Object.values(m).sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999')||itemSort(a.item,b.item)||a.cid.localeCompare(b.cid));arr.forEach((c,i)=>rankMap[c.cid]={i:i+1,n:arr.length})});
+}
 /* How many distinct Reels / Posts each brand has in this month's batch. */
 function renderBatchSum(){
   const el=$('#batchSum');if(ui.view==='template'){el.innerHTML='';return}
@@ -1047,7 +1078,7 @@ document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{ui.view=b.dataset.vi
 /* ================= task modal ================= */
 let editing=null,tplMode=false,stageSel=new Set(),formSnap='';
 const STAGE_DEFAULT_DAYS={pre:0,design:0.5,shoot:0.5,edit:1,post:0};
-function setRows(tpl){['#rowWeek','#rowCycle','#rowDate','#rowDone','#rowTitle','#rowStages'].forEach(r=>$(r).style.display=tpl?'none':'');['#rowTplWeek','#rowCycleRel'].forEach(r=>$(r).style.display=tpl?'':'none')}
+function setRows(tpl){['#rowWeek','#rowCycle','#rowDate','#rowDone','#rowTitle'].forEach(r=>$(r).style.display=tpl?'none':'');['#rowTplWeek','#rowCycleRel'].forEach(r=>$(r).style.display=tpl?'':'none')}
 function fillWeekOptions(){const ym=$('#tMonth').value||ui.month;const n=weeksIn(ym)||4;const cur=Number($('#tWeek').value)||1;$('#tWeek').innerHTML=Array.from({length:n},(_,i)=>`<option value="${i+1}">W${i+1} (${weekRange(ym,i+1)})</option>`).join('');$('#tWeek').value=Math.min(cur,n)}
 /* Filters on the page become the defaults of a new task. */
 function presetFromFilters(){const p={};if(ui.brand!=='all')p.brand=ui.brand;if(ui.owner!=='all')p.owner=ui.owner;if(ui.type!=='all')p.type=ui.type;if(ui.months.length===1)p.cycle=ui.months[0];return p}
@@ -1083,15 +1114,7 @@ function refreshRows(){
   if(solo&&editing.owner!=='personal'){editing.owner='personal';syncRadios()}
   $('#rowOwner').style.display=solo?'none':'';
   $('#rowDays').style.display=editing.owner==='outsource'?'none':'';
-  if(!tplMode)renderStageToggles();
-}
-/* Every stage of this content as a switch. The stage being edited is locked on. */
-function renderStageToggles(){
-  const b=$('#tBrand').value;const cur=$('#tStage').value;stageSel.add(cur);
-  const ok=b&&b!=='all';
-  $('#rowStages').style.display=ok?'':'none';if(!ok)return;
-  $('#tStages').innerHTML=STAGES.map(st=>{const on=stageSel.has(st.id),lock=st.id===cur;return `<label class="sw sm ${lock?'lock':''}"><input type="checkbox" data-st="${st.id}" ${on?'checked':''} ${lock?'disabled':''}><span class="track"></span><span class="lbl">${esc(st.short)}</span></label>`}).join('');
-  $('#tStages').querySelectorAll('input[data-st]').forEach(i=>i.onchange=e=>{if(e.target.checked)stageSel.add(i.dataset.st);else stageSel.delete(i.dataset.st)});
+  renderStagesList();
 }
 function openTplTask(id,o={}){
   tplMode=true;setRows(true);
@@ -1100,7 +1123,7 @@ function openTplTask(id,o={}){
   else if(ex)editing={...ex};
   else{const p={...presetFromFilters(),...(o.preset||{})};editing={id:uid(),item:'',_type:p.type||'reels',brand:p.brand||state.settings.brands[0]?.id||'',stage:p.stage||'design',owner:p.owner||'personal',week:p.week||1,cycleRel:0,days:0,note:''}}
   $('#taskTitle').textContent=o.copy?'New template task (copy)':id?'Edit template task':'New template task';
-  $('#tWeek2').value=editing.week;renderTimeline(id&&!o.copy?id:null);
+  $('#tWeek2').value=editing.week;
   $('#tDelete').style.display=id?'':'none';$('#tDup').style.display=id?'':'none';
   fillCommon();
 }
@@ -1110,26 +1133,34 @@ function openTask(id,o={}){
   else if(id)editing={...state.tasks[id]};
   else{const p={...presetFromFilters(),...(o.preset||{})};const m=p.month||ui.month;editing={id:uid(),cid:cidOf(),item:'',_type:p.type||'reels',brand:p.brand||state.settings.brands[0]?.id||'',stage:p.stage||'design',owner:p.owner||'personal',month:m,week:p.week||(m===CUR_YM?CUR_W:1),cycle:p.cycle||m,date:'',days:0,note:'',done:false}}
   stageSel=new Set([editing.stage,...(editing._copy?[]:siblings(editing)).map(x=>x.stage)]);
-  $('#taskTitle').textContent=o.copy?'New task (copy)':id?'Edit task':'New task';renderTimeline(id&&!o.copy?id:null);
+  $('#taskTitle').textContent=o.copy?'New task (copy)':id?'Edit task':'New task';
   $('#tMonth').value=editing.month;fillWeekOptions();$('#tWeek').value=editing.week;$('#tCycle').value=editing.cycle||editing.month;$('#tDate').value=editing.date||'';$('#tTitle').value=editing.title||'';
   $('#tDelete').style.display=id?'':'none';$('#tDup').style.display=id?'':'none';
   fillCommon();
 }
-/* The whole production run of one content, in time order. */
-function renderTimeline(id){
-  const row=$('#rowTimeline');
-  const list=tplMode?(id?[editing,...tplSiblings(editing)]:[]):(id&&!editing._copy?[editing,...siblings(editing)]:[]);
-  if(!list.length){row.style.display='none';return}
-  row.style.display='';
-  const key=t=>tplMode?[t.week,stageIdx(t.stage)]:[t.month,t.week,stageIdx(t.stage)];
-  list.sort((a,b)=>{const ka=key(a),kb=key(b);for(let i=0;i<ka.length;i++){if(ka[i]<kb[i])return -1;if(ka[i]>kb[i])return 1}return 0});
-  const doneN=list.filter(x=>x.done).length;
-  $('#tTimeline').innerHTML=list.map(t=>{const st=STAGES[stageIdx(t.stage)]||STAGES[0];const cur=t.id===editing.id;
-    const wk=tplMode?`<b>W${t.week}</b> · ${WEEK_DAYS[t.week]||''}`:`<b>${monthShort(t.month)} W${t.week}</b> · ${weekRange(t.month,t.week)}`;
-    const meta=[(t.stage==='shoot'||t.stage==='post')?'':(t.owner==='outsource'?'Outsource':'Self'),t.owner!=='outsource'&&t.days>0?t.days+'d':'',!tplMode&&t.stage==='post'&&t.date?fmtDMY(t.date):''].filter(Boolean).join(' · ');
-    return `<button type="button" class="tl-row ${cur?'cur':''} ${t.done?'done':''}" data-tl="${t.id}" ${cur?'disabled':''}><span class="tl-ck">${t.done?ICON.check:''}</span><span class="tl-st">${ICON[st.id]}${esc(st.short)}</span><span class="tl-wk">${wk}</span><span class="tl-meta">${esc(meta)}</span></button>`}).join('');
-  if(!tplMode)$('#tTimeline').insertAdjacentHTML('beforeend',`<div class="hint" style="padding:2px 0 0">${doneN} of ${list.length} stage(s) done</div>`);
-  $('#tTimeline').querySelectorAll('button[data-tl]:not([disabled])').forEach(b=>b.onclick=async()=>{const go=b.dataset.tl;const wasTpl=tplMode;await closeTask();if($('#taskOv').classList.contains('show'))return;wasTpl?openTplTask(go):openTask(go)});
+/* One list for the whole content: a switch per stage (add / remove), a done tick, the week it sits in. Click a row to open that stage. */
+function renderStageToggles(){renderStagesList()}
+function renderTimeline(){renderStagesList()}
+function renderStagesList(){
+  const cur=$('#tStage').value||editing.stage;stageSel.add(cur);
+  const sec=$('#secStage');sec.textContent='This stage · '+(STAGES[stageIdx(cur)]||STAGES[0]).name;
+  const b=$('#tBrand').value;const canToggle=!tplMode&&b&&b!=='all';
+  const kin=tplMode?(editing._copy?[]:tplSiblings(editing)):(editing._copy?[]:siblings(editing));
+  const isNew=!state.tasks[editing.id]&&!(tplMode&&state.template.tasks.some(x=>x.id===editing.id));
+  const all=[editing,...kin];
+  $('#secStages').style.display=(canToggle||kin.length)?'':'none';$('#tTimeline').style.display=(canToggle||kin.length)?'':'none';
+  if(!canToggle&&!kin.length)return;
+  let doneN=0,n=0;
+  $('#tTimeline').innerHTML=STAGES.map(st=>{
+    const t=all.find(x=>x.stage===st.id);const on=stageSel.has(st.id)||!!t;const isCur=st.id===cur;
+    if(t){n++;if(t.done)doneN++}
+    const wk=t?(tplMode?`<b>W${t.week}</b> · ${WEEK_DAYS[t.week]||''}`:`<b>${monthShort(t.month)} W${t.week}</b> · ${weekRange(t.month,t.week)}`):(on?'new, same week':'');
+    const meta=t?[(t.stage==='shoot'||t.stage==='post')?'':(t.owner==='outsource'?'Outsource':'Self'),t.owner!=='outsource'&&t.days>0?t.days+'d':'',!tplMode&&t.stage==='post'&&t.date?fmtDMY(t.date):''].filter(Boolean).join(' · '):'';
+    const sw=canToggle?`<label class="sw sm ${isCur?'lock':''}"><input type="checkbox" data-st="${st.id}" ${on?'checked':''} ${isCur?'disabled':''}><span class="track"></span></label>`:'<span></span>';
+    const open=t&&!isCur&&!isNew;
+    return `<div class="tl-row ${isCur?'cur':''} ${t&&t.done?'done':''} ${on?'':'off'}" ${open?`data-tl="${t.id}" role="button" tabindex="0"`:''}>${sw}<span class="tl-ck">${t&&t.done?ICON.check:''}</span><span class="tl-st">${ICON[st.id]}${esc(st.short)}</span><span class="tl-wk">${wk}</span><span class="tl-meta">${esc(meta)}</span></div>`}).join('')+(!tplMode&&n?`<div class="hint">${doneN} of ${n} stage(s) done</div>`:'');
+  $('#tTimeline').querySelectorAll('input[data-st]').forEach(i=>i.onchange=e=>{if(e.target.checked)stageSel.add(i.dataset.st);else stageSel.delete(i.dataset.st);renderStagesList()});
+  $('#tTimeline').querySelectorAll('[data-tl]').forEach(r=>{r.onclick=async e=>{if(e.target.closest('.sw'))return;const go=r.dataset.tl;const wasTpl=tplMode;await closeTask();if($('#taskOv').classList.contains('show'))return;wasTpl?openTplTask(go):openTask(go)}});
 }
 function syncRadios(){
   $('#tOwner').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===editing.owner));
@@ -1147,9 +1178,7 @@ $('#tDone').querySelectorAll('button').forEach(b=>b.onclick=()=>{editing.done=b.
 $('#tCycleRel').querySelectorAll('button').forEach(b=>b.onclick=()=>{editing.cycleRel=Number(b.dataset.v);delete editing.cycleNext;syncRadios()});
 $('#tStage').addEventListener('change',()=>{refreshRows();dateToWeek()});
 $('#tType').addEventListener('change',()=>syncItemFields(true));
-$('#tItem').addEventListener('input',()=>{if(!tplMode)renderStageToggles()});
-$('#tNum').addEventListener('input',()=>{if(!tplMode)renderStageToggles()});
-$('#tBrand').addEventListener('change',()=>{if(!tplMode)renderStageToggles()});
+$('#tBrand').addEventListener('change',()=>renderStagesList());
 $('#tMonth').addEventListener('change',fillWeekOptions);
 $('#tCancel').onclick=closeTask;
 /* A posting date never changes the batch month (Posting cycle). On a Posting task it sets the week. */
@@ -1263,10 +1292,10 @@ $('#tDup').onclick=async()=>{
 $('#addBtn').onclick=()=>ui.view==='template'?openTplTask(null):openTask(null);
 document.querySelectorAll('.ov').forEach(o=>o.addEventListener('click',e=>{if(e.target!==o)return;if(o.id==='taskOv')closeTask();else if(o.id==='askOv'){if(o._cancel)o._cancel()}else o.classList.remove('show')}));
 document.addEventListener('keydown',e=>{
-  if((e.metaKey||e.ctrlKey)&&!e.shiftKey&&e.key.toLowerCase()==='z'){
+  if((e.metaKey||e.ctrlKey)&&(e.key.toLowerCase()==='z'||e.key.toLowerCase()==='y')){
     const tag=(document.activeElement&&document.activeElement.tagName)||'';
     if(['INPUT','TEXTAREA','SELECT'].includes(tag)||document.querySelector('.ov.show'))return;
-    e.preventDefault();undo();return;
+    e.preventDefault();if(e.key.toLowerCase()==='y'||e.shiftKey)redo();else undo();return;
   }
   const askOpen=$('#askOv').classList.contains('show'),taskOpen=$('#taskOv').classList.contains('show');
   if(e.key==='Escape'){
@@ -1360,7 +1389,7 @@ $('#copyBtn').onclick=async()=>{
 };
 
 /* ================= boot ================= */
-$('#undoBtn').onclick=undo;
+$('#undoBtn').onclick=undo;$('#redoBtn').onclick=redo;
 if(!SB_URL.startsWith('http'))loadLocal();render();setSync();initDb();updateUndoBtn();
 </script>
 </body>
