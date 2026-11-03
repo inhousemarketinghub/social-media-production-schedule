@@ -139,8 +139,8 @@ h1{font-family:var(--serif);font-size:24px;font-weight:700;letter-spacing:-0.01e
 .tk-top{display:flex;align-items:center;gap:6px;min-width:0}
 .tk-ic{display:inline-flex;flex:none;opacity:.7}
 .tk-ic svg{width:12px;height:12px;display:block}
-.tk-name{font-weight:700;white-space:nowrap}
-.tk-mo{font-weight:700;font-size:10.5px;opacity:.6;margin-right:5px;text-transform:uppercase;letter-spacing:.05em}
+.tk-name{font-weight:700;overflow-wrap:anywhere}
+.tk-sub{font-size:10.5px;font-weight:700;opacity:.6;text-transform:uppercase;letter-spacing:.05em}
 .tk-date{font-size:12px;font-weight:600;opacity:.8}
 .tk-ttl{font-size:12px;font-weight:500;opacity:.85;overflow-wrap:anywhere}
 .tk-tags{display:flex;flex-wrap:wrap;gap:4px}
@@ -275,21 +275,51 @@ table.cap{border-collapse:separate;border-spacing:0;width:100%;min-width:760px}
 .sw input:checked+.track::after{transform:translateX(18px)}
 .sw input:focus-visible+.track{outline:2px solid var(--today-line);outline-offset:2px}
 .sw .lbl{font-size:13px;font-weight:600}
+.stgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px}
+.sw.lock{opacity:.6;cursor:default}
+.sw.sm .track{width:38px;height:22px}
+.sw.sm .track::after{width:18px;height:18px}
+.sw.sm input:checked+.track::after{transform:translateX(16px)}
 .tl{display:flex;flex-direction:column;gap:4px}
-.tl-row{display:grid;grid-template-columns:80px 1fr auto;gap:8px;align-items:center;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card2);font-size:12.5px;text-align:left;width:100%}
+.tl-row{display:grid;grid-template-columns:18px 70px 1fr auto;gap:8px;align-items:center;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card2);font-size:12.5px;text-align:left;width:100%}
 .tl-row.cur{border-color:var(--ink);background:var(--card);cursor:default}
 .tl-row:not(.cur):hover{border-color:var(--line2);background:var(--card)}
 .tl-st{display:inline-flex;align-items:center;gap:5px;font-weight:700}
+.tl-ck{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--line2);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.tl-ck svg{width:10px;height:10px}
+.tl-row.done .tl-ck{background:#1F9A45;border-color:#1F9A45;color:#fff}
+.tl-row.done .tl-st{text-decoration:line-through;opacity:.6}
 .tl-st svg{width:12px;height:12px;flex:none}
 .tl-wk b{font-weight:700}
 .tl-meta{color:var(--muted);font-size:11.5px;white-space:nowrap;text-align:right}
 .tk.kin{box-shadow:0 0 0 3px var(--today-line);transform:translateY(-1px)}
+.pop{position:fixed;z-index:65;display:none;width:300px;max-width:calc(100vw - 24px);background:var(--card);border:1px solid var(--line2);border-radius:12px;padding:12px 14px;box-shadow:0 8px 28px rgba(4,50,47,.18);pointer-events:none;font-size:12.5px}
+.pop.show{display:block}
+.pop h4{margin:0 0 2px;font-size:13.5px;font-weight:700}
+.pop .sub{color:var(--muted);font-size:11.5px;margin-bottom:8px}
+.pop .st{display:grid;grid-template-columns:18px 64px 1fr auto;gap:6px;align-items:center;padding:3px 0;border-top:1px solid var(--line)}
+.pop .st .ck{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--line2);display:inline-flex;align-items:center;justify-content:center}
+.pop .st .ck svg{width:10px;height:10px}
+.pop .st.done .ck{background:#1F9A45;border-color:#1F9A45;color:#fff}
+.pop .st.done .nm{text-decoration:line-through;opacity:.6}
+.pop .st .nm{font-weight:700}
+.pop .st .wk{color:var(--muted)}
+.pop .st .mt{color:var(--muted);font-size:11px;white-space:nowrap}
+.pop .st.cur{background:var(--card2);margin:0 -6px;padding:3px 6px;border-radius:6px}
+.pop .prog{font-size:11.5px;color:var(--muted);margin-top:8px}
 :root[data-theme="dark"] .sw .track{background:#3A524F}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .sw .track{background:#3A524F}}
 .ask p{margin:0 0 4px;font-size:14px;color:var(--text)}
 .ask .mfoot{margin-top:16px}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--ink-text);padding:10px 18px;border-radius:999px;font-weight:600;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:60;max-width:90vw}
 .toast.show{opacity:1}
+.bsum{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px;font-size:12px}
+.bsum:empty{display:none}
+.bsum .lb{color:var(--muted);font-weight:700}
+.bsum .k{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid var(--line2);background:var(--card)}
+.bsum .k b{font-weight:700}
+.bsum .k .logo{height:14px}
+.bsum .k .logo.ini{width:14px;height:14px;font-size:8px}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:14px;align-items:center}
 .legend .k{display:inline-flex;align-items:center;gap:6px}
 .legend .box{width:22px;height:12px;border-radius:5px;border:1.5px solid var(--line2);background:var(--card)}
@@ -369,7 +399,8 @@ table.cap{border-collapse:separate;border-spacing:0;width:100%;min-width:760px}
     </div>
     <div class="extra" id="navExtra"></div>
   </div>
-  <p class="hint" id="navHint" style="margin:-6px 0 12px"></p>
+  <p class="hint" id="navHint" style="margin:-6px 0 8px"></p>
+  <div class="bsum" id="batchSum"></div>
 
   <div id="viewRoot"></div>
 
@@ -380,18 +411,18 @@ table.cap{border-collapse:separate;border-spacing:0;width:100%;min-width:760px}
 <div class="ov" id="taskOv">
   <div class="modal">
     <h3 id="taskTitle">Edit task</h3>
+    <div class="f" id="rowCycle"><label>Batch</label><input type="month" id="tCycle" title="Which month's content batch this belongs to. Last month's Post 3/4 posted in early this month still belong to last month."></div>
+    <div class="f" id="rowCycleRel"><label>Batch</label><div><div class="radio" id="tCycleRel"><button data-v="-1">Last month</button><button data-v="0">This month</button><button data-v="1">Next month</button></div><div class="hint" style="margin-top:5px">Which month's content this task belongs to. Finishing last month's Post 3/4 in W1 to W2 = Last month. Planning in W4 for next month = Next month.</div></div></div>
     <div class="f"><label>Content</label><div class="two" style="grid-template-columns:1.5fr 1fr"><select id="tType"></select><input type="number" id="tNum" min="1" step="1" placeholder="No."><input id="tItem" placeholder="Name of task"></div></div>
     <div class="f" id="rowTitle"><label>Name</label><input id="tTitle" placeholder="e.g. Sofa fabric guide (applies to every stage of this content)"></div>
     <div class="f"><label>Brand</label><select id="tBrand"></select></div>
     <div class="f"><label>Stage</label><select id="tStage"></select></div>
     <div class="f" id="rowTimeline"><label>Timeline</label><div><div class="tl" id="tTimeline"></div><div class="hint" style="margin-top:5px">Every stage of this content in order. Click one to open it.</div></div></div>
-    <div class="f" id="rowStages"><label>Shooting</label><div><div id="tStages"></div><div class="hint" style="margin-top:5px">Some Posts need photos or video. Shooting goes straight into Designing, with no Editing.</div></div></div>
+    <div class="f" id="rowStages"><label>Stages</label><div><div id="tStages" class="stgrid"></div><div class="hint" style="margin-top:5px">Switch a stage on to add it to this content, off to remove it. A new stage lands in the same week; drag it afterwards.</div></div></div>
     <div class="f" id="rowOwner"><label>Done by</label><div class="radio" id="tOwner"><button data-v="personal">Self</button><button data-v="outsource">Outsource</button></div></div>
     <div class="f" id="rowWeek"><label>Week</label><div class="two"><input type="month" id="tMonth"><select id="tWeek"></select></div></div>
-    <div class="f" id="rowCycle"><label>Batch</label><input type="month" id="tCycle" title="Which month's content batch this belongs to. Last month's Post 3/4 posted in early this month still belong to last month."></div>
     <div class="f" id="rowDate"><label>Posting date</label><input type="date" id="tDate" title="The day this content goes live. Shared by every stage of this content. On a Posting task it also sets the week."></div>
     <div class="f" id="rowTplWeek"><label>Week</label><select id="tWeek2"><option value="1">W1 (1st week)</option><option value="2">W2 (2nd week)</option><option value="3">W3 (3rd week)</option><option value="4">W4 (4th week)</option></select></div>
-    <div class="f" id="rowCycleRel"><label>Batch</label><div><div class="radio" id="tCycleRel"><button data-v="-1">Last month</button><button data-v="0">This month</button><button data-v="1">Next month</button></div><div class="hint" style="margin-top:5px">Which month's content this task belongs to. Finishing last month's Post 3/4 in W1 to W2 = Last month. Planning in W4 for next month = Next month.</div></div></div>
     <div class="f" id="rowDays"><label>Est. days</label><input type="number" id="tDays" min="0" step="0.5" placeholder="0"></div>
     <div class="f"><label>Note</label><textarea id="tNote" placeholder="Optional"></textarea></div>
     <div class="f" id="rowDone"><label>Status</label><div class="radio" id="tDone"><button data-v="0">To do</button><button data-v="1">Done</button></div></div>
@@ -447,6 +478,7 @@ table.cap{border-collapse:separate;border-spacing:0;width:100%;min-width:760px}
     <div class="mfoot"><div class="r"><button class="btn" id="fCancel">Cancel</button><button class="btn ink" id="fApply">Apply</button></div></div>
   </div>
 </div>
+<div class="pop" id="pop"></div>
 <div class="ov" id="askOv">
   <div class="modal ask" style="max-width:440px">
     <h3 id="askTitle"></h3>
@@ -538,7 +570,7 @@ function dateCmp(a,b){return a.date&&b.date?a.date.localeCompare(b.date):0}
 function shiftDate(ds,n){const [y,m,d]=ds.split('-').map(Number);const last=new Date(y,m-1+n+1,0).getDate();const dt=new Date(y,m-1+n,Math.min(d,last));return dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0')}
 function availMonths(){return [...new Set(allTasks().map(t=>t.cycle||t.month))].filter(Boolean).sort()}
 function monthsLabel(){const n=ui.months.length;if(!n)return 'All';if(n===1)return monthLabel(ui.months[0]);if(n===2)return ui.months.map(monthLabel).join(' + ');return n+' months'}
-const FIELD_LABELS=[['mo','Month of the content batch (SEP, OCT)'],['title','Name'],['date','Posting date (on every stage)'],['days','Est. days'],['note','Note']];
+const FIELD_LABELS=[['mo','Batch month (SEP, OCT)'],['title','Name'],['date','Posting date (on every stage)'],['days','Est. days'],['note','Note']];
 function openFields(){
   $('#fieldsGrid').innerHTML=FIELD_LABELS.map(([k,l])=>`<label><input type="checkbox" data-f="${k}" ${ui.fields[k]?'checked':''}>${l}</label>`).join('');
   $('#fieldsOv').classList.add('show');
@@ -555,8 +587,10 @@ $('#mCancel').onclick=()=>$('#monthsOv').classList.remove('show');
 $('#mApply').onclick=()=>{ui.months=[...$('#monthsGrid').querySelectorAll('input:checked')].map(i=>i.dataset.m);$('#monthsOv').classList.remove('show');render()};
 function itemType(item){const s=(item||'').toLowerCase();if(s.startsWith('reel'))return 'reels';if(s.startsWith('post'))return 'post';return 'general'}
 const ITEM_TYPES=[['reels','Reels'],['post','Post'],['plan','Content Planning'],['draft','Content Drafting'],['other','Other']];
+/* On the schedule the number is only a label; cards show the type alone. */
+function typeLabel(item){const t=itemType(item);return t==='reels'?'Reels':t==='post'?'Post':item}
 function parseItem(item){const s=(item||'').trim();const t=itemType(s);if(t!=='general'){const m=s.match(/\d+/);return {type:t,num:m?Number(m[0]):'',text:''}}if(/^content planning$/i.test(s))return {type:'plan',num:'',text:''};if(/^content drafting$/i.test(s))return {type:'draft',num:'',text:''};return {type:s?'other':'reels',num:'',text:s}}
-function buildItem(type,num,text){if(type==='reels')return num?'Reels '+num:'';if(type==='post')return num?'Post '+num:'';if(type==='plan')return 'Content Planning';if(type==='draft')return 'Content Drafting';return (text||'').trim()}
+function buildItem(type,num,text){if(type==='reels')return num?'Reels '+num:'Reels';if(type==='post')return num?'Post '+num:'Post';if(type==='plan')return 'Content Planning';if(type==='draft')return 'Content Drafting';return (text||'').trim()}
 function itemSort(a,b){const ta=itemType(a),tb=itemType(b);const o={general:0,reels:1,post:2};if(o[ta]!==o[tb])return o[ta]-o[tb];const na=parseInt((a.match(/\d+/)||[0])[0]),nb=parseInt((b.match(/\d+/)||[0])[0]);return na-nb||a.localeCompare(b)}
 function stageIdx(id){return STAGES.findIndex(s=>s.id===id)}
 function toast(msg,ms=2200){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),ms)}
@@ -576,7 +610,7 @@ let ui={view:'schedule',sub:'week',tplSub:'week',capAxis:'stage',owner:'all',bra
 function saveUi(){try{localStorage.setItem('sm-ui',JSON.stringify({weeksWeek:ui.weeksWeek,weeksMatrix:ui.weeksMatrix,tplWeeks:ui.tplWeeks,fields:ui.fields}))}catch(e){}}
 let canWrite=true,mode='local';
 
-function loadLocal(){try{const r=localStorage.getItem(LS_KEY);if(r){const o=JSON.parse(r);if(o.tasks)state.tasks=o.tasks;if(o.settings)state.settings={...state.settings,...o.settings};if(o.template)state.template=o.template}}catch(e){}}
+function loadLocal(){try{const r=localStorage.getItem(LS_KEY);if(r){const o=JSON.parse(r);if(o.tasks){state.tasks=o.tasks;Object.values(state.tasks).forEach(t=>{if(!t.cid)t.cid='c_'+t.id})}if(o.settings)state.settings={...state.settings,...o.settings};if(o.template)state.template=o.template}}catch(e){}}
 function saveLocal(){try{localStorage.setItem(LS_KEY,JSON.stringify(state))}catch(e){}}
 function visible(t,ignoreDone){
   if(!ignoreDone&&ui.status==='open'&&t.done)return false;
@@ -591,7 +625,9 @@ function allTasks(){return Object.values(state.tasks)}
 function tplSiblings(t){if(!t||!t.brand||t.brand==='all')return [];return (state.template.tasks||[]).filter(x=>x.id!==t.id&&x.brand===t.brand&&x.item===t.item&&tplRel(x)===tplRel(t))}
 /* A content is outsourced when its Designing or Editing is. Shooting and Posting cards of that content show the dashed look too. */
 function outsourcedLook(t,tpl){if(t.owner==='outsource')return true;if(t.stage!=='shoot'&&t.stage!=='post')return false;return (tpl?tplSiblings(t):siblings(t)).some(x=>(x.stage==='design'||x.stage==='edit')&&x.owner==='outsource')}
-function siblings(t){if(!t||!t.brand||t.brand==='all')return [];const cy=t.cycle||t.month;return allTasks().filter(x=>x.id!==t.id&&x.brand===t.brand&&x.item===t.item&&(x.cycle||x.month)===cy).sort((a,b)=>stageIdx(a.stage)-stageIdx(b.stage))}
+/* Every stage of one content shares a hidden content id (cid). Number, name, brand and batch are just labels that sync across the group. */
+function cidOf(){return 'c_'+uid()}
+function siblings(t){if(!t||!t.cid)return [];return allTasks().filter(x=>x.id!==t.id&&x.cid===t.cid).sort((a,b)=>stageIdx(a.stage)-stageIdx(b.stage))}
 function ask(title,msg,buttons){return new Promise(res=>{$('#askTitle').textContent=title;$('#askMsg').textContent=msg||'';$('#askMsg').style.display=msg?'':'none';$('#askBtns').innerHTML=buttons.map((b,i)=>`<button class="btn ${b.cls||''}" data-i="${i}">${esc(b.label)}</button>`).join('');const done=v=>{$('#askOv').classList.remove('show');$('#askOv')._cancel=null;res(v)};$('#askBtns').querySelectorAll('button').forEach(b=>b.onclick=()=>done(buttons[Number(b.dataset.i)].value));$('#askOv')._cancel=()=>done(null);$('#askOv').classList.add('show');setTimeout(()=>{const f=$('#askBtns button.ink')||$('#askBtns button');if(f)f.focus()},30)})}
 function tplRel(t){return t.cycleRel!=null?Number(t.cycleRel)||0:(t.cycleNext?1:0)}
 function monthDiff(a,b){const [ay,am]=a.split('-').map(Number),[by,bm]=b.split('-').map(Number);return (by-ay)*12+(bm-am)}
@@ -621,8 +657,8 @@ async function undo(){
 const SB_URL='https://annzpzubmtrzmejgbqjk.supabase.co';
 const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFubnpwenVibXRyem1lamdicWprIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE1MDYzMjEsImV4cCI6MjEwNzA4MjMyMX0.tAlDGS_Cpf3_RH_EQ4raG9KyZLY1ADyujq3mkLaOzyk';
 let sb=null,session=null;
-function rowToTask(r){return {id:r.id,month:r.month,week:Number(r.week),stage:r.stage,brand:r.brand||'',item:r.item,title:r.title||'',owner:r.owner,days:Number(r.days)||0,cycle:r.cycle||r.month,date:r.post_date||'',note:r.note||'',done:!!r.done}}
-function taskToRow(t){return {id:t.id,month:t.month,week:Number(t.week),stage:t.stage,brand:t.brand||'',item:t.item,title:t.title||'',owner:t.owner,days:Number(t.days)||0,cycle:t.cycle||t.month,post_date:t.date||null,note:t.note||'',done:!!t.done,updated_at:new Date().toISOString()}}
+function rowToTask(r){return {id:r.id,cid:r.content_id||('c_'+r.id),month:r.month,week:Number(r.week),stage:r.stage,brand:r.brand||'',item:r.item,title:r.title||'',owner:r.owner,days:Number(r.days)||0,cycle:r.cycle||r.month,date:r.post_date||'',note:r.note||'',done:!!r.done}}
+function taskToRow(t){return {id:t.id,content_id:t.cid||('c_'+t.id),month:t.month,week:Number(t.week),stage:t.stage,brand:t.brand||'',item:t.item,title:t.title||'',owner:t.owner,days:Number(t.days)||0,cycle:t.cycle||t.month,post_date:t.date||null,note:t.note||'',done:!!t.done,updated_at:new Date().toISOString()}}
 async function sbWrite(fn){
   if(!sb)return false;
   const {error}=await fn();
@@ -715,21 +751,45 @@ $('#gEmail').addEventListener('keydown',e=>{if(e.key==='Enter')$('#gSend').click
 function cardHtml(t,o){
   const b=brandOf(t.brand);const st=STAGES[stageIdx(t.stage)]||STAGES[0];
   const cls='tk '+itemType(t.item)+(outsourcedLook(t,o.tpl)?' out':'')+(t.done?' done':'');
-  const tip=`${esc(t.item)}${t.title?' · '+esc(t.title):''} (${esc(b.name)}) · ${esc(st.name)} · ${t.owner==='outsource'?'Outsource':'Self'}${t.cycle?' · batch '+monthShort(t.cycle):''}${t.date?' · live '+dayLabel(t.date):''}${t.note?' · '+esc(t.note):''}`;
   const cb=o.check?`<input type="checkbox" data-done="${t.id}" ${t.done?'checked':''} ${canWrite?'':'disabled'} aria-label="Mark done">`:'';
   const F=ui.fields;
   const tags=(o.tpl&&F.mo?relTag(t):'')+(F.days&&t.owner!=='outsource'&&t.days>0?`<span class="tg d">${t.days}d</span>`:'');
-  const mo=!o.tpl&&F.mo&&t.cycle?`<span class="tk-mo">${esc(monthShort(t.cycle))}</span>`:'';
+  const mo=!o.tpl&&F.mo&&t.cycle?' · '+esc(monthShort(t.cycle)):'';
+  const hasTitle=F.title&&t.title;
+  const lbl=o.tpl?t.item:typeLabel(t.item);
+  const head=hasTitle?esc(t.title):esc(lbl);
+  const sub=hasTitle?`<div class="tk-sub">${esc(lbl)}${mo}</div>`:(mo?`<div class="tk-sub">${mo.slice(3)}</div>`:'');
   const date=!o.tpl&&F.date&&t.date?`<div class="tk-date">${fmtDMY(t.date)}</div>`:'';
   const note=F.note&&t.note?`<div class="tk-ttl">${esc(t.note)}</div>`:'';
-  return `<div class="${cls}" draggable="${o.drag&&canWrite?'true':'false'}" data-id="${t.id}" ${o.tpl?'data-tpl="1"':''} title="${tip}"><div class="tk-top">${cb}${logoHtml(b)}<span class="tk-ic">${t.done?ICON.check:ICON[st.id]}</span><span class="tk-name">${mo}${esc(t.item)}</span></div>${F.title&&t.title?`<div class="tk-ttl">${esc(t.title)}</div>`:''}${date}${note}${tags?`<div class="tk-tags">${tags}</div>`:''}</div>`;
+  return `<div class="${cls}" draggable="${o.drag&&canWrite?'true':'false'}" data-id="${t.id}" ${o.tpl?'data-tpl="1"':''}><div class="tk-top">${cb}${logoHtml(b)}<span class="tk-ic">${t.done?ICON.check:ICON[st.id]}</span><span class="tk-name">${head}</span></div>${sub}${date}${note}${tags?`<div class="tk-tags">${tags}</div>`:''}</div>`;
+}
+/* Hover card: the whole content with each stage's progress. */
+let popTimer=null;
+function hidePop(){clearTimeout(popTimer);$('#pop').classList.remove('show')}
+function showPop(el){
+  clearTimeout(popTimer);
+  popTimer=setTimeout(()=>{
+    const tpl=!!el.dataset.tpl;const t=tpl?state.template.tasks.find(x=>x.id===el.dataset.id):state.tasks[el.dataset.id];if(!t)return;
+    const all=[t,...(tpl?tplSiblings(t):siblings(t))];
+    const key=x=>tpl?[x.week,stageIdx(x.stage)]:[x.month,x.week,stageIdx(x.stage)];
+    all.sort((a,b)=>{const ka=key(a),kb=key(b);for(let i=0;i<ka.length;i++){if(ka[i]<kb[i])return -1;if(ka[i]>kb[i])return 1}return 0});
+    const b=brandOf(t.brand);const done=all.filter(x=>x.done).length;
+    const rows=all.map(x=>{const st=STAGES[stageIdx(x.stage)]||STAGES[0];const wk=tpl?`W${x.week}`:`${monthShort(x.month)} W${x.week} · ${weekRange(x.month,x.week)}`;const meta=[(x.stage==='shoot'||x.stage==='post')?'':(x.owner==='outsource'?'Outsource':'Self'),x.owner!=='outsource'&&x.days>0?x.days+'d':'',!tpl&&x.stage==='post'&&x.date?fmtDMY(x.date):''].filter(Boolean).join(' · ');return `<div class="st ${x.done?'done':''} ${x.id===t.id?'cur':''}"><span class="ck">${x.done?ICON.check:''}</span><span class="nm">${esc(st.short)}</span><span class="wk">${wk}</span><span class="mt">${esc(meta)}</span></div>`}).join('');
+    $('#pop').innerHTML=`<h4>${esc(t.title||t.item)}</h4><div class="sub">${esc(tpl?t.item:typeLabel(t.item))} · ${esc(b.name)}${!tpl&&t.cycle?' · '+monthShort(t.cycle)+' batch':''}${t.note?' · '+esc(t.note):''}</div>${rows}${tpl?'':`<div class="prog">${done} of ${all.length} stage(s) done</div>`}`;
+    const r=el.getBoundingClientRect();const pop=$('#pop');pop.classList.add('show');
+    const pw=pop.offsetWidth,ph=pop.offsetHeight;
+    let x=r.right+10,y=r.top;if(x+pw>window.innerWidth-12)x=r.left-pw-10;if(x<12)x=12;if(y+ph>window.innerHeight-12)y=Math.max(12,window.innerHeight-ph-12);
+    pop.style.left=x+'px';pop.style.top=y+'px';
+  },150);
 }
 let dragStage=null;
 function bindTasks(){
   document.querySelectorAll('.tk[data-id]').forEach(el=>el.onclick=e=>{if(e.target.closest('input'))return;el.dataset.tpl?openTplTask(el.dataset.id):openTask(el.dataset.id)});
   document.querySelectorAll('.tk[data-id]').forEach(el=>{
     el.addEventListener('mouseenter',()=>{const tpl=!!el.dataset.tpl;const t=tpl?state.template.tasks.find(x=>x.id===el.dataset.id):state.tasks[el.dataset.id];if(!t)return;const ids=new Set([t.id,...(tpl?tplSiblings(t):siblings(t)).map(x=>x.id)]);document.querySelectorAll('.tk[data-id]').forEach(x=>x.classList.toggle('kin',ids.has(x.dataset.id)))});
-    el.addEventListener('mouseleave',()=>document.querySelectorAll('.tk.kin').forEach(x=>x.classList.remove('kin')));
+    el.addEventListener('mouseleave',()=>{document.querySelectorAll('.tk.kin').forEach(x=>x.classList.remove('kin'));hidePop()});
+    el.addEventListener('mouseenter',()=>showPop(el));
+    el.addEventListener('dragstart',hidePop);
   });
   document.querySelectorAll('[data-add-m]').forEach(b=>b.onclick=e=>{e.stopPropagation();const pre={week:Number(b.dataset.addW),stage:b.dataset.addS||''};if(b.dataset.addM==='tpl')openTplTask(null,{preset:pre});else openTask(null,{preset:{...pre,month:b.dataset.addM}})});
   document.querySelectorAll('[data-done]').forEach(cb=>cb.onchange=()=>persistTask({...state.tasks[cb.dataset.done],done:cb.checked},{label:(cb.checked?'tick ':'untick ')+state.tasks[cb.dataset.done].item}));
@@ -786,8 +846,15 @@ function renderLegend(){
 
 /* ---------- schedule (real months) ---------- */
 const SUBS=[['week','By week'],['matrix','Matrix'],['capacity','Capacity']];
+/* How many distinct Reels / Posts each brand has in this month's batch. */
+function renderBatchSum(){
+  const el=$('#batchSum');if(ui.view==='template'){el.innerHTML='';return}
+  const seen={};allTasks().filter(t=>(t.cycle||t.month)===ui.month&&t.brand&&t.brand!=='all').forEach(t=>{const ty=itemType(t.item);if(ty==='general')return;const k=t.brand;seen[k]=seen[k]||{reels:new Set(),post:new Set()};seen[k][ty].add(t.cid||t.item)});
+  const parts=state.settings.brands.filter(b=>seen[b.id]).map(b=>`<span class="k">${logoHtml(b)}<b>${seen[b.id].reels.size}</b> Reels · <b>${seen[b.id].post.size}</b> Posts</span>`);
+  el.innerHTML=parts.length?`<span class="lb">${esc(monthShort(ui.month))} batch</span>${parts.join('')}`:'';
+}
 function renderSchedule(){
-  $('#navTitle').textContent=monthLabel(ui.month);
+  $('#navTitle').textContent=monthLabel(ui.month);renderBatchSum();
   $('#navExtra').innerHTML=subsegHtml('subSeg',SUBS,ui.sub)+(ui.sub==='capacity'?axisToggleHtml():'');
   $('#subSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{ui.sub=b.dataset.k;render()});
   bindAxis();
@@ -837,7 +904,7 @@ $('#wApply').onclick=()=>{const v=readWeeks();if(weeksForTpl)ui.tplWeeks=v.map(x
 
 /* ---------- template ---------- */
 function renderTemplate(){
-  $('#navTitle').textContent='Monthly template';
+  $('#navTitle').textContent='Monthly template';$('#batchSum').innerHTML='';
   const tw=ui.tplWeeks.length===4?'all 4':ui.tplWeeks.length+' selected';
   $('#navExtra').innerHTML=subsegHtml('tplSeg',SUBS,ui.tplSub)+(ui.tplSub==='capacity'?axisToggleHtml():`<button class="btn sm" id="tplWeeksBtn">Weeks: ${tw}</button><button class="btn sm" id="fieldsBtn" title="Choose what cards show">Fields</button>`)+`<button class="btn sm primary" id="applyBtn" ${canWrite?'':'disabled'}>Generate a month</button>`;
   $('#tplSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{ui.tplSub=b.dataset.k;render()});
@@ -987,12 +1054,12 @@ function presetFromFilters(){const p={};if(ui.brand!=='all')p.brand=ui.brand;if(
 function nextNum(type){const b=$('#tBrand').value;const pool=tplMode?(state.template.tasks||[]):allTasks().filter(t=>t.month===($('#tMonth').value||ui.month));const nums=pool.filter(t=>t.brand===b&&itemType(t.item)===type).map(t=>parseItem(t.item).num||0);return (nums.length?Math.max(...nums):0)+1}
 function syncItemFields(auto){
   const ty=$('#tType').value;
-  $('#tNum').style.display=(ty==='reels'||ty==='post')?'':'none';
+  $('#tNum').style.display=(tplMode&&(ty==='reels'||ty==='post'))?'':'none';
   $('#tItem').style.display=ty==='other'?'':'none';
   if(auto){
     if(ty==='plan'||ty==='draft'){$('#tStage').value='pre';editing.owner='personal';syncRadios()}
     else if((ty==='reels'||ty==='post')&&$('#tStage').value==='pre')$('#tStage').value='design';
-    if((ty==='reels'||ty==='post')&&!$('#tNum').value)$('#tNum').value=nextNum(ty);
+    if(tplMode&&(ty==='reels'||ty==='post')&&!$('#tNum').value)$('#tNum').value=nextNum(ty);
     refreshRows();
   }
 }
@@ -1018,14 +1085,13 @@ function refreshRows(){
   $('#rowDays').style.display=editing.owner==='outsource'?'none':'';
   if(!tplMode)renderStageToggles();
 }
-/* Only a Post can opt into a Shooting stage. Reels always have one. */
+/* Every stage of this content as a switch. The stage being edited is locked on. */
 function renderStageToggles(){
   const b=$('#tBrand').value;const cur=$('#tStage').value;stageSel.add(cur);
-  const ok=b&&b!=='all'&&$('#tType').value==='post'&&cur!=='shoot';
+  const ok=b&&b!=='all';
   $('#rowStages').style.display=ok?'':'none';if(!ok)return;
-  const on=stageSel.has('shoot');
-  $('#tStages').innerHTML=`<label class="sw"><input type="checkbox" id="tShoot" ${on?'checked':''}><span class="track"></span><span class="lbl">Shooting</span></label>`;
-  $('#tShoot').onchange=e=>{if(e.target.checked)stageSel.add('shoot');else stageSel.delete('shoot');renderStageToggles()};
+  $('#tStages').innerHTML=STAGES.map(st=>{const on=stageSel.has(st.id),lock=st.id===cur;return `<label class="sw sm ${lock?'lock':''}"><input type="checkbox" data-st="${st.id}" ${on?'checked':''} ${lock?'disabled':''}><span class="track"></span><span class="lbl">${esc(st.short)}</span></label>`}).join('');
+  $('#tStages').querySelectorAll('input[data-st]').forEach(i=>i.onchange=e=>{if(e.target.checked)stageSel.add(i.dataset.st);else stageSel.delete(i.dataset.st)});
 }
 function openTplTask(id,o={}){
   tplMode=true;setRows(true);
@@ -1040,9 +1106,9 @@ function openTplTask(id,o={}){
 }
 function openTask(id,o={}){
   tplMode=false;setRows(false);
-  if(o.copy)editing={...o.copy,id:uid(),done:false,_copy:true};
+  if(o.copy)editing={...o.copy,id:uid(),cid:o.copy.cid||cidOf(),done:false,_copy:true};
   else if(id)editing={...state.tasks[id]};
-  else{const p={...presetFromFilters(),...(o.preset||{})};const m=p.month||ui.month;editing={id:uid(),item:'',_type:p.type||'reels',brand:p.brand||state.settings.brands[0]?.id||'',stage:p.stage||'design',owner:p.owner||'personal',month:m,week:p.week||(m===CUR_YM?CUR_W:1),cycle:p.cycle||m,date:'',days:0,note:'',done:false}}
+  else{const p={...presetFromFilters(),...(o.preset||{})};const m=p.month||ui.month;editing={id:uid(),cid:cidOf(),item:'',_type:p.type||'reels',brand:p.brand||state.settings.brands[0]?.id||'',stage:p.stage||'design',owner:p.owner||'personal',month:m,week:p.week||(m===CUR_YM?CUR_W:1),cycle:p.cycle||m,date:'',days:0,note:'',done:false}}
   stageSel=new Set([editing.stage,...(editing._copy?[]:siblings(editing)).map(x=>x.stage)]);
   $('#taskTitle').textContent=o.copy?'New task (copy)':id?'Edit task':'New task';renderTimeline(id&&!o.copy?id:null);
   $('#tMonth').value=editing.month;fillWeekOptions();$('#tWeek').value=editing.week;$('#tCycle').value=editing.cycle||editing.month;$('#tDate').value=editing.date||'';$('#tTitle').value=editing.title||'';
@@ -1057,10 +1123,12 @@ function renderTimeline(id){
   row.style.display='';
   const key=t=>tplMode?[t.week,stageIdx(t.stage)]:[t.month,t.week,stageIdx(t.stage)];
   list.sort((a,b)=>{const ka=key(a),kb=key(b);for(let i=0;i<ka.length;i++){if(ka[i]<kb[i])return -1;if(ka[i]>kb[i])return 1}return 0});
+  const doneN=list.filter(x=>x.done).length;
   $('#tTimeline').innerHTML=list.map(t=>{const st=STAGES[stageIdx(t.stage)]||STAGES[0];const cur=t.id===editing.id;
     const wk=tplMode?`<b>W${t.week}</b> · ${WEEK_DAYS[t.week]||''}`:`<b>${monthShort(t.month)} W${t.week}</b> · ${weekRange(t.month,t.week)}`;
-    const meta=[(t.stage==='shoot'||t.stage==='post')?'':(t.owner==='outsource'?'Outsource':'Self'),t.owner!=='outsource'&&t.days>0?t.days+'d':'',!tplMode&&t.stage==='post'&&t.date?fmtDMY(t.date):'',t.done?'done':''].filter(Boolean).join(' · ');
-    return `<button type="button" class="tl-row ${cur?'cur':''}" data-tl="${t.id}" ${cur?'disabled':''}><span class="tl-st">${ICON[st.id]}${esc(st.short)}</span><span class="tl-wk">${wk}</span><span class="tl-meta">${esc(meta)}</span></button>`}).join('');
+    const meta=[(t.stage==='shoot'||t.stage==='post')?'':(t.owner==='outsource'?'Outsource':'Self'),t.owner!=='outsource'&&t.days>0?t.days+'d':'',!tplMode&&t.stage==='post'&&t.date?fmtDMY(t.date):''].filter(Boolean).join(' · ');
+    return `<button type="button" class="tl-row ${cur?'cur':''} ${t.done?'done':''}" data-tl="${t.id}" ${cur?'disabled':''}><span class="tl-ck">${t.done?ICON.check:''}</span><span class="tl-st">${ICON[st.id]}${esc(st.short)}</span><span class="tl-wk">${wk}</span><span class="tl-meta">${esc(meta)}</span></button>`}).join('');
+  if(!tplMode)$('#tTimeline').insertAdjacentHTML('beforeend',`<div class="hint" style="padding:2px 0 0">${doneN} of ${list.length} stage(s) done</div>`);
   $('#tTimeline').querySelectorAll('button[data-tl]:not([disabled])').forEach(b=>b.onclick=async()=>{const go=b.dataset.tl;const wasTpl=tplMode;await closeTask();if($('#taskOv').classList.contains('show'))return;wasTpl?openTplTask(go):openTask(go)});
 }
 function syncRadios(){
@@ -1101,30 +1169,23 @@ async function saveAllBrands(t){
   const brands=state.settings.brands;if(!brands.length){toast('Add a brand in Settings first');return}
   const each=halfRound(t.days/brands.length);const ops=[],writes=[];
   if(state.tasks[t.id])ops.push({kind:'task',id:t.id,prev:clone(state.tasks[t.id])});
-  brands.forEach(b=>{const c={...t,id:uid(),brand:b.id,days:each};ops.push({kind:'task',id:c.id,prev:null});writes.push(c)});
+  brands.forEach(b=>{const c={...t,id:uid(),cid:cidOf(),brand:b.id,days:each};ops.push({kind:'task',id:c.id,prev:null});writes.push(c)});
   pushUndo('add '+t.item+' for all brands',ops);
   if(state.tasks[t.id])removeTask(t.id,{noUndo:true});
   writes.forEach(w=>persistTask(w,{noUndo:true}));
   toast(`${t.item} created once per brand (${brands.length})${t.days?', '+each+'d each':''}`);
 }
 function daysMissing(owner,stage){return owner==='personal'&&stage!=='post'&&!(Number($('#tDays').value)>0)}
-/* One content = one number per brand and batch, and at most one task per stage. A second "Reels 3" for the same brand and batch is a clash. */
-function stageClash(t,tpl){
-  if(!t.brand||t.brand==='all')return null;
-  if(tpl)return (state.template.tasks||[]).find(x=>x.id!==t.id&&x.brand===t.brand&&x.item===t.item&&tplRel(x)===tplRel(t)&&x.stage===t.stage)||null;
-  return allTasks().find(x=>x.id!==t.id&&x.brand===t.brand&&x.item===t.item&&(x.cycle||x.month)===t.cycle&&x.stage===t.stage)||null;
-}
-function clashMsg(t,x,tpl){const st=STAGES[stageIdx(t.stage)].short;return `${t.item} for ${brandOf(t.brand).name}${tpl?'':' ('+monthShort(t.cycle)+' batch)'} already has a ${st} task${x.title?' ("'+x.title+'")':''}. Use another number.`}
 $('#tSave').onclick=async()=>{
   if(!canWrite)return;
-  const item=buildItem($('#tType').value,$('#tNum').value,$('#tItem').value);if(!item){toast($('#tType').value==='other'?'Give the task a name':'Enter a number, e.g. 5 for Reels 5');return}
+  const item=buildItem($('#tType').value,tplMode?$('#tNum').value:'',$('#tItem').value);if(!item){toast($('#tType').value==='other'?'Give the task a name':'Enter a number, e.g. 5 for Reels 5');return}
+  if(!tplMode&&$('#tType').value!=='other'&&itemType(item)!=='general'&&!$('#tTitle').value.trim()){toast('Give this content a Name');$('#tTitle').focus();return}
   const st0=$('#tStage').value,own0=(st0==='shoot'||st0==='post')?'personal':editing.owner;
   if(daysMissing(own0,st0)){toast('Est. days is required when you do it yourself (except Posting)');$('#tDays').focus();return}
   if(tplMode){
     const t={...editing,item,brand:$('#tBrand').value,stage:$('#tStage').value,week:Number($('#tWeek2').value),days:Number($('#tDays').value)||0,note:$('#tNote').value.trim(),cycleRel:tplRel(editing)};delete t.cycleNext;delete t._type;
     if(t.stage==='shoot'||t.stage==='post')t.owner='personal';
     if(t.owner==='outsource')t.days=0;
-    const cx=stageClash(t,true);if(cx){toast(clashMsg(t,cx,true),4000);$('#tNum').focus();return}
     t.days=await otCheck({...t,month:'tpl'},tplTasks().map(x=>({...x,month:'tpl'})));if(t.days===null)return;
     const prev=clone(state.template.tasks);
     const i=state.template.tasks.findIndex(x=>x.id===t.id);if(i>=0)state.template.tasks[i]=t;else state.template.tasks.push(t);
@@ -1134,11 +1195,10 @@ $('#tSave').onclick=async()=>{
   const t={...editing,item,title:$('#tTitle').value.trim(),brand:$('#tBrand').value,stage:$('#tStage').value,month:$('#tMonth').value,week:Number($('#tWeek').value),cycle:$('#tCycle').value||$('#tMonth').value,date:$('#tDate').value||'',days:Number($('#tDays').value)||0,note:$('#tNote').value.trim()};
   if(t.stage==='shoot'||t.stage==='post')t.owner='personal';
   if(t.owner==='outsource')t.days=0;
-  if(t.brand==='all'){const bad=state.settings.brands.map(b=>({b,x:stageClash({...t,brand:b.id},false)})).find(o=>o.x);if(bad){toast(clashMsg({...t,brand:bad.b.id},bad.x,false),4000);$('#tNum').focus();return}}
-  else{const cx=stageClash(t,false);if(cx){toast(clashMsg(t,cx,false),4000);$('#tNum').focus();return}}
   t.days=await otCheck(t,allTasks());if(t.days===null)return;
   formSnap=formState();$('#taskOv').classList.remove('show');
   if(t.brand==='all'){await saveAllBrands(t);return}
+  if(!t.cid)t.cid=cidOf();
   const sib=editing._copy?[]:siblings(editing);delete t._copy;delete t._type;
   const shared={item:t.item,brand:t.brand,title:t.title,date:t.date,cycle:t.cycle};
   const sharedChanged=Object.keys(shared).some(k=>(t[k]||'')!==(editing[k]||''));
@@ -1148,20 +1208,20 @@ $('#tSave').onclick=async()=>{
     const have=new Set([t.stage,...sib.map(x=>x.stage)]);
     STAGES.forEach(st=>{
       if(stageSel.has(st.id)&&!have.has(st.id)){
-        const ref=(st.id==='shoot'&&sib.find(x=>x.stage==='design'))||t;
-        const c={id:uid(),item:t.item,title:t.title,brand:t.brand,stage:st.id,owner:'personal',month:ref.month,week:ref.week,cycle:t.cycle,date:t.date,days:STAGE_DEFAULT_DAYS[st.id]||0,note:'',done:false};
+        const ref=(st.id==='shoot'&&sib.find(x=>x.stage==='design'))||(st.id==='edit'&&sib.find(x=>x.stage==='shoot'))||t;
+        const c={id:uid(),cid:t.cid,item:t.item,title:t.title,brand:t.brand,stage:st.id,owner:'personal',month:ref.month,week:ref.week,cycle:t.cycle,date:t.date,days:STAGE_DEFAULT_DAYS[st.id]||0,note:'',done:false};
         ops.push({kind:'task',id:c.id,prev:null});writes.push(c);
       }
-      if(st.id==='shoot'&&!stageSel.has('shoot')&&have.has('shoot')&&t.stage!=='shoot')sib.filter(x=>x.stage==='shoot').forEach(x=>{ops.push({kind:'task',id:x.id,prev:clone(x)});dels.push(x.id)});
+      if(!stageSel.has(st.id)&&have.has(st.id)&&st.id!==t.stage)sib.filter(x=>x.stage===st.id).forEach(x=>{ops.push({kind:'task',id:x.id,prev:clone(x)});dels.push(x.id)});
     });
     /* A posting date on any stage guarantees a Posting card in that date's week. */
     if(t.date&&t.stage!=='post'){
       const r=weekOfDate(new Date(t.date+'T00:00:00'));const ps=sib.find(x=>x.stage==='post');
-      if(!ps){const c={id:uid(),item:t.item,title:t.title,brand:t.brand,stage:'post',owner:'personal',month:r.ym,week:r.w,cycle:t.cycle,date:t.date,days:0,note:'',done:false};ops.push({kind:'task',id:c.id,prev:null});writes.push(c)}
+      if(!ps){const c={id:uid(),cid:t.cid,item:t.item,title:t.title,brand:t.brand,stage:'post',owner:'personal',month:r.ym,week:r.w,cycle:t.cycle,date:t.date,days:0,note:'',done:false};ops.push({kind:'task',id:c.id,prev:null});writes.push(c)}
       else if(t.date!==(editing.date||'')||ps.month!==r.ym||ps.week!==r.w){const w=writes.find(x=>x.id===ps.id);if(w){w.month=r.ym;w.week=r.w}else{ops.push({kind:'task',id:ps.id,prev:clone(ps)});writes.push({...ps,...shared,month:r.ym,week:r.w})}}
     }
   }
-  pushUndo((state.tasks[t.id]?'edit ':'add ')+t.item,ops);
+  pushUndo((state.tasks[t.id]?'edit ':'add ')+(t.title||t.item),ops);
   writes.forEach(w=>persistTask(w,{noUndo:true}));
   dels.forEach(id=>removeTask(id,{noUndo:true}));
   if(writes.length>1||dels.length)toast(`${t.item}: ${writes.length} stage(s) saved${dels.length?', '+dels.length+' removed':''}`);
@@ -1183,11 +1243,22 @@ $('#tDelete').onclick=async()=>{
   pushUndo('delete '+editing.item+(r==='all'?' (all stages)':''),ids.map(id=>({kind:'task',id,prev:clone(state.tasks[id])})));
   ids.forEach(id=>removeTask(id,{noUndo:true}));
 };
-$('#tDup').onclick=()=>{
-  const item=buildItem($('#tType').value,$('#tNum').value,$('#tItem').value);
+$('#tDup').onclick=async()=>{
+  const item=buildItem($('#tType').value,tplMode?$('#tNum').value:'',$('#tItem').value);
   if(tplMode){const c={...editing,item,brand:$('#tBrand').value,stage:$('#tStage').value,week:Number($('#tWeek2').value),days:Number($('#tDays').value)||0,note:$('#tNote').value.trim(),cycleRel:tplRel(editing)};formSnap=formState();openTplTask(null,{copy:c});return}
   const c={...editing,item,title:$('#tTitle').value.trim(),brand:$('#tBrand').value,stage:$('#tStage').value,month:$('#tMonth').value||ui.month,week:Number($('#tWeek').value)||1,cycle:$('#tCycle').value||$('#tMonth').value||ui.month,date:$('#tDate').value||'',days:Number($('#tDays').value)||0,note:$('#tNote').value.trim()};
-  formSnap=formState();openTask(null,{copy:c});
+  const sib=siblings(editing);
+  let mode='one';
+  if(sib.length){mode=await ask('Duplicate '+c.item+'?',`This content has ${sib.length+1} stages.`,[{label:'Cancel',value:null},{label:'Only this stage',value:'one'},{label:`All ${sib.length+1} stages`,value:'all',cls:'ink'}]);if(!mode)return}
+  if(mode==='one'){formSnap=formState();openTask(null,{copy:{...c,cid:cidOf()}});return}
+  /* Copy every stage as a new content, keeping each stage's week. Number moves to the next free one. */
+  const newItem=c.item;
+  const ncid=cidOf();const ops=[],writes=[];
+  [c,...sib].forEach(x=>{const n={...x,id:uid(),cid:ncid,item:newItem,title:c.title,brand:c.brand,cycle:c.cycle,date:c.date,done:false};delete n._copy;delete n._type;ops.push({kind:'task',id:n.id,prev:null});writes.push(n)});
+  formSnap=formState();$('#taskOv').classList.remove('show');
+  pushUndo('duplicate '+c.item+' (all stages)',ops);
+  writes.forEach(w=>persistTask(w,{noUndo:true}));
+  toast(`${newItem}: ${writes.length} stage(s) created`);
 };
 $('#addBtn').onclick=()=>ui.view==='template'?openTplTask(null):openTask(null);
 document.querySelectorAll('.ov').forEach(o=>o.addEventListener('click',e=>{if(e.target!==o)return;if(o.id==='taskOv')closeTask();else if(o.id==='askOv'){if(o._cancel)o._cancel()}else o.classList.remove('show')}));
@@ -1219,7 +1290,7 @@ $('#aGo').onclick=async()=>{
   if(allTasks().some(t=>t.month===to)){const r=await ask(monthLabel(to)+' already has tasks','Add the template on top of them?',[{label:'Cancel',value:null},{label:'Add on top',value:'go',cls:'ink'}]);if(r!=='go')return}
   $('#applyOv').classList.remove('show');
   /* "All brands" template tasks become one task per brand, days split evenly. */
-  const plan=[];src.forEach(t=>{const brands=t.brand==='all'?state.settings.brands.map(b=>b.id):[t.brand];const each=t.brand==='all'?halfRound(t.days/brands.length):t.days;brands.forEach(bid=>plan.push({id:uid(),item:t.item,brand:bid,stage:t.stage,owner:t.owner,days:each,note:t.note||'',month:to,week:t.week,cycle:addMonths(to,t.cycleRel),date:'',done:false}))});
+  const plan=[],cids={};src.forEach(t=>{const brands=t.brand==='all'?state.settings.brands.map(b=>b.id):[t.brand];const each=t.brand==='all'?halfRound(t.days/brands.length):t.days;brands.forEach(bid=>{const k=bid+'|'+t.item+'|'+tplRel(t);if(!cids[k])cids[k]=cidOf();plan.push({id:uid(),cid:cids[k],item:t.item,brand:bid,stage:t.stage,owner:t.owner,days:each,note:t.note||'',month:to,week:t.week,cycle:addMonths(to,t.cycleRel),date:'',done:false})})});
   let n=0;const made=[];
   for(const c of plan){state.tasks[c.id]=c;made.push(c.id);
     if(sb){if(!await sbWrite(()=>sb.from('sm_tasks').upsert(taskToRow(c))))break}n++;toast(`Creating ${n} / ${plan.length}`,1500)}
@@ -1280,8 +1351,8 @@ $('#copyBtn').onclick=async()=>{
   const src=allTasks().filter(t=>t.month===from);if(!src.length){toast('Nothing to copy in '+monthLabel(from));return}
   const [fy,fm]=from.split('-').map(Number),[ty,tm]=to.split('-').map(Number);const shift=(ty-fy)*12+(tm-fm);
   if(allTasks().some(t=>t.month===to)){const r=await ask(monthLabel(to)+' already has tasks','Add the copies on top of them?',[{label:'Cancel',value:null},{label:'Add on top',value:'go',cls:'ink'}]);if(r!=='go')return}
-  $('#copyBtn').disabled=true;let n=0;const made=[];
-  for(const t of src){const c={...t,id:uid(),month:to,cycle:addMonths(t.cycle||t.month,shift),date:t.date?shiftDate(t.date,shift):'',done:false};state.tasks[c.id]=c;made.push(c.id);
+  $('#copyBtn').disabled=true;let n=0;const made=[],cmap={};
+  for(const t of src){if(!cmap[t.cid])cmap[t.cid]=cidOf();const c={...t,id:uid(),cid:cmap[t.cid],month:to,cycle:addMonths(t.cycle||t.month,shift),date:t.date?shiftDate(t.date,shift):'',done:false};state.tasks[c.id]=c;made.push(c.id);
     if(sb){if(!await sbWrite(()=>sb.from('sm_tasks').upsert(taskToRow(c))))break}n++;toast(`Copying ${n} / ${src.length}`,1500)}
   if(!sb)saveLocal();
   pushUndo('copy to '+monthLabel(to),made.map(id=>({kind:'task',id,prev:null})));
