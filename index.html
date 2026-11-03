@@ -149,6 +149,8 @@ h1{font-family:var(--serif);font-size:24px;font-weight:700;letter-spacing:-0.01e
 .tg.d{font-weight:700}
 .tg.o{border-style:dashed;border-color:var(--dash);color:var(--dash)}
 .tk input[type=checkbox]{width:15px;height:15px;margin:0;accent-color:var(--accent);flex:none;cursor:pointer}
+.tk .htick{position:absolute;bottom:6px;right:6px;width:18px;height:18px;display:none;accent-color:#1F9A45;background:#fff;border-radius:4px;box-shadow:0 0 0 2px #fff}
+.tk:hover .htick{display:block}
 .logo{height:18px;width:auto;max-width:64px;flex:none;object-fit:contain;border-radius:4px;background:transparent}
 .logo.ini{width:18px;height:18px;border-radius:50%}
 .logo.ini{display:inline-flex;align-items:center;justify-content:center;font-size:9px;font-weight:800;color:#fff;border:0;letter-spacing:.02em}
@@ -770,6 +772,7 @@ function cardHtml(t,o){
   const b=brandOf(t.brand);const st=STAGES[stageIdx(t.stage)]||STAGES[0];
   const cls='tk '+itemType(t.item)+(outsourcedLook(t,o.tpl)?' out':'')+(t.done?' done':'');
   const cb=o.check?`<input type="checkbox" data-done="${t.id}" ${t.done?'checked':''} ${canWrite?'':'disabled'} aria-label="Mark done">`:'';
+  const hcb=!o.check&&!o.tpl&&canWrite?`<input type="checkbox" class="htick" data-done="${t.id}" ${t.done?'checked':''} title="${t.done?'Mark as to do':'Mark as done'}" aria-label="Mark done">`:'';
   const F=ui.fields;
   const tags=(o.tpl&&F.mo?relTag(t):'')+(F.days&&t.owner!=='outsource'&&t.days>0?`<span class="tg d">${t.days}d</span>`:'');
   const mo=!o.tpl&&F.mo&&t.cycle?' · '+esc(monthShort(t.cycle)):'';
@@ -780,7 +783,7 @@ function cardHtml(t,o){
   const sub=hasTitle?`<div class="tk-sub">${esc(lbl)}${mo}${rk}</div>`:((mo||rk)?`<div class="tk-sub">${(mo+rk).slice(3)}</div>`:'');
   const date=!o.tpl&&F.date&&t.date?`<div class="tk-date">${fmtDMY(t.date)}</div>`:'';
   const note=F.note&&t.note?`<div class="tk-ttl">${esc(t.note)}</div>`:'';
-  return `<div class="${cls}" draggable="${o.drag&&canWrite?'true':'false'}" data-id="${t.id}" ${o.tpl?'data-tpl="1"':''}><div class="tk-top">${cb}${logoHtml(b)}<span class="tk-ic">${t.done?ICON.check:ICON[st.id]}</span><span class="tk-name">${head}</span></div>${sub}${date}${note}${tags?`<div class="tk-tags">${tags}</div>`:''}</div>`;
+  return `<div class="${cls}" draggable="${o.drag&&canWrite?'true':'false'}" data-id="${t.id}" ${o.tpl?'data-tpl="1"':''}>${hcb}<div class="tk-top">${cb}${logoHtml(b)}<span class="tk-ic">${t.done?ICON.check:ICON[st.id]}</span><span class="tk-name">${head}</span></div>${sub}${date}${note}${tags?`<div class="tk-tags">${tags}</div>`:''}</div>`;
 }
 /* Hover card: the whole content with each stage's progress. */
 let popTimer=null;
