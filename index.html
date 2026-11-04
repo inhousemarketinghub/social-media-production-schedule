@@ -120,7 +120,7 @@ h1{font-family:var(--serif);font-size:24px;font-weight:700;letter-spacing:-0.01e
 .tk{--fill:var(--card);--line:var(--line2);--dash:var(--muted);position:relative;display:flex;flex-direction:column;gap:3px;padding:7px 9px;border-radius:10px;border:1.5px solid var(--line);background:var(--fill);color:var(--text);width:100%;min-width:0;text-align:left;font-size:12.5px;line-height:1.25;cursor:pointer;transition:transform .1s,box-shadow .1s;margin-bottom:6px}
 .mx .tk{margin-bottom:0}
 .tk[draggable="true"]{cursor:grab}
-.tk:hover{transform:translateY(-1px);box-shadow:var(--shadow)}
+.tk:hover{box-shadow:var(--shadow)}
 .tk.general{--fill:#C6F0C8;--line:#98DD9D;--dash:#1F9A45;color:#04322F}
 .tk.reels{--fill:#B3EBF2;--line:#86D4E0;--dash:#0B8FAB;color:#04322F}
 .tk.post{--fill:#F8B9D4;--line:#EC9BC0;--dash:#D4347A;color:#04322F}
@@ -149,8 +149,9 @@ h1{font-family:var(--serif);font-size:24px;font-weight:700;letter-spacing:-0.01e
 .tg.d{font-weight:700}
 .tg.o{border-style:dashed;border-color:var(--dash);color:var(--dash)}
 .tk input[type=checkbox]{width:15px;height:15px;margin:0;accent-color:var(--accent);flex:none;cursor:pointer}
-.tk .htick{position:absolute;bottom:6px;right:6px;width:18px;height:18px;display:none;accent-color:#1F9A45;background:#fff;border-radius:4px;box-shadow:0 0 0 2px #fff}
-.tk:hover .htick{display:block}
+.tk .htick{position:absolute;bottom:0;right:0;width:30px;height:30px;display:none;align-items:center;justify-content:center;cursor:pointer;z-index:3}
+.tk .htick input{width:20px;height:20px;margin:0;accent-color:#1F9A45;background:#fff;border-radius:4px;box-shadow:0 0 0 2px #fff;cursor:pointer}
+.tk:hover .htick{display:inline-flex}
 .logo{height:18px;width:auto;max-width:64px;flex:none;object-fit:contain;border-radius:4px;background:transparent}
 .logo.ini{width:18px;height:18px;border-radius:50%}
 .logo.ini{display:inline-flex;align-items:center;justify-content:center;font-size:9px;font-weight:800;color:#fff;border:0;letter-spacing:.02em}
@@ -302,7 +303,7 @@ table.cap{border-collapse:separate;border-spacing:0;width:100%;min-width:760px}
 .tl-st svg{width:12px;height:12px;flex:none}
 .tl-wk b{font-weight:700}
 .tl-meta{color:var(--muted);font-size:11.5px;white-space:nowrap;text-align:right}
-.tk.kin{box-shadow:0 0 0 3px var(--today-line);transform:translateY(-1px)}
+.tk.kin{box-shadow:0 0 0 3px var(--today-line)}
 .pop{position:fixed;z-index:65;display:none;width:300px;max-width:calc(100vw - 24px);background:var(--card);border:1px solid var(--line2);border-radius:12px;padding:12px 14px;box-shadow:0 8px 28px rgba(4,50,47,.18);pointer-events:none;font-size:12.5px}
 .pop.show{display:block}
 .pop h4{margin:0 0 2px;font-size:13.5px;font-weight:700}
@@ -772,7 +773,7 @@ function cardHtml(t,o){
   const b=brandOf(t.brand);const st=STAGES[stageIdx(t.stage)]||STAGES[0];
   const cls='tk '+itemType(t.item)+(outsourcedLook(t,o.tpl)?' out':'')+(t.done?' done':'');
   const cb=o.check?`<input type="checkbox" data-done="${t.id}" ${t.done?'checked':''} ${canWrite?'':'disabled'} aria-label="Mark done">`:'';
-  const hcb=!o.check&&!o.tpl&&canWrite?`<input type="checkbox" class="htick" data-done="${t.id}" ${t.done?'checked':''} title="${t.done?'Mark as to do':'Mark as done'}" aria-label="Mark done">`:'';
+  const hcb=!o.check&&!o.tpl&&canWrite?`<label class="htick" draggable="false" title="${t.done?'Mark as to do':'Mark as done'}"><input type="checkbox" data-done="${t.id}" ${t.done?'checked':''} aria-label="Mark done"></label>`:'';
   const F=ui.fields;
   const tags=(o.tpl&&F.mo?relTag(t):'')+(F.days&&t.owner!=='outsource'&&t.days>0?`<span class="tg d">${t.days}d</span>`:'');
   const mo=!o.tpl&&F.mo&&t.cycle?' · '+esc(monthShort(t.cycle)):'';
@@ -816,7 +817,8 @@ function bindTasks(){
   document.querySelectorAll('[data-add-m]').forEach(b=>b.onclick=e=>{e.stopPropagation();const pre={week:Number(b.dataset.addW),stage:b.dataset.addS||''};if(b.dataset.addM==='tpl')openTplTask(null,{preset:pre});else openTask(null,{preset:{...pre,month:b.dataset.addM}})});
   document.querySelectorAll('[data-done]').forEach(cb=>cb.onchange=()=>persistTask({...state.tasks[cb.dataset.done],done:cb.checked},{label:(cb.checked?'tick ':'untick ')+state.tasks[cb.dataset.done].item}));
   document.querySelectorAll('.tk[draggable="true"]').forEach(c=>{
-    c.addEventListener('dragstart',e=>{const t=c.dataset.tpl?state.template.tasks.find(x=>x.id===c.dataset.id):state.tasks[c.dataset.id];dragStage=t?t.stage:null;e.dataTransfer.setData('text/plain',JSON.stringify({id:c.dataset.id,tpl:!!c.dataset.tpl}));e.dataTransfer.effectAllowed='move';c.classList.add('dragging')});
+    c.addEventListener('mousedown',e=>{if(e.target.closest('.htick'))e.stopPropagation()});
+    c.addEventListener('dragstart',e=>{if(e.target.closest('.htick')){e.preventDefault();return}const t=c.dataset.tpl?state.template.tasks.find(x=>x.id===c.dataset.id):state.tasks[c.dataset.id];dragStage=t?t.stage:null;e.dataTransfer.setData('text/plain',JSON.stringify({id:c.dataset.id,tpl:!!c.dataset.tpl}));e.dataTransfer.effectAllowed='move';c.classList.add('dragging')});
     c.addEventListener('dragend',()=>{c.classList.remove('dragging');dragStage=null});
   });
   document.querySelectorAll('.drop').forEach(td=>{
