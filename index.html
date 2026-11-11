@@ -299,6 +299,17 @@ table.cap{border-collapse:separate;border-spacing:0;width:100%;min-width:760px}
 .tl-ck{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--line2);display:inline-flex;align-items:center;justify-content:center;flex:none}
 .tl-ck svg{width:10px;height:10px}
 .tl-row.done .tl-ck{background:#1F9A45;border-color:#1F9A45;color:#fff}
+.tl-ck.half,.pop .st .ck.half{border-color:#1F9A45;background:linear-gradient(90deg,#1F9A45 50%,transparent 50%)}
+.tl-ck.click{position:relative;cursor:pointer;width:18px;height:18px;transition:box-shadow .1s}
+.tl-ck.click::after{content:'';position:absolute;inset:-7px}
+.tl-ck.click:hover{border-color:#1F9A45;box-shadow:0 0 0 3px rgba(31,154,69,.18)}
+.tl-row .tl-sub{display:block;font-size:10.5px;font-weight:600;color:#8A6400}
+.stamps{display:grid;gap:3px}
+.stamp{display:grid;grid-template-columns:56px 1fr;gap:8px;font-size:12px;color:var(--faint)}
+.stamp b{font-weight:700;color:var(--muted)}
+.stamp.on span{color:#1F9A45;font-weight:600}
+.tg.ap{background:#FFF4C2 !important;border-color:#E3B321 !important;color:#7A5800;font-weight:700}
+.legend .half-k{display:inline-block;width:12px;height:12px;border-radius:50%;border:1.5px solid #1F9A45;background:linear-gradient(90deg,#1F9A45 50%,transparent 50%)}
 .tl-row.done .tl-st{text-decoration:line-through;opacity:.6}
 .tl-st svg{width:12px;height:12px;flex:none}
 .tl-wk b{font-weight:700}
@@ -313,6 +324,8 @@ table.cap{border-collapse:separate;border-spacing:0;width:100%;min-width:760px}
 .pop .st .ck svg{width:10px;height:10px}
 .pop .st.done .ck{background:#1F9A45;border-color:#1F9A45;color:#fff}
 .pop .st.done .nm{text-decoration:line-through;opacity:.6}
+.pop .st .ts{grid-column:2/-1;font-size:11px;font-weight:600;color:#1F9A45;margin-top:-1px}
+.pop .st .wk .warn{color:#8A6400;font-weight:600}
 .pop .st .nm{font-weight:700}
 .pop .st .wk{color:var(--muted)}
 .pop .st .mt{color:var(--muted);font-size:11px;white-space:nowrap}
@@ -438,7 +451,8 @@ table.cap{border-collapse:separate;border-spacing:0;width:100%;min-width:760px}
     <div class="f" id="rowWeek"><label>Week</label><div class="two"><input type="month" id="tMonth"><select id="tWeek"></select></div></div>
     <div class="f" id="rowTplWeek"><label>Week</label><select id="tWeek2"><option value="1">W1 (1st week)</option><option value="2">W2 (2nd week)</option><option value="3">W3 (3rd week)</option><option value="4">W4 (4th week)</option></select></div>
     <div class="f" id="rowDays"><label>Est. days</label><input type="number" id="tDays" min="0" step="0.5" placeholder="0"></div>
-    <div class="f" id="rowDone"><label>Status</label><div class="radio" id="tDone"><button data-v="0">To do</button><button data-v="1">Done</button></div></div>
+    <div class="f" id="rowDone"><label>Status</label><div class="radio" id="tDone"><button data-v="0">To do</button><button data-v="s">Shot</button><button data-v="1">Done</button></div></div>
+    <div class="f" id="rowStamp" style="display:none;align-items:start"><label style="padding-top:1px">Completed at</label><div class="stamps" id="tStamp"></div></div>
     <div class="f"><label>Note</label><textarea id="tNote" placeholder="Optional"></textarea></div>
     <div class="mfoot">
       <div class="l"><button class="btn danger" id="tDelete">Delete</button><button class="btn" id="tDup" title="Make a copy of this task">Duplicate</button></div>
@@ -678,8 +692,25 @@ async function redo(){
 const SB_URL='https://annzpzubmtrzmejgbqjk.supabase.co';
 const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFubnpwenVibXRyem1lamdicWprIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE1MDYzMjEsImV4cCI6MjEwNzA4MjMyMX0.tAlDGS_Cpf3_RH_EQ4raG9KyZLY1ADyujq3mkLaOzyk';
 let sb=null,session=null;
-function rowToTask(r){return {id:r.id,cid:r.content_id||('c_'+r.id),month:r.month,week:Number(r.week),stage:r.stage,brand:r.brand||'',item:r.item,title:r.title||'',owner:r.owner,days:Number(r.days)||0,cycle:r.cycle||r.month,date:r.post_date||'',note:r.note||'',done:!!r.done}}
-function taskToRow(t){return {id:t.id,content_id:t.cid||('c_'+t.id),month:t.month,week:Number(t.week),stage:t.stage,brand:t.brand||'',item:t.item,title:t.title||'',owner:t.owner,days:Number(t.days)||0,cycle:t.cycle||t.month,post_date:t.date||null,note:t.note||'',done:!!t.done,updated_at:new Date().toISOString()}}
+function rowToTask(r){return {id:r.id,cid:r.content_id||('c_'+r.id),month:r.month,week:Number(r.week),stage:r.stage,brand:r.brand||'',item:r.item,title:r.title||'',owner:r.owner,days:Number(r.days)||0,cycle:r.cycle||r.month,date:r.post_date||'',note:r.note||'',done:!!r.done,shot:!!r.shot||(r.stage==='shoot'&&!!r.done),doneAt:r.done_at||'',shotAt:r.shot_at||''}}
+/* The shot / shot_at / done_at columns (Shooting done but asset not passed yet, and when each status was set) are only written once the database has them. */
+let hasShotCol=false;
+function taskToRow(t){const r={id:t.id,content_id:t.cid||('c_'+t.id),month:t.month,week:Number(t.week),stage:t.stage,brand:t.brand||'',item:t.item,title:t.title||'',owner:t.owner,days:Number(t.days)||0,cycle:t.cycle||t.month,post_date:t.date||null,note:t.note||'',done:!!t.done,updated_at:new Date().toISOString()};if(hasShotCol){r.shot=!!t.shot;r.shot_at=t.shotAt||null;r.done_at=t.doneAt||null}return r}
+/* Shooting has three states: 0 to shoot, 's' shot but asset not passed, 1 asset passed (done). Other stages: 0 or 1. */
+function stState(t){return t.done?1:(t.stage==='shoot'&&t.shot?'s':0)}
+function nextState(t){const s=stState(t);if(t.stage!=='shoot')return s?0:1;return s===0?'s':s==='s'?1:0}
+/* Every status change stamps the date and time it happened: shotAt when it was shot, doneAt when it was finished (asset passed, for Shooting).
+   A status that was already set keeps its old stamp. Going back clears it. */
+function withState(t,s){
+  const now=new Date().toISOString();const o={...t,done:s===1};
+  o.doneAt=s===1?(t.done?(t.doneAt||''):now):'';
+  if(t.stage==='shoot'){const was=!!t.shot||!!t.done;o.shot=s!==0;o.shotAt=s===0?'':(was?(t.shotAt||''):now)}
+  else{delete o.shot;delete o.shotAt}
+  return o}
+function fmtStamp(iso){const d=new Date(iso);if(!iso||isNaN(d))return '';const p=n=>String(n).padStart(2,'0');let hh=d.getHours();const ap=hh<12?'am':'pm';hh=hh%12||12;return `${p(d.getDate())}-${p(d.getMonth()+1)}-${d.getFullYear()} · ${hh}:${p(d.getMinutes())} ${ap}`}
+const NO_STAMPS={done:false,shot:false,doneAt:'',shotAt:''};
+function stateLabel(t,s){if(t.stage==='shoot')return s===1?'asset passed':s==='s'?'shot, asset pending':'to shoot';return s?'done':'to do'}
+function ckHtml(s){return s===1?ICON.check:''}
 async function sbWrite(fn){
   if(!sb)return false;
   const {error}=await fn();
@@ -734,6 +765,7 @@ async function loadAll(){
   canWrite=me.role!=='viewer';mode='live';setSync();
   const [{data:rows,error:e1},{data:meta,error:e2}]=await Promise.all([sb.from('sm_tasks').select('*'),sb.from('sm_meta').select('key,value')]);
   if(e1||e2){toast('Could not load data. Reload the page.');return}
+  hasShotCol=!!(rows&&rows.length&&('shot' in rows[0])&&('shot_at' in rows[0])&&('done_at' in rows[0]));
   const next={};(rows||[]).forEach(r=>{next[r.id]=rowToTask(r)});state.tasks=next;
   (meta||[]).forEach(m=>{if(m.key==='settings')state.settings={...DEFAULT_SETTINGS,...m.value};if(m.key==='template')state.template={tasks:(m.value&&m.value.tasks)||[]}});
   render();
@@ -772,10 +804,12 @@ $('#gEmail').addEventListener('keydown',e=>{if(e.key==='Enter')$('#gSend').click
 function cardHtml(t,o){
   const b=brandOf(t.brand);const st=STAGES[stageIdx(t.stage)]||STAGES[0];
   const cls='tk '+itemType(t.item)+(outsourcedLook(t,o.tpl)?' out':'')+(t.done?' done':'');
-  const cb=o.check?`<input type="checkbox" data-done="${t.id}" ${t.done?'checked':''} ${canWrite?'':'disabled'} aria-label="Mark done">`:'';
-  const hcb=!o.check&&!o.tpl&&canWrite?`<label class="htick" draggable="false" title="${t.done?'Mark as to do':'Mark as done'}"><input type="checkbox" data-done="${t.id}" ${t.done?'checked':''} aria-label="Mark done"></label>`:'';
+  const s=o.tpl?0:stState(t);const half=s==='s'?'data-half="1"':'';
+  const tickTip=t.stage==='shoot'?(s===0?'Mark as shot':s==='s'?'Mark asset as passed':'Mark as to shoot'):(t.done?'Mark as to do':'Mark as done');
+  const cb=o.check?`<input type="checkbox" data-done="${t.id}" ${half} title="${tickTip}" ${t.done?'checked':''} ${canWrite?'':'disabled'} aria-label="${tickTip}">`:'';
+  const hcb=!o.check&&!o.tpl&&canWrite?`<label class="htick" draggable="false" title="${tickTip}"><input type="checkbox" data-done="${t.id}" ${half} ${t.done?'checked':''} aria-label="${tickTip}"></label>`:'';
   const F=ui.fields;
-  const tags=(o.tpl&&F.mo?relTag(t):'')+(F.days&&t.owner!=='outsource'&&t.days>0?`<span class="tg d">${t.days}d</span>`:'');
+  const tags=(s==='s'?'<span class="tg ap">Shot · asset pending</span>':'')+(o.tpl&&F.mo?relTag(t):'')+(F.days&&t.owner!=='outsource'&&t.days>0?`<span class="tg d">${t.days}d</span>`:'');
   const mo=!o.tpl&&F.mo&&t.cycle?' · '+esc(monthShort(t.cycle)):'';
   const hasTitle=F.title&&t.title;
   const lbl=o.tpl?t.item:typeLabel(t.item);
@@ -797,7 +831,12 @@ function showPop(el){
     const key=x=>tpl?[x.week,stageIdx(x.stage)]:[x.month,x.week,stageIdx(x.stage)];
     all.sort((a,b)=>{const ka=key(a),kb=key(b);for(let i=0;i<ka.length;i++){if(ka[i]<kb[i])return -1;if(ka[i]>kb[i])return 1}return 0});
     const b=brandOf(t.brand);const done=all.filter(x=>x.done).length;
-    const rows=all.map(x=>{const st=STAGES[stageIdx(x.stage)]||STAGES[0];const wk=tpl?`W${x.week}`:`${monthShort(x.month)} W${x.week} · ${weekRange(x.month,x.week)}`;const meta=[(x.stage==='shoot'||x.stage==='post')?'':(x.owner==='outsource'?'Outsource':'Self'),x.owner!=='outsource'&&x.days>0?x.days+'d':'',!tpl&&x.stage==='post'&&x.date?fmtDMY(x.date):''].filter(Boolean).join(' · ');return `<div class="st ${x.done?'done':''} ${x.id===t.id?'cur':''}"><span class="ck">${x.done?ICON.check:''}</span><span class="nm">${esc(st.short)}</span><span class="wk">${wk}</span><span class="mt">${esc(meta)}</span></div>`}).join('');
+    const rows=all.map(x=>{const st=STAGES[stageIdx(x.stage)]||STAGES[0];const s=tpl?0:stState(x);const wk=tpl?`W${x.week}`:`${monthShort(x.month)} W${x.week} · ${weekRange(x.month,x.week)}`;
+      const meta=esc([(x.stage==='shoot'||x.stage==='post')?'':(x.owner==='outsource'?'Outsource':'Self'),x.owner!=='outsource'&&x.days>0?x.days+'d':'',!tpl&&x.stage==='post'&&x.date?fmtDMY(x.date):''].filter(Boolean).join(' · '));
+      const row=(on,nm,mid,mt,ts)=>`<div class="st ${on?'done':''} ${x.id===t.id?'cur':''}"><span class="ck">${on?ICON.check:''}</span><span class="nm">${nm}</span><span class="wk">${mid}</span><span class="mt">${mt}</span>${ts?`<span class="ts">${esc(ts)}</span>`:''}</div>`;
+      const at=(lbl,iso)=>fmtStamp(iso)?lbl+' '+fmtStamp(iso):'';
+      if(x.stage==='shoot'&&!tpl)return row(s!==0,'Shoot',wk,meta,s!==0?at('Shot',x.shotAt):'')+row(s===1,'Asset',s===1?'Passed':`<span class="${s==='s'?'warn':''}">Not passed yet</span>`,'',s===1?at('Passed',x.doneAt):'');
+      return row(s===1,esc(st.short),wk,meta,s===1?at('Done',x.doneAt):'')}).join('');
     $('#pop').innerHTML=`<h4>${esc(t.title||t.item)}</h4><div class="sub">${esc(tpl?t.item:typeLabel(t.item))} · ${esc(b.name)}${!tpl&&t.cycle?' · '+monthShort(t.cycle)+' batch':''}${t.note?' · '+esc(t.note):''}</div>${rows}${tpl?'':`<div class="prog">${done} of ${all.length} stage(s) done</div>`}`;
     const r=el.getBoundingClientRect();const pop=$('#pop');pop.classList.add('show');
     const pw=pop.offsetWidth,ph=pop.offsetHeight;
@@ -815,7 +854,12 @@ function bindTasks(){
     el.addEventListener('dragstart',hidePop);
   });
   document.querySelectorAll('[data-add-m]').forEach(b=>b.onclick=e=>{e.stopPropagation();const pre={week:Number(b.dataset.addW),stage:b.dataset.addS||''};if(b.dataset.addM==='tpl')openTplTask(null,{preset:pre});else openTask(null,{preset:{...pre,month:b.dataset.addM}})});
-  document.querySelectorAll('[data-done]').forEach(cb=>cb.onchange=()=>persistTask({...state.tasks[cb.dataset.done],done:cb.checked},{label:(cb.checked?'tick ':'untick ')+state.tasks[cb.dataset.done].item}));
+  document.querySelectorAll('[data-done]').forEach(cb=>{
+    if(cb.dataset.half)cb.indeterminate=true;
+    cb.onchange=()=>{const t=state.tasks[cb.dataset.done];if(!t)return;const s=nextState(t);
+      persistTask(withState(t,s),{label:(t.title||t.item)+' '+stateLabel(t,s)});
+      if(t.stage==='shoot')toast(`${t.title||t.item}: ${stateLabel(t,s)}`)};
+  });
   document.querySelectorAll('.tk[draggable="true"]').forEach(c=>{
     c.addEventListener('mousedown',e=>{if(e.target.closest('.htick'))e.stopPropagation()});
     c.addEventListener('dragstart',e=>{if(e.target.closest('.htick')){e.preventDefault();return}const t=c.dataset.tpl?state.template.tasks.find(x=>x.id===c.dataset.id):state.tasks[c.dataset.id];dragStage=t?t.stage:null;e.dataTransfer.setData('text/plain',JSON.stringify({id:c.dataset.id,tpl:!!c.dataset.tpl}));e.dataTransfer.effectAllowed='move';c.classList.add('dragging')});
@@ -870,7 +914,7 @@ function renderFilters(){
 }
 function renderLegend(){
   const items=state.settings.brands.map(b=>`<span class="k">${logoHtml(b)}${esc(b.name)}</span>`).join('');
-  $('#legend').innerHTML=items+`<span class="k"><span class="box reels"></span>Reels</span><span class="k"><span class="box post"></span>Post</span><span class="k"><span class="box general" style="background:#C6F0C8;border-color:#98DD9D"></span>General</span><span class="k"><span class="box"></span>Solid = Self</span><span class="k"><span class="box dash"></span>Dashed = Outsource</span><span class="k"><span class="box today"></span>Current week</span><span class="k">Click a card to edit</span>`;
+  $('#legend').innerHTML=items+`<span class="k"><span class="box reels"></span>Reels</span><span class="k"><span class="box post"></span>Post</span><span class="k"><span class="box general" style="background:#C6F0C8;border-color:#98DD9D"></span>General</span><span class="k"><span class="box"></span>Solid = Self</span><span class="k"><span class="box dash"></span>Dashed = Outsource</span><span class="k"><span class="box today"></span>Current week</span><span class="k"><span class="half-k"></span>Shot, asset not passed yet</span><span class="k">Click a card to edit</span>`;
 }
 
 /* ---------- schedule (real months) ---------- */
@@ -1082,6 +1126,8 @@ document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{ui.view=b.dataset.vi
 
 /* ================= task modal ================= */
 let editing=null,tplMode=false,stageSel=new Set(),formSnap='';
+/* Done ticks set on other stages in the editor: id -> 0 | 's' | 1. Written on Save, like every other field. */
+let sibState={};
 const STAGE_DEFAULT_DAYS={pre:0,design:0.5,shoot:0.5,edit:1,post:0};
 function setRows(tpl){['#rowWeek','#rowCycle','#rowDate','#rowDone','#rowTitle'].forEach(r=>$(r).style.display=tpl?'none':'');['#rowTplWeek','#rowCycleRel'].forEach(r=>$(r).style.display=tpl?'':'none')}
 function fillWeekOptions(){const ym=$('#tMonth').value||ui.month;const n=weeksIn(ym)||4;const cur=Number($('#tWeek').value)||1;$('#tWeek').innerHTML=Array.from({length:n},(_,i)=>`<option value="${i+1}">W${i+1} (${weekRange(ym,i+1)})</option>`).join('');$('#tWeek').value=Math.min(cur,n)}
@@ -1116,13 +1162,14 @@ function fillCommon(){
 /* Shooting and Posting are always done by the Specialist. Outsourced work has no estimated days. */
 function refreshRows(){
   const st=$('#tStage').value;const solo=st==='shoot'||st==='post';
-  if(solo&&editing.owner!=='personal'){editing.owner='personal';syncRadios()}
+  if(solo&&editing.owner!=='personal'){editing.owner='personal'}
+  syncRadios();
   $('#rowOwner').style.display=solo?'none':'';
   $('#rowDays').style.display=editing.owner==='outsource'?'none':'';
   renderStagesList();
 }
 function openTplTask(id,o={}){
-  tplMode=true;setRows(true);
+  tplMode=true;setRows(true);sibState={};
   const ex=id?state.template.tasks.find(t=>t.id===id):null;
   if(o.copy)editing={...o.copy,id:uid()};
   else if(ex)editing={...ex};
@@ -1134,10 +1181,10 @@ function openTplTask(id,o={}){
 }
 function openTask(id,o={}){
   tplMode=false;setRows(false);
-  if(o.copy)editing={...o.copy,id:uid(),cid:o.copy.cid||cidOf(),done:false,_copy:true};
+  if(o.copy)editing={...o.copy,id:uid(),cid:o.copy.cid||cidOf(),...NO_STAMPS,_copy:true};
   else if(id)editing={...state.tasks[id]};
   else{const p={...presetFromFilters(),...(o.preset||{})};const m=p.month||ui.month;editing={id:uid(),cid:cidOf(),item:'',_type:p.type||'reels',brand:p.brand||state.settings.brands[0]?.id||'',stage:p.stage||'design',owner:p.owner||'personal',month:m,week:p.week||(m===CUR_YM?CUR_W:1),cycle:p.cycle||m,date:'',days:0,note:'',done:false}}
-  stageSel=new Set([editing.stage,...(editing._copy?[]:siblings(editing)).map(x=>x.stage)]);
+  stageSel=new Set([editing.stage,...(editing._copy?[]:siblings(editing)).map(x=>x.stage)]);sibState={};
   $('#taskTitle').textContent=o.copy?'New task (copy)':id?'Edit task':'New task';
   $('#tMonth').value=editing.month;fillWeekOptions();$('#tWeek').value=editing.week;$('#tCycle').value=editing.cycle||editing.month;$('#tDate').value=editing.date||'';$('#tTitle').value=editing.title||'';
   $('#tDelete').style.display=id?'':'none';$('#tDup').style.display=id?'':'none';
@@ -1147,7 +1194,7 @@ function openTask(id,o={}){
 function renderStageToggles(){renderStagesList()}
 function renderTimeline(){renderStagesList()}
 function renderStagesList(){
-  const cur=$('#tStage').value||editing.stage;stageSel.add(cur);
+  const cur=$('#tStage').value||editing.stage;stageSel.add(cur);renderStamps();
   const sec=$('#secStage');sec.textContent='This stage · '+(STAGES[stageIdx(cur)]||STAGES[0]).name;
   const b=$('#tBrand').value;const canToggle=!tplMode&&b&&b!=='all';
   const kin=tplMode?(editing._copy?[]:tplSiblings(editing)):(editing._copy?[]:siblings(editing));
@@ -1156,30 +1203,61 @@ function renderStagesList(){
   $('#secStages').style.display=(canToggle||kin.length)?'':'none';$('#tTimeline').style.display=(canToggle||kin.length)?'':'none';
   if(!canToggle&&!kin.length)return;
   let doneN=0,n=0;
+  const eff=x=>x===editing?stState({...editing,stage:cur}):(x.id in sibState?sibState[x.id]:stState(x));
   $('#tTimeline').innerHTML=STAGES.map(st=>{
     const t=all.find(x=>x.stage===st.id);const on=stageSel.has(st.id)||!!t;const isCur=st.id===cur;
-    if(t){n++;if(t.done)doneN++}
+    const s=t&&!tplMode?eff(t):0;
+    if(t){n++;if(s===1)doneN++}
+    const canCk=!tplMode&&canWrite&&!!t;
+    const ckTip=st.id==='shoot'?(s===0?'Click: shot':s==='s'?'Click: asset passed':'Click: back to to do'):(s?'Click: back to to do':'Click: mark done');
+    const ck=`<span class="tl-ck ${s==='s'?'half':''} ${canCk?'click':''}" ${canCk?`data-ck="${t===editing?'cur':t.id}" role="button" tabindex="0" title="${ckTip}" aria-label="${ckTip}"`:''}>${ckHtml(s)}</span>`;
     const wk=t?(tplMode?`<b>W${t.week}</b> · ${WEEK_DAYS[t.week]||''}`:`<b>${monthShort(t.month)} W${t.week}</b> · ${weekRange(t.month,t.week)}`):(on?'new, same week':'');
-    const meta=t?[(t.stage==='shoot'||t.stage==='post')?'':(t.owner==='outsource'?'Outsource':'Self'),t.owner!=='outsource'&&t.days>0?t.days+'d':'',!tplMode&&t.stage==='post'&&t.date?fmtDMY(t.date):''].filter(Boolean).join(' · '):'';
+    const meta=t?[s==='s'?'Shot, asset pending':'',(t.stage==='shoot'||t.stage==='post')?'':(t.owner==='outsource'?'Outsource':'Self'),t.owner!=='outsource'&&t.days>0?t.days+'d':'',!tplMode&&t.stage==='post'&&t.date?fmtDMY(t.date):''].filter(Boolean).join(' · '):'';
     const sw=canToggle?`<label class="sw sm ${isCur?'lock':''}"><input type="checkbox" data-st="${st.id}" ${on?'checked':''} ${isCur?'disabled':''}><span class="track"></span></label>`:'<span></span>';
     const open=t&&!isCur&&!isNew;
-    return `<div class="tl-row ${isCur?'cur':''} ${t&&t.done?'done':''} ${on?'':'off'}" ${open?`data-tl="${t.id}" role="button" tabindex="0"`:''}>${sw}<span class="tl-ck">${t&&t.done?ICON.check:''}</span><span class="tl-st">${ICON[st.id]}${esc(st.short)}</span><span class="tl-wk">${wk}</span><span class="tl-meta">${esc(meta)}</span></div>`}).join('')+(!tplMode&&n?`<div class="hint">${doneN} of ${n} stage(s) done</div>`:'');
+    return `<div class="tl-row ${isCur?'cur':''} ${s===1?'done':''} ${on?'':'off'}" ${open?`data-tl="${t.id}" role="button" tabindex="0"`:''}>${sw}${ck}<span class="tl-st">${ICON[st.id]}${esc(st.short)}</span><span class="tl-wk">${wk}</span><span class="tl-meta">${esc(meta)}</span></div>`}).join('')+(!tplMode&&n?`<div class="hint">${doneN} of ${n} stage(s) done</div>`:'');
   $('#tTimeline').querySelectorAll('input[data-st]').forEach(i=>i.onchange=e=>{if(e.target.checked)stageSel.add(i.dataset.st);else stageSel.delete(i.dataset.st);renderStagesList()});
-  $('#tTimeline').querySelectorAll('[data-tl]').forEach(r=>{r.onclick=async e=>{if(e.target.closest('.sw'))return;const go=r.dataset.tl;const wasTpl=tplMode;await closeTask();if($('#taskOv').classList.contains('show'))return;wasTpl?openTplTask(go):openTask(go)}});
+  $('#tTimeline').querySelectorAll('[data-ck]').forEach(c=>{
+    const go=e=>{e.stopPropagation();e.preventDefault();const id=c.dataset.ck;
+      if(id==='cur'){setEditingState(nextState({...editing,stage:cur}));return}
+      else{const x=kin.find(k=>k.id===id);if(!x)return;const cs=id in sibState?sibState[id]:stState(x);const ns=nextState(withState(x,cs));if(ns===stState(x))delete sibState[id];else sibState[id]=ns}
+      renderStagesList()};
+    c.onclick=go;c.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')go(e)};
+  });
+  $('#tTimeline').querySelectorAll('[data-tl]').forEach(r=>{r.onclick=async e=>{if(e.target.closest('.sw')||e.target.closest('.tl-ck'))return;const go=r.dataset.tl;const wasTpl=tplMode;await closeTask();if($('#taskOv').classList.contains('show'))return;wasTpl?openTplTask(go):openTask(go)}});
 }
 function syncRadios(){
   $('#tOwner').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===editing.owner));
-  $('#tDone').querySelectorAll('button').forEach(b=>b.classList.toggle('on',(b.dataset.v==='1')===!!editing.done));
+  const isShoot=$('#tStage').value==='shoot';const cs=stState({...editing,stage:$('#tStage').value});
+  $('#tDone').querySelectorAll('button').forEach(b=>{
+    if(b.dataset.v==='s')b.style.display=isShoot?'':'none';
+    if(b.dataset.v==='1')b.textContent=isShoot?'Asset passed':'Done';
+    b.classList.toggle('on',b.dataset.v===String(cs));
+  });
+  renderStamps();
   $('#tCycleRel').querySelectorAll('button').forEach(b=>b.classList.toggle('on',Number(b.dataset.v)===tplRel(editing)));
 }
-function formState(){return JSON.stringify([['#tType','#tNum','#tItem','#tTitle','#tBrand','#tStage','#tMonth','#tWeek','#tCycle','#tDate','#tWeek2','#tDays','#tNote'].map(x=>$(x).value),editing?editing.owner:'',editing?!!editing.done:false,editing?tplRel(editing):0,[...stageSel].sort()])}
+function formState(){return JSON.stringify([['#tType','#tNum','#tItem','#tTitle','#tBrand','#tStage','#tMonth','#tWeek','#tCycle','#tDate','#tWeek2','#tDays','#tNote'].map(x=>$(x).value),editing?editing.owner:'',editing?!!editing.done:false,editing?!!editing.shot:false,editing?tplRel(editing):0,[...stageSel].sort(),sibState])}
 async function closeTask(){
   if(!$('#taskOv').classList.contains('show'))return;
   if(formState()!==formSnap){const r=await ask('Discard changes?','This task has changes that are not saved yet.',[{label:'Keep editing',value:'keep'},{label:'Discard',value:'discard',cls:'danger'}]);if(r!=='discard')return}
   $('#taskOv').classList.remove('show');
 }
 $('#tOwner').querySelectorAll('button').forEach(b=>b.onclick=()=>{editing.owner=b.dataset.v;syncRadios();refreshRows()});
-$('#tDone').querySelectorAll('button').forEach(b=>b.onclick=()=>{editing.done=b.dataset.v==='1';syncRadios()});
+/* Completed at: when every stage of this content was finished, whichever stage is open. Ticks not saved yet are included. */
+function renderStamps(){
+  const rs=$('#rowStamp');if(!rs)return;
+  if(tplMode||!editing){rs.style.display='none';return}
+  const cur=$('#tStage').value||editing.stage;
+  const kin=(editing._copy?[]:siblings(editing)).filter(x=>x.stage!==cur&&stageSel.has(x.stage)).map(x=>x.id in sibState?withState(x,sibState[x.id]):x);
+  const all=[{...editing,stage:cur},...kin].sort((a,b)=>stageIdx(a.stage)-stageIdx(b.stage));
+  const line=(nm,on,lbl,iso)=>`<div class="stamp ${on?'on':''}"><b>${esc(nm)}</b><span>${on?esc(lbl+' '+(fmtStamp(iso)||'· time not recorded')):'Not yet'}</span></div>`;
+  $('#tStamp').innerHTML=all.map(x=>{const s=stState(x);const st=STAGES[stageIdx(x.stage)]||STAGES[0];
+    return x.stage==='shoot'?line('Shoot',s!==0,'Shot',x.shotAt)+line('Asset',s===1,'Passed',x.doneAt):line(st.short,s===1,'Done',x.doneAt)}).join('');
+  rs.style.display='';
+}
+function setEditingState(s){const ns=withState({...editing,stage:$('#tStage').value},s);['done','shot','doneAt','shotAt'].forEach(k=>{if(k in ns)editing[k]=ns[k];else delete editing[k]});syncRadios();renderStagesList()}
+$('#tDone').querySelectorAll('button').forEach(b=>b.onclick=()=>{const v=b.dataset.v;setEditingState(v==='1'?1:v==='s'?'s':0)});
 $('#tCycleRel').querySelectorAll('button').forEach(b=>b.onclick=()=>{editing.cycleRel=Number(b.dataset.v);delete editing.cycleNext;syncRadios()});
 $('#tStage').addEventListener('change',()=>{refreshRows();dateToWeek()});
 $('#tType').addEventListener('change',()=>syncItemFields(true));
@@ -1228,6 +1306,8 @@ $('#tSave').onclick=async()=>{
   if(!$('#tMonth').value){toast('Pick a month');return}
   const t={...editing,item,title:$('#tTitle').value.trim(),brand:$('#tBrand').value,stage:$('#tStage').value,month:$('#tMonth').value,week:Number($('#tWeek').value),cycle:$('#tCycle').value||$('#tMonth').value,date:$('#tDate').value||'',days:Number($('#tDays').value)||0,note:$('#tNote').value.trim()};
   if(t.stage==='shoot'||t.stage==='post')t.owner='personal';
+  {const s=stState(t);const o=state.tasks[t.id];const from=o&&o.stage===t.stage?{done:!!o.done,shot:!!o.shot,doneAt:o.doneAt||'',shotAt:o.shotAt||''}:NO_STAMPS;
+    Object.assign(t,withState({...t,...from},s));if(t.stage!=='shoot'){delete t.shot;delete t.shotAt}}
   if(t.owner==='outsource')t.days=0;
   t.days=await otCheck(t,allTasks());if(t.days===null)return;
   formSnap=formState();$('#taskOv').classList.remove('show');
@@ -1238,6 +1318,9 @@ $('#tSave').onclick=async()=>{
   const sharedChanged=Object.keys(shared).some(k=>(t[k]||'')!==(editing[k]||''));
   const ops=[{kind:'task',id:t.id,prev:clone(state.tasks[t.id])||null}],writes=[t],dels=[];
   if(sharedChanged)sib.forEach(x=>{ops.push({kind:'task',id:x.id,prev:clone(x)});writes.push({...x,...shared})});
+  /* Done ticks clicked on other stages in the editor's stage list. */
+  Object.entries(sibState).forEach(([id,s])=>{const x=sib.find(k=>k.id===id);if(!x||!stageSel.has(x.stage))return;const w=writes.find(k=>k.id===id);
+    if(w)Object.assign(w,withState(w,s));else{ops.push({kind:'task',id,prev:clone(x)});writes.push(withState(x,s))}});
   if(t.brand){
     const have=new Set([t.stage,...sib.map(x=>x.stage)]);
     STAGES.forEach(st=>{
@@ -1288,7 +1371,7 @@ $('#tDup').onclick=async()=>{
   /* Copy every stage as a new content, keeping each stage's week. Number moves to the next free one. */
   const newItem=c.item;
   const ncid=cidOf();const ops=[],writes=[];
-  [c,...sib].forEach(x=>{const n={...x,id:uid(),cid:ncid,item:newItem,title:c.title,brand:c.brand,cycle:c.cycle,date:c.date,done:false};delete n._copy;delete n._type;ops.push({kind:'task',id:n.id,prev:null});writes.push(n)});
+  [c,...sib].forEach(x=>{const n={...x,id:uid(),cid:ncid,item:newItem,title:c.title,brand:c.brand,cycle:c.cycle,date:c.date,...NO_STAMPS};delete n._copy;delete n._type;ops.push({kind:'task',id:n.id,prev:null});writes.push(n)});
   formSnap=formState();$('#taskOv').classList.remove('show');
   pushUndo('duplicate '+c.item+' (all stages)',ops);
   writes.forEach(w=>persistTask(w,{noUndo:true}));
@@ -1386,7 +1469,7 @@ $('#copyBtn').onclick=async()=>{
   const [fy,fm]=from.split('-').map(Number),[ty,tm]=to.split('-').map(Number);const shift=(ty-fy)*12+(tm-fm);
   if(allTasks().some(t=>t.month===to)){const r=await ask(monthLabel(to)+' already has tasks','Add the copies on top of them?',[{label:'Cancel',value:null},{label:'Add on top',value:'go',cls:'ink'}]);if(r!=='go')return}
   $('#copyBtn').disabled=true;let n=0;const made=[],cmap={};
-  for(const t of src){if(!cmap[t.cid])cmap[t.cid]=cidOf();const c={...t,id:uid(),cid:cmap[t.cid],month:to,cycle:addMonths(t.cycle||t.month,shift),date:t.date?shiftDate(t.date,shift):'',done:false};state.tasks[c.id]=c;made.push(c.id);
+  for(const t of src){if(!cmap[t.cid])cmap[t.cid]=cidOf();const c={...t,id:uid(),cid:cmap[t.cid],month:to,cycle:addMonths(t.cycle||t.month,shift),date:t.date?shiftDate(t.date,shift):'',...NO_STAMPS};state.tasks[c.id]=c;made.push(c.id);
     if(sb){if(!await sbWrite(()=>sb.from('sm_tasks').upsert(taskToRow(c))))break}n++;toast(`Copying ${n} / ${src.length}`,1500)}
   if(!sb)saveLocal();
   pushUndo('copy to '+monthLabel(to),made.map(id=>({kind:'task',id,prev:null})));
