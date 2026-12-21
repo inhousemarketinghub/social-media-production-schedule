@@ -8,6 +8,7 @@ declare
   vw constant text := '00000000-0000-0000-0000-0000000000f1'; vw_mail constant text := 'fbt-viewer@example.test';
   st constant text := '00000000-0000-0000-0000-000000000051'; st_mail constant text := 'fbt-stranger@example.test';
   v_id uuid; v_by text; v_st text; v_msg text; v_at timestamptz; n int; files jsonb;
+  bkt constant text := 'sm-feedback';
 begin
   insert into public.sm_allowed_users(email, role) values (ad_mail, 'admin'), (ed_mail, 'editor'), (vw_mail, 'viewer');
 
@@ -80,8 +81,17 @@ begin
   execute 'reset role';
   perform set_config('request.jwt.claims', json_build_object('sub', vw, 'email', vw_mail, 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
-  -- T5: view-only people can still send feedback
+  -- T5: view-only people can still send feedback, and read it back
   insert into public.sm_feedback(kind, message) values ('idea', 'from viewer');
+  select count(*) into n from public.sm_feedback where submitted_by = vw_mail;
+  if n <> 1 then raise exception 'FAIL T5: viewer sees % own rows, expected 1', n; end if;
+  select count(*) into n from public.sm_feedback where submitted_by <> vw_mail;
+  if n <> 0 then raise exception 'FAIL T5: viewer sees % rows of others', n; end if;
+  -- T13: files go only into one's own folder; the viewer stores one for the read checks below
+  begin
+    insert into storage.objects(bucket_id, name) values (bkt, vw || '/x2/v.png');
+  exception when insufficient_privilege then raise exception 'FAIL T13: viewer upload to own folder denied';
+  end;
 
   -- ---------- stranger (not on the list) ----------
   execute 'reset role';
@@ -93,6 +103,15 @@ begin
     raise exception 'FAIL T6: stranger accepted';
   exception when insufficient_privilege then null;
   end;
+  select count(*) into n from public.sm_feedback;
+  if n <> 0 then raise exception 'FAIL T6: stranger sees % rows', n; end if;
+  begin
+    insert into storage.objects(bucket_id, name) values (bkt, st || '/x3/s.png');
+    raise exception 'FAIL T13: stranger upload accepted';
+  exception when insufficient_privilege then null;
+  end;
+  select count(*) into n from storage.objects where bucket_id = bkt and name = vw || '/x2/v.png';
+  if n <> 0 then raise exception 'FAIL T14: stranger sees the viewer''s file'; end if;
 
   -- ---------- editor again ----------
   execute 'reset role';
@@ -109,6 +128,21 @@ begin
   if n <> 0 then raise exception 'FAIL T8: editor changed % rows', n; end if;
   select status into v_st from public.sm_feedback where id = v_id;
   if v_st is distinct from 'new' then raise exception 'FAIL T8: status = %', v_st; end if;
+  -- T13: editor uploads into own folder, never into the viewer's
+  begin
+    insert into storage.objects(bucket_id, name) values (bkt, ed || '/x1/own.png');
+  exception when insufficient_privilege then raise exception 'FAIL T13: editor upload to own folder denied';
+  end;
+  begin
+    insert into storage.objects(bucket_id, name) values (bkt, vw || '/x1/other.png');
+    raise exception 'FAIL T13: editor upload into the viewer''s folder accepted';
+  exception when insufficient_privilege then null;
+  end;
+  -- T14: editor reads own file, not the viewer's
+  select count(*) into n from storage.objects where bucket_id = bkt and name = ed || '/x1/own.png';
+  if n <> 1 then raise exception 'FAIL T14: editor sees % of own files, expected 1', n; end if;
+  select count(*) into n from storage.objects where bucket_id = bkt and name = vw || '/x2/v.png';
+  if n <> 0 then raise exception 'FAIL T14: editor sees the viewer''s file'; end if;
 
   -- ---------- admin ----------
   execute 'reset role';
@@ -135,6 +169,27 @@ begin
     raise exception 'FAIL T11: admin deleted a row';
   exception when insufficient_privilege then null;
   end;
+  -- T14: admin reads everyone's files
+  select count(*) into n from storage.objects where bucket_id = bkt and name in (vw || '/x2/v.png', ed || '/x1/own.png');
+  if n <> 2 then raise exception 'FAIL T14: admin sees % of 2 test files', n; end if;
+
+  -- ---------- not signed in ----------
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '', true);
+  execute 'set local role anon';
+  -- T15: someone not signed in gets nothing
+  begin
+    perform 1 from public.sm_feedback limit 1;
+    raise exception 'FAIL T15: anon read feedback';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into storage.objects(bucket_id, name) values (bkt, 'anon/x/a.png');
+    raise exception 'FAIL T15: anon upload accepted';
+  exception when insufficient_privilege then null;
+  end;
+  select count(*) into n from storage.objects where bucket_id = bkt;
+  if n <> 0 then raise exception 'FAIL T15: anon sees % files', n; end if;
 
   -- ---------- back to postgres ----------
   execute 'reset role';

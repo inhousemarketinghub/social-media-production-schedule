@@ -96,3 +96,56 @@ test('listHtml filters, counts and has an empty state', () => {
   const empty = R.listHtml([], { admin: false, filter: 'all' });
   assert.ok(empty.includes('What you sent')); assert.ok(empty.includes('Nothing yet.'));
 });
+
+test('shortName keeps file names within 200 characters and keeps the extension', () => {
+  const s = R.shortName('a'.repeat(250) + '.pdf');
+  assert.equal(Array.from(s).length, 200); assert.ok(s.endsWith('.pdf'));
+  assert.equal(R.shortName('截图 1.png'), '截图 1.png');
+  const e = R.shortName('😀'.repeat(210) + '.png');
+  assert.equal(Array.from(e).length, 200); assert.ok(e.endsWith('.png'));
+  assert.ok(!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(e), 'no half emoji left at the cut');
+});
+
+function fakeIo(over) {
+  let n = 0;
+  const io = { uid: 'u1', page: 'Schedule · By week · Dec 2026', uploads: [], inserts: [], newId: () => 'id' + (++n), progress: () => {},
+    upload: async (path, file, type) => { io.uploads.push({ path, name: file.name, type }); return { error: null }; },
+    insert: async row => { io.inserts.push(row); return { error: null }; } };
+  return Object.assign(io, over);
+}
+
+test('submit sends what the draft held when Send was pressed', async () => {
+  const draft = { kind: 'bug', message: '  see files  ', files: [{ name: 'a.png', type: 'image/png', size: 3 }, { name: 'b.png', type: '', size: 4 }] };
+  let release; const gate = new Promise(r => { release = r; });
+  const io = fakeIo();
+  io.upload = async (path, file, type) => { io.uploads.push({ path, name: file.name, type }); if (io.uploads.length === 1) await gate; return { error: null }; };
+  const p = R.submit(draft, io);
+  draft.files.splice(0, 1); draft.message = ''; draft.kind = 'idea';
+  release();
+  const r = await p;
+  assert.equal(r.ok, true);
+  assert.deepEqual(io.uploads.map(u => u.name), ['a.png', 'b.png']);
+  assert.equal(io.inserts.length, 1);
+  assert.equal(io.inserts[0].kind, 'bug'); assert.equal(io.inserts[0].message, 'see files'); assert.equal(io.inserts[0].page, 'Schedule · By week · Dec 2026');
+  assert.deepEqual(io.inserts[0].attachments, [
+    { path: 'u1/id1/a.png', name: 'a.png', type: 'image/png', size: 3 },
+    { path: 'u1/id2/b.png', name: 'b.png', type: 'application/octet-stream', size: 4 },
+  ]);
+});
+
+test('submit saves nothing when an upload fails or throws', async () => {
+  const files = [{ name: 'a.png', type: 'image/png', size: 1 }, { name: 'b.png', type: 'image/png', size: 1 }];
+  let io = fakeIo({ upload: async (path) => (path.includes('id2') ? { error: { message: 'x' } } : { error: null }) });
+  assert.equal((await R.submit({ kind: 'bug', message: 'm', files }, io)).ok, false);
+  assert.equal(io.inserts.length, 0);
+  io = fakeIo({ upload: async () => { throw new Error('offline'); } });
+  assert.equal((await R.submit({ kind: 'bug', message: 'm', files }, io)).ok, false);
+  assert.equal(io.inserts.length, 0);
+});
+
+test('submit records a long file name within the database limit', async () => {
+  const io = fakeIo();
+  await R.submit({ kind: 'bug', message: 'm', files: [{ name: 'a'.repeat(250) + '.pdf', type: 'application/pdf', size: 1 }] }, io);
+  assert.equal(Array.from(io.inserts[0].attachments[0].name).length, 200);
+  assert.equal(io.inserts[0].attachments[0].path, 'u1/id1/' + 'a'.repeat(90) + '.pdf');
+});

@@ -48,6 +48,42 @@
   }
   function uploadPath(uid, id, name) { return `${uid}/${id}/${safeKey(name)}`; }
 
+  /* The database keeps file names to 200 characters. Count whole characters
+     (an emoji is one), so a cut never leaves half of one behind. */
+  function shortName(name) {
+    const s = String(name ?? '');
+    const chars = Array.from(s);
+    if (chars.length <= 200) return s;
+    const m = s.match(/\.[A-Za-z0-9]{1,8}$/);
+    const ext = m ? m[0] : '';
+    return chars.slice(0, 200 - ext.length).join('') + ext;
+  }
+
+  /* Upload the files, then save the row. Takes its own copy of the draft first,
+     so edits made while files upload change nothing about what is sent.
+     io: {uid, page, newId(), progress(i, n), upload(path, file, type), insert(row)}.
+     Returns {ok: true} or {ok: false, error}. */
+  async function submit(draft, io) {
+    const kind = draft.kind, message = String(draft.message).trim(), files = draft.files.slice();
+    try {
+      const attachments = [];
+      for (let i = 0; i < files.length; i++) {
+        const f = files[i];
+        io.progress(i + 1, files.length);
+        const path = uploadPath(io.uid, io.newId(), f.name);
+        const type = f.type || 'application/octet-stream';
+        const { error } = await io.upload(path, f, type);
+        if (error) return { ok: false, error };
+        attachments.push({ path, name: shortName(f.name), type, size: f.size });
+      }
+      const { error } = await io.insert({ kind, message, page: io.page, attachments });
+      if (error) return { ok: false, error };
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error };
+    }
+  }
+
   function pickFiles(current, incoming) {
     const files = [...current], errors = [];
     for (const f of incoming) {
@@ -132,6 +168,6 @@
 
   return {
     KINDS, STATUSES, KIND_LABEL, STATUS_LABEL, MAX_FILES, MAX_FILE_BYTES, MAX_MESSAGE, BUCKET, TEXT,
-    esc, safeKey, uploadPath, pickFiles, checkMessage, contextLabel, pastedName, countByStatus, sizeText, whenText, itemHtml, listHtml,
+    esc, safeKey, uploadPath, shortName, submit, pickFiles, checkMessage, contextLabel, pastedName, countByStatus, sizeText, whenText, itemHtml, listHtml,
   };
 });

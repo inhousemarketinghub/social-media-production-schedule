@@ -573,6 +573,7 @@ select.fbst{cursor:pointer}
 
 <div class="toast" id="toast"></div>
 
+<script src="js/feedback-rules.js"></script><script src="js/feedback.js"></script>
 <script>
 /* ================= constants ================= */
 const STAGES=[
@@ -809,7 +810,7 @@ async function loadAll(){
   const {data:me,error:e0}=await sb.from('sm_allowed_users').select('role').eq('email',email.toLowerCase()).maybeSingle();
   if(e0||!me){showGate(true);gateMsg('This email is not on the access list. Ask Josiah to add you.','err');await sb.auth.signOut();return}
   canWrite=me.role!=='viewer';mode='live';setSync();
-  if(window.Feedback)Feedback.start({role:me.role,email,uid:session.user.id});
+  if(window.Feedback){try{Feedback.start({role:me.role,email,uid:session.user.id})}catch(e){}}
   const [{data:rows,error:e1},{data:meta,error:e2}]=await Promise.all([sb.from('sm_tasks').select('*'),sb.from('sm_meta').select('key,value')]);
   if(e1||e2){toast('Could not load data. Reload the page.');return}
   hasShotCol=!!(rows&&rows.length&&('shot' in rows[0])&&('shot_at' in rows[0])&&('done_at' in rows[0]));
@@ -1527,6 +1528,5 @@ $('#copyBtn').onclick=async()=>{
 $('#undoBtn').onclick=undo;$('#redoBtn').onclick=redo;
 if(!SB_URL.startsWith('http'))loadLocal();render();setSync();initDb();updateUndoBtn();
 </script>
-<script src="js/feedback-rules.js"></script><script src="js/feedback.js"></script>
 </body>
 </html>

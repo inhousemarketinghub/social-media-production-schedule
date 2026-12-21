@@ -25,7 +25,19 @@
     m.placeholder = draft.kind === 'bug' ? T.placeholderBug : T.placeholderIdea;
     if (m.value !== draft.message) m.value = draft.message;
     el('fbFiles').innerHTML = draft.files.map((f, i) =>
-      `<span class="fbchip"><span title="${R.esc(f.name)}">${R.esc(f.name)}</span><button type="button" data-fb-remove="${i}" aria-label="Remove">×</button></span>`).join('');
+      `<span class="fbchip"><span title="${R.esc(f.name)}">${R.esc(f.name)}</span><button type="button" data-fb-remove="${i}" aria-label="Remove"${busy ? ' disabled' : ''}>×</button></span>`).join('');
+  }
+
+  /* While sending, the form is locked so nothing changes under the upload. */
+  function setBusy(on) {
+    busy = on;
+    const btn = el('fbSend');
+    btn.disabled = on;
+    btn.textContent = on ? T.sending : T.send;
+    el('fbMsg').readOnly = on;
+    el('fbAttach').disabled = on;
+    el('fbKind').querySelectorAll('button').forEach(b => { b.disabled = on; });
+    renderForm();
   }
 
   function addFiles(list) {
@@ -75,35 +87,21 @@
     if (busy) return;
     const problem = R.checkMessage(draft.message);
     if (problem) { toast(problem); return; }
-    busy = true;
-    const btn = el('fbSend');
-    btn.disabled = true;
-    btn.textContent = T.sending;
-    try {
-      const attachments = [];
-      for (let i = 0; i < draft.files.length; i++) {
-        const f = draft.files[i];
-        toast(T.uploading.replace('{i}', i + 1).replace('{n}', draft.files.length), 60000);
-        const path = R.uploadPath(me.uid, crypto.randomUUID(), f.name);
-        const type = f.type || 'application/octet-stream';
-        const { error } = await sb.storage.from(R.BUCKET).upload(path, f, { contentType: type });
-        if (error) throw error;
-        attachments.push({ path, name: f.name, type, size: f.size });
-      }
-      const { error } = await sb.from('sm_feedback').insert({ kind: draft.kind, message: draft.message.trim(), page: R.contextLabel(ui), attachments });
-      if (error) throw error;
-      toast(T.sent);
-      draft = blank();
-      renderForm();
-      load();
-      if (isAdmin()) refreshCount();
-    } catch (e) {
-      toast(T.failed, 3000);
-    } finally {
-      busy = false;
-      btn.disabled = false;
-      btn.textContent = T.send;
-    }
+    setBusy(true);
+    const r = await R.submit(draft, {
+      uid: me && me.uid,
+      page: R.contextLabel(ui),
+      newId: () => crypto.randomUUID(),
+      progress: (i, n) => toast(T.uploading.replace('{i}', i).replace('{n}', n), 60000),
+      upload: (path, f, type) => sb.storage.from(R.BUCKET).upload(path, f, { contentType: type }),
+      insert: row => sb.from('sm_feedback').insert(row),
+    });
+    if (r.ok) draft = blank();
+    setBusy(false);
+    if (!r.ok) { toast(T.failed, 3000); return; }
+    toast(T.sent);
+    load();
+    if (isAdmin()) refreshCount();
   }
 
   function start(who) {
@@ -125,7 +123,7 @@
   el('fbClose').onclick = () => el('fbOv').classList.remove('show');
   el('fbKind').addEventListener('click', e => {
     const b = e.target.closest('button[data-v]');
-    if (!b) return;
+    if (!b || busy) return;
     draft.kind = b.dataset.v;
     renderForm();
   });
@@ -134,15 +132,15 @@
   el('fbMsg').addEventListener('paste', e => {
     const cd = e.clipboardData;
     const imgs = Array.from((cd && cd.files) || []).filter(f => f.type.startsWith('image/'));
-    if (!imgs.length || cd.getData('text')) return;
+    if (busy || !imgs.length || cd.getData('text')) return;
     e.preventDefault();
     addFiles(imgs.map(f => new File([f], R.pastedName(f.type, new Date()), { type: f.type })));
   });
   el('fbAttach').onclick = () => el('fbInput').click();
-  el('fbInput').addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; });
+  el('fbInput').addEventListener('change', e => { if (!busy) addFiles(e.target.files); e.target.value = ''; });
   el('fbFiles').addEventListener('click', e => {
     const b = e.target.closest('[data-fb-remove]');
-    if (!b) return;
+    if (!b || busy) return;
     draft.files.splice(Number(b.dataset.fbRemove), 1);
     renderForm();
   });
