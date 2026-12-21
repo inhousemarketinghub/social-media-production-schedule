@@ -1,0 +1,137 @@
+/* Feedback rules: limits, wording, safe storage names and the list's HTML.
+   Pure functions, no page or network access, so Node can test them.
+   In the page this is window.FeedbackRules; js/feedback.js does the I/O. */
+(function (root, make) { const m = make(); if (typeof module === 'object' && module.exports) module.exports = m; else root.FeedbackRules = m; })(this, function () {
+  const KINDS = ['bug', 'idea'];
+  const STATUSES = ['new', 'in_progress', 'done', 'wont_do'];
+  const KIND_LABEL = { bug: 'Bug', idea: 'Feature idea' };
+  const STATUS_LABEL = { new: 'New', in_progress: 'In progress', done: 'Done', wont_do: "Won't do" };
+  const MAX_FILES = 5;
+  const MAX_FILE_BYTES = 52428800;
+  const MAX_MESSAGE = 5000;
+  const BUCKET = 'sm-feedback';
+  const TEXT = {
+    title: 'Feedback',
+    subtitle: 'Found a bug or have an idea? Tell us here — screenshots and videos help.',
+    placeholderBug: 'What happened, and what did you expect? Which page?',
+    placeholderIdea: 'What would you like it to do, and why would it help?',
+    attach: 'Attach files',
+    attachHint: 'Images, videos or any file · up to 5 files, 50 MB each · you can also paste a screenshot',
+    send: 'Send',
+    sending: 'Sending…',
+    uploading: 'Uploading {i} of {n}…',
+    sent: 'Thank you — sent.',
+    failed: 'Could not send. Please try again.',
+    loadFailed: 'Could not load feedback. Reload the page.',
+    from: 'Sent from',
+    all: 'All submissions',
+    mine: 'What you sent',
+    none: 'Nothing yet.',
+    filterAll: 'All',
+  };
+  const SUB_LABEL = { week: 'By week', matrix: 'Matrix', capacity: 'Capacity' };
+
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const pad = n => String(n).padStart(2, '0');
+
+  /* Storage only accepts plain characters in a path, so the stored name drops
+     everything else; the original name is kept separately for display. */
+  function safeKey(name) {
+    const base = String(name ?? '').split(/[\\/]/).pop() || '';
+    const m = base.match(/\.[A-Za-z0-9]{1,8}$/);
+    const ext = m ? m[0] : '';
+    const stem = base.slice(0, base.length - ext.length)
+      .replace(/[^A-Za-z0-9._-]+/g, '_')
+      .replace(/^[_.]+|[_.]+$/g, '')
+      .slice(0, 90);
+    return (stem || 'file') + ext;
+  }
+  function uploadPath(uid, id, name) { return `${uid}/${id}/${safeKey(name)}`; }
+
+  function pickFiles(current, incoming) {
+    const files = [...current], errors = [];
+    for (const f of incoming) {
+      if (f.size > MAX_FILE_BYTES) { errors.push(`${f.name} is larger than 50 MB.`); continue; }
+      if (files.length >= MAX_FILES) { errors.push(`Up to ${MAX_FILES} files.`); break; }
+      files.push(f);
+    }
+    return { files, errors };
+  }
+
+  function checkMessage(text) {
+    const t = String(text ?? '').trim();
+    if (!t) return 'Please write a few words first.';
+    if (t.length > MAX_MESSAGE) return `Up to ${MAX_MESSAGE} characters.`;
+    return null;
+  }
+
+  function monthLabel(ym) {
+    const [y, m] = String(ym || '').split('-').map(Number);
+    if (!y || !m) return '';
+    return new Date(y, m - 1, 1).toLocaleString('en', { month: 'short' }) + ' ' + y;
+  }
+  function contextLabel(ui) {
+    if (ui.view === 'template') return 'Template · ' + (SUB_LABEL[ui.tplSub] || ui.tplSub);
+    const month = monthLabel(ui.month);
+    return 'Schedule · ' + (SUB_LABEL[ui.sub] || ui.sub) + (month ? ' · ' + month : '');
+  }
+
+  function pastedName(mime, d) {
+    let ext = (String(mime).split('/')[1] || 'png').toLowerCase();
+    if (ext === 'jpeg') ext = 'jpg';
+    return `screenshot-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.${ext}`;
+  }
+
+  function countByStatus(items) {
+    const c = { all: items.length };
+    STATUSES.forEach(s => { c[s] = 0; });
+    items.forEach(x => { if (x.status in c) c[x.status]++; });
+    return c;
+  }
+
+  function sizeText(b) { return b < 1048576 ? Math.max(1, Math.round(b / 1024)) + ' KB' : (b / 1048576).toFixed(1) + ' MB'; }
+
+  /* Same format as fmtStamp in index.html. */
+  function whenText(iso) {
+    const d = new Date(iso);
+    if (!iso || isNaN(d)) return '';
+    let hh = d.getHours(); const ap = hh < 12 ? 'am' : 'pm'; hh = hh % 12 || 12;
+    return `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()} · ${hh}:${pad(d.getMinutes())} ${ap}`;
+  }
+
+  function fileHtml(f) {
+    const name = esc(f.name), size = esc(sizeText(f.size)), url = f.url ? esc(f.url) : '';
+    const type = String(f.type || '');
+    if (url && type.startsWith('image/')) return `<a href="${url}" target="_blank" rel="noopener" title="${name}"><img src="${url}" alt="${name}"></a>`;
+    if (url && type.startsWith('video/')) return `<video controls preload="metadata" src="${url}"></video>`;
+    if (url) return `<a class="fbfile" href="${url}" target="_blank" rel="noopener">${name} <span>${size}</span></a>`;
+    return `<span class="fbfile">${name} <span>${size}</span></span>`;
+  }
+
+  function itemHtml(item, opt) {
+    const admin = !!(opt && opt.admin), st = String(item.status);
+    const status = admin
+      ? `<select class="fbst s-${esc(st)}" data-fb-status="${esc(item.id)}" aria-label="Status">${STATUSES.map(s => `<option value="${s}"${s === st ? ' selected' : ''}>${esc(STATUS_LABEL[s])}</option>`).join('')}</select>`
+      : `<span class="fbst s-${esc(st)}">${esc(STATUS_LABEL[st] || st)}</span>`;
+    const who = admin ? ` · ${esc(item.submitted_by)}` : '';
+    const files = (item.files || []).length ? `<div class="fbatt">${item.files.map(fileHtml).join('')}</div>` : '';
+    return `<div class="fbitem"><div class="fbtop"><div class="fbmeta"><b>${esc(KIND_LABEL[item.kind] || item.kind)}</b> · ${esc(whenText(item.created_at))}${who}`
+      + `<br><span>${esc(TEXT.from)}: ${esc(item.page || '—')}</span></div>${status}</div>`
+      + `<p class="fbmsg">${esc(item.message)}</p>${files}</div>`;
+  }
+
+  function listHtml(items, opt) {
+    const admin = !!(opt && opt.admin), filter = (opt && opt.filter) || 'all';
+    const c = countByStatus(items);
+    const label = k => k === 'all' ? TEXT.filterAll : STATUS_LABEL[k];
+    const seg = ['all', ...STATUSES].map(k => `<button type="button" data-fb-filter="${k}"${k === filter ? ' class="on"' : ''}>${esc(label(k))} <b>${c[k]}</b></button>`).join('');
+    const shown = items.filter(x => filter === 'all' || x.status === filter);
+    const body = shown.length ? shown.map(x => itemHtml(x, { admin })).join('') : `<p class="hint">${esc(TEXT.none)}</p>`;
+    return `<div class="sec">${esc(admin ? TEXT.all : TEXT.mine)}</div><div class="seg fbfilter">${seg}</div>${body}`;
+  }
+
+  return {
+    KINDS, STATUSES, KIND_LABEL, STATUS_LABEL, MAX_FILES, MAX_FILE_BYTES, MAX_MESSAGE, BUCKET, TEXT,
+    esc, safeKey, uploadPath, pickFiles, checkMessage, contextLabel, pastedName, countByStatus, sizeText, whenText, itemHtml, listHtml,
+  };
+});
