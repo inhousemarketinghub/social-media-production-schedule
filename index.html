@@ -76,7 +76,7 @@ textarea{resize:vertical;min-height:64px}
 h1{font-family:var(--serif);font-size:24px;font-weight:700;letter-spacing:-0.01em;margin:0 0 2px;line-height:1.2}
 .sub-t{color:var(--muted);font-size:13px;margin:0}
 .title-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.title-row .right{display:flex;gap:8px;align-items:center}
+.title-row .right{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .sync{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);padding:6px 12px;border:1px solid var(--line);border-radius:999px;white-space:nowrap;background:var(--card2)}
 .sync .dot{width:7px;height:7px;border-radius:50%;background:var(--faint)}
 .sync.live .dot{background:var(--ok)}
@@ -254,6 +254,38 @@ table.cap{border-collapse:separate;border-spacing:0;width:100%;min-width:760px}
 .mfoot{display:flex;justify-content:space-between;gap:8px;margin-top:18px;flex-wrap:wrap}
 .mfoot .r{display:flex;gap:8px;margin-left:auto}
 .mfoot .l{display:flex;gap:8px}
+/* ---------- feedback ---------- */
+#fbBtn[hidden],#fbCount[hidden]{display:none}
+.fbn{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;margin-left:2px;border-radius:999px;background:var(--danger);color:#fff;font-size:11px;font-weight:700}
+.modal.fb{max-width:640px}
+.modal.fb #fbSub{margin:-8px 0 14px}
+.fb .radio{display:flex;gap:6px;margin-bottom:10px}
+.fb .radio button{flex:1;padding:8px;border-radius:999px;border:1px solid var(--line2);font-weight:600;font-size:13px;color:var(--muted);background:var(--card)}
+.fb .radio button.on{background:var(--ink);color:var(--ink-text);border-color:var(--ink)}
+.fb textarea{resize:vertical;min-height:110px}
+.fbfiles{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.fbfiles:empty{display:none}
+.fbchip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:4px 6px 4px 10px;border-radius:999px;background:var(--card2);border:1px solid var(--line);font-size:12px}
+.fbchip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}
+.fbchip button{width:20px;height:20px;border-radius:50%;color:var(--muted);font-size:14px;line-height:1}
+.fbattach{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}
+#fbList .fbfilter{margin-bottom:10px}
+.fbitem{background:var(--card2);border:1px solid var(--line);border-radius:var(--r-s);padding:14px 16px;margin-bottom:10px}
+.fbtop{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.fbmeta{font-size:12px;color:var(--muted);min-width:0;overflow-wrap:anywhere}
+.fbmeta b{color:var(--text)}
+.fbmsg{margin:10px 0 0;font-size:13.5px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.fbatt{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;margin-top:10px}
+.fbatt img{display:block;height:110px;max-width:220px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+.fbatt video{height:160px;max-width:100%;border-radius:8px;background:#000}
+.fbfile{display:inline-flex;gap:6px;align-items:center;max-width:100%;padding:6px 10px;border-radius:8px;background:var(--card);border:1px solid var(--line);font-size:12px;overflow-wrap:anywhere}
+.fbfile span{color:var(--muted)}
+.fbst{flex:none;width:auto;padding:3px 10px;border-radius:999px;border:0;font-size:11.5px;font-weight:700}
+select.fbst{cursor:pointer}
+.fbst.s-new{background:var(--sun-soft);color:var(--text)}
+.fbst.s-in_progress{background:#E1EEF4;color:#1F5F7A}
+.fbst.s-done{background:#EEF2DF;color:#4A6010}
+.fbst.s-wont_do{background:var(--card);color:var(--muted);border:1px solid var(--line2)}
 .brand-row{display:grid;grid-template-columns:84px 1fr 80px 110px 34px;gap:8px;align-items:center;margin-bottom:8px}
 .brand-row .logo-btn{width:84px;height:36px;border-radius:8px;border:1.5px dashed var(--line2);display:inline-flex;align-items:center;justify-content:center;overflow:hidden;background:var(--card2);font-size:10px;color:var(--muted);padding:3px}
 .brand-row .logo-btn img{max-width:100%;max-height:100%;object-fit:contain}
@@ -391,6 +423,7 @@ table.cap{border-collapse:separate;border-spacing:0;width:100%;min-width:760px}
         </div>
         <div class="right">
           <span class="sync" id="sync"><span class="dot"></span><span id="syncText">Connecting</span></span>
+          <button class="btn sm" id="fbBtn" hidden>Feedback<b class="fbn" id="fbCount" hidden></b></button>
           <button class="themebtn" id="themeBtn" title="Switch light / dark"></button>
           <span class="userpill" id="userPill"></span>
         </div>
@@ -522,6 +555,19 @@ table.cap{border-collapse:separate;border-spacing:0;width:100%;min-width:760px}
     <p class="hint" style="margin:0 0 12px">Creates every template task inside the month you pick. Tasks marked "Posted in last month" or "next month" get their month tag shifted automatically.</p>
     <div class="f"><label>Month</label><input type="month" id="aMonth"></div>
     <div class="mfoot"><div class="r"><button class="btn" id="aCancel">Cancel</button><button class="btn ink" id="aGo">Generate</button></div></div>
+  </div>
+</div>
+
+<div class="ov" id="fbOv">
+  <div class="modal fb">
+    <h3 id="fbTitle"></h3>
+    <p class="hint" id="fbSub"></p>
+    <div class="radio" id="fbKind"><button type="button" data-v="bug"></button><button type="button" data-v="idea"></button></div>
+    <textarea id="fbMsg" rows="5"></textarea>
+    <div class="fbfiles" id="fbFiles"></div>
+    <div class="fbattach"><button type="button" class="btn sm" id="fbAttach"></button><span class="hint" id="fbHint"></span><input type="file" id="fbInput" multiple hidden></div>
+    <div class="mfoot"><div class="r"><button class="btn" id="fbClose">Close</button><button class="btn ink" id="fbSend"></button></div></div>
+    <div id="fbList"></div>
   </div>
 </div>
 
@@ -763,6 +809,7 @@ async function loadAll(){
   const {data:me,error:e0}=await sb.from('sm_allowed_users').select('role').eq('email',email.toLowerCase()).maybeSingle();
   if(e0||!me){showGate(true);gateMsg('This email is not on the access list. Ask Josiah to add you.','err');await sb.auth.signOut();return}
   canWrite=me.role!=='viewer';mode='live';setSync();
+  if(window.Feedback)Feedback.start({role:me.role,email,uid:session.user.id});
   const [{data:rows,error:e1},{data:meta,error:e2}]=await Promise.all([sb.from('sm_tasks').select('*'),sb.from('sm_meta').select('key,value')]);
   if(e1||e2){toast('Could not load data. Reload the page.');return}
   hasShotCol=!!(rows&&rows.length&&('shot' in rows[0])&&('shot_at' in rows[0])&&('done_at' in rows[0]));
@@ -1480,5 +1527,6 @@ $('#copyBtn').onclick=async()=>{
 $('#undoBtn').onclick=undo;$('#redoBtn').onclick=redo;
 if(!SB_URL.startsWith('http'))loadLocal();render();setSync();initDb();updateUndoBtn();
 </script>
+<script src="js/feedback-rules.js"></script><script src="js/feedback.js"></script>
 </body>
 </html>
