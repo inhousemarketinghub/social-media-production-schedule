@@ -8,7 +8,7 @@ const local = [...html.matchAll(/(?:src|href)="((?:js|css)\/[^"?]+)(?:\?v=(\w+))
 
 test('scripts load in the order they need each other, and the app starts last', () => {
   const order = local.map(m => m[1]).filter(f => f.endsWith('.js'));
-  assert.deepEqual(order, ['js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/app.js', 'js/top.js', 'js/editor.js']);
+  assert.deepEqual(order, ['js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/sea.js', 'js/app.js', 'js/top.js', 'js/editor.js']);
   assert.ok(html.indexOf('<script>boot()</script>') > html.indexOf('js/editor.js'));
 });
 
@@ -52,4 +52,12 @@ test('the top: one toolbar, the filters in a panel, the unread feedback count on
 });
 test('Generate a month still opens from the template', () => {
   assert.match(app, /id="applyBtn"/); assert.match(app, /\$\('#batchSum'\)\.addEventListener\('click'[^\n]*#applyBtn[^\n]*openOv\('#applyOv'/);
+});
+
+test('the schedule opens on the Matrix with finished work hidden, every time', () => {
+  const start = app.match(/let ui = \{[\s\S]*?\n\};/)[0]; assert.match(start, /view: 'schedule', sub: 'matrix'/); assert.match(start, /status: 'open'/);
+  const kept = app.match(/const KEEP_UI = \[([^\]]*)\]/)[1]; assert.doesNotMatch(kept, /'(?:sub|status|view)'/);
+});
+test('how much of a week is done counts the hidden ones too', () => {
+  assert.match(app, /const every = at\(all\.filter\(t => visible\(t, true\)\), sp\)/); assert.match(app, /every\.filter\(SR\.stageDone\)\.length\}\/\$\{every\.length\} done/);
 });

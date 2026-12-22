@@ -13,7 +13,7 @@
     panel.classList.toggle('show', on); btn.setAttribute('aria-expanded', on); if (on) requestAnimationFrame(() => Motion.thumbs(panel));
   }
   function drop(k) {
-    if (k === 'all') Object.assign(ui, { owner: 'all', brand: 'all', type: 'all', status: 'all', months: [] }); else if (k === 'months') ui.months = []; else ui[k] = 'all';
+    if (k === 'all') Object.assign(ui, { owner: 'all', brand: 'all', type: 'all', months: [] }); else if (k === 'months') ui.months = []; else ui[k] = 'all';
     render();
   }
   btn.onclick = () => show(!isOpen());

@@ -63,6 +63,7 @@ test('a filter label takes its own filter away, Clear takes all', () => {
   const p = page(), press = tok => p.nodes['#fToks'].on.click({ target: { closest: () => ({ dataset: { tok } }) } });
   press('brand'); assert.equal(p.ctx.ui.brand, 'all'); assert.equal(p.ctx.ui.status, 'open');
   press('months'); assert.deepEqual([...p.ctx.ui.months], []); assert.equal(p.ctx.ui.owner, 'personal');
-  press('all'); assert.deepEqual([p.ctx.ui.owner, p.ctx.ui.status], ['all', 'all']); assert.equal(p.said.length, 3);
+  press('all'); assert.deepEqual([p.ctx.ui.owner, p.ctx.ui.status], ['all', 'open'], 'finished work stays hidden: that is how the page opens');
+  press('status'); assert.equal(p.ctx.ui.status, 'all'); assert.equal(p.said.length, 4);
   p.ctx.ui.type = 'reels'; p.nodes['#fClear'].onclick(); assert.equal(p.ctx.ui.type, 'all');
 });
