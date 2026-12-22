@@ -2,25 +2,34 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+const html = read('index.html'), app = read('js/app.js'), editor = read('js/editor.js'), feedback = read('js/feedback.js');
+const local = [...html.matchAll(/(?:src|href)="((?:js|css)\/[^"?]+)(?:\?v=(\w+))?"/g)];
 
-test('feedback scripts load before the main script, so the button can always start', () => {
-  const rules = html.indexOf('<script src="js/feedback-rules.js"></script>');
-  const wiring = html.indexOf('<script src="js/feedback.js"></script>');
-  const main = html.indexOf('<script>\n/* ================= constants');
-  assert.ok(rules > 0 && wiring > rules && main > wiring, `rules ${rules}, wiring ${wiring}, main ${main}`);
+test('scripts load in the order they need each other, and the app starts last', () => {
+  const order = local.map(m => m[1]).filter(f => f.endsWith('.js'));
+  assert.deepEqual(order, ['js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/app.js', 'js/editor.js']);
+  assert.ok(html.indexOf('<script>boot()</script>') > html.indexOf('js/editor.js'));
+});
+
+test('every local file exists and carries the same version, so nobody runs a mix of old and new', () => {
+  local.forEach(m => assert.ok(fs.existsSync(path.join(__dirname, '..', m[1])), m[1]));
+  assert.equal(new Set(local.map(m => m[2])).size, 1); assert.ok(local[0][2]);
 });
 
 test('a Feedback error cannot stop the schedule from loading', () => {
-  assert.match(html, /try\{Feedback\.start\(/);
+  assert.match(app, /try \{ Feedback\.start\(/);
 });
 
-test('schedule rules load before the main script', () => {
-  const rules = html.indexOf('<script src="js/schedule-rules.js"></script>');
-  const main = html.indexOf('<script>\n/* ================= constants');
-  assert.ok(rules > 0 && main > rules, `rules ${rules}, main ${main}`);
+test('settings always go through withDefaults', () => {
+  const sets = app.match(/state\.settings = (?!o\.prev)[^;]+/g);
+  assert.ok(sets.length >= 3); sets.forEach(s => assert.match(s, /^state\.settings = SR\.withDefaults\(/));
 });
 
-test('settings always get their defaults, at start, on load and on live updates', () => {
-  assert.equal((html.match(/SR\.withDefaults\(/g) || []).length, 3);
+test('every fixed element the scripts look up is on the page', () => {
+  const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
+  /* Drawn by the scripts themselves. */
+  const drawn = new Set([...(app + editor).matchAll(/\bid="([A-Za-z]\w*)"/g)].map(m => m[1]));
+  const used = [...(app + editor + feedback).matchAll(/\$\('#([A-Za-z]\w*)/g)].map(m => m[1]);
+  assert.deepEqual([...new Set(used)].filter(id => !ids.has(id) && !drawn.has(id)), []);
 });

@@ -58,17 +58,14 @@
     if (t.workDate && !inWeek(t.workDate, t.month, t.week)) t.workDate = '';
     return t;
   }
-  /* shotCols: the database has the shot / shot_at / done_at columns. On a shoot, done means the assets were handed over. */
-  function taskToRow(t, o) {
-    const opt = o || {};
-    const r = {
+  /* On a shoot, done means the assets were handed over; shot means it was filmed. */
+  function taskToRow(t, now) {
+    return {
       id: t.id, content_id: t.cid || ('c_' + t.id), month: t.month, week: Number(t.week), stage: t.stage, brand: t.brand || '',
       item: t.item, title: t.title || '', owner: t.owner, days: Number(t.days) || 0, cycle: t.cycle || t.month,
-      post_date: t.date || null, note: t.note || '', done: !!t.done, updated_at: opt.now || new Date().toISOString(),
-      work_date: t.workDate || null, people: t.people || [],
+      post_date: t.date || null, note: t.note || '', done: !!t.done, done_at: t.doneAt || null,
+      shot: !!t.shot, shot_at: t.shotAt || null, work_date: t.workDate || null, people: t.people || [], updated_at: now || new Date().toISOString(),
     };
-    if (opt.shotCols) { r.shot = !!t.shot; r.shot_at = t.shotAt || null; r.done_at = t.doneAt || null; }
-    return r;
   }
   /* The rules every saved task keeps. Returns a copy. A day decides the week. */
   function normTask(t) {
@@ -227,7 +224,7 @@
   }
 
   /* ---------- saving the editor ----------
-     draft: { cid, info, rows, removed, picked, shootId, base: { info, rows } }. base is what the editor opened with:
+     draft: { cid, info, rows, picked, shootId, base: { info, rows } }. base is what the editor opened with:
      only the differences are written, on top of what the schedule holds now, so a change made elsewhere meanwhile stays.
      picked: ids shot with shootId, or null when that was not touched. */
   const halfRound = n => Math.round(n * 2) / 2;
@@ -235,7 +232,7 @@
   const diff = (a, b) => { const p = {}; Object.keys({ ...a, ...b }).forEach(k => { if (!same(a[k], b[k])) p[k] = b[k]; }); return p; };
   function planSave(draft, tasks, o) {
     const live = new Map((tasks || []).map(t => [t.id, t])), base = new Map(draft.base.rows.map(t => [t.id, t]));
-    const { info } = draft, dels = new Set((draft.removed || []).filter(id => live.has(id)));
+    const { info } = draft;
     if (info.brand === 'all') {
       const each = (o.brands || []), writes = each.flatMap(b => { const cid = 'c_' + o.uid(); return draft.rows.map(r => normTask({ ...r, ...info, workDate: '', brand: b, id: o.uid(), cid, days: halfRound((Number(r.days) || 0) / each.length) })); });
       const old = [...base.keys()].filter(id => live.has(id));
@@ -267,7 +264,7 @@
         else if (key && dayKey(x) === key) writes.set(x.id, { ...x, workDate: '' });
       });
     }
-    return { writes: settleDays([...writes.values()], [...dels], tasks, S && S.stage === 'shoot' ? S.id : ''), dels: [...dels] };
+    return { writes: settleDays([...writes.values()], [], tasks, S && S.stage === 'shoot' ? S.id : ''), dels: [] };
   }
 
   /* The first week that grows past the limit, or null. */

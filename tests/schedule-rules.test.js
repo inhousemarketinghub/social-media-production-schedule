@@ -25,10 +25,10 @@ test('a day that is not in the row\'s week is dropped: the week was moved by a p
   assert.equal(R.rowToTask({ ...row, week: 4 }).workDate, '');
 });
 test('a task becomes a row with the new columns; an empty day is null', () => {
-  const r = R.taskToRow(R.rowToTask(row), { shotCols: true, now: 'N' });
+  const r = R.taskToRow(R.rowToTask(row), 'N');
   assert.deepEqual([r.work_date, r.people, r.updated_at, r.shot_at, r.post_date], [THU, ['Robin'], 'N', '2026-12-22T01:00:00Z', '2027-01-05']);
-  const e = R.taskToRow(T('A'), { shotCols: false, now: 'N' });
-  assert.deepEqual([e.work_date, e.people, 'shot' in e], [null, [], false]);
+  const e = R.taskToRow(T('A'), 'N');
+  assert.deepEqual([e.work_date, e.people, e.shot, e.shot_at, e.done_at], [null, [], false, null, null]);
 });
 test('Posting is always the Specialist, with no day and no days', () => {
   const t = R.normTask(T('A', { stage: 'post', owner: 'outsource', people: ['Ali'], workDate: THU, days: 2 }));
@@ -228,7 +228,7 @@ test('one box per week with only what is not handed over yet', () => {
 let n = 0; const uid = () => 'new' + (++n);
 const info = o => ({ item: 'Reels', brand: 'dc', title: 'Ep', cycle: '2026-12', date: '', ...o });
 const content = () => [T('S', { cid: 'x', title: 'Ep' }), T('E', { cid: 'x', title: 'Ep', stage: 'edit', week: 4, days: 1 })];
-const draft = (rows, o) => ({ cid: 'x', info: info(), base: { info: info(), rows }, rows, removed: [], picked: null, shootId: 'S', ...o });
+const draft = (rows, o) => ({ cid: 'x', info: info(), base: { info: info(), rows }, rows, picked: null, shootId: 'S', ...o });
 
 test('saving without changes writes nothing', () => {
   const c = content(); assert.deepEqual(R.planSave(draft(c), c, { uid }), { writes: [], dels: [] });
@@ -257,9 +257,6 @@ test('a Posting card deleted on purpose does not come back when something else i
   const c = content().map(x => ({ ...x, date: '2027-01-05' })), i = info({ date: '2027-01-05' });
   const r = R.planSave({ ...draft(c), info: i, base: { info: i, rows: c }, rows: [{ ...c[0], note: 'n' }, c[1]] }, c, { uid });
   assert.deepEqual(ids(r.writes), ['S']);
-});
-test('removed stages are deleted', () => {
-  const c = content(); assert.deepEqual(R.planSave(draft(c, { rows: [c[0]], removed: ['E'] }), c, { uid }).dels, ['E']);
 });
 test('Shot with: added contents take this day, week and Done by; taken-out ones lose the day and stay in their week', () => {
   const c = content().map((x, i) => i ? x : { ...x, workDate: THU, people: ['Robin'], days: 2 });
