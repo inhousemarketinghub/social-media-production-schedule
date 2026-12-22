@@ -383,7 +383,7 @@ function scheduleView() {
     return v;
   }
   const pool = allTasks().filter(t => visible(t)), specs = toSpecs(ui.sub === 'week' ? ui.weeksWeek : ui.weeksMatrix);
-  v.hint = ui.sub === 'week' ? 'What gets done each week. Tick a task when it is finished.' : 'Week by stage. Drag a card to another week to move it. Point at a card to see the whole content.';
+  v.hint = ui.sub === 'week' ? 'What gets done each week. Tick a task when it is finished.' : matchMedia('(hover:none)').matches ? 'Week by stage. Tap a card to open it.' : 'Week by stage. Drag a card to another week to move it. Point at a card to see the whole content.';
   v.html = !specs.length ? NO_WEEKS() : ui.sub === 'week' ? weeksHtml(specs, pool, allTasks(), cap, {}) : matrixHtml(specs, pool, {});
   return v;
 }

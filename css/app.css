@@ -532,6 +532,9 @@ select.fbst{padding-right:22px;background-position:right 8px center}
   .sh-f{padding-bottom:calc(14px + env(safe-area-inset-bottom,0px))}
   .ed .sh-f .btn{padding:6px 12px}
   .stabs{gap:5px}
+  .brow{gap:6px}
+  .brow .logo-btn{width:62px}
+  .brow .plain.short{width:62px}
   .stabs button{padding-inline:11px}
 }
 @media (pointer:coarse){
