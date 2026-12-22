@@ -254,14 +254,27 @@ async function deleteEditor() {
   const r = curRow();
   if (!isSaved(r)) { if (ed.rows.length > 1) dropRow(r.id); else { shutEditor(); toast('Someone else deleted this already.', 3000); } return; }
   const ids = ed.rows.filter(isSaved).map(x => x.id), n = ids.length, name = ed.tpl ? ed.info.item : nameOf(ed.info), stage = stageOf(r.stage).name;
-  const a = await ask(`Delete ${name}?`, n > 1 ? `This content has ${n} stages. You are on ${stage}.` : 'Undo brings it back.', n > 1 ? [{ label: `Only ${stage}`, value: 'one', cls: 'danger' }, { label: `All ${n} stages`, value: 'all', cls: 'danger' }, { label: 'Cancel', value: null }] : [{ label: 'Cancel', value: null }, { label: 'Delete', value: 'all', cls: 'danger' }]);
+  const a = await askDelete(name, n, stage, `You are on ${stage}.`);
   if (!a || !ed) return;
-  const out = a === 'all' ? ids : [r.id], label = `Delete ${name}${a === 'one' ? ' · ' + stage : ''}`, tpl = ed.tpl;
+  const out = a === 'all' ? ids : [r.id], tpl = ed.tpl;
   /* One stage gone: the editor stays open on the others, with whatever was changed there. */
   if (a === 'all') shutEditor(); else dropRow(r.id);
-  if (tpl) saveTemplate((state.template.tasks || []).filter(t => !out.includes(t.id)), label);
-  else { const p = SR.planDelete(out, allTasks()); if (!await commit(label, p.writes, p.dels)) return; }
-  toast(`Deleted · ${name}${a === 'one' ? ' · ' + stage : ''}`);
+  await removeTasks(out, tpl, name + (a === 'one' ? ' · ' + stage : ''));
+}
+/* From the right-click menu: the same question and the same undo. */
+async function deleteTask(id, tpl, asset) {
+  const list = () => tpl ? tplTasks() : allTasks(), t = list().find(x => x.id === id); if (!t || !canWrite) return;
+  const same = () => list().filter(x => x.cid === t.cid).map(x => x.id), name = tpl ? t.item : nameOf(t), stage = stageOf(t.stage).name;
+  const a = await askDelete(name, same().length, stage, asset ? `These assets belong to ${stage}.` : `This card is ${stage}.`); if (!a) return;
+  /* Someone else may have deleted it while the question was open. */
+  const out = a === 'all' ? same() : same().filter(x => x === id); if (!out.length) { toast('Someone else deleted this already.', 3000); return; }
+  await removeTasks(out, tpl, name + (a === 'one' ? ' · ' + stage : ''));
+}
+const askDelete = (name, n, stage, here) => ask(`Delete ${name}?`, n > 1 ? `This content has ${n} stages. ${here}` : 'Undo brings it back.', n > 1 ? [{ label: `Only ${stage}`, value: 'one', cls: 'danger' }, { label: `All ${n} stages`, value: 'all', cls: 'danger' }, { label: 'Cancel', value: null }] : [{ label: 'Cancel', value: null }, { label: 'Delete', value: 'all', cls: 'danger' }]);
+async function removeTasks(ids, tpl, what) {
+  if (tpl) saveTemplate((state.template.tasks || []).filter(t => !ids.includes(t.id)), `Delete ${what}`);
+  else { const p = SR.planDelete(ids, allTasks()); if (!await commit(`Delete ${what}`, p.writes, p.dels)) return; }
+  toast(`Deleted · ${what}`);
 }
 async function duplicateEditor() {
   const n = ed.rows.length, lost = isDirty() ? ' Changes to this one that are not saved are dropped.' : ''; let rows = ed.rows;

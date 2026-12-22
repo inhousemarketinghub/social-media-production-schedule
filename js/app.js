@@ -620,7 +620,8 @@ pop.addEventListener('click', e => { if (e.target.closest('.tick')) return; cons
 function cardMenu(el, x, y) {
   const { id } = el.dataset, tpl = !!el.dataset.tpl, t = findTask(id, tpl); if (!t || !canWrite) return;
   const n = (tpl ? tplTasks() : allTasks()).filter(o => o.cid === t.cid).length; hidePop(true);
-  openMenu(el, n > 1 ? [{ v: 'all', l: `Duplicate all ${n} stages` }, { v: 'one', l: `Duplicate only ${stageOf(t.stage).short}` }] : [{ v: 'all', l: 'Duplicate' }], { at: { x, y }, pick: v => duplicateTask(id, tpl, v === 'one', el) });
+  const copy = n > 1 ? [{ v: 'all', l: `Duplicate all ${n} stages` }, { v: 'one', l: `Duplicate only ${stageOf(t.stage).short}` }] : [{ v: 'all', l: 'Duplicate' }];
+  openMenu(el, [...copy, { v: 'del', l: 'Delete…', cls: 'del' }], { at: { x, y }, pick: v => v === 'del' ? deleteTask(id, tpl, el.dataset.k === 'asset') : duplicateTask(id, tpl, v === 'one', el) });
 }
 [root, pop].forEach(n => n.addEventListener('contextmenu', e => {
   const el = e.target.closest('[data-id]'); if (!el || !canWrite) return; e.preventDefault();
@@ -850,13 +851,13 @@ $('#copyBtn').onclick = async () => {
 };
 
 /* ================= menu ================= */
-/* A small list that grows from its button. items: [{v, l, hint}].
+/* A small list that grows from its button. items: [{v, l, hint, cls}].
    opt: {pick(v), input: placeholder for typing a new one, none, at: {x, y} to grow from that point instead}. */
 const menu = $('#menu'); let menuFor = null, menuOpt = null;
 function openMenu(btn, items, opt) {
   if (menuFor === btn && !opt.at) { closeMenu(); return; }
   menuFor = btn; menuOpt = opt;
-  menu.innerHTML = (items.length ? items.map(i => `<button type="button" role="option" data-pick="${esc(i.v)}"><span>${esc(i.l)}</span>${i.hint ? `<small>${esc(i.hint)}</small>` : ''}</button>`).join('') : opt.input ? '' : `<div class="none">${esc(opt.none || 'Nothing to add')}</div>`) + (opt.input ? `<input placeholder="${esc(opt.input)}" maxlength="${SR.MAX_NAME}" aria-label="${esc(opt.input)}">` : '');
+  menu.innerHTML = (items.length ? items.map(i => `<button type="button" role="option"${i.cls ? ` class="${i.cls}"` : ''} data-pick="${esc(i.v)}"><span>${esc(i.l)}</span>${i.hint ? `<small>${esc(i.hint)}</small>` : ''}</button>`).join('') : opt.input ? '' : `<div class="none">${esc(opt.none || 'Nothing to add')}</div>`) + (opt.input ? `<input placeholder="${esc(opt.input)}" maxlength="${SR.MAX_NAME}" aria-label="${esc(opt.input)}">` : '');
   const at = opt.at, r = at ? { left: at.x, right: at.x + menu.offsetWidth, top: at.y, bottom: at.y, width: 0 } : btn.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight, up = r.bottom + 6 + h > innerHeight - 10 && r.top - 6 - h > 10, x = Math.max(12, Math.min(r.right - w, innerWidth - w - 12));
   Object.assign(menu.style, { left: x + 'px', top: (up ? r.top - 6 - h : Math.min(r.bottom + 6, Math.max(10, innerHeight - h - 10))) + 'px', transformOrigin: `${r.left + r.width / 2 - x}px ${up ? '100%' : '0'}` });
   menu.classList.add('show'); setTimeout(() => { const f = menu.querySelector('button,input'); if (f && menuFor === btn) f.focus({ preventScroll: true }); }, 30);
