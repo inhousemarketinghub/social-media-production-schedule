@@ -17,7 +17,7 @@
 
 - 不上线、不 push、不部署、不动正式数据库、不动正式的 Content Calendar，直到用户说可以。
 - Notion 的钥匙只由用户自己放；不出现在仓库、网页、日志、对话里。仓库是公开的。
-- 绝不删除 Notion page，绝不写 page 的正文。永远不写的字段：Content Pillar、Hook Pattern、Objective / Content、Remark...、referen、Task List、Event & Campaign Management、Project Management、Production Team、Campaign、Format、Done Design。
+- 绝不永久删除 Notion page，只丢垃圾桶（spec 5.3 的"等你定"定了才做这个方向）；绝不写 page 的正文。现有的 18 个栏位不改名、不删。永远不写的字段：Content Pillar、Hook Pattern、Objective / Content、Remark...、referen、Task List、Event & Campaign Management、Project Management、Production Team、Production Date、Campaign、Format、Done Design。
 - 数据库只加不删。Notion 的人只存编号和名字，不存 email。
 - 新画面先给可以点的设计图，用户同意才做。界面英文照 spec 5.9 第 9 条的大小写。
 - 每个测试脚本一分钟内跑完，互不相关的同时跑。测试命令 `node --test`。
@@ -29,6 +29,7 @@
 3. 按钮和定时器同时跑，或跑到一半断掉：不能建出两页。（Task 5、6）
 4. 用户在 Notion 复制一页，副本带着同一个 Schedule ID：副本不能抢走配对。（Task 4）
 5. 有人正在 Schedule 改同一张卡时同步写回来：不能盖掉那个人的修改。（Task 5）
+6. Notion 那边突然少了很多页（没权限、数据库被搬走、有人批量删）：不能跟着把 Schedule 清空。（Task 4、5）
 
 ---
 
@@ -36,12 +37,13 @@
 
 **Files:** Create `.superpowers/brainstorm/2026-12-22-notion-sync/index.html`（不进仓库）
 
-- [ ] 画出五处新画面，用真实的内容名字和人名，照现在的 Apple 样子：
-  1. Done by 菜单：Specialist 在最上，常用的人排前面，没有"自己打名字"；空的时候显示 `Outsource (TBD)`。
-  2. Settings：Specialist 改成从名单选；Team 那一组拿掉；新增 **Notion** 一组：`Last synced 8:05 pm`、`Sync now`、有问题时的清单（`Create again`）。
+- [ ] 画出六处新画面，用真实的内容名字和人名，照现在的 Apple 样子：
+  1. Done by 菜单：Specialist 在最上，常用的人排前面，最下面是 `Others`，选了以后出现一格 `Name (optional)`；空的时候显示 `Not assigned`。
+  2. Settings：Specialist 改成从名单选；Team 那一组拿掉；新增 **Notion** 一组：`Last synced 8:05 pm`、`Sync now`、有问题时的清单、`Deleted in Notion` 清单（`Restore`，保留 30 天）。
   3. `Open in Notion`：在悬停预览、编辑框和右键菜单。
   4. 同步停掉时顶部的提示：`Notion sync stopped · Last synced 3 h ago`。
   5. Posting 早过前面环节时的红字：`Posting is before Editing`。
+  6. 删除的提问多一句 `Also moves its Notion page to Trash. You can restore it for 30 days.`；在 Notion 被删时的提示；一次超过 5 条时的提问。
 - [ ] 用户点过、同意，才做 Task 2 和 Task 7 的画面。改动逐条用中文列出来。
 
 ### Task 2: 人从 Notion 来
@@ -49,15 +51,15 @@
 **Files:** Modify `js/schedule-rules.js`、`js/app.js`、`js/editor.js`、`index.html`、`tests/schedule-rules.test.js`
 
 **Interfaces（Produces）：**
-- `sm_tasks.people` 存 Notion 的人员编号。Specialist 是 `settings.specialistId`；没设时用字 `'Yiwen'`。
+- `sm_tasks.people` 存 Notion 的人员编号；Others 存 `other:` 加名字（可以是空的，最多 50 字）。`TBD` 常量改名 `UNASSIGNED = 'Not assigned'`。Specialist 是 `settings.specialistId`；没设时用字 `'Yiwen'`。
 - `SR.personName(people, key) -> string`，`people = [{id, name, uses}]`。
 - `SR.teamOptions(people, tasks, specialistKey) -> [{id, name}]`；`SR.whoLabel(t, specialistKey, nameOf)`。
 - `SR.applyWho(row, keys, specialistKey, {mates}) -> row`：编辑框 `setWho` 里关于 `owner`、`people`、`days` 的规则搬进来，网页和同步共用。
 - `schedule-rules.js` 最后一行的 `this` 改成 `globalThis`，Deno 才能载入（已试过可行）。
 
 - [ ] 先写测试，看它们失败：
-  - `personName`：`yiwen` → `Yiwen`；`IZZUL ISMAIL` 不变；`'Boon '` → `Boon`；不认识的编号 → `Unknown person`；不是编号的旧字照原样。
-  - `teamOptions`：Specialist 第一，其余按 `uses` 多到少，再按名字；任务里有、名单里没有的人排最后。
+  - `personName`：`yiwen` → `Yiwen`；全大写的名字不变；前后的空格去掉；不认识的编号 → `Unknown person`；不是编号的旧字照原样；`other:Ali` → `Ali`；`other:` → `Others`。
+  - `teamOptions`：Specialist 第一，其余按 `uses` 多到少，再按名字；任务里有、名单里没有的人（包括用过的 Others 名字）排最后。
   - `applyWho`：拿掉 Specialist → `outsource`、`days` 0；加回来 → `personal`、拿回该环节默认天数；合拍行的天数照 `settleDays`。
   - `withDefaults`：没有 `specialistId` 时不出错；不再产生 `team`。
 - [ ] 实现，直到 `node --test` 全过。换掉 Settings 的 Team、`#addName` 和 Specialist 输入框。
@@ -69,7 +71,7 @@
 
 **Interfaces（Produces）：**
 - `sm_notion_people(id text pk, name text, uses int, updated_at)`
-- `sm_notion_links(content_id text pk, page_id text unique, url text, state text in ('new','ok','removed','gone'), base jsonb, error text, synced_at)`
+- `sm_notion_links(content_id text pk, page_id text unique, url text, state text in ('new','ok','trashed','lost'), base jsonb, saved_rows jsonb, trashed_by text in ('notion','schedule'), trashed_at, error text, synced_at)`。`saved_rows` 是删掉的那几行任务，Restore 用，30 天后清掉
 - `sm_notion_state(id int pk check (id = 1), enabled boolean default false, data_source_id text, props jsonb, templates jsonb, running_since timestamptz, last_ok_at timestamptz, last_error text, summary jsonb)`
 - `sm_notion_log(id bigint identity, at, content_id, field, side text in ('notion','schedule'), was, now)`，只留 90 天。
 - 函数 `sm_notion_lock() -> boolean`（没人在跑，或上一次已超过 3 分钟，才拿得到）、`sm_notion_unlock()`、`sm_notion_cron_ok(key text) -> boolean`；三个都只有 service_role 能叫。
@@ -95,28 +97,37 @@
 | 情况 | 结果 |
 |---|---|
 | 两边一样 | 只更新 base |
-| 只有一边跟 base 不同（Topic、Posting Date、三个 by） | 写到另一边 |
+| 只有一边跟 base 不同（Topic、Posting Date、Project、Batch、三个日期、三个 by） | 写到另一边 |
 | 两边都不同 | 比较新的赢；一样新用 Schedule；旧值进 log |
-| Notion 的 Posting Date 是 `start = end` | 当成那一天 |
-| 是几天的区间 | 当成 `start` 那一整周，Schedule 清掉日期、换到那一周 |
+| 日期是 `start = end` | 当成那一天 |
+| 是 7 天或以上的区间 | 当成中间那天所在的一整周：没有 Day，换到那一周，写回整齐的周一到周日 |
+| 是 2 到 6 天的区间 | 用第一天，Notion 上的写法不动 |
 | 带时间 | 只取日期，不改掉时间 |
-| 被清空 | Schedule 清掉日期，周不变，下一次写回整周区间 |
+| 被清空 | Schedule 清掉 Day，周不变，写回整周区间 |
+| Shoot Date 被改 | 只搬那一条；两天的合拍都照 `settleDays` 重算 |
 | 没取名 | 写 `Jan - Reels 3`，记在 base；Notion 改了名才带回来 |
-| Shoot / Edit / Design Date、Batch、Project 在 Notion 被改 | 写回 Schedule 的值 |
+| Project 是不认识的或空的；Batch 不是 `YYYY-MM` | 写回 Schedule 的值 |
+| Others | 只从 Schedule 写到 Notion；比较三个 by 时不算 Others |
 | Content Type | 只在新建时写 |
 | Status | 有一个生产环节打勾 → Producing；全部 → Done Production；posting → Posted。Schedule 的勾没变就不写；只往前 |
 | 在 Schedule 取消勾 | Status 还等于 base 才退，最低 Done Planning |
 | Notion 改成 Posted，或从 Posted 改走 | posting 打勾，或拿掉 |
-| 同一环节有两行 | 日期取最早到最晚，by 取合集；Notion 改人时两行都改 |
-| 没有那个环节，Notion 却填了人 | 不理也不清 |
-| 内容或它的 posting 不见了 | Removed 打勾；回来了就取消 |
-| page 不见了（读取是完整的） | link 变 `gone`，不重建，不动 Schedule |
+| 同一环节有两行 | 日期取最早到最晚，by 取合集；Notion 改日期或人时两行都改 |
+| 没有那个环节，Notion 填了日期或人 | 加上那个环节，天数用默认；没填人就是 Specialist |
+| 清空一个环节的日期和人 | 环节还在 |
+| 整条内容在 Schedule 删掉 | page 丢垃圾桶，link 变 `trashed`；回来了就从垃圾桶拿回来 |
+| 只删掉其中一个环节（包括 posting） | page 留着，清空那个环节的栏位 |
+| page 不见了，单独去问是 `in_trash: true` | 任务存进 `saved_rows` 后删掉，照 `planDelete` 重算合拍 |
+| page 不见了，单独去问是 404，或上层换了数据库 | link 变 `lost`，写明原因，不动 Schedule，不重建 |
+| 一次超过 5 条在 Notion 被删 | 全部先不删，等有人点确认 |
+| 从 Notion 垃圾桶拿回来，或按 Restore | `saved_rows` 放回去，page 也拿回来 |
+| Notion 丢垃圾桶的同时，Schedule 刚改过那一条 | 照样删，Restore 拿回来的是改过的版本 |
 | 两页有同一个 Schedule ID | 只认 link 里的 page_id |
 | 没有 link，但有一页带着这个 Schedule ID | 接上那一页，不新建 |
 | `fresh` 的 page，栏位是空的或等于模板的值 | 用 Schedule 的值；不是空的就当成用户改的 |
 | 0 行任务、栏位缺了或类型变了 | `SyncStop` |
 
-- [ ] 照表写测试，每行一个，用上面查到的真实样本形状（含 `start = end`、`Boon ` 带空格、`people` 空数组、没有标题的 page）。另加：同步两次，第二次什么都不写；`schedule-rules.js` 两份相同。
+- [ ] 照表写测试，每行一个，用上面查到的真实样本形状（含 `start = end`、人名后面带空格、`people` 空数组、没有标题的 page）。另加：同步两次，第二次什么都不写；`schedule-rules.js` 两份相同。
 - [ ] 看它们失败，写规则，直到全过，提交。
 
 ### Task 5: 接 Notion 和跑一次同步
@@ -124,7 +135,7 @@
 **Files:** Create `supabase/functions/notion-sync/notion.js`、`supabase/functions/notion-sync/run.js`、`tests/notion-client.test.mjs`、`tests/sync-run.test.mjs`、`tests/fake-notion.mjs`
 
 **Interfaces（Produces）：**
-- `makeNotion({key, fetch, sleep, now}) -> {schema, queryAll, members, createPage, updatePage, templateReady}`。固定 `Notion-Version: 2026-12-01`，`queryAll` 用 `filter_properties` 只拿需要的栏位，读完所有分页。
+- `makeNotion({key, fetch, sleep, now}) -> {schema, queryAll, members, createPage, updatePage, getPage, trashPage, restorePage, templateReady}`。固定 `Notion-Version: 2026-12-01`，`queryAll` 用 `filter_properties` 只拿需要的栏位，读完所有分页。
 - `runSync({db, notion, now, dry, budgetMs = 100000}) -> {created, updated, pulled, problems, plan}`；`db = {lock, unlock, tasks, settings, links, state, saveTasks, saveLinks, savePeople, saveState, addLog}`。
 
 - [ ] 假的 Notion（`fake-notion.mjs`）会：分页、每秒超过 3 次就回 429 加 `Retry-After`、延迟套模板并把空栏位盖上去、人员只回编号和名字。先写测试：
@@ -136,6 +147,8 @@
   - 一条失败不影响其他条，错误写在那条 link 上。
   - 写回 Schedule 前那一行的 `updated_at` 变了 → 跳过，下次再算。只写改过的栏位。
   - 任务 1,200 行 → 全部读到。
+  - 数据库整个没权限（每页都 404）→ 一条都不删，写明原因。
+  - 删到一半断掉 → `saved_rows` 已经存好，下一次接着做，不会丢。
   - `dry` → 两边都没有写入，回传清单。
   - 钥匙不会出现在错误信息里。
 - [ ] 看它们失败，实现，直到全过，提交。
@@ -144,7 +157,7 @@
 
 **Files:** Create `supabase/functions/notion-sync/index.ts`、`supabase/functions/notion-sync/deno.json`、`supabase/ops/notion-cron.sql`、`tests/function-door.test.mjs`
 
-**Interfaces（Produces）：** `POST /functions/v1/notion-sync`，body `{action: 'run' | 'dry' | 'recreate', contentId?}` → `{ok, busy?, created, updated, pulled, problems}`。`verify_jwt` 关掉，函数自己查：定时器带暗号；网页带登录凭证，再对 `sm_allowed_users`。钥匙名 `NOTION_KEY`，放在 Supabase Secrets。
+**Interfaces（Produces）：** `POST /functions/v1/notion-sync`，body `{action: 'run' | 'dry' | 'restore' | 'confirm-deletes', contentIds?}` → `{ok, busy?, created, updated, pulled, problems}`。`verify_jwt` 关掉，函数自己查：定时器带暗号；网页带登录凭证，再对 `sm_allowed_users`。钥匙名 `NOTION_KEY`，放在 Supabase Secrets。
 
 - [ ] 测试（本地 Deno 起函数，接假的 Notion 和假的数据库）：没登录 401；viewer 403；editor 能 `run`、不能 `dry`；暗号错 401；正在跑回 `busy`；`enabled` 是 false 时定时器什么都不做；只接受正式网址和本地网址的跨站请求。
 - [ ] 实现，直到全过，提交。
@@ -156,7 +169,7 @@
 **Interfaces:** Consumes Task 2、3、6。Produces `SR.postTooEarly(rows) -> stage | ''`、`loadAll(table)`。
 
 - [ ] 测试：`postTooEarly` 只看还没完成的环节，同一周不算；`loadAll` 每次拿 1000 行直到拿完（现在的 `select('*')` 超过 1000 行会无声地少拿）。
-- [ ] 照同意了的设计图做：Notion 一组、`Sync now`、`Create again`、`Open in Notion`、停掉的提示（最后成功超过 30 分钟才出现）、红字。viewer 看得到状态，没有按钮。
+- [ ] 照同意了的设计图做：Notion 一组、`Sync now`、`Open in Notion`、停掉的提示（最后成功超过 30 分钟才出现）、红字、`Others`、删除的提问、`Restore`、批量删除的提问。viewer 看得到状态，没有按钮。
 - [ ] 没装同步的时候（表不存在）网页照常用，Notion 一组写 `Not connected yet`。
 - [ ] 预览里用假的同步跑一遍：桌面、375px、键盘、`busy`、失败。提交。
 
@@ -175,8 +188,8 @@
 2. 建一个 Notion connection，能力选 Read、Update、Insert content，用户资料选"without email addresses"。
 3. 只把它加到测试副本和 Projects，**先不加到真的 Content Calendar**。钥匙复制后，按一个按钮存进这台 Mac 的私人资料夹（仓库以外），不贴进对话。
 
-- [ ] 在测试副本改栏位：Production Date 改名 Shoot Date；新增 Batch、Design Date、Edit Date、Design by、Shoot by、Edit by、Schedule ID、Removed from schedule。先列清单，用户说可以才做。
-- [ ] 本地函数加 PGlite 加测试副本，跑：新建 16 条、套模板、访客写进 by 栏位、改名、拖日期、改人、Posted、删除和 Undo、复制 page、删 page、模板套用期间改栏位、连跑两次没有多余写入。
+- [ ] 在测试副本新增 9 个栏位：Shoot Date、Edit Date、Design Date、Shoot by、Edit by、Design by、Others、Batch、Schedule ID。现有的不动。先列清单，用户说可以才做。
+- [ ] 本地函数加 PGlite 加测试副本，跑：新建 16 条、套模板、访客写进 by 栏位、改名、两边改四种日期、把整周的长条拖到别天、改人、Others、Posted、两边各删一条再拿回来、复制 page、模板套用期间改栏位、连跑两次没有多余写入。
 - [ ] 跟假的 Notion 行为不同的地方，先补测试再修。
 
 ### Task 10: 总检查
@@ -188,7 +201,7 @@
 
 1. 套用 migrations，跑 SQL 测试。同步保持关闭。
 2. 用户把 connection 加到真的 Content Calendar，把钥匙贴进 Supabase 的 Secrets 页。
-3. 用户同意后，在真的 Content Calendar 加栏位和改名。
+3. 用户同意后，在真的 Content Calendar 新增那 9 个栏位。
 4. 用最新资料做配对清单，用户逐条确认。
 5. 部署函数，先跑 `dry`，把"会建几页、会改什么"列给用户看；同意后才真的跑。
 6. 打开定时器，看两次自动同步都没有问题，再推网页。
