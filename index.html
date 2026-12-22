@@ -737,7 +737,7 @@ async function redo(){
   try{undoStack.push({label:e.label,ops:inverse(e.ops)});await applyOps(e.ops);toast('Redone: '+e.label)}finally{undoBusy=false;updateUndoBtn()}
 }
 const SB_URL='https://annzpzubmtrzmejgbqjk.supabase.co';
-const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFubnpwenVibXRyem1lamdicWprIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE1MDYzMjEsImV4cCI6MjEwNzA4MjMyMX0.tAlDGS_Cpf3_RH_EQ4raG9KyZLY1ADyujq3mkLaOzyk';
+const SB_KEY='sb_publishable_eYKsYf_uCsvXG7nGvzTfkg_YgOXS-pV';
 let sb=null,session=null;
 function rowToTask(r){return {id:r.id,cid:r.content_id||('c_'+r.id),month:r.month,week:Number(r.week),stage:r.stage,brand:r.brand||'',item:r.item,title:r.title||'',owner:r.owner,days:Number(r.days)||0,cycle:r.cycle||r.month,date:r.post_date||'',note:r.note||'',done:!!r.done,shot:!!r.shot||(r.stage==='shoot'&&!!r.done),doneAt:r.done_at||'',shotAt:r.shot_at||''}}
 /* The shot / shot_at / done_at columns (Shooting done but asset not passed yet, and when each status was set) are only written once the database has them. */
