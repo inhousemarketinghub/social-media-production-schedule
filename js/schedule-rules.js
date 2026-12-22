@@ -2,7 +2,7 @@
    when assets are due, and what saving, moving or deleting has to write.
    Pure functions, no page or network access, so Node can test them.
    In the page this is window.ScheduleRules (SR in js/app.js). */
-(function (root, make) { const m = make(); if (typeof module === 'object' && module.exports) module.exports = m; else root.ScheduleRules = m; })(this, function () {
+(function (root, make) { const m = make(); if (typeof module === 'object' && module.exports) module.exports = m; else root.ScheduleRules = m; })(globalThis, function () {
   const STAGE_ORDER = ['pre', 'shoot', 'edit', 'design', 'post'];
   /* Stages that can be given a day. Pre-production has none; Posting uses its posting date. */
   const WORK_DAY_STAGES = ['shoot', 'edit', 'design'];
@@ -11,7 +11,7 @@
   const DEFAULT_DAYS = { pre: 0.5, shoot: 0.5, edit: 1, design: 0.5, post: 0 };
   const DEFAULT_SPECIALIST = 'Yiwen';
   const DEFAULT_NOTION = { dc: '16a7ce8e74e18000b10ecfddbe7e1655', '2990': '29c7ce8e74e1807198d0fb297f821fcd' };
-  const TBD = 'Outsource (TBD)';
+  const UNASSIGNED = 'Not assigned', OTHER = 'other:';
   const MAX_NAME = 50, MAX_PEOPLE = 20;
   const INFO = ['item', 'brand', 'title', 'cycle', 'date'];
 
@@ -43,10 +43,11 @@
   const dayLong = ds => ds ? dayShort(ds) + ' ' + parse(ds).toLocaleString('en', { month: 'short' }) : '';
 
   /* ---------- rows ---------- */
-  function cleanNames(list, not) {
-    const seen = new Set((not || []).map(n => String(n).toLowerCase())), out = [];
+  /* People as they are stored: a Notion id, or 'other:' and a name that may be empty. Once each, whatever the capitals. */
+  function cleanPeople(list) {
+    const seen = new Set(), out = [], cut = v => Array.from(v.trim()).slice(0, MAX_NAME).join('').trim();
     (Array.isArray(list) ? list : []).forEach(x => {
-      const n = Array.from(String(x ?? '').trim()).slice(0, MAX_NAME).join('').trim(), k = n.toLowerCase();
+      const v = String(x ?? '').trim(), n = v.startsWith(OTHER) ? OTHER + cut(v.slice(OTHER.length)) : cut(v), k = n.toLowerCase();
       if (n && !seen.has(k)) { seen.add(k); out.push(n); }
     });
     return out.slice(0, MAX_PEOPLE);
@@ -60,7 +61,7 @@
   function rowToTask(r) {
     const t = {
       id: r.id, cid: r.content_id || ('c_' + r.id), month: r.month, week: Number(r.week), stage: r.stage, brand: r.brand || '',
-      item: r.item, title: r.title || '', owner: r.owner, people: cleanNames(namesIn(r.people)), days: Number(r.days) || 0, cycle: r.cycle || r.month,
+      item: r.item, title: r.title || '', owner: r.owner, people: cleanPeople(namesIn(r.people)), days: Number(r.days) || 0, cycle: r.cycle || r.month,
       date: r.post_date || '', note: r.note || '', done: !!r.done, shot: r.stage === 'shoot' && (!!r.shot || !!r.done),
       doneAt: r.done_at || '', shotAt: r.shot_at || '', workDate: r.work_date || '',
     };
@@ -81,7 +82,7 @@
   const rowPatch = (was, now) => diff(taskToRow(was, '-'), taskToRow(now, '-'));
   /* The rules every saved task keeps. Returns a copy. A day decides the week. */
   function normTask(t) {
-    const o = { ...t, people: cleanNames(t.people), days: Number(t.days) || 0, workDate: WORK_DAY_STAGES.includes(t.stage) ? (t.workDate || '') : '' };
+    const o = { ...t, people: cleanPeople(t.people), days: Number(t.days) || 0, workDate: WORK_DAY_STAGES.includes(t.stage) ? (t.workDate || '') : '' };
     if (o.stage === 'post') { o.owner = 'personal'; o.people = []; o.days = 0; }
     if (o.owner === 'outsource') o.days = 0;
     if (o.stage !== 'shoot') { o.shot = false; o.shotAt = ''; }
@@ -90,29 +91,45 @@
   }
 
   /* ---------- who ----------
-     owner 'personal' means the Specialist takes part; people holds everyone else. */
-  const specialistOf = s => String(s || '').trim() || DEFAULT_SPECIALIST;
-  function whoNames(t, specialist) {
-    if (t.stage === 'post') return [specialistOf(specialist)];
-    const p = t.people || [];
-    if (t.owner === 'personal') return [specialistOf(specialist), ...p];
-    return p.length ? p.slice() : [TBD];
+     owner 'personal' means the Specialist takes part; people holds everyone else.
+     people here and below: what Notion knows, [{ id, name, uses }]. */
+  const isId = k => /^[0-9a-f]{8}(-?[0-9a-f]{4}){3}-?[0-9a-f]{12}$/i.test(k), alikeKey = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+  /* As Notion writes it. A name in small letters only gets a capital. */
+  function personName(people, key) {
+    const k = String(key || ''); if (k.startsWith(OTHER)) return k.slice(OTHER.length).trim() || 'Others';
+    const p = (people || []).find(x => alikeKey(x.id, k)), n = String((p && p.name) || '').trim();
+    if (!n) return p || isId(k) ? 'Unknown person' : k;
+    return n === n.toLowerCase() ? n[0].toUpperCase() + n.slice(1) : n;
   }
-  function setWho(names, specialist) {
-    const sp = specialistOf(specialist).toLowerCase(), list = cleanNames(names);
-    return { owner: list.some(n => n.toLowerCase() === sp) ? 'personal' : 'outsource', people: list.filter(n => n.toLowerCase() !== sp && n !== TBD) };
+  /* The one chosen in Settings. Nobody chosen: the Yiwen that Notion knows, or the plain word before Notion is connected. */
+  function specialistKey(settings, people) {
+    const id = settings && settings.specialistId; if (id) return id;
+    const p = (people || []).find(x => alikeKey(personName(people, x.id), DEFAULT_SPECIALIST)); return p ? p.id : DEFAULT_SPECIALIST;
+  }
+  function whoKeys(t, specialist) {
+    if (t.stage === 'post') return [specialist];
+    const p = t.people || []; return t.owner === 'personal' ? [specialist, ...p.filter(k => !alikeKey(k, specialist))] : p.slice();
+  }
+  /* The task with these people on it. mates: the others filmed that day. A shoot that joins them has no days of its own
+     until someone says the new total. */
+  function applyWho(row, keys, specialist, { mates = [] } = {}) {
+    const list = cleanPeople(keys), self = list.some(k => alikeKey(k, specialist)), o = { ...row, owner: self ? 'personal' : 'outsource', people: list.filter(k => !alikeKey(k, specialist)) };
+    if (!self) o.days = 0; else if (row.owner !== 'personal') o.days = mates.length ? 0 : Number(row.days) || DEFAULT_DAYS[row.stage] || 0;
+    return o;
   }
   /* Empty when only the Specialist does it: that is the usual case and needs no words. */
-  function whoLabel(t, specialist) {
-    if (t.stage === 'post' || (t.owner === 'personal' && !(t.people || []).length)) return '';
-    return whoNames(t, specialist).join(' + ');
+  function whoLabel(t, specialist, nameOf) {
+    const l = whoKeys(t, specialist); if (t.stage === 'post' || (t.owner === 'personal' && l.length < 2)) return '';
+    return l.map(nameOf).join(' + ') || UNASSIGNED;
   }
-  function teamOptions(settings, tasks) {
-    const sp = specialistOf(settings && settings.specialist), team = cleanNames(settings && settings.team, [sp]);
-    const used = cleanNamesAll((tasks || []).flatMap(t => t.people || []), [sp, ...team]).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
-    return [sp, ...team, ...used];
+  /* Who can be picked: the Specialist, then the ones used most, then whoever is only in the tasks. */
+  function teamOptions(people, tasks, specialist) {
+    const one = id => ({ id, name: personName(people, id) }), seen = new Set([specialist.toLowerCase()]), byName = (a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+    const take = l => l.filter(x => { const k = x.id.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+    const known = take((people || []).map(p => ({ ...one(p.id), uses: Number(p.uses) || 0 }))).sort((a, b) => b.uses - a.uses || byName(a, b)).map(({ id, name }) => ({ id, name }));
+    /* Not a name-less Others, and not an id Notion does not know any more: neither says who it is. */
+    return [one(specialist), ...known, ...take((tasks || []).flatMap(t => t.people || []).filter(k => k !== OTHER && !isId(k)).map(one)).sort(byName)];
   }
-  function cleanNamesAll(list, not) { const seen = new Set(not.map(n => n.toLowerCase())); return list.filter(n => { const k = n.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }); }
 
   /* ---------- names and ticks ---------- */
   const MONTHS = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
@@ -362,16 +379,16 @@
   /* A brand's Notion project is filled in only when the key is missing: '' means it was cleared on purpose. */
   function withDefaults(settings) {
     const s = { ...(settings || {}) };
-    s.specialist = specialistOf(s.specialist);
-    s.team = cleanNames(s.team, [s.specialist]);
+    delete s.specialist; delete s.team;
+    s.specialistId = String(s.specialistId || '');
     s.assetLead = [0, 1, 2].includes(s.assetLead) ? s.assetLead : 1;
     s.brands = (s.brands || []).map(b => (!('notion' in b) && DEFAULT_NOTION[b.id]) ? { ...b, notion: DEFAULT_NOTION[b.id] } : b);
     return s;
   }
 
   return {
-    STAGE_ORDER, stagesFor, draftSteps, WORK_DAY_STAGES, ASSET_STAGES, DEFAULT_DAYS, DEFAULT_SPECIALIST, DEFAULT_NOTION, TBD, MAX_NAME, MAX_PEOPLE,
-    rowToTask, taskToRow, normTask, newRow, cleanNames, whoNames, setWho, whoLabel, teamOptions,
+    STAGE_ORDER, stagesFor, draftSteps, WORK_DAY_STAGES, ASSET_STAGES, DEFAULT_DAYS, DEFAULT_SPECIALIST, DEFAULT_NOTION, UNASSIGNED, OTHER, MAX_NAME, MAX_PEOPLE,
+    rowToTask, taskToRow, normTask, newRow, cleanPeople, personName, specialistKey, whoKeys, applyWho, whoLabel, teamOptions,
     shortTitle, isShot, stageDone, tick, addDays, weekStart, weekOf, inWeek, dayShort, dayLong, moveWeek,
     dayKey, dayMates, dayBoxes, selfDays, settleDays, planMove, planDelete, shotWithOptions,
     assetPlan, assetBoxes, planSave, planTpl, rowPatch, revert, revertFields, revertList, overtime, halfRound, notionId, withDefaults,

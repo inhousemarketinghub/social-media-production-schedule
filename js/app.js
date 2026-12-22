@@ -98,7 +98,7 @@ function applyTheme(t) {
 function flipTheme() { const t = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'; applyTheme(t); try { localStorage.setItem(LS_THEME, t); } catch (e) { /* private mode */ } }
 
 /* ================= state ================= */
-let state = { tasks: {}, settings: SR.withDefaults(clone(DEFAULT_SETTINGS)), template: { tasks: [] } };
+let state = { tasks: {}, settings: SR.withDefaults(clone(DEFAULT_SETTINGS)), template: { tasks: [] }, people: [] };
 let ui = {
   view: 'schedule', sub: 'matrix', tplSub: 'week', capAxis: 'stage', owner: 'all', brand: 'all', type: 'all', status: 'open', months: [], month: nowWeek().ym,
   weeksWeek: WEEKS_WEEK_DEFAULT.slice(), weeksMatrix: WEEKS_MATRIX_DEFAULT.slice(), tplWeeks: [1, 2, 3, 4], card: Object.fromEntries(FIELDS.map(f => [f[0], f[2]])),
@@ -110,7 +110,8 @@ let canWrite = true, mode = 'local', sb = null, session = null;
 
 const allTasks = () => Object.values(state.tasks);
 const capDays = () => Number(state.settings.workDays) || 5;
-const specialist = () => state.settings.specialist;
+/* People are Notion ids; state.people says who they are. */
+const specialist = () => SR.specialistKey(state.settings, state.people), personName = k => SR.personName(state.people, k), specialistName = () => personName(specialist());
 const assetOpt = () => ({ lead: state.settings.assetLead, workDays: capDays(), today: today() });
 const siblings = t => allTasks().filter(x => x.id !== t.id && x.cid === t.cid);
 /* A template task's content: same brand, item and batch. */
@@ -234,6 +235,7 @@ function loadLocal() {
     if (o.tasks) state.tasks = Object.fromEntries(Object.values(o.tasks).map(t => [t.id, SR.normTask({ ...t, cid: t.cid || 'c_' + t.id })]));
     if (o.settings) state.settings = SR.withDefaults({ ...DEFAULT_SETTINGS, ...o.settings });
     if (o.template) state.template = o.template;
+    if (o.people) state.people = o.people;
   } catch (e) { /* start empty */ }
 }
 function saveLocal() { try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) { toast('This browser could not keep the change.'); } }
@@ -337,7 +339,7 @@ function buildAssets() {
 const doneCls = on => on ? ' done' : '';
 const tickHtml = (what, on, label) => `<input type="checkbox" class="tick" data-tick="${what}" ${on ? 'checked' : ''} ${canWrite ? '' : 'disabled'} aria-label="${label}" title="${label}">`;
 const daysTag = t => t.owner !== 'personal' || t.stage === 'post' ? '' : t.days > 0 ? (ui.card.days ? `<span class="tg">${t.days}d</span>` : '') : '<span class="tg ask" title="Nobody has said how many days this takes">Days?</span>';
-const whoTag = t => { const w = ui.card.who ? SR.whoLabel(t, specialist()) : ''; return w ? `<span class="tg">${esc(w)}</span>` : ''; };
+const whoTag = t => { const w = ui.card.who ? SR.whoLabel(t, specialist(), personName) : ''; return w ? `<span class="tg">${esc(w)}</span>` : ''; };
 function metaTags(t, o) {
   const F = ui.card, out = [];
   if (o.tpl) { const r = tplRel(t); if (r) out.push(`<span class="tg">${r < 0 ? 'Last month' : 'Next month'}</span>`); if (t.owner === 'personal' && t.stage !== 'post' && t.days > 0) out.push(`<span class="tg">${t.days}d</span>`); return out.join(''); }
@@ -408,7 +410,7 @@ function renderFilters() {
 }
 function legendHtml() {
   const k = (cls, l) => `<span class="k"><span class="box ${cls}"></span>${l}</span>`;
-  return state.settings.brands.map(b => `<span class="k">${logoHtml(b)}${esc(b.name)}</span>`).join('') + k('reels', 'Reels') + k('post', 'Post') + k('general', 'General') + k('', `Solid = ${esc(specialist())} takes part`) + k('dash', 'Dashed = Outsourced') + k('today', 'This week');
+  return state.settings.brands.map(b => `<span class="k">${logoHtml(b)}${esc(b.name)}</span>`).join('') + k('reels', 'Reels') + k('post', 'Post') + k('general', 'General') + k('', `Solid = ${esc(specialistName())} takes part`) + k('dash', 'Dashed = Outsourced') + k('today', 'This week');
 }
 /* How many Reels and Posts each brand has in this month's batch. */
 function batchSum() {
@@ -432,7 +434,7 @@ function scheduleView() {
   const v = { title: monthLabel(ui.month), extra };
   if (ui.sub === 'capacity') {
     const l = allTasks().filter(t => t.month === ui.month);
-    v.hint = `Where ${specialist()}'s time goes this month, stage by stage. Posting is counted, not timed.`;
+    v.hint = `Where ${specialistName()}'s time goes this month, stage by stage. Posting is counted, not timed.`;
     v.html = l.length ? capacityHtml(l.filter(t => visible(t, true)), cap) : emptyHtml('Nothing here yet', 'Add a task, or generate this month from the Template tab.');
     return v;
   }
@@ -445,9 +447,9 @@ function templateView() {
   const cap = capDays(), all = tplTasks().map(t => ({ ...t, month: 'tpl' })), pool = all.filter(t => visible({ ...t, month: '' }, true));
   const v = { title: 'Monthly template', extra: `<div class="seg" role="group" aria-label="Layout">${segHtml(SUBS, ui.tplSub, 'tplSub')}</div>` };
   if (!all.length) { v.hint = 'The rule every month runs on.'; v.html = emptyHtml('No template yet', 'Build it from a month that already has the full pattern.', `<br><button class="btn ink" id="buildTpl" ${canWrite ? '' : 'disabled'}>Build template from ${monthLabel(ui.month)}</button>`); return v; }
-  if (ui.tplSub === 'capacity') { v.hint = `Where ${specialist()}'s time goes in a standard month, stage by stage. Posting is counted, not timed.`; v.html = capacityHtml(pool, cap, true); return v; }
+  if (ui.tplSub === 'capacity') { v.hint = `Where ${specialistName()}'s time goes in a standard month, stage by stage. Posting is counted, not timed.`; v.html = capacityHtml(pool, cap, true); return v; }
   const specs = ui.tplWeeks.map(w => ({ m: 'tpl', w, grp: 'this' }));
-  v.hint = ui.tplSub === 'week' ? `The rule every month runs on: what ${specialist()} does in each week. Click a task to change the rule.` : 'The rule as a grid. Tasks planned here for next month are posted in next month\'s W1 and W2.';
+  v.hint = ui.tplSub === 'week' ? `The rule every month runs on: what ${specialistName()} does in each week. Click a task to change the rule.` : 'The rule as a grid. Tasks planned here for next month are posted in next month\'s W1 and W2.';
   v.html = !specs.length ? NO_WEEKS() : ui.tplSub === 'week' ? weeksHtml(specs, pool, all, cap, { tpl: true }) : matrixHtml(specs, pool, { tpl: true });
   return v;
 }
@@ -523,7 +525,7 @@ function popHtml(t, k, tpl) {
   const all = [t, ...siblings(t)].sort((a, b) => stageIdx(a.stage) - stageIdx(b.stage) || a.id.localeCompare(b.id)), tk = (what, on, l) => tickHtml(what, on, l);
   const rows = all.map(x => {
     const st = stageOf(x.stage), done = SR.stageDone(x), mates = SR.dayMates(x, allTasks());
-    let h = `<div class="prow${doneCls(done)}${x.id === t.id && k !== 'asset' ? ' cur' : ''}" data-id="${esc(x.id)}" data-k="${x.stage}" data-open="${esc(x.id)}">${tk('stage', done, x.stage === 'shoot' ? 'Shot' : st.short + ' done')}<span class="nm">${st.short}</span><span class="wh">${whenText(x)}</span><span class="who">${esc(SR.whoLabel(x, specialist()))}</span>${mates.length ? `<span class="with">${ICON.link}<span>Shot with ${esc(mates.slice(0, 3).map(tinyName).join(', '))}${mates.length > 3 ? ' +' + (mates.length - 3) : ''}</span></span>` : ''}</div>`;
+    let h = `<div class="prow${doneCls(done)}${x.id === t.id && k !== 'asset' ? ' cur' : ''}" data-id="${esc(x.id)}" data-k="${x.stage}" data-open="${esc(x.id)}">${tk('stage', done, x.stage === 'shoot' ? 'Shot' : st.short + ' done')}<span class="nm">${st.short}</span><span class="wh">${whenText(x)}</span><span class="who">${esc(SR.whoLabel(x, specialist(), personName))}</span>${mates.length ? `<span class="with">${ICON.link}<span>Shot with ${esc(mates.slice(0, 3).map(tinyName).join(', '))}${mates.length > 3 ? ' +' + (mates.length - 3) : ''}</span></span>` : ''}</div>`;
     if (x.stage === 'shoot') {
       const p = assetInfo(x, all);
       if (p) h += `<div class="prow asset${doneCls(x.done)}${x.id === t.id && k === 'asset' ? ' cur' : ''}" data-id="${esc(x.id)}" data-k="asset" data-open="${esc(x.id)}">${tk('asset', x.done, 'Assets handed over')}<span class="nm">Assets</span><span class="wh">${x.done ? stampText(x.doneAt) || 'Handed over' : today() > p.due ? `<span class="late">Was due ${SR.dayLong(p.due)}</span>` : 'By ' + SR.dayLong(p.due)}</span><span class="who">For ${stageOf(p.use.stage).short.toLowerCase()}</span></div>`;
@@ -794,24 +796,22 @@ $('#aGo').onclick = async () => {
 };
 
 /* ---------- settings ---------- */
-let sBrands = [], sTeam = [];
+let sBrands = [];
 function openSettings(from) {
-  sBrands = clone(state.settings.brands); sTeam = state.settings.team.slice();
-  $('#sDays').value = state.settings.workDays; $('#sLead').value = state.settings.assetLead; $('#sSub').value = state.settings.subtitle || ''; $('#sSpec').value = specialist();
+  sBrands = clone(state.settings.brands);
+  $('#sDays').value = state.settings.workDays; $('#sLead').value = state.settings.assetLead; $('#sSub').value = state.settings.subtitle || '';
+  $('#sSpec').innerHTML = SR.teamOptions(state.people, [], specialist()).map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
   fillMonths($('#cFrom'), ui.month); fillMonths($('#cTo'), addMonths(ui.month, 1));
-  brandRows(); teamRow(); $('#sSave').disabled = $('#copyBtn').disabled = !canWrite; openOv('#setOv', from);
+  brandRows(); $('#sSave').disabled = $('#copyBtn').disabled = !canWrite; openOv('#setOv', from);
 }
 function brandRows() {
   $('#brandRows').innerHTML = sBrands.map((b, i) => `<div class="gr brow"><button class="logo-btn" data-logo="${i}" title="Upload a logo">${b.logo ? `<img src="${esc(b.logo)}" alt="Logo">` : 'Add logo'}</button><input class="plain" data-i="${i}" data-k="name" value="${esc(b.name)}" placeholder="Brand name" aria-label="Brand name"><input class="plain short" data-i="${i}" data-k="short" value="${esc(b.short)}" placeholder="Short" maxlength="8" aria-label="Short name">${b.logo ? `<button class="link rm-logo" data-rmlogo="${i}">Remove logo</button>` : ''}<button class="round x" data-rm="${i}" aria-label="Remove brand" title="Remove brand"></button></div>`).join('') + '<button class="gr act" id="addBrand">Add brand</button>';
   $('#notionRows').innerHTML = sBrands.map((b, i) => `<div class="gr"><label for="n_${i}">${esc(b.name || 'New brand')}</label><div class="gv"><input class="plain" id="n_${i}" data-i="${i}" data-k="notion" value="${esc(b.notion || '')}" placeholder="Notion project link"></div></div>`).join('');
 }
-const teamRow = () => { $('#sTeam').innerHTML = sTeam.map((n, i) => `<span class="chip"><span>${esc(n)}</span><button type="button" data-rmname="${i}" aria-label="Remove ${esc(n)}">×</button></span>`).join('') + '<button type="button" class="addb" id="addName">+ Add</button>'; };
 $('#setOv').addEventListener('input', e => { const { i, k } = e.target.dataset; if (k) sBrands[i][k] = e.target.value; });
 $('#setOv').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (b.id === 'addBrand') { sBrands.push({ id: 'b' + Date.now().toString(36), name: '', short: '', color: Object.keys(BRAND_COLOR)[sBrands.length % 6] }); brandRows(); $('#brandRows').querySelectorAll('.brow input[data-k=name]')[sBrands.length - 1].focus(); }
-  if (b.id === 'addName') openMenu(b, [], { input: 'Name', pick: n => { sTeam = SR.cleanNames([...sTeam, n], [$('#sSpec').value.trim()]); teamRow(); } });
-  if (d.rmname) { sTeam.splice(d.rmname, 1); teamRow(); }
   if (d.logo) { logoTarget = Number(d.logo); logoInput.value = ''; logoInput.click(); }
   if (d.rmlogo) { delete sBrands[d.rmlogo].logo; brandRows(); }
   if (d.rm) { if (allTasks().some(t => t.brand === sBrands[d.rm].id)) toast('This brand still has tasks. Delete or move them first.', 3200); else { sBrands.splice(d.rm, 1); brandRows(); } }
@@ -829,7 +829,7 @@ $('#sSave').onclick = async () => {
   const brands = sBrands.filter(b => b.name.trim()).map(b => ({ ...b, name: b.name.trim(), short: b.short.trim() || b.name.trim().slice(0, 4) }));
   for (const b of brands) { const raw = String(b.notion || '').trim(); if (!('notion' in b)) continue; const id = raw ? SR.notionId(raw) : ''; if (raw && !id) { toast('Not a Notion link: ' + b.name, 3200); return; } b.notion = id; }
   const days = parseFloat($('#sDays').value);
-  const next = SR.withDefaults({ ...state.settings, brands, team: sTeam, specialist: $('#sSpec').value, assetLead: Number($('#sLead').value), workDays: days > 0 ? Math.min(7, days) : 5, subtitle: $('#sSub').value.trim() });
+  const next = SR.withDefaults({ ...state.settings, brands, specialistId: $('#sSpec').value === SR.DEFAULT_SPECIALIST ? '' : $('#sSpec').value, assetLead: Number($('#sLead').value), workDays: days > 0 ? Math.min(7, days) : 5, subtitle: $('#sSub').value.trim() });
   /* It stays open until it is saved, so nothing typed is lost. */
   $('#sSave').disabled = true; const ok = await commitMeta('Settings', 'settings', next); $('#sSave').disabled = !canWrite;
   if (ok) { closeOv('#setOv'); toast('Settings saved'); }
@@ -845,15 +845,15 @@ $('#copyBtn').onclick = async () => {
 
 /* ================= menu ================= */
 /* A small list that grows from its button. items: [{v, l, hint, cls}].
-   opt: {pick(v), input: placeholder for typing a new one, none, at: {x, y} to grow from that point instead}. */
+   opt: {pick(v), none, tall: a long list, at: {x, y} to grow from that point instead}. */
 const menu = $('#menu'); let menuFor = null, menuOpt = null;
 function openMenu(btn, items, opt) {
   if (menuFor === btn && !opt.at) { closeMenu(); return; }
-  menuFor = btn; menuOpt = opt;
-  menu.innerHTML = (items.length ? items.map(i => `<button type="button" role="option"${i.cls ? ` class="${i.cls}"` : ''} data-pick="${esc(i.v)}"><span>${esc(i.l)}</span>${i.hint ? `<small>${esc(i.hint)}</small>` : ''}</button>`).join('') : opt.input ? '' : `<div class="none">${esc(opt.none || 'Nothing to add')}</div>`) + (opt.input ? `<input placeholder="${esc(opt.input)}" maxlength="${SR.MAX_NAME}" aria-label="${esc(opt.input)}">` : '');
+  menuFor = btn; menuOpt = opt; menu.classList.toggle('tall', !!opt.tall); menu.scrollTop = 0;
+  menu.innerHTML = items.length ? items.map(i => `<button type="button" role="option"${i.cls ? ` class="${i.cls}"` : ''} data-pick="${esc(i.v)}"><span>${esc(i.l)}</span>${i.hint ? `<small>${esc(i.hint)}</small>` : ''}</button>`).join('') : `<div class="none">${esc(opt.none || 'Nothing to add')}</div>`;
   const at = opt.at, r = at ? { left: at.x, right: at.x + menu.offsetWidth, top: at.y, bottom: at.y, width: 0 } : btn.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight, up = r.bottom + 6 + h > innerHeight - 10 && r.top - 6 - h > 10, x = Math.max(12, Math.min(r.right - w, innerWidth - w - 12));
   Object.assign(menu.style, { left: x + 'px', top: (up ? r.top - 6 - h : Math.min(r.bottom + 6, Math.max(10, innerHeight - h - 10))) + 'px', transformOrigin: `${r.left + r.width / 2 - x}px ${up ? '100%' : '0'}` });
-  menu.classList.add('show'); setTimeout(() => { const f = menu.querySelector('button,input'); if (f && menuFor === btn) f.focus({ preventScroll: true }); }, 30);
+  menu.classList.add('show'); setTimeout(() => { const f = menu.querySelector('button'); if (f && menuFor === btn) f.focus({ preventScroll: true }); }, 30);
 }
 function closeMenu(back) { if (!menuFor) return; const b = menuFor; menuFor = null; menu.classList.remove('show'); if (back && b.isConnected) b.focus({ preventScroll: true }); }
 const pickMenu = v => { const p = menuOpt.pick; closeMenu(); p(v); };
@@ -863,9 +863,8 @@ const composing = e => e.isComposing || e.keyCode === 229;
 menu.addEventListener('keydown', e => {
   if (composing(e)) return;
   if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); closeMenu(true); return; }
-  if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); e.stopPropagation(); if (e.target.value.trim()) pickMenu(e.target.value.trim()); return; }
   if (e.key === 'Enter') e.stopPropagation();
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const l = [...menu.querySelectorAll('button,input')], i = l.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1); (l[i] || l[i < 0 ? l.length - 1 : 0]).focus(); }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const l = [...menu.querySelectorAll('button')], i = l.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1); (l[i] || l[i < 0 ? l.length - 1 : 0]).focus(); }
 });
 /* A press beside a right-click menu only closes it. */
 document.addEventListener('pointerdown', e => {
@@ -874,8 +873,7 @@ document.addEventListener('pointerdown', e => {
   const eat = c => { c.stopPropagation(); c.preventDefault(); }; addEventListener('click', eat, true); addEventListener('pointerup', () => setTimeout(() => removeEventListener('click', eat, true), 30), { once: true, capture: true });
 }, true);
 document.addEventListener('pointerdown', e => { if (menuFor && !e.target.closest('#menu') && !menuFor.contains(e.target)) closeMenu(); });
-/* On a phone the keyboard itself scrolls the page, so a name being typed keeps the menu open. */
-addEventListener('scroll', e => { if (menuFor && !menu.contains(e.target) && !(matchMedia('(pointer:coarse)').matches && menu.contains(document.activeElement) && document.activeElement.matches('input'))) closeMenu(); }, { passive: true, capture: true });
+addEventListener('scroll', e => { if (menuFor && !menu.contains(e.target)) closeMenu(); }, { passive: true, capture: true });
 
 /* ================= keyboard ================= */
 document.addEventListener('keydown', e => {

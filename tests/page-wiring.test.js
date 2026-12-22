@@ -61,3 +61,8 @@ test('the schedule opens on the Matrix with finished work hidden, every time', (
 test('how much of a week is done counts the hidden ones too', () => {
   assert.match(app, /const every = at\(all\.filter\(t => visible\(t, true\)\), sp\)/); assert.match(app, /every\.filter\(SR\.stageDone\)\.length\}\/\$\{every\.length\} done/);
 });
+
+test('people are picked from Notion, never typed into a list of our own', () => {
+  assert.match(html, /<select id="sSpec">/); assert.doesNotMatch(html + app + editor, /sTeam|addName|input: 'Someone else'/);
+  assert.match(editor, /SR\.applyWho\(/); assert.match(editor, /placeholder="Name \(optional\)"/); assert.match(editor, /SR\.teamOptions\(state\.people, allTasks\(\), specialist\(\)\)/);
+});

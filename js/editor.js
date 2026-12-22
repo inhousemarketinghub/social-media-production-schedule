@@ -68,9 +68,11 @@ function recount(r) {
   if (key === ed.crew0.key) r.days = ed.crew0.days; else if (![r, ...crewOf(r)].every(SR.isShot)) r.days = 0;
 }
 function setDay(r, ds) { r.workDate = ds; if (ds) { const w = SR.weekOf(ds); r.month = w.ym; r.week = w.w; } if (r.stage === 'shoot') { asSaved(); recount(r); } }
-function setWho(r, names) {
-  const was = r.owner; Object.assign(r, SR.setWho(names, specialist()));
-  if (r.owner !== was) { if (r.stage === 'shoot') { asSaved(); recount(r); } if (r.owner === 'personal' && !r.days && !crewOf(r).length) r.days = SR.DEFAULT_DAYS[r.stage]; }
+/* The days wait here while a stage is outsourced, so putting the Specialist back brings them back too. */
+function setWho(r, keys) {
+  const was = r.owner, kept = ed.kept = ed.kept || {}; if (was === 'personal') kept[r.id] = r.days;
+  Object.assign(r, SR.applyWho({ ...r, days: was === 'personal' ? r.days : kept[r.id] }, keys, specialist(), { mates: crewOf({ ...r, owner: 'personal' }) }));
+  if (r.owner !== was && r.stage === 'shoot') { asSaved(); recount(r); }
 }
 function joinShoot(r, id) {
   const x = state.tasks[id]; if (!x) return;
@@ -113,8 +115,17 @@ function tabsHtml() {
   }).join('')}</div>`;
 }
 function whoHtml(r) {
-  const names = SR.whoNames(r, specialist());
-  return names.map(n => n === SR.TBD ? `<span class="chip tbd"><span>${SR.TBD}</span></span>` : `<span class="chip${r.owner === 'personal' && n === specialist() ? ' me' : ''}"><span>${esc(n)}</span><button type="button" data-e="unwho" data-v="${esc(n)}" aria-label="Remove ${esc(n)}">×</button></span>`).join('') + '<button type="button" class="addb" data-e="who">+ Add</button>';
+  const keys = SR.whoKeys(r, specialist());
+  return (keys.map(k => `<span class="chip${k === specialist() ? ' me' : ''}"><span>${esc(personName(k))}</span><button type="button" data-e="unwho" data-v="${esc(k)}" aria-label="Remove ${esc(personName(k))}">×</button></span>`).join('') || `<span class="chip tbd"><span>${SR.UNASSIGNED}</span></span>`) + '<button type="button" class="addb" data-e="who">+ Add</button>';
+}
+/* Someone without a Notion account: a line for the name, which may stay empty. */
+const othersHtml = r => r.people.map((k, n) => k.startsWith(SR.OTHER) ? line('r:oth' + n, 'Others', `<input class="plain" id="eOth${n}" data-r="oth" data-n="${n}" value="${esc(k.slice(SR.OTHER.length))}" placeholder="Name (optional)" maxlength="${SR.MAX_NAME}" autocomplete="off">`, 'eOth' + n) : '').join('');
+function openWho(b, r) {
+  const now = SR.whoKeys(r, specialist()), inNotion = new Set(state.people.map(p => p.id)), hint = id => id === specialist() ? 'Specialist' : inNotion.has(id) ? '' : 'Not in Notion';
+  const list = SR.teamOptions(state.people, allTasks(), specialist()).filter(p => !now.includes(p.id)).map(p => ({ v: p.id, l: p.name, hint: hint(p.id) }));
+  openMenu(b, [...list, ...(now.includes(SR.OTHER) ? [] : [{ v: SR.OTHER, l: 'Others', hint: 'Not in Notion', cls: list.length ? 'sep' : '' }])], { tall: true, pick: k => {
+    setWho(r, [...now, k]); drawEditor(); const f = k === SR.OTHER && matchMedia('(pointer:fine)').matches && sheet.querySelector('#eOth' + r.people.indexOf(k)); if (f) setTimeout(() => f.focus(), 40);
+  } });
 }
 function assetLine(r) {
   const p = assetInfo(r, ed.rows.filter(x => x.id !== r.id)); if (!p && !r.done) return '';
@@ -136,11 +147,11 @@ function stageHtml(r) {
     else if (SR.WORK_DAY_STAGES.includes(r.stage) && !all) a += line('r:day', 'Day', `${r.workDate ? '' : '<small>Optional</small>'}${dateField('eDay', 'data-r="day"', r.workDate)}`, 'eDay');
   }
   if (!post) {
-    b = T ? line('r:who', 'Done by', seg('owner', [['personal', specialist()], ['outsource', 'Outsource']], r.owner, 'Done by')) : `<div class="gr" data-key="r:who"><span class="gl">Done by</span><div class="gv chips">${whoHtml(r)}</div></div>`;
+    b = T ? line('r:who', 'Done by', seg('owner', [['personal', specialistName()], ['outsource', 'Outsource']], r.owner, 'Done by')) : `<div class="gr" data-key="r:who"><span class="gl">Done by</span><div class="gv chips">${whoHtml(r)}</div></div>` + othersHtml(r);
     if (timed(r)) b += line('r:days', 'Days', `<small>${shoot && !T ? crew.length ? `Whole day · ${crew.length + 1} contents · Counted once` : 'This shoot' : ''}</small><span class="step"><button type="button" data-step="-0.5" aria-label="Less">−</button><input id="eDays" data-r="days" class="${ed.need === r.id && !r.days ? 'need' : ''}" inputmode="decimal" value="${r.days || ''}" placeholder="0"><button type="button" data-step="0.5" aria-label="More">+</button></span>`, 'eDays');
     if (shoot && !T && !all) b += `<div class="gr" data-key="r:crew"><span class="gl">Shot with</span><div class="gv chips">${crew.map(x => `<span class="chip"><span>${esc(nameOf(x))}</span><button type="button" data-e="uncrew" data-v="${esc(x.id)}" aria-label="Remove ${esc(nameOf(x))}">×</button></span>`).join('')}<button type="button" class="addb" data-e="crew">+ Add</button></div></div>` + assetLine(r);
   }
-  const hint = post ? '' : r.owner === 'personal' ? `${esc(specialist())} takes part · Solid card, days count` : 'Outsourced · Dashed card, no days';
+  const hint = post ? '' : r.owner === 'personal' ? `${esc(specialistName())} takes part · Solid card, days count` : 'Outsourced · Dashed card, no days';
   return `<div class="grp">${a}</div>${b ? `<div class="grp">${b}</div>` : ''}${hint ? `<p class="gf">${hint}</p>` : ''}<div class="grp nt"><div class="gr col"><textarea id="eNote" data-r="note" rows="2" placeholder="Note" aria-label="Note" maxlength="5000">${esc(r.note)}</textarea></div></div>`;
 }
 function drawEditor(move = true) {
@@ -185,6 +196,7 @@ sheet.addEventListener('input', e => {
   if (f === 'day') setDay(r, v);
   if (f === 'days') r.days = Math.max(0, SR.halfRound(parseFloat(v) || 0));
   if (f === 'note') r.note = v;
+  if (f === 'oth') r.people = r.people.map((k, n) => n === Number(e.target.dataset.n) ? SR.OTHER + v : k);
   if (f === 'asset') Object.assign(r, SR.tick(r, 'asset', e.target.checked, new Date().toISOString()));
   if (e.target.matches('textarea,input:not([type=date],[type=checkbox])')) ed.field = e.target.id;
   if (i || f) drawEditor();
@@ -201,8 +213,8 @@ sheet.addEventListener('click', e => {
   if (what === 'tweek') { r.week = Number(v); drawEditor(); }
   if (what === 'owner') { r.owner = v; if (v === 'personal' && !r.days) r.days = SR.DEFAULT_DAYS[r.stage]; drawEditor(); }
   if (what === 'nodate') { if (v === 'eDay') setDay(r, ''); else setPostDate(''); drawEditor(); const f = $('#' + v); if (f) { f.value = ''; f.focus(); } }
-  if (what === 'unwho') { setWho(r, SR.whoNames(r, specialist()).filter(n => n !== v)); drawEditor(); }
-  if (what === 'who') { const now = SR.whoNames(r, specialist()).filter(n => n !== SR.TBD); openMenu(b, SR.teamOptions(state.settings, allTasks()).filter(n => !now.includes(n)).map(n => ({ v: n, l: n })), { input: 'Someone else', pick: n => { setWho(r, [...now, n]); drawEditor(); } }); }
+  if (what === 'unwho') { setWho(r, SR.whoKeys(r, specialist()).filter(k => k !== v)); drawEditor(); }
+  if (what === 'who') openWho(b, r);
   if (what === 'uncrew') { ed.picked = (ed.picked || []).filter(id => id !== v); ed.out = [...ed.out, v]; recount(r); drawEditor(); }
   if (what === 'crew') {
     const now = crewOf(r).map(x => x.id), list = SR.shotWithOptions({ ...r, cid: ed.cid, brand: ed.info.brand }, allTasks()).filter(x => !now.includes(x.id));

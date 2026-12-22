@@ -50,28 +50,50 @@ test('normTask does not change the task it is given, and only Shooting keeps a s
   assert.equal(R.normTask(T('A', { stage: 'edit', shot: true, shotAt: 'x' })).shot, false);
 });
 
-/* ---------- who ---------- */
-test('the Specialist in the list makes it self work; without the Specialist it is outsourced', () => {
-  assert.deepEqual(R.setWho(['Robin', 'Yiwen'], 'Yiwen'), { owner: 'personal', people: ['Robin'] });
-  assert.deepEqual(R.setWho(['Robin'], 'Yiwen'), { owner: 'outsource', people: ['Robin'] });
-  assert.deepEqual(R.setWho([], 'Yiwen'), { owner: 'outsource', people: [] });
-  assert.deepEqual(R.setWho([R.TBD], 'Yiwen'), { owner: 'outsource', people: [] });
+/* ---------- who ----------
+   People are stored as Notion's own ids. Someone without a Notion account is 'other:' plus a name, which may be empty. */
+const YW = '1a1a1a1a-0000-4000-8000-000000000001', BO = '1a1a1a1a-0000-4000-8000-000000000002', IZ = '1a1a1a1a-0000-4000-8000-000000000003', XX = '1a1a1a1a-0000-4000-8000-00000000000f';
+const PEOPLE = [{ id: IZ, name: 'IZZUL ISMAIL ', uses: 40 }, { id: BO, name: 'Boon', uses: 3 }, { id: YW, name: ' yiwen', uses: 12 }, { id: '1a1a1a1a-0000-4000-8000-000000000004', name: 'Anna', uses: 3 }];
+const nameIn = k => R.personName(PEOPLE, k);
+
+test('names are shown as Notion writes them; all small letters get a capital', () => {
+  assert.deepEqual([YW, BO, IZ].map(nameIn), ['Yiwen', 'Boon', 'IZZUL ISMAIL']);
+  assert.deepEqual([XX, 'Robin', 'other:Ali', 'other:', 'other:  '].map(nameIn), ['Unknown person', 'Robin', 'Ali', 'Others', 'Others']);
+  assert.equal(R.personName([{ id: BO, name: '' }], BO), 'Unknown person'); assert.equal(R.personName(null, 'Yiwen'), 'Yiwen');
 });
-test('the names of a task: Specialist first, then the others; nobody yet is Outsource (TBD)', () => {
-  assert.deepEqual(R.whoNames(T('A', { people: ['Robin'] }), 'Mei'), ['Mei', 'Robin']);
-  assert.deepEqual(R.whoNames(T('A', { owner: 'outsource', people: ['Ali', 'Ben'] }), 'Mei'), ['Ali', 'Ben']);
-  assert.deepEqual(R.whoNames(T('A', { owner: 'outsource' }), 'Mei'), ['Outsource (TBD)']);
+test('the Specialist: the one chosen in Settings, else the Yiwen Notion knows, else the word Yiwen', () => {
+  assert.equal(R.specialistKey({ specialistId: BO }, PEOPLE), BO); assert.equal(R.specialistKey({}, PEOPLE), YW);
+  assert.equal(R.specialistKey({}, []), 'Yiwen'); assert.equal(R.specialistKey(null, null), 'Yiwen');
+});
+test('someone without a Notion account keeps up to 50 letters of the name, once each', () => {
+  assert.deepEqual(R.normTask(T('A', { people: ['other: Ali ', 'other:ali', 'other:', 'other: ', BO] })).people, ['other:Ali', 'other:', BO]);
+  assert.equal(R.normTask(T('A', { people: ['other:' + 'x'.repeat(80)] })).people[0].length, 56);
+});
+test('taking the Specialist off makes it outsourced without days; putting them back brings the usual days', () => {
+  const off = R.applyWho(T('A', { stage: 'edit', days: 2 }), [BO], YW); assert.deepEqual([off.owner, off.people, off.days], ['outsource', [BO], 0]);
+  const on = R.applyWho(off, [BO, YW], YW); assert.deepEqual([on.owner, on.people, on.days], ['personal', [BO], 1]);
+  assert.deepEqual([R.applyWho(on, [], YW)].map(t => [t.owner, t.people, t.days]), [['outsource', [], 0]]);
+  const more = R.applyWho(T('A', { stage: 'edit', days: 2 }), [YW, BO, 'other:Ali'], YW); assert.deepEqual([more.owner, more.people, more.days], ['personal', [BO, 'other:Ali'], 2]);
+});
+test('the Specialist joining a shoot others are filmed with leaves its days open: nobody has said the new total', () => {
+  const t = R.applyWho(T('A', { workDate: THU, owner: 'outsource', days: 0 }), [YW], YW, { mates: [T('B', { workDate: THU, days: 1 })] }); assert.deepEqual([t.owner, t.days], ['personal', 0]);
+});
+test('who does a task: Specialist first, then the others; nobody yet is an empty list', () => {
+  assert.deepEqual(R.whoKeys(T('A', { people: [BO] }), YW), [YW, BO]); assert.deepEqual(R.whoKeys(T('A', { owner: 'outsource', people: [BO, IZ] }), YW), [BO, IZ]);
+  assert.deepEqual(R.whoKeys(T('A', { owner: 'outsource' }), YW), []); assert.deepEqual(R.whoKeys(T('A', { stage: 'post' }), YW), [YW]);
+  /* The Specialist was changed in Settings to someone who was a helper here. */
+  assert.deepEqual(R.whoKeys(T('A', { people: [BO, IZ] }), BO), [BO, IZ]);
 });
 test('the label stays empty when only the Specialist does it', () => {
-  assert.equal(R.whoLabel(T('A'), 'Mei'), '');
-  assert.equal(R.whoLabel(T('A', { people: ['Robin'] }), ''), 'Yiwen + Robin');
-  assert.equal(R.whoLabel(T('A', { owner: 'outsource', people: ['Ali', 'Ben'] }), 'Mei'), 'Ali + Ben');
-  assert.equal(R.whoLabel(T('A', { owner: 'outsource' }), 'Mei'), 'Outsource (TBD)');
-  assert.equal(R.whoLabel(T('A', { stage: 'post' }), 'Mei'), '');
+  assert.equal(R.whoLabel(T('A'), YW, nameIn), ''); assert.equal(R.whoLabel(T('A', { stage: 'post' }), YW, nameIn), '');
+  assert.equal(R.whoLabel(T('A', { people: [BO] }), YW, nameIn), 'Yiwen + Boon');
+  assert.equal(R.whoLabel(T('A', { owner: 'outsource', people: [IZ, 'other:Ali'] }), YW, nameIn), 'IZZUL ISMAIL + Ali');
+  assert.equal(R.whoLabel(T('A', { owner: 'outsource' }), YW, nameIn), 'Not assigned');
 });
-test('names to pick from: the Specialist, the team, then names already used', () => {
-  const s = { specialist: 'Yiwen', team: ['Robin', 'Ben'] };
-  assert.deepEqual(R.teamOptions(s, [T('A', { people: ['zed', 'ben', 'Ali'] })]), ['Yiwen', 'Robin', 'Ben', 'Ali', 'zed']);
+test('people to pick from: the Specialist, then the ones used most, then who is only in the tasks', () => {
+  const l = R.teamOptions(PEOPLE, [T('A', { people: ['other:Zed', 'other:', 'Ben', BO, XX] }), T('B', { people: ['other:zed'] })], YW);
+  assert.deepEqual(l.map(x => x.name), ['Yiwen', 'IZZUL ISMAIL', 'Anna', 'Boon', 'Ben', 'Zed']); assert.deepEqual([l[0].id, l[5].id], [YW, 'other:Zed']);
+  assert.deepEqual(R.teamOptions([], [], 'Yiwen'), [{ id: 'Yiwen', name: 'Yiwen' }]);
 });
 
 /* ---------- names, ticks ---------- */
@@ -384,13 +406,11 @@ test('typing in one field is one step until a pause or another field', () => {
 });
 
 /* ---------- settings and Notion ---------- */
-test('settings get the Specialist, team, assets lead time and the two known Notion projects, once', () => {
-  const s = R.withDefaults({ brands: [{ id: 'dc' }, { id: '2990', notion: '' }, { id: 'b1' }], workDays: 5 });
-  assert.deepEqual([s.specialist, s.workDays, s.team, s.assetLead], ['Yiwen', 5, [], 1]);
+test('settings get the assets lead time and the two known Notion projects, once, and no list of names', () => {
+  const s = R.withDefaults({ brands: [{ id: 'dc' }, { id: '2990', notion: '' }, { id: 'b1' }], workDays: 5, specialist: 'Mei', team: ['Ali'] });
+  assert.deepEqual([s.specialistId, s.workDays, s.assetLead, 'team' in s, 'specialist' in s], ['', 5, 1, false, false]);
   assert.equal(s.brands[0].notion, '16a7ce8e74e18000b10ecfddbe7e1655'); assert.equal(s.brands[1].notion, ''); assert.equal('notion' in s.brands[2], false);
-  const t = R.withDefaults({ specialist: '  Mei ', assetLead: 0, team: [' Ali ', 'ali', 'Mei', ''] });
-  assert.deepEqual([t.specialist, t.assetLead, t.team], ['Mei', 0, ['Ali']]);
-  assert.equal(R.withDefaults({ assetLead: 9 }).assetLead, 1);
+  assert.deepEqual([R.withDefaults({ assetLead: 0, specialistId: YW }).assetLead, R.withDefaults({ specialistId: YW }).specialistId, R.withDefaults({ assetLead: 9 }).assetLead], [0, YW, 1]);
 });
 test('the Notion page id comes out of links and ids, never the view id', () => {
   const id = '29c7ce8e74e1807198d0fb297f821fcd';

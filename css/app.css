@@ -470,7 +470,7 @@ body.drag,body.drag *{cursor:grabbing!important;user-select:none;-webkit-user-se
 .menu .out span{flex:none}
 .menu .out small{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .menu .none{padding:9px 12px;color:var(--muted);font-size:13px}
-.menu input{width:100%;min-height:36px;margin-top:4px;border:0;border-radius:12px;padding:7px 12px;background:rgb(var(--g)/.07)}
+.menu.tall{max-height:min(470px,calc(100vh - 24px))}
 
 /* ---------- editor ---------- */
 .ed-h{align-items:flex-start;padding-bottom:4px}

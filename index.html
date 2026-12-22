@@ -73,18 +73,14 @@
   <div class="sh-b">
     <h4 class="gh">Brands</h4>
     <div class="grp" id="brandRows"></div>
-    <h4 class="gh">Team</h4>
-    <div class="grp">
-      <div class="gr"><label for="sSpec">Specialist</label><div class="gv"><input class="plain" id="sSpec" maxlength="40" placeholder="Yiwen"></div></div>
-      <div class="gr"><span class="gl">Others</span><div class="gv chips" id="sTeam"></div></div>
-    </div>
-    <p class="gf">These names can be picked in Done by. Days count only when the Specialist takes part.</p>
     <h4 class="gh">Schedule</h4>
     <div class="grp">
+      <div class="gr"><label for="sSpec">Specialist</label><div class="gv"><select id="sSpec"></select></div></div>
       <div class="gr"><label for="sDays">Work days / week</label><div class="gv"><span class="step"><button type="button" data-step="-0.5" aria-label="Less">−</button><input id="sDays" inputmode="decimal"><button type="button" data-step="0.5" aria-label="More">+</button></span></div></div>
       <div class="gr"><label for="sLead">Assets due</label><div class="gv"><select id="sLead"><option value="0">Same week as the edit or design</option><option value="1">1 week before the edit or design</option><option value="2">2 weeks before the edit or design</option></select></div></div>
       <div class="gr"><label for="sSub">Subtitle</label><div class="gv"><input class="plain" id="sSub" placeholder="1 Social Media Specialist"></div></div>
     </div>
+    <p class="gf">Days count only when the Specialist takes part.</p>
     <h4 class="gh">Notion</h4>
     <div class="grp" id="notionRows"></div>
     <h4 class="gh">Copy a month</h4>
