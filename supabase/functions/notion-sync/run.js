@@ -33,16 +33,21 @@ export async function runSync({ db, notion, now = Date.now, sleep = ms => new Pr
 
     const raw = new Map(rows.map(r => [r.id, r])); let made = 0;
     /* False when someone changed one of these tasks since they were read: then this content waits for the next run.
-       Other contents' shoots first and the posting last, because a run that breaks off in between is decided again from those. */
+       Other contents' shoots first and the posting last, because a run that breaks off in between is decided again from those.
+       New tasks go in all at once, so that never only some of them are there. */
     const save = async (list, cid) => {
-      const rank = t => t.cid !== cid ? 0 : t.stage === 'post' ? 2 : 1;
-      for (const t of [...list].sort((a, b) => rank(a) - rank(b))) {
-        const was = raw.get(t.id), at = iso(); if (!was) { const r = SR.taskToRow(t, at); await db.addTask(r); raw.set(t.id, r); continue; }
-        const patch = SR.rowPatch(SR.rowToTask(was), t); if (!Object.keys(patch).length) continue;
-        if (!(await db.patchTask(t.id, { ...patch, updated_at: at }, was.updated_at))) return false;
-        raw.set(t.id, { ...was, ...patch, updated_at: at });
-      }
-      return true;
+      const rank = t => t.cid !== cid ? 0 : t.stage === 'post' ? 2 : 1, there = list.filter(t => raw.has(t.id)), fresh = list.filter(t => !raw.has(t.id));
+      const patch = async part => {
+        for (const t of part) {
+          const was = raw.get(t.id), at = iso(), p = SR.rowPatch(SR.rowToTask(was), t); if (!Object.keys(p).length) continue;
+          if (!(await db.patchTask(t.id, { ...p, updated_at: at }, was.updated_at))) return false;
+          raw.set(t.id, { ...was, ...p, updated_at: at });
+        }
+        return true;
+      };
+      if (!(await patch(there.filter(t => rank(t) === 0)))) return false;
+      if (fresh.length) { const l = fresh.map(t => SR.taskToRow(t, iso())); await db.addTasks(l); l.forEach(r => raw.set(r.id, r)); }
+      return patch(there.filter(t => rank(t) > 0).sort((a, b) => rank(a) - rank(b)));
     };
     const log = i => i.log.length ? db.addLog(i.log.map(l => ({ content_id: i.content_id, ...l }))) : null;
     async function carryOut(i) {
@@ -67,8 +72,8 @@ export async function runSync({ db, notion, now = Date.now, sleep = ms => new Pr
         await keep({ saved_rows: [...last.values()] }); await save(i.writes, cid); sum.deleted++; return;
       }
       if (i.kind === 'restore' || i.kind === 'putback') {
-        if (i.kind === 'restore') { try { await notion.restorePage(i.pageId); } catch (e) { if (e.status !== 404) throw e; await save(i.writes, cid); await db.saveLink({ content_id: cid, state: 'lost', error: 'The Notion page was deleted for good', saved_rows: null, trashed_by: null, trashed_at: null }); return; } }
-        await save(i.writes, cid); await keep(); sum.restored++; return;
+        if (i.kind === 'restore') { try { await notion.restorePage(i.pageId); } catch (e) { if (e.status !== 404) throw e; if (!(await save(i.writes, cid))) return; await db.saveLink({ content_id: cid, state: 'lost', error: 'The Notion page was deleted for good', saved_rows: null, trashed_by: null, trashed_at: null }); return; } }
+        if (!(await save(i.writes, cid))) return; await keep(); sum.restored++; return;
       }
       await keep();
     }

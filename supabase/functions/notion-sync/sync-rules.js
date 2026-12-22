@@ -225,7 +225,7 @@ export function planRun({ rows, pages, links: allLinks, settings, people, schema
   const items = [], held = [], add = i => { i.writes.forEach(t => live.set(t.id, t)); i.dels.forEach(id => live.delete(id)); items.push(i); };
   const item = (kind, cid, o) => ({ kind, content_id: cid, pageId: '', template: '', notion: {}, writes: [], dels: [], link: {}, log: [], ...o });
   const ALIVE = { state: 'ok', saved_rows: null, trashed_by: null, trashed_at: null, error: null };
-  const putBack = l => SR.settleDays(l.saved_rows.map(SR.rowToTask), [], all());
+  const putBack = l => SR.settleDays(l.map(SR.rowToTask), [], all());
 
   /* Pages in the Notion trash whose tasks are still here. A handful is deleted here too; more than that, somebody has to say so. */
   const inTrash = links.filter(l => l.state !== 'trashed' && gone[l.page_id] === 'trash' && mine(l.content_id).length && !restore.includes(l.content_id));
@@ -242,13 +242,15 @@ export function planRun({ rows, pages, links: allLinks, settings, people, schema
     }
     const saved_rows = link.saved_rows && link.saved_rows.length ? link.saved_rows : null;
 
-    if (link.state === 'trashed') {
-      if (mineNow.length) { if (!page) { add(item('restore', cid, { pageId: link.page_id, link: { ...ALIVE } })); continue; } }
-      else {
-        if (restore.includes(cid)) { if (saved_rows) add(item('restore', cid, { pageId: link.page_id, writes: putBack(link), link: { ...ALIVE } })); }
-        else if (page && saved_rows && Date.parse(now) - Date.parse(link.trashed_at || 0) > MINUTE) add(item('putback', cid, { pageId: link.page_id, writes: putBack(link), link: { ...ALIVE } }));
-        continue;
-      }
+    /* A delete that broke off after the tasks were gone, and the page is out of the trash again: the same as a deleted one that comes back. */
+    const cut = link.state !== 'trashed' && page && !mineNow.length && saved_rows && link.trashed_by === 'notion';
+    if (link.state === 'trashed' || cut) {
+      /* It comes back as a whole: seeing one task here does not mean that the others are, and what was saved is let go only when they all are.
+         For a minute the list may still show a page that is in the trash, so until then the page is asked to come back as well. */
+      const back = (saved_rows || []).filter(r => !raw.has(r.id)), listed = page && (cut || Date.parse(now) - Date.parse(link.trashed_at || 0) > MINUTE);
+      const come = kind => add(item(kind, cid, { pageId: link.page_id, writes: putBack(back), link: { ...ALIVE } }));
+      if (mineNow.length) { if (!listed) { come('restore'); continue; } if (back.length) { come('putback'); continue; } }
+      else { if (restore.includes(cid)) { if (saved_rows) come('restore'); } else if (listed && saved_rows) come('putback'); continue; }
     } else if (!page) {
       const why = gone[link.page_id];
       if (why !== 'trash') { if (link.state !== 'lost' || link.error !== why) add(item('note', cid, { pageId: link.page_id, link: { state: 'lost', error: why } })); continue; }
@@ -279,8 +281,8 @@ export function planRun({ rows, pages, links: allLinks, settings, people, schema
     Object.keys(notion).forEach(k => log.push({ field: k, side: 'notion', was: k === 'project' ? n[k][0] || '' : n[k], now: notion[k] }));
     /* A new page is settled once nothing is left to fill in and the template has had time to arrive. */
     const quiet = !Object.keys(notion).length && !writes.length, state = fresh && !(quiet && Date.parse(now) - Date.parse(n.created) > 2 * MINUTE) ? 'new' : 'ok';
-    const patch = { state, base: next, error: null }; if (link.isNew) Object.assign(patch, { page_id: page.id, url: n.url }); if (link.state === 'trashed') Object.assign(patch, ALIVE);
-    if (!quiet || link.isNew || state !== link.state || !deep(next, base) || link.error) add(item(quiet ? 'note' : 'sync', cid, { pageId: page.id, notion, writes, link: patch, log }));
+    const patch = { state, base: next, error: null }; if (link.isNew) Object.assign(patch, { page_id: page.id, url: n.url }); if (link.state === 'trashed' || saved_rows) Object.assign(patch, ALIVE, { state });
+    if (!quiet || link.isNew || state !== link.state || !deep(next, base) || link.error || saved_rows) add(item(quiet ? 'note' : 'sync', cid, { pageId: page.id, notion, writes, link: patch, log }));
   }
   /* New pages last: they are the slowest, and what is left over is made in the next run. */
   for (const cid of create) {

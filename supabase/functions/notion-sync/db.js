@@ -25,7 +25,7 @@ export function makeDb({ url, key, fetch }) {
     },
     rowsOf: cid => ask('GET', 'sm_tasks', { select: 'id', content_id: eq(cid) }),
     patchTask: async (id, patch, stamp) => (await ask('PATCH', 'sm_tasks', { id: eq(id), updated_at: eq(stamp), select: 'id' }, patch, 'return=representation')).length > 0,
-    addTask: row => upsert('sm_tasks', 'id', [row], 'ignore'),
+    addTasks: rows => upsert('sm_tasks', 'id', rows, 'ignore'),
     deleteContent: (cid, ids) => ask('DELETE', 'sm_tasks', { or: `(content_id.eq.${text(cid)},id.in.(${ids.map(text).join(',')}))` }, undefined, 'return=representation'),
     saveLink: link => upsert('sm_notion_links', 'content_id', [link]),
     savePeople: list => upsert('sm_notion_people', 'id', list.map(p => ({ ...p, updated_at: new Date().toISOString() }))),

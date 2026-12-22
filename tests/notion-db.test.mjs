@@ -25,7 +25,7 @@ test('a content is deleted with every stage it has now, and gives them back', as
   const s = server({ sm_tasks: [{ id: 'a', content_id: 'c1' }, { id: 'b', content_id: null }, { id: 'new', content_id: 'c1' }, { id: 'z', content_id: 'c2' }] }); assert.deepEqual((await db(s).deleteContent('c1', ['a', 'b'])).map(r => r.id), ['a', 'b', 'new']); assert.deepEqual(s.tables.sm_tasks.map(r => r.id), ['z']);
 });
 test('a task that is there already is not written over when a content is brought back', async () => {
-  const s = server({ sm_tasks: [{ id: 'a', title: 'now' }] }); await db(s).addTask({ id: 'a', title: 'old' }); await db(s).addTask({ id: 'b', title: 'old' }); assert.deepEqual(s.tables.sm_tasks.map(r => r.title), ['now', 'old']);
+  const s = server({ sm_tasks: [{ id: 'a', title: 'now' }] }); await db(s).addTasks([{ id: 'a', title: 'old' }, { id: 'b', title: 'old' }]); assert.deepEqual(s.tables.sm_tasks.map(r => r.title), ['now', 'old']); assert.equal(s.calls.length, 1, 'all of them at once, so never only some');
 });
 test('links, people, state and the log', async () => {
   const s = server({ sm_notion_links: [{ content_id: 'c1', page_id: 'p', state: 'new' }], sm_notion_state: [{ id: 1 }] }), d = db(s); await d.saveLink({ content_id: 'c1', state: 'ok' }); await d.saveLink({ content_id: 'c2', state: 'new' }); await d.savePeople([{ id: 'u', name: 'Boon', uses: 2 }]); await d.saveState({ last_error: null }); await d.addLog([{ content_id: 'c1', field: 'title', side: 'notion', was: 'a', now: 'b' }]);

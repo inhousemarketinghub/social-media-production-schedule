@@ -25,7 +25,8 @@ export function fakeNotion({ start = '2026-12-22T10:00:00.000Z', size = 100, tem
   const arrive = () => { w.late = w.late.filter(l => { if (l.at > clock) return true; const p = w.pages.get(l.page), t = w.templates.find(x => x.id === l.template); if (p && t) { Object.assign(p.values, structuredClone(t.page.values)); p.last_edited_time = iso(); } return false; }); };
   /* fault({ method, path, status, times, after, headers, body }): the next matching requests go wrong. after: the change is made first. drop: no answer at all. */
   w.fault = f => w.faults.push({ times: 1, skip: 0, ...f });
-  const listed = p => !p.in_trash && !p.template;
+  /* p.slow: the list has not noticed yet that this page is in the trash. */
+  const listed = p => (!p.in_trash || p.slow) && !p.template;
   function handle(method, path, query, body) {
     let m;
     if (method === 'GET' && path === `/v1/data_sources/${DATA}`) return { object: 'data_source', id: DATA, in_trash: false, properties: w.schema };
@@ -34,7 +35,7 @@ export function fakeNotion({ start = '2026-12-22T10:00:00.000Z', size = 100, tem
       const only = query.getAll('filter_properties'); let l = [...w.pages.values()].filter(p => listed(p) && p.data === DATA && (!p.is_archived || body.archive_status === 'all') && !(p.hidden));
       if (body.filter) l = l.filter(p => w.value(p, Object.values(w.schema).find(d => d.id === body.filter.property || d.name === body.filter.property).name) === body.filter.rich_text.equals);
       const from = Number(body.start_cursor || 0), n = Math.min(size, body.page_size || 100), out = l.slice(from, from + n), more = from + n < l.length;
-      return { object: 'list', results: out.map(p => show(p, only.length ? only : ['title'])), has_more: more, next_cursor: more ? String(from + n) : null };
+      return { object: 'list', results: out.map(p => ({ ...show(p, only.length ? only : ['title']), ...(p.slow ? { in_trash: false } : {}) })), has_more: more, next_cursor: more ? String(from + n) : null };
     }
     if (method === 'GET' && path === '/v1/users') return { object: 'list', results: w.users, has_more: false, next_cursor: null };
     if (method === 'POST' && path === '/v1/pages') { const p = w.make(body.properties); if (body.template) w.late.push({ page: p.id, template: body.template.template_id, at: clock + templateDelay }); return show(p); }

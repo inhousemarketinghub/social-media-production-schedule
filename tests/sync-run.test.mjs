@@ -104,6 +104,48 @@ test('six deleted in Notion at once: nothing goes until someone chooses, for eac
 test('Restore from the list: tasks and page come back', async () => {
   const x = await settled({ rows: many(2) }), p = x.page('c1'); p.in_trash = true; await x.go(); x.later(5); const r = await x.go({ action: 'restore', contentIds: ['c1'] }); assert.deepEqual([r.restored, p.in_trash, x.d.rows.length, x.link('c1').state], [1, false, 6, 'ok']);
 });
+/* A content comes back as a whole or stays in Recently deleted. Its saved tasks are only let go when every one of them is here. */
+const stages = (x, cid) => x.d.rows.filter(t => t.content_id === cid).map(t => t.stage).sort().join(' '), ALL3 = 'edit post shoot';
+const whole = (x, cid, why) => { const p = x.page(cid); assert.deepEqual([stages(x, cid), x.link(cid).state, x.link(cid).saved_rows, p.in_trash], [ALL3, 'ok', null, false], why); assert.deepEqual([x.w.value(p, 'Posting Date'), x.w.value(p, 'Edit by')], ['2026-12-28/2027-01-03', [YIWEN]], why); };
+const twice = async x => { for (let i = 0; i < 2; i++) { x.later(5); await x.go(); } };
+const failing = (x, at) => { let k = 0; x.d.before.addTasks = () => { if (++k === at) throw new Error('database gone'); }; };
+test('Restore breaks off, whatever was written by then: the next one brings back every stage', async () => {
+  for (const here of [[], ['t1s'], ['t1p'], ['t1s', 't1e']]) {
+    const x = await settled({ rows: many(2) }), p = x.page('c1'), mine = structuredClone(x.d.rows.filter(t => t.content_id === 'c1')); p.in_trash = true; await x.go(); x.later(5);
+    failing(x, 1); await x.go({ action: 'restore', contentIds: ['c1'] }); x.d.before = {}; assert.equal(x.link('c1').saved_rows.length, 3); x.d.rows.push(...mine.filter(t => here.includes(t.id)));
+    x.later(5); await x.go({ action: 'restore', contentIds: ['c1'] }); await twice(x); whole(x, 'c1', 'already here: ' + here);
+  }
+});
+test('put back from the Notion trash and it breaks off: every stage comes back, and Notion keeps its dates and people', async () => {
+  for (const here of [[], ['t1s'], ['t1p']]) {
+    const x = await settled({ rows: many(2) }), p = x.page('c1'), mine = structuredClone(x.d.rows.filter(t => t.content_id === 'c1')); p.in_trash = true; await x.go(); p.in_trash = false; x.later(5);
+    failing(x, 1); await x.go(); x.d.before = {}; x.d.rows.push(...mine.filter(t => here.includes(t.id))); await twice(x); whole(x, 'c1', 'already here: ' + here);
+  }
+});
+test('one stage deleted here, then the page in Notion, then the first is undone: the others come back too', async () => {
+  const x = await settled({ rows: many(2) }), shoot = structuredClone(x.d.rows.find(t => t.id === 't1s')); x.d.rows = x.d.rows.filter(t => t.id !== 't1s'); await x.go(); x.later(5); x.page('c1').in_trash = true; await x.go(); assert.equal(stages(x, 'c1'), '');
+  x.d.rows.push({ ...shoot, updated_at: new Date(x.w.now()).toISOString() }); await twice(x); whole(x, 'c1');
+});
+test('a page that slept saves one card of a content deleted meanwhile: the whole content is back, with that change', async () => {
+  const x = await settled({ rows: many(2) }), e = structuredClone(x.d.rows.find(t => t.id === 't1e')); x.page('c1').in_trash = true; await x.go(); x.later(5); x.d.rows.push({ ...e, done: true, updated_at: new Date(x.w.now()).toISOString() }); await twice(x); whole(x, 'c1'); assert.equal(x.d.rows.find(t => t.id === 't1e').done, true);
+});
+test('a content that comes back is written in one go, so that never only some stages are there', async () => { const x = await settled({ rows: many(2) }); x.page('c1').in_trash = true; await x.go(); x.later(5); const seen = []; x.d.before.addTasks = l => { seen.push(l.length); }; await x.go({ action: 'restore', contentIds: ['c1'] }); assert.deepEqual(seen, [3]); });
+test('the delete did not happen and the page is back: what was set aside for it is let go', async () => {
+  const x = await settled({ rows: many(2) }), p = x.page('c1'); p.in_trash = true; x.d.before.deleteContent = () => { throw new Error('database gone'); }; await x.go(); x.d.before = {}; assert.equal(x.link('c1').saved_rows.length, 3); p.in_trash = false; await twice(x); whole(x, 'c1'); assert.equal(x.link('c1').trashed_by, null);
+});
+test('someone changes another shoot of the same day during a Restore: nothing is let go, the next one finishes it', async () => {
+  const day = { work_date: '2026-12-23' }, rows = many(2); rows.filter(t => t.stage === 'shoot').forEach(t => Object.assign(t, day, { days: 2 })); const x = await settled({ rows }); x.page('c1').in_trash = true; await x.go(); x.later(5);
+  Object.assign(x.d.rows.find(t => t.id === 't2s'), { days: 1, updated_at: '2026-12-22T10:09:00.000Z' }); let once = true; x.d.before.patchTask = id => { if (once) { once = false; x.d.rows.find(t => t.id === id).updated_at = '2026-12-22T10:10:05.000Z'; } };
+  await x.go({ action: 'restore', contentIds: ['c1'] }); assert.equal(once, false, 'the other shoot had to change'); assert.equal(x.link('c1').saved_rows && x.link('c1').saved_rows.length, 3); await x.go({ action: 'restore', contentIds: ['c1'] }); await twice(x); whole(x, 'c1');
+});
+test('deleted here and undone within the minute, while the list still shows the page: tasks and page both stay', async () => {
+  const x = await settled({ rows: many(2) }), mine = structuredClone(x.d.rows.filter(t => t.content_id === 'c1')), p = x.page('c1'); x.d.rows = x.d.rows.filter(t => t.content_id !== 'c1'); await x.go(); assert.equal(p.in_trash, true);
+  x.d.rows.push(...mine); p.slow = true; await x.w.sleep(8000); await x.go(); p.slow = false; await twice(x); whole(x, 'c1');
+});
+test('a delete breaks off and the page is taken out of the trash before the next sync: back as it last was', async () => {
+  const x = await settled({ rows: many(2) }), p = x.page('c1'); x.d.rows[0].note = 'last words'; p.in_trash = true; let k = 0; x.d.before.saveLink = () => { if (++k === 2) throw new Error('database gone'); }; await x.go(); x.d.before = {}; assert.equal(stages(x, 'c1'), '');
+  p.in_trash = false; await twice(x); whole(x, 'c1'); assert.equal(x.d.rows.find(t => t.id === 't1s').note, 'last words');
+});
 test('the sync may see no page at all any more: nothing is deleted, and it says why', async () => {
   const x = await settled({ rows: many(7) }); x.w.pages.forEach(p => { p.unseen = p.hidden = true; }); const r = await x.go(); assert.equal(r.deleted, 0); assert.equal(x.d.rows.length, 21); assert.ok(x.d.links.every(l => l.state === 'lost' && l.error)); assert.equal(x.w.count('POST', PAGES), 0, 'no new pages either');
   x.w.pages.forEach(p => { p.unseen = p.hidden = false; }); x.later(5); await x.go(); assert.ok(x.d.links.every(l => l.state === 'ok' && !l.error));

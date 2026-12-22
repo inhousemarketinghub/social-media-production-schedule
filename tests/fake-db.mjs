@@ -9,7 +9,7 @@ export function fakeDb({ rows = [], settings, links = [], people = [], state = {
     read: call('read', () => ({ rows: d.rows, settings: d.settings, links: d.links, people: d.people, state: d.state })),
     rowsOf: call('rowsOf', cid => d.rows.filter(r => r.content_id === cid)),
     patchTask: call('patchTask', (id, patch, stamp) => { const r = d.rows.find(x => x.id === id && x.updated_at === stamp); if (r) Object.assign(r, patch); return !!r; }, 1),
-    addTask: call('addTask', row => { if (!d.rows.some(r => r.id === row.id)) d.rows.push(row); }, 1),
+    addTasks: call('addTasks', rows => { rows.filter(n => !d.rows.some(r => r.id === n.id)).forEach(n => d.rows.push(n)); }, 1),
     deleteContent: call('deleteContent', (cid, ids) => { const out = d.rows.filter(r => r.content_id === cid || ids.includes(r.id)); d.rows = d.rows.filter(r => !out.includes(r)); return out; }, 1),
     saveLink: call('saveLink', l => { const was = d.links.find(x => x.content_id === l.content_id); if (was) Object.assign(was, l); else d.links.push({ page_id: null, url: null, state: 'new', base: null, saved_rows: null, trashed_by: null, trashed_at: null, error: null, ...l }); }, 1),
     savePeople: call('savePeople', l => { l.forEach(p => { d.people = [...d.people.filter(x => x.id !== p.id), p]; }); }, 1),
