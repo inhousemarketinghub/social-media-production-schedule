@@ -1,3 +1,6 @@
-# The function checks for itself who is asking (see door.js): the timer has no sign-in.
+# The functions check for themselves who is asking (see door.js): the timer has no sign-in.
 [functions.notion-sync]
+verify_jwt = false
+
+[functions.reminders]
 verify_jwt = false

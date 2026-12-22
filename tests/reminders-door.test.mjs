@@ -1,0 +1,82 @@
+/* The cloud function behind the phone reminders: who may ask for what, which phones get which message, and what happens to phones that are gone. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { createServer } from 'node:http';
+import { spawn, spawnSync } from 'node:child_process';
+import { makeDoor } from '../supabase/functions/reminders/door.js';
+import { server } from './fake-rest.mjs';
+
+const SITE = 'https://inhousemarketinghub.github.io', T8 = Date.parse('2026-12-24T00:00:00Z');
+const SUB = n => ({ endpoint: 'https://web.push.apple.com/' + n, keys: { p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', auth: 'BTBZMqHH6r4Tts7J_aSIgg' } });
+const phone = (id, email, n = id) => ({ id: `00000000-0000-4000-8000-00000000000${id}`, email, label: 'iPhone', endpoint: SUB(n).endpoint, ...SUB(n).keys, created_at: '2026-12-20T01:00:00Z', last_ok_at: null, last_error: null });
+const task = (id, stage, o = {}) => ({ id, content_id: 'c1', month: '2026-12', week: 3, stage, brand: 'dc', item: 'Reels 1', title: 'Hello', owner: 'personal', people: [], days: 1, cycle: '2026-12', post_date: '2026-12-24', work_date: null, note: '', done: stage !== 'post', done_at: null, shot: false, shot_at: null, updated_at: '2026-12-20T00:00:00Z', ...o });
+function world({ phones = [], tasks = [task('p', 'post')], links = [], now = T8, push = () => 201 } = {}) {
+  const s = server({ sm_push_phones: phones, sm_push_keys: [], sm_tasks: tasks, sm_notion_people: [], sm_notion_links: links, sm_meta: [{ key: 'settings', value: { brands: [{ id: 'dc', name: 'Dream Crafter' }] } }], sm_allowed_users: ['admin', 'editor', 'viewer'].map(role => ({ email: role + '@x.test', role })), sm_feedback: [{ id: '11111111-0000-4000-8000-000000000001', kind: 'bug', message: 'It jumps', submitted_by: 'editor@x.test' }] });
+  s.users = { admin: 'admin@x.test', editor: 'Editor@x.test', viewer: 'viewer@x.test', other: 'other@x.test' }; s.rpc = (name, a) => name === 'sm_push_cron_ok' && a.key === 'word';
+  const pushed = [], links2 = []; let codes = '481205';
+  const door = makeDoor({ env: { SUPABASE_URL: 'https://x.supabase.co', SUPABASE_SECRET_KEYS: '{"default":"sb_secret_x"}' }, now: () => now, sleep: async () => {}, fetch: async (u, i) => {
+    if (String(u).startsWith('https://web.push.apple.com/')) { const n = String(u).split('/').pop(); pushed.push(n); return new Response(null, { status: push(n) }); }
+    if (String(u).endsWith('/auth/v1/admin/generate_link')) { links2.push({ body: JSON.parse(i.body), headers: i.headers }); return codes ? Response.json({ email_otp: codes, action_link: 'https://secret.example' }) : new Response('{}', { status: 422 }); } return s.fetch(u, i); } });
+  const ask = async (who, body, headers = {}) => { const r = await door(new Request('https://x.supabase.co/functions/v1/reminders', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(who ? { Authorization: 'Bearer ' + who } : {}), ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) })), text = await r.text(); return { status: r.status, headers: r.headers, text, data: text ? JSON.parse(text) : null }; };
+  return { s, pushed, codes: links2, noCode() { codes = ''; }, ask, door, timer: (body, key = 'word') => ask(null, body, { 'x-cron-key': key }) };
+}
+const id = n => `00000000-0000-4000-8000-00000000000${n}`;
+
+test('the files that lie in both functions are the same', () => { const f = (d, n) => fs.readFileSync(new URL(`../supabase/functions/${d}/${n}`, import.meta.url), 'utf8'); for (const n of ['rest.js', 'schedule-rules.js']) assert.equal(f('reminders', n), f('notion-sync', n), n); });
+test('no sign-in is 401; signed in but not on the access list is 403; nothing is sent', async () => {
+  const x = world({ phones: [phone(1, 'admin@x.test')] }); for (const a of ['key', 'phones', 'save', 'remove', 'code', 'test', 'daily', 'feedback']) { assert.equal((await x.ask(null, { action: a })).status, 401, a); assert.equal((await x.ask('nonsense', { action: a })).status, 401, a); assert.equal((await x.ask('other', { action: a })).status, 403, a); } assert.deepEqual([x.pushed, x.codes], [[], []]);
+});
+test('a person cannot start the round for everyone, and the timer cannot do what a person does', async () => {
+  const x = world({ phones: [phone(1, 'admin@x.test')] }); for (const a of ['daily', 'feedback']) assert.equal((await x.ask('admin', { action: a })).status, 403, a); for (const a of ['key', 'phones', 'save', 'remove', 'code', 'test']) assert.equal((await x.timer({ action: a })).status, 403, a);
+  for (const k of ['wrong', '']) assert.equal((await x.timer({ action: 'daily' }, k)).status, 401); assert.deepEqual([x.pushed, x.codes], [[], []]);
+});
+test('nonsense is refused', async () => { const x = world(); for (const b of ['', 'x', '[]', 'null', {}, { action: 'constructor' }, { action: 'remove' }, { action: 'remove', id: 'x' }, { action: 'test', id: 5 }, { action: 'save' }, { action: 'save', label: 'iPhone', subscription: { ...SUB(1), endpoint: 'https://evil.example/x' } }, { action: 'save', label: 'iPhone', subscription: { endpoint: SUB(1).endpoint } }, { action: 'save', label: '', subscription: SUB(1) }, { action: 'save', label: 'x'.repeat(41), subscription: SUB(1) }]) assert.equal((await x.ask('admin', b)).status, 400, JSON.stringify(b).slice(0, 80)); assert.equal(x.s.tables.sm_push_phones.length, 0); });
+test('only our own page may ask from a browser', async () => { const x = world(); assert.equal((await x.ask('admin', { action: 'phones' }, { Origin: SITE })).headers.get('access-control-allow-origin'), SITE); assert.equal((await x.ask('admin', { action: 'phones' }, { Origin: 'https://evil.example' })).status, 403); });
+
+test('the key is made on first use, stays the same, and only its public half leaves', async () => {
+  const x = world(), a = await x.ask('viewer', { action: 'key' }), b = await x.ask('admin', { action: 'key' }), [k] = x.s.tables.sm_push_keys; assert.equal(x.s.tables.sm_push_keys.length, 1); assert.deepEqual(a.data, { ok: true, key: k.public_key }); assert.deepEqual(b.data, a.data); assert.ok(k.private_key && !a.text.includes(k.private_key));
+});
+test('two that ask for the first time at once get the same key', async () => { const x = world(), l = await Promise.all([1, 2, 3].map(() => x.ask('admin', { action: 'key' }))); assert.equal(new Set(l.map(r => r.data.key)).size, 1); assert.equal(x.s.tables.sm_push_keys.length, 1); });
+test('switching a phone on: saved under the one who is signed in, once, however often the page says so', async () => {
+  const x = world(), save = () => x.ask('editor', { action: 'save', label: 'iPhone', subscription: { ...SUB('n'), expirationTime: null }, email: 'admin@x.test' }), a = await save(), b = await save(), l = x.s.tables.sm_push_phones; assert.equal(l.length, 1); assert.equal(l[0].email, 'editor@x.test'); assert.deepEqual(a.data, b.data); assert.deepEqual(a.data, { ok: true, phone: { id: l[0].id, label: 'iPhone', since: '2026-12-24' } });
+});
+test('another person signs in on the same phone: from then on it is theirs', async () => {
+  const x = world({ phones: [phone(1, 'admin@x.test')] }); await x.ask('editor', { action: 'save', label: 'iPhone', subscription: SUB(1) }); assert.deepEqual(x.s.tables.sm_push_phones.map(p => p.email), ['editor@x.test']); assert.deepEqual((await x.ask('admin', { action: 'phones' })).data.phones, []);
+});
+test('everyone sees and removes only their own phones', async () => {
+  const x = world({ phones: [phone(1, 'admin@x.test'), phone(2, 'editor@x.test')] }), l = await x.ask('editor', { action: 'phones' }); assert.deepEqual(l.data, { ok: true, phones: [{ id: id(2), label: 'iPhone', since: '2026-12-20' }] }); assert.ok(!l.text.includes('push.apple.com'));
+  assert.equal((await x.ask('editor', { action: 'remove', id: id(1) })).status, 200); assert.equal(x.s.tables.sm_push_phones.length, 2); await x.ask('editor', { action: 'remove', id: id(2) }); assert.deepEqual(x.s.tables.sm_push_phones.map(p => p.id), [id(1)]);
+});
+test('a code: only for the one who asks, and nothing but the code comes back', async () => {
+  const x = world(), r = await x.ask('editor', { action: 'code', email: 'admin@x.test' }); assert.deepEqual(r.data, { ok: true, code: '481205' }); assert.deepEqual(x.codes[0].body, { type: 'magiclink', email: 'editor@x.test' }); assert.equal(x.codes[0].headers.apikey, 'sb_secret_x'); x.noCode(); const no = await x.ask('editor', { action: 'code' }); assert.equal(no.status, 500); assert.match(no.data.error, /code/i);
+});
+
+test('every morning: each phone of someone on the access list gets the message of the day', async () => {
+  const x = world({ phones: [phone(1, 'admin@x.test'), phone(2, 'editor@x.test'), phone(3, 'gone@x.test')] }), r = await x.timer({ action: 'daily' }); assert.deepEqual(r.data, { ok: true, sent: 2, gone: 0, failed: 0 }); assert.deepEqual(x.pushed.sort(), ['1', '2']); assert.equal(x.s.tables.sm_push_phones[0].last_ok_at, '2026-12-24T00:00:00.000Z');
+});
+test('nothing to say: nothing is sent', async () => { const x = world({ phones: [phone(1, 'admin@x.test')], tasks: [] }), r = await x.timer({ action: 'daily' }); assert.deepEqual(r.data, { ok: true, quiet: true }); assert.deepEqual(x.pushed, []); });
+test('it is the day in Kuala Lumpur, and the Notion status counts', async () => {
+  const x = world({ phones: [phone(1, 'admin@x.test')], tasks: [task('s', 'shoot', { done: false, work_date: '2026-12-27', post_date: null })], links: [{ content_id: 'c1', base: { status: 'Planning' } }], now: Date.parse('2026-12-24T23:00:00Z') }); assert.equal((await x.timer({ action: 'daily' })).data.sent, 1);
+  const y = world({ phones: [phone(1, 'admin@x.test')], tasks: [task('s', 'shoot', { done: false, work_date: '2026-12-27', post_date: null })], links: [{ content_id: 'c1', base: { status: 'Approved' } }, { content_id: 'c2', base: null }], now: Date.parse('2026-12-24T23:00:00Z') }); assert.equal((await y.timer({ action: 'daily' })).data.quiet, true);
+});
+test('a phone that is gone is taken off the list; one that fails stays, with the reason, and does not stop the others', async () => {
+  const x = world({ phones: [phone(1, 'admin@x.test'), phone(2, 'admin@x.test'), phone(3, 'admin@x.test')], push: n => ({ 1: 410, 2: 403, 3: 201 })[n] }), r = await x.timer({ action: 'daily' }); assert.deepEqual(r.data, { ok: true, sent: 1, gone: 1, failed: 1 }); const l = x.s.tables.sm_push_phones; assert.deepEqual(l.map(p => p.id), [id(2), id(3)]); assert.match(l[0].last_error, /403/); assert.equal(l[1].last_error, null);
+});
+test('Send one now: to that phone only, also on a quiet day, and never to someone else’s', async () => {
+  const x = world({ phones: [phone(1, 'admin@x.test'), phone(2, 'editor@x.test')], tasks: [] }); assert.equal((await x.ask('editor', { action: 'test', id: id(2) })).data.ok, true); assert.deepEqual(x.pushed, ['2']); const no = await x.ask('editor', { action: 'test', id: id(1) }); assert.equal(no.data.ok, false); assert.deepEqual(x.pushed, ['2']);
+  const y = world({ phones: [phone(1, 'admin@x.test')], push: () => 410 }), r = await y.ask('admin', { action: 'test', id: id(1) }); assert.equal(r.data.ok, false); assert.match(r.data.error, /turn/i); assert.equal(y.s.tables.sm_push_phones.length, 0);
+});
+test('new feedback goes to the phones of the admin only', async () => {
+  const x = world({ phones: [phone(1, 'admin@x.test'), phone(2, 'editor@x.test')] }); assert.equal((await x.timer({ action: 'feedback', id: '11111111-0000-4000-8000-000000000001' })).data.sent, 1); assert.deepEqual(x.pushed, ['1']); assert.equal((await x.timer({ action: 'feedback', id: '11111111-0000-4000-8000-000000000002' })).data.quiet, true); assert.equal((await x.timer({ action: 'feedback', id: 'x' })).status, 400);
+});
+test('the database is away: a plain error, without keys', async () => { const x = world(); x.s.fail = (m, name) => name === 'sm_push_phones'; const r = await x.ask('admin', { action: 'phones' }); assert.equal(r.status, 500); assert.ok(!r.text.includes('sb_secret')); });
+
+const deno = ['deno', '/opt/homebrew/bin/deno'].find(p => spawnSync(p, ['--version']).status === 0);
+test('it runs in Deno', { skip: !deno && 'Deno is not installed', timeout: 40000 }, async t => {
+  const x = world(), db = await new Promise(res => { const h = createServer(async (q, r) => { let b = ''; for await (const c of q) b += c; const a = await x.s.fetch('http://local' + q.url, { method: q.method, headers: { ...q.headers, Authorization: q.headers.authorization, Prefer: q.headers.prefer }, ...(b ? { body: b } : {}) }); r.writeHead(a.status, Object.fromEntries(a.headers)); r.end(await a.text()); }).listen(0, '127.0.0.1', () => res(h)); });
+  const free = await new Promise(res => { const h = createServer(() => {}).listen(0, '127.0.0.1', () => res(h)); }), port = free.address().port; await new Promise(r => free.close(r));
+  const p = spawn(deno, ['run', '--no-lock', '--allow-net=127.0.0.1', '--allow-env', new URL('../supabase/functions/reminders/index.ts', import.meta.url).pathname], { env: { PATH: process.env.PATH, HOME: process.env.HOME, DENO_SERVE_ADDRESS: 'tcp:127.0.0.1:' + port, SUPABASE_URL: 'http://127.0.0.1:' + db.address().port, SUPABASE_SECRET_KEYS: '{"default":"sb_secret_x"}' } }); let out = ''; p.stdout.on('data', d => { out += d; }); p.stderr.on('data', d => { out += d; }); t.after(() => { p.kill(); db.close(); });
+  const go = body => fetch(`http://127.0.0.1:${port}`, { method: 'POST', headers: { Authorization: 'Bearer admin' }, body: JSON.stringify(body) }).then(r => r.json()); let r = null; for (let i = 0; i < 100 && !r; i++) { r = await go({ action: 'key' }).catch(() => null); if (!r) await new Promise(r => setTimeout(r, 100)); }
+  assert.ok(r && r.ok && Buffer.from(r.key, 'base64url').length === 65, out); assert.deepEqual((await go({ action: 'phones' })).phones, []);
+});

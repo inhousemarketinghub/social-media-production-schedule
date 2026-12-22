@@ -14,11 +14,11 @@ test('the database files run in order on top of the live tables, and the open on
   db = await PGlite.create(); await db.exec(read('tests/base.sql'));
   const tasks = async () => (await db.query('select id, content_id, month, week, stage, brand, item, title, owner, days, post_date, updated_at from public.sm_tasks order by id')).rows, before = await tasks();
   await db.exec(read('migrations/20261221_sm_feedback.sql'));
-  for (const f of ['20261222_sm_tasks_foundation.sql', '20261223_sm_notion.sql']) { await db.exec(read('migrations/' + f)); await db.exec(read('migrations/' + f)); }
+  for (const f of ['20261222_sm_tasks_foundation.sql', '20261223_sm_notion.sql', '20261224_sm_reminders.sql']) { await db.exec(read('migrations/' + f)); await db.exec(read('migrations/' + f)); }
   assert.equal(before.length, 2); assert.deepEqual(await tasks(), before);
   assert.deepEqual((await db.query('select id, enabled, running_since from public.sm_notion_state')).rows, [{ id: 1, enabled: false, running_since: null }]);
 });
-for (const f of ['sm_feedback_rls.sql', 'sm_tasks_foundation.sql', 'sm_notion.sql']) test('access rules: ' + f, { skip }, () => passes(db, f));
+for (const f of ['sm_feedback_rls.sql', 'sm_tasks_foundation.sql', 'sm_notion.sql', 'sm_reminders.sql']) test('access rules: ' + f, { skip }, () => passes(db, f));
 
 test('open pages hear when a sync ends', { skip }, async () => {
   const { rows } = await db.query("select tablename from pg_publication_tables where pubname = 'supabase_realtime' and tablename like 'sm_notion%'"); assert.deepEqual(rows.map(r => r.tablename), ['sm_notion_state']);
@@ -36,4 +36,18 @@ test('the timer makes its own key, sends it along only while the sync is on, and
   await db.exec('update public.sm_notion_state set enabled = true'); await db.exec(jobs[0].command);
   const [sent] = (await db.query('select * from net.sent')).rows; assert.match(sent.url, /^https:\/\/annzpzubmtrzmejgbqjk\.supabase\.co\/functions\/v1\/notion-sync$/); assert.deepEqual(sent.body, { action: 'run' });
   const ok = async k => (await db.query('select public.sm_notion_cron_ok($1) as ok', [k])).rows[0].ok; assert.equal(await ok(sent.headers['x-cron-key']), true); assert.equal(await ok(keys[0].secret + 'x'), false); assert.equal(await ok(''), false);
+});
+/* Runs after the test above, which sets up the stand-ins for the timer and for sending. */
+test('the reminders: their own key, every day at 8:00 in Kuala Lumpur, and only when a phone is switched on', { skip }, async () => {
+  const sql = read('ops/reminders-cron.sql').replace(/^create extension.*$/gm, ''), q = async (t, a) => (await db.query(t, a)).rows, feedback = (say = 'Hello') => db.exec(`insert into public.sm_feedback(submitted_by, kind, message) values ('x', 'idea', '${say}')`); await db.exec('delete from net.sent');
+  await feedback(); assert.equal((await q('select * from net.sent')).length, 0, 'no key and no phone yet'); await db.exec(sql); await db.exec(sql);
+  const [job] = await q("select * from cron.job where jobname = 'reminders'"), [key] = await q("select secret from vault.secrets where name = 'reminders_cron_key'"); assert.equal(job.schedule, '0 0 * * *'); assert.ok(key.secret.length >= 48); assert.ok(!job.command.includes(key.secret));
+  await db.exec(job.command); await feedback(); assert.equal((await q('select * from net.sent')).length, 0, 'no phone yet');
+  await db.exec("insert into public.sm_push_phones(email, label, endpoint, p256dh, auth) values ('a@x.test', 'iPhone', 'https://web.push.apple.com/1', 'x', 'y')"); await db.exec(job.command); await feedback('Third');
+  const sent = await q('select * from net.sent'), last = (await q("select id from public.sm_feedback where message = 'Third'"))[0].id; assert.deepEqual(sent.map(s => s.body), [{ action: 'daily' }, { action: 'feedback', id: last }]);
+  for (const s of sent) { assert.match(s.url, /^https:\/\/annzpzubmtrzmejgbqjk\.supabase\.co\/functions\/v1\/reminders$/); assert.equal(s.headers['x-cron-key'], key.secret); }
+  const ok = async k => (await q('select public.sm_push_cron_ok($1) as ok', [k]))[0].ok; assert.equal(await ok(key.secret), true); const [other] = await q("select secret from vault.secrets where name = 'notion_cron_key'"); assert.equal(await ok(other.secret), false);
+});
+test('feedback is saved even when sending the note breaks', { skip }, async () => {
+  const count = async () => (await db.query('select count(*)::int as n from public.sm_feedback')).rows[0].n, was = await count(); await db.exec('alter table net.sent rename to away'); await db.exec("insert into public.sm_feedback(submitted_by, kind, message) values ('x', 'bug', 'Hello')"); await db.exec('alter table net.away rename to sent'); assert.equal(await count(), was + 1);
 });

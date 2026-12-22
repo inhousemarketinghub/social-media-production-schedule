@@ -1,0 +1,68 @@
+/* The phone reminders. A signed-in person switches their own phones on and off, tries one, and gets a code to sign in with on the phone.
+   The timer sends the message of the day at 8:00, and new feedback goes to the admin. Supabase does not check anything for us (verify_jwt is off). */
+import { makeRest, databaseKey, doorway, tokenOf } from './rest.js';
+import { newKeys, isPhone, send } from './push.js';
+import { morning, feedbackNote, quietNote, todayIn } from './rules.js';
+import * as sr from './schedule-rules.js';
+const SR = globalThis.ScheduleRules || sr.default;
+
+const SITE = 'https://inhousemarketinghub.github.io/social-media-production-schedule/', LANG = 'zh';
+const isId = v => typeof v === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v), eq = v => 'eq.' + v, REFUSED = [403, { ok: false, error: 'Not allowed' }];
+
+export function makeDoor({ env, fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now }) {
+  const url = env.SUPABASE_URL, { ask, all, mine, rpc, who } = makeRest({ url, key: databaseKey(env), fetch }), PHONES = 'sm_push_phones';
+  const add = (table, on, row) => ask('POST', table, { on_conflict: on }, [row], 'resolution=ignore-duplicates,return=minimal'), show = p => ({ id: p.id, label: p.label, since: todayIn(Date.parse(p.created_at)) });
+  const phonesOf = email => ask('GET', PHONES, { select: '*', email: eq(email), order: 'created_at.asc' });
+
+  /* Made on first use, so nobody has to handle it. Of two that make one at once, the first one stays. */
+  async function keys() {
+    const read = async () => { const [k] = await ask('GET', 'sm_push_keys', { select: '*', id: eq(1) }); return k && { publicKey: k.public_key, privateKey: k.private_key }; }, was = await read(); if (was) return was;
+    const k = await newKeys(); await add('sm_push_keys', 'id', { id: 1, public_key: k.publicKey, private_key: k.privateKey }); return read();
+  }
+  /* The message of the day, or null when there is nothing to say. */
+  async function ofToday() {
+    const [rows, people, links, [meta]] = await Promise.all([all('sm_tasks', 'id'), all('sm_notion_people', 'id'), all('sm_notion_links', 'content_id'), ask('GET', 'sm_meta', { select: 'value', key: 'eq.settings' })]);
+    return morning({ tasks: rows.map(SR.rowToTask), today: todayIn(now()), people, settings: SR.withDefaults(meta ? meta.value : null), status: Object.fromEntries(links.map(l => [l.content_id, l.base && l.base.status])), lang: LANG });
+  }
+  async function deliver(phones, note, open) {
+    const k = await keys(), out = { sent: 0, gone: 0, failed: 0 };
+    await Promise.all(phones.map(async p => {
+      const r = await send(p, { ...note, open: SITE + open }, { keys: k, subject: SITE, fetch, now, sleep }); out[r.ok ? 'sent' : r.gone ? 'gone' : 'failed']++;
+      if (r.gone) await ask('DELETE', PHONES, { id: eq(p.id) }); else await ask('PATCH', PHONES, { id: eq(p.id) }, r.ok ? { last_ok_at: new Date(now()).toISOString(), last_error: null } : { last_error: r.error }, 'return=minimal');
+    }));
+    return out;
+  }
+  /* Someone taken off the access list hears nothing more. */
+  async function phonesFor(roles) { const [phones, users] = await Promise.all([all(PHONES, 'id'), all('sm_allowed_users', 'email')]), may = new Set(users.filter(u => !roles || roles.includes(u.role)).map(u => u.email.toLowerCase())); return phones.filter(p => may.has(p.email)); }
+
+  const PERSON = {
+    key: async () => ({ key: (await keys()).publicKey }),
+    phones: async (b, me) => ({ phones: (await phonesOf(me)).map(show) }),
+    async save(b, me) {
+      const s = b.subscription, p = s && { endpoint: s.endpoint, p256dh: s.keys && s.keys.p256dh, auth: s.keys && s.keys.auth }; if (!isPhone(p) || typeof b.label !== 'string' || !b.label.trim() || b.label.length > 40) return null;
+      const row = { ...p, email: me, label: b.label.trim(), last_error: null }; await add(PHONES, 'endpoint', { ...row, id: crypto.randomUUID(), created_at: new Date(now()).toISOString() });
+      const [saved] = await ask('PATCH', PHONES, { endpoint: eq(p.endpoint) }, row, 'return=representation'); return { phone: show(saved) };
+    },
+    async remove(b, me) { if (!isId(b.id)) return null; await ask('DELETE', PHONES, { id: eq(b.id), email: eq(me) }); return {}; },
+    /* The mail of Supabase only reaches members of its own team, so the code is shown on the computer. It is the one that such a mail would hold. */
+    async code(b, me) {
+      const res = await fetch(url + '/auth/v1/admin/generate_link', { method: 'POST', headers: { ...mine, 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'magiclink', email: me }), signal: AbortSignal.timeout(10000) }), l = res.ok ? await res.json() : {};
+      if (!l.email_otp) throw new Error('Could not make a code. Try again in a minute.'); return { code: String(l.email_otp) };
+    },
+    async test(b, me) {
+      if (!isId(b.id)) return null; const phones = (await phonesOf(me)).filter(p => p.id === b.id), r = phones.length ? await deliver(phones, await ofToday() || quietNote(LANG), '?open=today') : { gone: 1 };
+      return r.sent ? {} : { ok: false, error: r.gone ? 'This phone is not switched on any more. Turn it off and on again.' : 'The phone could not be reached. Try again in a minute.' };
+    },
+  };
+  const TIMER = {
+    async daily() { const note = await ofToday(); return note ? deliver(await phonesFor(), note, '?open=today') : { quiet: true }; },
+    async feedback(b) { if (!isId(b.id)) return null; const [f] = await ask('GET', 'sm_feedback', { select: 'kind,message', id: eq(b.id) }); return f ? deliver(await phonesFor(['admin']), feedbackNote(f, LANG), '?open=feedback') : { quiet: true }; },
+  };
+  return doorway(async req => {
+    const word = req.headers.get('x-cron-key'), timer = word !== null, me = timer ? null : await who(tokenOf(req));
+    if (timer ? !word || (await rpc('sm_push_cron_ok', { key: word })) !== true : !me) return [401, { ok: false, error: timer ? 'Not allowed' : 'Sign in first' }]; if (me && !me.role) return REFUSED;
+    const b = await req.json().catch(() => null), action = b && b.action, may = timer ? TIMER : PERSON, other = timer ? PERSON : TIMER;
+    if (Object.hasOwn(other, String(action))) return REFUSED; const out = Object.hasOwn(may, String(action)) ? await may[action](b, me && me.email) : null;
+    return out ? [200, { ok: true, ...out }] : [400, { ok: false, error: 'Not a request the reminders know' }];
+  });
+}
