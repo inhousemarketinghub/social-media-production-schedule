@@ -42,8 +42,9 @@
   2. Settings：Specialist 改成从名单选；Team 那一组拿掉；新增 **Notion** 一组：`Last synced 8:05 pm`、`Sync now`、有问题时的清单（`Not synced`）、`Recently deleted` 清单（两边删的都在，`Restore`，保留 30 天）。
   3. `Open in Notion`：在悬停预览、编辑框和右键菜单。
   4. 同步停掉时顶部的提示：`Notion sync stopped · Last synced 3 h ago`。
-  5. Posting 早过前面环节时的红字：`Posting is before Editing`。
-  6. 删除的提问多一句 `Also moves its Notion page to Trash. You can restore it for 30 days.`；在 Notion 被删时的提示；一次超过 5 条时的提问。
+  5. Posting 早过前面环节时的红字：`⚠️ Posting is before Editing`，卡片上是 `⚠️ Before Editing`。
+  6. 删除的提问多一句 `Also moves its Notion page to Trash. You can restore it for 30 days.`；在 Notion 被删时的提示（按钮是 `View`）；一次超过 5 条时的清单。`Recently deleted` 和这张清单的每一条都可以先按开看内容。
+  7. 页面顶部照 spec 5.9 第 13 条重新排；Notion projects 照第 14 条。
 - [ ] 用户点过、同意，才做 Task 2 和 Task 7 的画面。改动逐条用中文列出来。
 
 ### Task 2: 人从 Notion 来
@@ -114,6 +115,7 @@
 | Notion 改成 Posted，或从 Posted 改走 | posting 打勾，或拿掉 |
 | 同一环节有两行 | 日期取最早到最晚，by 取合集；Notion 改日期或人时两行都改 |
 | 没有那个环节，Notion 填了日期或人 | 加上那个环节，天数用默认；没填人就是 Specialist |
+| 是 Reels，Notion 填了 Design Date 或 Design by | 不加环节，不改 Notion；本来就存着 Design 的旧内容照常同步 |
 | 清空一个环节的日期和人 | 环节还在 |
 | 整条内容在 Schedule 删掉 | page 丢垃圾桶，link 变 `trashed`；回来了就从垃圾桶拿回来 |
 | 只删掉其中一个环节（包括 posting） | page 留着，清空那个环节的栏位 |
@@ -169,7 +171,8 @@
 **Interfaces:** Consumes Task 2、3、6。Produces `SR.postTooEarly(rows) -> stage | ''`、`loadAll(table)`。
 
 - [ ] 测试：`postTooEarly` 只看还没完成的环节；两边都有 Day 就比日子，不然比周，同一周不算；`loadAll` 每次拿 1000 行直到拿完（现在的 `select('*')` 超过 1000 行会无声地少拿）。
-- [ ] 照同意了的设计图做：Notion 一组、`Sync now`、`Open in Notion`、停掉的提示（最后成功超过 30 分钟才出现）、红字、`Others`、删除的提问、`Restore`、批量删除的提问。viewer 看得到状态，没有按钮。
+- [ ] 先做新的顶部（spec 5.9 第 13 条），`tests/page-wiring.test.js` 加：Settings、Feedback、Dark mode、Sign out、选周、Card fields、Generate a month 都还打得开；Feedback 的未读数字留在头像上。提交。
+- [ ] 照同意了的设计图做：Notion 一组、`Sync now`、`Open in Notion`、停掉的提示（最后成功超过 30 分钟才出现）、红字、`Others`、删除的提问、先看内容再 `Restore`、批量删除的清单、Notion projects 的 link（名字由同步带回来，还没有就写 `Notion page`）。Restore 和"这里也删"走 `commit`，可以 Undo。viewer 看得到状态，没有按钮。
 - [ ] 没装同步的时候（表不存在）网页照常用，Notion 一组写 `Not connected yet`。
 - [ ] 预览里用假的同步跑一遍：桌面、375px、键盘、`busy`、失败。提交。
 

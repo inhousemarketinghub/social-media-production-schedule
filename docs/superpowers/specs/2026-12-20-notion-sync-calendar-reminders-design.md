@@ -110,7 +110,7 @@
 | Content Type | 旧 | 下拉 | 只在新建 page 时写一次 Reels / Post，以后不覆盖 | 因为你会把它改成 Journal 等更细的分类 |
 | Shoot Date | **新** | 日期 | 两边都能改 | 有具体日子写那天，没有就写那一周的区间 |
 | Edit Date | **新** | 日期 | 两边都能改 | 同上 |
-| Design Date | **新** | 日期 | 两边都能改 | 同上 |
+| Design Date | **新** | 日期 | 两边都能改 | 同上。Reels 没有这个环节，见 5.3 |
 | Shoot by | **新** | 人员，可多选 | 两边都能改 | 名单见 5.1。有 Yiwen 就是自己做，没有就是外包；留空等于 Not assigned |
 | Edit by | **新** | 人员，可多选 | 两边都能改 | 同上 |
 | Design by | **新** | 人员，可多选 | 两边都能改 | 同上 |
@@ -151,9 +151,9 @@
   - 在 Schedule 取消勾：Status 退回到勾数对应的那一格，最低退到 Done Planning。只有 Status 还是同步写上去的那个值时才退，你自己改过的不动。
 - **合拍的内容**：每一条内容的 Notion page 都写上这场拍摄的 Shoot Date 和 Shoot by。
 - **删除是联动的（你定的），而且都能拿回来**：
-  - **在 Notion 删掉 page** → Schedule 那条内容的全部环节也删掉。打开着的 Schedule 会提示是哪一条，旁边有 `Restore`；Settings 的 `Recently deleted` 保留 30 天的清单，两边删的都在里面。按 Restore，两边一起回来；在 Notion 的垃圾桶按 Restore，Schedule 也会回来。
+  - **在 Notion 删掉 page** → Schedule 那条内容的全部环节也删掉。打开着的 Schedule 会提示是哪一条，旁边有 `View`，按了打开 Settings 的 `Recently deleted`，停在那一条。清单保留 30 天，两边删的都在里面。每一条都可以先按开看内容（全名、品牌、类型、批次、每个环节的日期、谁做、天数、有没有打勾、备注、`Open in Notion`），再决定要不要按 `Restore`（你定的）。按 Restore，两边一起回来；在 Notion 的垃圾桶按 Restore，Schedule 也会回来。
   - 只有确认那一页真的在 Notion 垃圾桶里，才当成删除。读不到、没权限、被搬到别的数据库，都不算，只在 Settings 写明。
-  - 一次有超过 5 条在 Notion 被删，先不删，顶部出现一条提示；点 `Review` 选"这里也删""放回 Notion"或"晚点再说"。
+  - 一次有超过 5 条在 Notion 被删，先不删，顶部出现一条提示；点 `Review` 打开清单，每一条都可以按开看内容，再选"这里也删""放回 Notion"；直接关掉就是晚点再说。
   - **在 Schedule 删掉整条内容** → Notion 那一页丢进垃圾桶，30 天内可以拿回来；删除的提问里会写明。按 Undo，那一页也回来（你定的）。
   - 只删一个环节，page 留着，只清空那个环节的日期和人。
 - **在 Notion 复制 page**：副本会带着同一个 Schedule ID，同步只认原来那一页，不碰副本。
@@ -161,6 +161,7 @@
   - 在 Notion 填一天 → Schedule 的 Day 变成那天，跟着换周。整周的区间 → 那一周，没有 Day。其他几天的区间 → 用第一天。清空 → 拿掉 Day，留在原来那一周。Posting Date 也是同一套。
   - 改了一条的 Shoot Date，只搬那一条；原来那天和新的那天，合拍的总天数照 5.7 重新填。
   - 内容本来没有这个环节，在 Notion 填了日期或人 → Schedule 加上这个环节。清空不会删掉环节。
+  - **Reels 没有 Design（你定的）**：在 Notion 给 Reels 填了 Design Date 或 Design by，Schedule 不加环节，也不动 Notion 上的字。
 - **谁能改**：能编辑 Content Calendar 的人（包括外包的访客）在 Notion 的修改，都会进 Schedule。
 - **宁可停，不乱写**：读不全资料、栏位被删掉、钥匙失效时，这一次什么都不改，在 Settings 写明原因。
 - **Posting 日期被改到生产来不及的位置**：例如剪辑排在 posting 之后，Schedule 里那张卡会标红，第二天的提醒也会提到。
@@ -272,12 +273,13 @@
    - 全大写只留给缩写（`W3`、`EP`）；
    - 人名、品牌、月份、星期和内容名字照原来的写法。
 10. **手机**：
-   - 筛选收在 `Filters` 按钮后面，选了几项就写 `Filters · 2`；Undo 和 Redo 只留图标。打开就看到日程。
-   - 顶部工具条两行：月份一行，视图和选周一行，放不下就左右滑。
+   - 顶部工具条两行：月份一行，三种视图一行。Filter、View、Undo、Redo 在底部的玻璃条，Add task 是右下角的圆按钮。
    - 按住卡片约 0.35 秒，卡片浮起来，就可以拖到别的周；靠近上下边缘时页面自己滚。滑动还是滚页面，点一下还是打开。
    - 按住不移动就放手，打开和电脑右键一样的菜单。
 11. **编辑框**：
    - Week 和 Day 分两行。Week 一定有，Day 可以不填。
+   - Reels 没有 Design，编辑框不给加；从 Design 那一格按 + 新增的是 Post。还没存的 Design，换成 Reels 时拿掉；已经存了的留着，等人自己删。
+   - 编辑框开着时，cmd+z 和 shift+cmd+z 一步一步退回或重做这次的修改，还没存也可以；连续打字算一步。
    - 新的 Reels 从 Shoot 开始，新的 Post 从 Design 开始，Content Planning 和 Content Drafting 从 Pre-prod 开始。
    - 有几个环节的内容，Delete 会问删这一个还是全部；只删一个时编辑框留着。
    - Duplicate 先打开副本，按 Save 才存。副本没有日期，也没打勾。上面写 `Copy, not saved yet`，名字已经选好，可以直接打新的。
@@ -287,11 +289,18 @@
    - 做完的写完成的日期和时间；没做完的写 Day；没有 Day 的写那一周的日期（`4 to 10 Jan`）。
    - Posting 写发布日期，Assets 写哪天前要交，或哪天交了。
    - Monthly template 没有日期，照旧写 `W1` 到 `W4`。
+13. **页面顶部**（设计图，等你确认）：照"用的频率"和"管什么"分区，不再一整块放在日程上面。
+   - 标题那一行：右边是 `Schedule | Template` 和一个头像按钮。头像里放 Settings、Feedback、Dark mode、Sign out；右下角小点是同步状态，绿色是正常。只能看或连不上时，头像旁边写字。
+   - 工具条（往下滚也一直在）：左边换月份，中间换视图，右边 Undo、Redo、Filter、View、Add task。1040px 以下右边只留图标。
+   - `Filter` 按了才打开，选了马上生效，不会自己关。选中的条件变成工具条下面的小标签，按 × 拿掉一个，按 `Clear` 全部拿掉。
+   - `View` 收着 Weeks to show 和 Card fields；Capacity 时是 Rows by stage 或 by week。
+   - Template 的 `Generate a month` 在工具条下面那一行的右边。
+14. **Settings 的 Notion projects**：写品牌和 Notion 上的 project 名字，`Open in Notion` 直接打开那一页；要换别的 project 才按铅笔，贴上新的 link。
 
 ### 5.10 几个人同时用
 
 1. **只存改过的地方**：保存一张已经有的卡，只写改过的栏位。别人刚改的备注、天数不会被盖掉。
-2. **Undo 只退自己那一步**：别人后来又改过或删掉的，保持别人的样子，并说一声。
+2. **Undo 只退自己那一步**：别人后来又改过或删掉的，保持别人的样子，并说一声。按 Restore、在 Review 选"这里也删"也算自己的一步。别人在 Notion 删的不算，用 Restore 拿回来。没有东西可以退时写 `Nothing to undo`。
 3. **没存到就退回**：连不上时，画面回到数据库里真正的样子，那一步也不算进 Undo；编辑框和 Settings 留着填过的内容，可以再按 Save。
 4. **醒来就更新**：电脑睡醒、网络回来、即时更新重新连上时，自动重新拿一次资料。
 5. **别人删掉的**：开着编辑框时内容被别人删了，没改东西就按 Save，不会把它变回来；改了东西才会存回去。
