@@ -1,0 +1,63 @@
+/* The door of the cloud function: who may ask for what, from where, and what happens when the sync is off or already running. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { spawn, spawnSync } from 'node:child_process';
+import { makeDoor } from '../supabase/functions/notion-sync/door.js';
+import { server } from './fake-rest.mjs';
+import { fakeNotion, DATA, KEY } from './fake-notion.mjs';
+
+const SITE = 'https://inhousemarketinghub.github.io', T0 = '2026-12-22T09:00:00.000Z';
+const task = (id, stage) => ({ id, content_id: 'c1', month: '2026-12', week: 3, stage, brand: 'dc', item: 'Reels 1', title: 'Hello', owner: 'personal', people: [], days: 1, cycle: '2026-12', post_date: null, work_date: null, note: '', done: false, done_at: null, shot: false, shot_at: null, updated_at: T0 });
+const three = () => [task('a', 'shoot'), task('b', 'edit'), task('c', 'post')];
+function world({ state = {}, rows = three(), env = {} } = {}) {
+  const s = server({ sm_tasks: rows, sm_meta: [{ key: 'settings', value: { specialistId: '1a1a1a1a-0000-4000-8000-000000000001', brands: [{ id: 'dc', name: 'Dream Crafter' }] } }], sm_allowed_users: ['admin', 'editor', 'viewer'].map(role => ({ email: role + '@x.test', role })), sm_notion_state: [{ id: 1, enabled: true, data_source_id: DATA, props: null, summary: null, ...state }] }), n = fakeNotion(); let locked = false;
+  s.users = { admin: 'admin@x.test', editor: 'Editor@x.test', viewer: 'viewer@x.test', other: 'other@x.test' }; s.rpc = (name, a) => { if (name === 'sm_notion_cron_ok') return a.key === 'word'; if (name === 'sm_notion_lock') return s.locked || locked ? false : (locked = true); locked = false; return null; };
+  const secrets = { SUPABASE_URL: 'https://x.supabase.co', SUPABASE_SECRET_KEYS: '{"default":"sb_secret_x"}', NOTION_KEY: KEY, ...env };
+  const door = makeDoor({ env: secrets, fetch: (u, i) => String(u).startsWith('https://api.notion.com') ? n.fetch(u, i) : s.fetch(u, i), sleep: n.sleep, now: n.now });
+  const ask = async (who, body = { action: 'run' }, o = {}) => { const r = await door(new Request('https://x.supabase.co/functions/v1/notion-sync', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(who ? { Authorization: 'Bearer ' + who } : {}), ...o.headers }, body: typeof body === 'string' ? body : JSON.stringify(body), ...o.init })); const text = await r.text(); return { status: r.status, headers: r.headers, text, data: text ? JSON.parse(text) : null }; };
+  return { s, n, door, ask };
+}
+
+test('not signed in, or with something that is no sign-in: 401, and Notion is not asked', async () => {
+  const x = world(); for (const who of [null, 'nonsense', 'sb_publishable_x']) assert.equal((await x.ask(who)).status, 401); assert.equal(x.n.calls.length, 0); assert.ok(!x.s.calls.some(c => c.name.startsWith('sm_notion') || c.name === 'sm_tasks'));
+});
+test('someone who may only look, or is not on the list: 403', async () => { const x = world(); for (const who of ['viewer', 'other']) for (const action of ['run', 'dry', 'restore', 'confirm-deletes']) assert.equal((await x.ask(who, { action })).status, 403, who + action); assert.equal(x.n.calls.length, 0); });
+test('an editor may sync, but the list of what would happen is for the admin', async () => {
+  const x = world(); assert.equal((await x.ask('editor', { action: 'dry' })).status, 403); const d = await x.ask('admin', { action: 'dry' }); assert.deepEqual([d.status, d.data.ok, d.data.plan.map(i => i.kind)], [200, true, ['create']]); assert.equal(x.n.pages.size, 0);
+  const r = await x.ask('editor'); assert.deepEqual([r.status, r.data.ok, r.data.created], [200, true, 1]); assert.equal(x.n.pages.size, 1);
+});
+test('the timer brings its own word; a wrong one is 401; it can only sync', async () => {
+  const x = world(), t = (key, body) => x.ask(null, body, { headers: { 'x-cron-key': key } }); assert.equal((await t('wrong')).status, 401); assert.equal((await t('')).status, 401); assert.equal((await t('word')).data.created, 1); assert.deepEqual([(await t('word', { action: 'dry' })).status, (await t('word', { action: 'confirm-deletes', contentIds: ['c1'] })).status], [403, 403]);
+});
+test('switched off: nobody syncs, neither the timer nor a person; only the admin may look what would happen', async () => {
+  const x = world({ state: { enabled: false } }), off = [await x.ask(null, undefined, { headers: { 'x-cron-key': 'word' } }), await x.ask('admin'), await x.ask('editor', { action: 'restore', contentIds: ['c1'] })]; assert.ok(off.every(r => r.status === 200 && r.data.off === true && r.data.ok === true)); assert.equal(x.n.calls.length, 0); assert.ok(x.s.calls.every(c => c.method === 'GET' || c.name.startsWith('rpc/sm_notion_cron'))); assert.equal((await x.ask('admin', { action: 'dry' })).data.ok, true);
+});
+test('a sync is running: busy', async () => { const x = world(); x.s.locked = true; const r = await x.ask('editor'); assert.deepEqual([r.status, r.data.ok, r.data.busy], [200, true, true]); });
+test('only our own page may ask from a browser, and only it may read the answer', async () => {
+  const x = world(); for (const o of [SITE, 'http://127.0.0.1:8765', 'http://localhost:3000']) { const r = await x.ask('editor', undefined, { headers: { Origin: o } }); assert.deepEqual([r.status, r.headers.get('access-control-allow-origin'), r.headers.get('vary')], [200, o, 'Origin']); }
+  for (const o of ['https://evil.example', SITE + '.evil.example', 'http://localhost.evil.example', 'http://inhousemarketinghub.github.io', 'null']) { const r = await x.ask('editor', undefined, { headers: { Origin: o } }); assert.deepEqual([r.status, r.headers.get('access-control-allow-origin')], [403, null], o); }
+  const p = await x.door(new Request('https://x.supabase.co/functions/v1/notion-sync', { method: 'OPTIONS', headers: { Origin: SITE } })); assert.equal(p.status, 204); const allowed = p.headers.get('access-control-allow-headers'); ['authorization', 'apikey', 'content-type', 'x-client-info'].forEach(h => assert.ok(allowed.includes(h), h)); assert.ok(!allowed.includes('x-cron-key'));
+});
+test('nonsense is refused before anything is read', async () => {
+  const x = world(); for (const b of ['', 'x', '[]', 'null', { action: 'delete-all' }, {}, { action: 'constructor' }, { action: 'restore' }, { action: 'restore', contentIds: 'c1' }, { action: 'restore', contentIds: [1] }, { action: 'confirm-deletes', contentIds: Array(501).fill('c') }]) assert.equal((await x.ask('admin', b)).status, 400, JSON.stringify(b).slice(0, 60));
+  const r = await x.door(new Request('https://x.supabase.co/functions/v1/notion-sync', { headers: { Authorization: 'Bearer admin' } })); assert.equal(r.status, 405); assert.equal(x.n.calls.length, 0);
+});
+test('no key or no calendar yet: it says which, and keeps it where the page can show it', async () => {
+  const a = world({ env: { NOTION_KEY: '' } }), r = await a.ask('editor'); assert.equal(r.data.ok, false); assert.match(r.data.error, /key/i); assert.match(a.s.tables.sm_notion_state[0].last_error, /key/i); const b = await world({ state: { data_source_id: null } }).ask('editor'); assert.equal(b.data.ok, false); assert.match(b.data.error, /calendar/i);
+});
+test('a key with a line end or spaces around it still works', async () => { const r = await world({ env: { NOTION_KEY: ' ' + KEY + '\n' } }).ask('editor'); assert.equal(r.data.ok, true, r.text); });
+test('the database is away: a plain error, without keys', async () => { const x = world(); x.s.fail = (m, name) => name === 'sm_notion_state'; const r = await x.ask('editor'); assert.equal(r.status, 500); assert.equal(r.data.ok, false); assert.ok(!r.text.includes('sb_secret') && !r.text.includes(KEY)); });
+test('the old kind of database key works while there is no new one', async () => { const x = world({ env: { SUPABASE_SECRET_KEYS: '', SUPABASE_SERVICE_ROLE_KEY: 'eyJold' } }); assert.equal((await x.ask('editor')).data.ok, true); assert.ok(x.s.calls.every(c => c.headers.apikey === 'eyJold'));
+  const y = world({ env: { SUPABASE_SERVICE_ROLE_KEY: 'eyJold' } }); await y.ask('editor'); assert.ok(y.s.calls.every(c => c.headers.apikey === 'sb_secret_x'), 'the new one comes first'); });
+
+/* The real thing: index.ts in Deno, as Supabase runs it, with both sides played by small local servers. */
+const deno = ['deno', '/opt/homebrew/bin/deno'].find(p => spawnSync(p, ['--version']).status === 0);
+test('it runs in Deno', { skip: !deno && 'Deno is not installed', timeout: 40000 }, async t => {
+  const x = world(), wrap = f => new Promise(res => { const h = createServer(async (q, r) => { let b = ''; for await (const c of q) b += c; const a = await f('http://local' + q.url, { method: q.method, headers: { ...q.headers, Authorization: q.headers.authorization, Prefer: q.headers.prefer, 'Notion-Version': q.headers['notion-version'] }, ...(b ? { body: b } : {}) }); r.writeHead(a.status, Object.fromEntries(a.headers)); r.end(await a.text()); }).listen(0, '127.0.0.1', () => res(h)); });
+  const db = await wrap(x.s.fetch), nt = await wrap(async (u, i) => { await x.n.sleep(400); return x.n.fetch(u, i); }), free = await wrap(() => {}), port = free.address().port; await new Promise(r => free.close(r));
+  const p = spawn(deno, ['run', '--no-lock', '--allow-net=127.0.0.1', '--allow-env', new URL('../supabase/functions/notion-sync/index.ts', import.meta.url).pathname], { env: { PATH: process.env.PATH, HOME: process.env.HOME, DENO_SERVE_ADDRESS: 'tcp:127.0.0.1:' + port, SUPABASE_URL: 'http://127.0.0.1:' + db.address().port, SUPABASE_SECRET_KEYS: '{"default":"sb_secret_x"}', NOTION_KEY: KEY, NOTION_API: `http://127.0.0.1:${nt.address().port}/v1` } }); let out = ''; p.stdout.on('data', d => { out += d; }); p.stderr.on('data', d => { out += d; });
+  t.after(() => { p.kill(); db.close(); nt.close(); });
+  const ask = (who, action) => fetch('http://127.0.0.1:' + port, { method: 'POST', headers: { Authorization: 'Bearer ' + who, 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) }); let r; for (let i = 0; i < 100 && !r; i++) r = await ask('nobody', 'run').catch(() => new Promise(z => setTimeout(z, 100)));
+  assert.equal(r && r.status, 401, out); const d = await (await ask('admin', 'dry')).json(); assert.deepEqual([d.ok, d.plan && d.plan.map(i => [i.kind, i.notion.title])], [true, [['create', 'Hello']]], JSON.stringify(d) + out); assert.ok(!out.includes(KEY));
+});

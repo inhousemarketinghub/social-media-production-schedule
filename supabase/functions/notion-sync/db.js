@@ -2,8 +2,10 @@
 const text = v => '"' + String(v).replace(/[\\"]/g, '\\$&') + '"';
 
 export function makeDb({ url, key, fetch }) {
+  /* The new kind of key is not a sign-in token and must not be sent as one. */
+  const mine = { apikey: key, ...(key.startsWith('sb_') ? {} : { Authorization: 'Bearer ' + key }) };
   async function ask(method, path, params, body, prefer) {
-    const q = new URLSearchParams(params), res = await fetch(`${url}/rest/v1/${path}${params ? '?' + q : ''}`, { method, headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', ...(prefer ? { Prefer: prefer } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(20000) });
+    const q = new URLSearchParams(params), res = await fetch(`${url}/rest/v1/${path}${params ? '?' + q : ''}`, { method, headers: { ...mine, 'Content-Type': 'application/json', ...(prefer ? { Prefer: prefer } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(20000) });
     const raw = await res.text(); if (res.ok) return raw ? JSON.parse(raw) : null;
     let why = ''; try { why = JSON.parse(raw).message || ''; } catch { /* no words */ }
     throw new Error(`The database had a problem (${path.replace(/^rpc\//, '')}): ${why}`.slice(0, 300));
@@ -29,10 +31,10 @@ export function makeDb({ url, key, fetch }) {
     savePeople: list => upsert('sm_notion_people', 'id', list.map(p => ({ ...p, updated_at: new Date().toISOString() }))),
     saveState: patch => ask('PATCH', 'sm_notion_state', { id: 'eq.1' }, patch, 'return=minimal'),
     addLog: list => ask('POST', 'sm_notion_log', null, list, 'return=minimal'),
-    /* Who is this? Their place on the access list, or '' when they are not on it. */
+    /* Who is this? Their place on the access list, '' when they are not on it, null when this is no sign-in. */
     async roleOf(token) {
-      const res = await fetch(`${url}/auth/v1/user`, { headers: { apikey: key, Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(10000) }); if (!res.ok) return '';
-      const email = String((await res.json()).email || '').toLowerCase(); if (!email) return '';
+      const res = await fetch(`${url}/auth/v1/user`, { headers: { apikey: key, Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(10000) }); if (res.status >= 500) throw new Error('Could not check who is asking'); if (!res.ok) return null;
+      const email = String((await res.json()).email || '').toLowerCase(); if (!email) return null;
       const [u] = await ask('GET', 'sm_allowed_users', { select: 'role', email: eq(email) }); return u ? u.role : '';
     },
   };

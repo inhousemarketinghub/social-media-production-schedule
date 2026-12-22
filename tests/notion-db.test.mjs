@@ -2,23 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeDb } from '../supabase/functions/notion-sync/db.js';
+import { server } from './fake-rest.mjs';
 
-/* A stand-in for the database's web address: at most a thousand rows an answer, whatever is asked for. */
-function server(tables = {}, cap = 1000) {
-  const s = { tables, calls: [], during: null, fail: null };
-  s.fetch = async (url, init = {}) => {
-    const u = new URL(url), q = u.searchParams, method = init.method || 'GET', name = u.pathname.replace('/rest/v1/', ''), body = init.body ? JSON.parse(init.body) : null; s.calls.push({ method, name, q, body, headers: init.headers });
-    if (s.fail && s.fail(method, name)) return new Response(JSON.stringify({ message: 'broken' }), { status: 500 });
-    if (name.startsWith('rpc/')) return Response.json(s.rpc ? s.rpc(name.slice(4), body) : true);
-    const t = s.tables[name] = s.tables[name] || [], word = v => v.replace(/^"|"$/g, ''), test1 = (r, col, op, v) => op === 'eq' ? String(r[col]) === word(v) : op === 'gt' ? String(r[col]) > word(v) : op === 'in' ? v.slice(1, -1).split(',').map(word).includes(String(r[col])) : assert.fail(op);
-    const fits = r => [...q].every(([k, v]) => { if (['select', 'order', 'limit', 'on_conflict'].includes(k)) return true; if (k === 'or') return v.slice(1, -1).match(/[a-z_]+\.(?:eq\."[^"]*"|in\.\([^)]*\))/g).some(x => { const [, c, op, y] = x.match(/^([a-z_]+)\.(eq|in)\.(.*)$/); return test1(r, c, op, y); }); const [, op, y] = v.match(/^([a-z]+)\.(.*)$/); return test1(r, k, op, y); });
-    if (method === 'GET') { let l = t.filter(fits); if (q.get('order')) { const k = q.get('order').split('.')[0]; l = [...l].sort((a, b) => a[k] < b[k] ? -1 : 1); } l = l.slice(0, Math.min(cap, Number(q.get('limit') || Infinity))); if (s.during) s.during(name, s.calls.length); return Response.json(structuredClone(l)); }
-    if (method === 'PATCH') { const l = t.filter(fits); l.forEach(r => Object.assign(r, body)); return Response.json(l); }
-    if (method === 'DELETE') { const l = t.filter(fits); s.tables[name] = t.filter(r => !l.includes(r)); return Response.json(l); }
-    if (method === 'POST') { const key = q.get('on_conflict'), merge = /merge/.test(init.headers.Prefer); body.forEach(b => { const was = key && t.find(r => r[key] === b[key]); if (was) { if (merge) Object.assign(was, b); } else t.push(b); }); return new Response('', { status: 201 }); }
-  };
-  return s;
-}
 const db = s => makeDb({ url: 'https://x.supabase.co', key: 'service', fetch: s.fetch }), pad = n => String(n).padStart(5, '0');
 
 test('1,200 tasks: all of them are read, also when rows come and go meanwhile', async () => {
@@ -51,5 +36,11 @@ test('the lock, the way back, and whose turn it is', async () => {
 });
 test('names with quotes and commas in them do not change what is asked', async () => {
   const s = server({ sm_tasks: [] }); await db(s).deleteContent('c"),id.neq.(x', ['a,b']); assert.equal(s.calls[0].q.get('or'), '(content_id.eq."c\\"),id.neq.(x",id.in.("a,b"))');
+});
+test('the new kind of key is no sign-in token: it goes along as apikey only', async () => {
+  for (const [key, bearer] of [['sb_secret_x', undefined], ['eyJold.key', 'Bearer eyJold.key']]) { const s = server(); await makeDb({ url: 'https://x.supabase.co', key, fetch: s.fetch }).lock(); assert.deepEqual([s.calls[0].headers.apikey, s.calls[0].headers.Authorization], [key, bearer]); }
+});
+test('who someone is: their place on the list, nothing when they are not on it, null when not signed in', async () => {
+  const s = server({ sm_allowed_users: [{ email: 'a@x.test', role: 'admin' }] }); s.users = { t1: 'A@x.test', t2: 'b@x.test' }; const d = db(s); assert.deepEqual([await d.roleOf('t1'), await d.roleOf('t2'), await d.roleOf('t3')], ['admin', '', null]);
 });
 test('the service key is not in an error', async () => { const s = server(); s.fail = () => true; await assert.rejects(db(s).lock(), e => !String(e.stack).includes('service')); });

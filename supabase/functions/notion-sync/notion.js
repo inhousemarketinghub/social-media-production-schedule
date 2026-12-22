@@ -18,7 +18,7 @@ export function makeNotion({ key, dataSource, fetch, sleep = ms => new Promise(r
       await wait(Math.max(0, last + GAP - now())); last = now();
       let res, data = {};
       try {
-        res = await fetch(api + path, { method, headers: { Authorization: 'Bearer ' + key, 'Notion-Version': VERSION, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(30000) });
+        res = await fetch(api + path, { method, headers: { Authorization: 'Bearer ' + key, 'Notion-Version': VERSION, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(Math.max(1000, Math.min(30000, until - now()))) });
         data = await res.json().catch(() => null); if (!data && res.ok) throw 0;
       } catch { /* No answer, or half of one. */
         if (!again || ++broken > TRIES) throw new NotionError('Notion did not answer', { maybe: true });
