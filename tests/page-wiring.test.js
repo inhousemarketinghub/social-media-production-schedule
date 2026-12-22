@@ -14,3 +14,13 @@ test('feedback scripts load before the main script, so the button can always sta
 test('a Feedback error cannot stop the schedule from loading', () => {
   assert.match(html, /try\{Feedback\.start\(/);
 });
+
+test('schedule rules load before the main script', () => {
+  const rules = html.indexOf('<script src="js/schedule-rules.js"></script>');
+  const main = html.indexOf('<script>\n/* ================= constants');
+  assert.ok(rules > 0 && main > rules, `rules ${rules}, main ${main}`);
+});
+
+test('settings always get their defaults, at start, on load and on live updates', () => {
+  assert.equal((html.match(/SR\.withDefaults\(/g) || []).length, 3);
+});
