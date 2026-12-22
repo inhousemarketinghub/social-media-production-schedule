@@ -252,6 +252,18 @@ table.cap{border-collapse:separate;border-spacing:0;width:100%;min-width:760px}
 .f .who-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .f .who-row .radio{flex:1 1 180px}
 .f .who-row input{flex:1 1 150px;min-width:0}
+.swpick{position:relative;min-width:0}
+#tShotWith{display:block;width:100%;text-align:left;font-size:14px;color:var(--text);background:var(--card);border:1px solid var(--line2);border-radius:var(--r-s);padding:9px 30px 9px 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative}
+#tShotWith::after{content:'\25BE';position:absolute;right:12px;top:50%;transform:translateY(-50%);color:var(--muted)}
+#tShotWith.none{color:var(--faint)}
+#tShotWith:disabled{opacity:.6;cursor:default}
+#shotList{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:30;background:var(--card);border:1px solid var(--line2);border-radius:var(--r-s);box-shadow:var(--shadow);max-height:240px;overflow:auto;padding:4px}
+#shotList[hidden]{display:none}
+#shotList label{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:6px;font-size:13px;font-weight:500;color:var(--text);cursor:pointer}
+#shotList label:hover{background:var(--line)}
+#shotList label span{margin-left:auto;color:var(--muted);font-size:12px;white-space:nowrap}
+#shotList input{width:auto;margin:0;flex:none}
+.tk-top .tg.plus{flex:none}
 .f .radio button{flex:1;padding:8px;border-radius:999px;border:1px solid var(--line2);font-weight:600;font-size:13px;color:var(--muted);background:var(--card)}
 .f .radio button.on{background:var(--ink);color:var(--ink-text);border-color:var(--ink)}
 .mfoot{display:flex;justify-content:space-between;gap:8px;margin-top:18px;flex-wrap:wrap}
@@ -484,6 +496,7 @@ select.fbst{cursor:pointer}
     <div class="sec" id="secStage">This stage</div>
     <div class="f"><label>Stage</label><select id="tStage"></select></div>
     <div class="f" id="rowOwner"><label>Done by</label><div class="who-row"><div class="radio" id="tOwner"><button data-v="personal">Self</button><button data-v="outsource">Outsource</button></div><input id="tWho" list="whoList" maxlength="100" placeholder="Who? (optional)" autocomplete="off"><datalist id="whoList"></datalist></div></div>
+    <div class="f" id="rowShotWith"><label>Shot with</label><div class="swpick"><button type="button" id="tShotWith"></button><div id="shotList" hidden></div></div></div>
     <div class="f" id="rowWeek"><label>Week</label><div class="two"><input type="month" id="tMonth"><select id="tWeek"></select></div></div>
     <div class="f" id="rowWork"><label>Day</label><input type="date" id="tWork"></div>
     <div class="f" id="rowTplWeek"><label>Week</label><select id="tWeek2"><option value="1">W1 (1st week)</option><option value="2">W2 (2nd week)</option><option value="3">W3 (3rd week)</option><option value="4">W4 (4th week)</option></select></div>
@@ -867,7 +880,9 @@ function cardHtml(t,o){
   const cb=o.check?`<input type="checkbox" data-done="${t.id}" ${half} title="${tickTip}" ${t.done?'checked':''} ${canWrite?'':'disabled'} aria-label="${tickTip}">`:'';
   const hcb=!o.check&&!o.tpl&&canWrite?`<label class="htick" draggable="false" title="${tickTip}"><input type="checkbox" data-done="${t.id}" ${half} ${t.done?'checked':''} aria-label="${tickTip}"></label>`:'';
   const F=ui.fields;
-  const tags=(s==='s'?'<span class="tg ap">Shot · asset pending</span>':'')+(o.tpl&&F.mo?relTag(t):'')+(!o.tpl&&F.wd&&t.workDate?`<span class="tg wd">${SR.workDayLabel(t.workDate)}</span>`:'')+(F.days&&t.owner!=='outsource'&&t.days>0?`<span class="tg d">${t.days}d</span>`:'')+(!o.tpl&&F.who&&t.owner==='outsource'&&t.assignee?`<span class="tg who">${esc(t.assignee)}</span>`:'');
+  /* A shoot-together card (still to shoot) stands for every member: their days add up. */
+  const ms=o.members||null;const days=ms?ms.reduce((a,x)=>a+(Number(x.days)||0),0):t.days;
+  const tags=(s==='s'?'<span class="tg ap">Shot · asset pending</span>':'')+(o.tpl&&F.mo?relTag(t):'')+(!o.tpl&&F.wd&&t.workDate?`<span class="tg wd">${SR.workDayLabel(t.workDate)}</span>`:'')+(F.days&&t.owner!=='outsource'&&days>0?`<span class="tg d">${days}d</span>`:'')+(!o.tpl&&F.who&&t.owner==='outsource'&&t.assignee?`<span class="tg who">${esc(t.assignee)}</span>`:'');
   const mo=!o.tpl&&F.mo&&t.cycle?' · '+esc(monthShort(t.cycle)):'';
   const hasTitle=F.title&&t.title;
   const lbl=o.tpl?t.item:typeLabel(t.item);
@@ -876,7 +891,8 @@ function cardHtml(t,o){
   const sub=hasTitle?`<div class="tk-sub">${esc(lbl)}${mo}${rk}</div>`:((mo||rk)?`<div class="tk-sub">${(mo+rk).slice(3)}</div>`:'');
   const date=!o.tpl&&F.date&&t.date?`<div class="tk-date">${fmtDMY(t.date)}</div>`:'';
   const note=F.note&&t.note?`<div class="tk-ttl">${esc(t.note)}</div>`:'';
-  return `<div class="${cls}" draggable="${o.drag&&canWrite?'true':'false'}" data-id="${t.id}" ${o.tpl?'data-tpl="1"':''}>${hcb}<div class="tk-top">${cb}${logoHtml(b)}<span class="tk-ic">${t.done?ICON.check:ICON[st.id]}</span><span class="tk-name">${head}</span></div>${sub}${date}${note}${tags?`<div class="tk-tags">${tags}</div>`:''}</div>`;
+  const plus=ms?`<span class="tg plus">+${ms.length-1}</span>`:'';
+  return `<div class="${cls}" draggable="${o.drag&&canWrite?'true':'false'}" data-id="${t.id}" ${o.tpl?'data-tpl="1"':''}${ms?` data-group="${esc(t.shootGroup)}"`:''}>${hcb}<div class="tk-top">${cb}${logoHtml(b)}<span class="tk-ic">${t.done?ICON.check:ICON[st.id]}</span><span class="tk-name">${head}</span>${plus}</div>${sub}${date}${note}${tags?`<div class="tk-tags">${tags}</div>`:''}</div>`;
 }
 /* Hover card: the whole content with each stage's progress. */
 let popTimer=null;
@@ -885,6 +901,7 @@ function showPop(el){
   clearTimeout(popTimer);
   popTimer=setTimeout(()=>{
     const tpl=!!el.dataset.tpl;const t=tpl?state.template.tasks.find(x=>x.id===el.dataset.id):state.tasks[el.dataset.id];if(!t)return;
+    if(!tpl&&el.dataset.group)$('#pop').innerHTML=groupPopHtml(t);else{
     const all=[t,...(tpl?tplSiblings(t):siblings(t))];
     const key=x=>tpl?[x.week,stageIdx(x.stage)]:[x.month,x.week,stageIdx(x.stage)];
     all.sort((a,b)=>{const ka=key(a),kb=key(b);for(let i=0;i<ka.length;i++){if(ka[i]<kb[i])return -1;if(ka[i]>kb[i])return 1}return 0});
@@ -895,12 +912,18 @@ function showPop(el){
       const at=(lbl,iso)=>fmtStamp(iso)?lbl+' '+fmtStamp(iso):'';
       if(x.stage==='shoot'&&!tpl)return row(s!==0,'Shoot',wk,meta,s!==0?at('Shot',x.shotAt):'')+row(s===1,'Asset',s===1?'Passed':`<span class="${s==='s'?'warn':''}">Not passed yet</span>`,'',s===1?at('Passed',x.doneAt):'');
       return row(s===1,esc(st.short),wk,meta,s===1?at('Done',x.doneAt):'')}).join('');
-    $('#pop').innerHTML=`<h4>${esc(t.title||t.item)}</h4><div class="sub">${esc(tpl?t.item:typeLabel(t.item))} · ${esc(b.name)}${!tpl&&t.cycle?' · '+monthShort(t.cycle)+' batch':''}${t.note?' · '+esc(t.note):''}</div>${rows}${tpl?'':`<div class="prog">${done} of ${all.length} stage(s) done</div>`}`;
+    $('#pop').innerHTML=`<h4>${esc(t.title||t.item)}</h4><div class="sub">${esc(tpl?t.item:typeLabel(t.item))} · ${esc(b.name)}${!tpl&&t.cycle?' · '+monthShort(t.cycle)+' batch':''}${t.note?' · '+esc(t.note):''}</div>${rows}${tpl?'':`<div class="prog">${done} of ${all.length} stage(s) done</div>`}`;}
     const r=el.getBoundingClientRect();const pop=$('#pop');pop.classList.add('show');
     const pw=pop.offsetWidth,ph=pop.offsetHeight;
     let x=r.right+10,y=r.top;if(x+pw>window.innerWidth-12)x=r.left-pw-10;if(x<12)x=12;if(y+ph>window.innerHeight-12)y=Math.max(12,window.innerHeight-ph-12);
     pop.style.left=x+'px';pop.style.top=y+'px';
   },150);
+}
+/* Hover card of a shoot-together card: every content filmed in that session. */
+function groupPopHtml(t){
+  const ms=SR.groupMembers(t,allTasks()).sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999')||String(a.title||a.item).localeCompare(String(b.title||b.item)));
+  const rows=ms.map(x=>`<div class="st ${x.id===t.id?'cur':''}"><span class="ck"></span><span class="nm">${esc(x.title||x.item)}</span><span class="wk">${x.date?esc(dayLabel(x.date)):''}</span><span class="mt">${x.owner!=='outsource'&&x.days>0?x.days+'d':''}</span></div>`).join('');
+  return `<h4>${esc(t.title||t.item)} +${ms.length-1}</h4><div class="sub">Shoot together · ${ms.length} contents · ${esc(SR.whoLabel(t,state.settings.specialist))}</div>${rows}`;
 }
 let dragStage=null;
 function bindTasks(){
@@ -914,9 +937,11 @@ function bindTasks(){
   document.querySelectorAll('[data-add-m]').forEach(b=>b.onclick=e=>{e.stopPropagation();const pre={week:Number(b.dataset.addW),stage:b.dataset.addS||''};if(b.dataset.addM==='tpl')openTplTask(null,{preset:pre});else openTask(null,{preset:{...pre,month:b.dataset.addM}})});
   document.querySelectorAll('[data-done]').forEach(cb=>{
     if(cb.dataset.half)cb.indeterminate=true;
-    cb.onchange=()=>{const t=state.tasks[cb.dataset.done];if(!t)return;const s=nextState(t);
-      persistTask(withState(t,s),{label:(t.title||t.item)+' '+stateLabel(t,s)});
-      if(t.stage==='shoot')toast(`${t.title||t.item}: ${stateLabel(t,s)}`)};
+    cb.onchange=()=>{const t=state.tasks[cb.dataset.done];if(!t)return;const g=SR.groupTick(t,allTasks());const s=g!==null?g:nextState(t);
+      const writes=[withState(t,s)],ops=[{kind:'task',id:t.id,prev:clone(t)}];groupWrites(writes,ops);
+      const card=cb.closest('.tk');const n=card&&card.dataset.group?SR.groupMembers(t,allTasks()).length:1;
+      pushUndo((t.title||t.item)+' '+stateLabel(t,s),ops);writes.forEach(w=>persistTask(w,{noUndo:true}));
+      if(t.stage==='shoot')toast(`${t.title||t.item}${n>1?' +'+(n-1):''}: ${stateLabel(t,s)}`)};
   });
   document.querySelectorAll('.tk[draggable="true"]').forEach(c=>{
     c.addEventListener('mousedown',e=>{if(e.target.closest('.htick'))e.stopPropagation()});
@@ -939,11 +964,18 @@ function bindTasks(){
         const dayCleared=!!t.workDate;if(dayCleared)moved.workDate='';
         /* A Posting card moved to another week no longer matches its posting date, so the date is cleared on every stage. */
         if(t.stage==='post'&&t.date){moved.date='';siblings(t).forEach(x=>{ops.push({kind:'task',id:x.id,prev:clone(x)});writes.push({...x,date:''})})}
+        /* A shoot-together group moves as one. */
+        groupWrites(writes,ops);const more=writes.filter(x=>x.id!==t.id&&x.stage==='shoot'&&moved.shootGroup&&x.shootGroup===moved.shootGroup).length;
         pushUndo('move '+(t.title||t.item),ops);writes.forEach(x=>persistTask(x,{noUndo:true}));
-        toast(`${t.title||t.item} moved to ${monthShort(td.dataset.m)} W${w}${moved.date===''&&t.date?' · posting date cleared, set it again':''}${dayCleared?' · day cleared':''}`,(moved.date===''&&t.date)||dayCleared?3500:2200)}
+        toast(`${t.title||t.item}${more?' +'+more:''} moved to ${monthShort(td.dataset.m)} W${w}${moved.date===''&&t.date?' · posting date cleared, set it again':''}${dayCleared?' · day cleared':''}`,(moved.date===''&&t.date)||dayCleared?3500:2200)}
     });
   });
 }
+/* Shoot together: every write that is a shoot in a group carries the shared fields (week, day, Done by, shot)
+   to the group's other shoots. Adds those shoots to writes, with an undo step for each. Changes both arrays. */
+function viewOf(writes){const v={...state.tasks};writes.forEach(w=>{v[w.id]=w});return Object.values(v)}
+function mergeWrites(writes,ops,list){list.forEach(u=>{const k=writes.findIndex(x=>x.id===u.id);if(k>=0)Object.assign(writes[k],u);else{writes.push(u);if(!ops.some(o=>o.kind==='task'&&o.id===u.id))ops.push({kind:'task',id:u.id,prev:clone(state.tasks[u.id])||null})}})}
+function groupWrites(writes,ops){for(let i=0;i<writes.length;i++){const w=writes[i];if(w.stage==='shoot'&&w.shootGroup)mergeWrites(writes,ops,SR.spread(w,viewOf(writes)))}}
 function emptyHtml(msg){return `<div class="card empty"><b>Nothing here yet</b>${msg||'Add a task, or generate this month from the Template tab.'}</div>`}
 function subsegHtml(id,items,cur){return `<div class="subseg" id="${id}">${items.map(([k,l])=>`<button data-k="${k}" class="${cur===k?'on':''}">${l}</button>`).join('')}</div>`}
 
@@ -1092,7 +1124,7 @@ function renderWeekCards(specs,pool,allPool,cap,o){
       const l=list.filter(t=>t.stage===st.id).sort((a,b)=>((a.done|0)-(b.done|0))||wdCmp(a,b)||dateCmp(a,b)||itemSort(a.item,b.item)||a.brand.localeCompare(b.brand));
       if(!l.length)return;any=true;
       const d=l.filter(t=>t.owner==='personal'&&st.id!=='post').reduce((s,t)=>s+(Number(t.days)||0),0);
-      h+=`<div class="st"><h5>${ICON[st.id]}${esc(st.short)}<span class="dd">${d>0?d+'d':st.id==='post'?l.length+' to post':''}</span></h5>${l.map(t=>cardHtml(t,{tpl:!o.real,check:o.real,drag:true})).join('')}</div>`;
+      h+=`<div class="st"><h5>${ICON[st.id]}${esc(st.short)}<span class="dd">${d>0?d+'d':st.id==='post'?l.length+' to post':''}</span></h5>${SR.collapse(l).map(e=>cardHtml(e.t,{tpl:!o.real,check:o.real,drag:true,members:e.members})).join('')}</div>`;
     });
     if(!any)h+='<div class="none">Nothing this week</div>';
     h+='</div>';
@@ -1117,7 +1149,7 @@ function renderMatrix(rows,pool,o){
     STAGES.forEach(s=>{
       const list=pool.filter(t=>t.month===r.m&&t.week===r.w&&t.stage===s.id).sort((a,b)=>wdCmp(a,b)||dateCmp(a,b)||itemSort(a.item,b.item)||a.brand.localeCompare(b.brand));
       const d=s.id==='post'?0:list.filter(t=>t.owner==='personal').reduce((x,t)=>x+(Number(t.days)||0),0);
-      h+=`<td class="drop" data-m="${r.m}" data-w="${r.w}" data-s="${s.id}">${canWrite?`<button class="addc" data-add-m="${r.m}" data-add-w="${r.w}" data-add-s="${s.id}" title="Add a task here">+</button>`:''}${d>0?`<div class="dsum"><b>${d}</b> day(s)</div>`:''}<div class="stack">${list.map(t=>cardHtml(t,{tpl:!o.real,drag:true})).join('')}</div></td>`;
+      h+=`<td class="drop" data-m="${r.m}" data-w="${r.w}" data-s="${s.id}">${canWrite?`<button class="addc" data-add-m="${r.m}" data-add-w="${r.w}" data-add-s="${s.id}" title="Add a task here">+</button>`:''}${d>0?`<div class="dsum"><b>${d}</b> day(s)</div>`:''}<div class="stack">${SR.collapse(list).map(e=>cardHtml(e.t,{tpl:!o.real,drag:true,members:e.members})).join('')}</div></td>`;
     });
     h+='</tr>';
   });
@@ -1189,7 +1221,7 @@ let editing=null,tplMode=false,stageSel=new Set(),formSnap='';
 /* Done ticks set on other stages in the editor: id -> 0 | 's' | 1. Written on Save, like every other field. */
 let sibState={};
 const STAGE_DEFAULT_DAYS={pre:0,design:0.5,shoot:0.5,edit:1,post:0};
-function setRows(tpl){['#rowWeek','#rowWork','#rowCycle','#rowDate','#rowDone','#rowTitle'].forEach(r=>$(r).style.display=tpl?'none':'');['#rowTplWeek','#rowCycleRel'].forEach(r=>$(r).style.display=tpl?'':'none')}
+function setRows(tpl){['#rowWeek','#rowWork','#rowShotWith','#rowCycle','#rowDate','#rowDone','#rowTitle'].forEach(r=>$(r).style.display=tpl?'none':'');['#rowTplWeek','#rowCycleRel'].forEach(r=>$(r).style.display=tpl?'':'none')}
 function fillWeekOptions(){const ym=$('#tMonth').value||ui.month;const n=weeksIn(ym)||4;const cur=Number($('#tWeek').value)||1;$('#tWeek').innerHTML=Array.from({length:n},(_,i)=>`<option value="${i+1}">W${i+1} (${weekRange(ym,i+1)})</option>`).join('');$('#tWeek').value=Math.min(cur,n)}
 /* Filters on the page become the defaults of a new task. */
 function presetFromFilters(){const p={};if(ui.brand!=='all')p.brand=ui.brand;if(ui.owner!=='all')p.owner=ui.owner;if(ui.type!=='all')p.type=ui.type;if(ui.months.length===1)p.cycle=ui.months[0];return p}
@@ -1230,10 +1262,24 @@ function refreshRows(){
   $('#tWho').style.display=!tplMode&&editing.owner==='outsource'?'':'none';
   $('#rowDays').style.display=editing.owner==='outsource'?'none':'';
   $('#rowWork').style.display=!tplMode&&SR.WORK_DAY_STAGES.includes(st)?'':'none';
+  $('#rowShotWith').style.display=!tplMode&&st==='shoot'&&$('#tBrand').value!=='all'?'':'none';
+  renderShotWith();
   renderStagesList();
 }
+/* Shot with: the other shoots filmed in the same session. Ticks wait for Save, like every other field. */
+let groupSel=new Set();
+function renderShotWith(){
+  if(tplMode||!editing)return;
+  const c=SR.candidates(editing,allTasks(),$('#tBrand').value);
+  const names=c.filter(x=>groupSel.has(x.id)).map(x=>x.name);
+  const b=$('#tShotWith');b.textContent=names.length?names.join(', '):'\u2014';b.classList.toggle('none',!names.length);b.disabled=!c.length||!canWrite;
+  $('#shotList').innerHTML=c.map(x=>`<label><input type="checkbox" data-sw="${esc(x.id)}" ${groupSel.has(x.id)?'checked':''}>${esc(x.name)}<span>${x.date?esc(dayLabel(x.date)):''}</span></label>`).join('');
+  $('#shotList').querySelectorAll('input').forEach(i=>i.onchange=()=>{if(i.checked)groupSel.add(i.dataset.sw);else groupSel.delete(i.dataset.sw);const n=c.filter(x=>groupSel.has(x.id)).map(x=>x.name);b.textContent=n.length?n.join(', '):'\u2014';b.classList.toggle('none',!n.length)});
+}
+$('#tShotWith').onclick=()=>{$('#shotList').hidden=!$('#shotList').hidden};
+document.addEventListener('click',e=>{if(!e.target.closest('.swpick'))$('#shotList').hidden=true});
 function openTplTask(id,o={}){
-  tplMode=true;setRows(true);sibState={};
+  tplMode=true;setRows(true);sibState={};groupSel=new Set();
   const ex=id?state.template.tasks.find(t=>t.id===id):null;
   if(o.copy)editing={...o.copy,id:uid()};
   else if(ex)editing={...ex};
@@ -1249,6 +1295,7 @@ function openTask(id,o={}){
   else if(id)editing={...state.tasks[id]};
   else{const p={...presetFromFilters(),...(o.preset||{})};const m=p.month||ui.month;editing={id:uid(),cid:cidOf(),item:'',_type:p.type||'reels',brand:p.brand||state.settings.brands[0]?.id||'',stage:p.stage||'design',owner:p.owner||'personal',month:m,week:p.week||(m===CUR_YM?CUR_W:1),cycle:p.cycle||m,date:'',days:0,note:'',done:false}}
   stageSel=new Set([editing.stage,...(editing._copy?[]:siblings(editing)).map(x=>x.stage)]);sibState={};
+  groupSel=new Set(editing._copy?[]:SR.groupMembers(editing,allTasks()).filter(x=>x.id!==editing.id).map(x=>x.id));$('#shotList').hidden=true;
   $('#taskTitle').textContent=o.copy?'New task (copy)':id?'Edit task':'New task';
   $('#tMonth').value=editing.month;fillWeekOptions();$('#tWeek').value=editing.week;$('#tCycle').value=editing.cycle||editing.month;$('#tDate').value=editing.date||'';$('#tTitle').value=editing.title||'';
   $('#tDelete').style.display=id?'':'none';$('#tDup').style.display=id?'':'none';
@@ -1283,8 +1330,9 @@ function renderStagesList(){
   $('#tTimeline').querySelectorAll('input[data-st]').forEach(i=>i.onchange=e=>{if(e.target.checked)stageSel.add(i.dataset.st);else stageSel.delete(i.dataset.st);renderStagesList()});
   $('#tTimeline').querySelectorAll('[data-ck]').forEach(c=>{
     const go=e=>{e.stopPropagation();e.preventDefault();const id=c.dataset.ck;
-      if(id==='cur'){setEditingState(nextState({...editing,stage:cur}));return}
-      else{const x=kin.find(k=>k.id===id);if(!x)return;const cs=id in sibState?sibState[id]:stState(x);const ns=nextState(withState(x,cs));if(ns===stState(x))delete sibState[id];else sibState[id]=ns}
+      /* A shoot in a group that is already shot only switches Asset passed, like its card. */
+      if(id==='cur'){const e={...editing,stage:cur};const g=SR.groupTick(e,allTasks());setEditingState(g!==null?g:nextState(e));return}
+      else{const x=kin.find(k=>k.id===id);if(!x)return;const cs=id in sibState?sibState[id]:stState(x);const xs=withState(x,cs);const g=SR.groupTick(xs,allTasks());const ns=g!==null?g:nextState(xs);if(ns===stState(x))delete sibState[id];else sibState[id]=ns}
       renderStagesList()};
     c.onclick=go;c.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')go(e)};
   });
@@ -1301,7 +1349,7 @@ function syncRadios(){
   renderStamps();
   $('#tCycleRel').querySelectorAll('button').forEach(b=>b.classList.toggle('on',Number(b.dataset.v)===tplRel(editing)));
 }
-function formState(){return JSON.stringify([['#tType','#tNum','#tItem','#tTitle','#tBrand','#tStage','#tMonth','#tWeek','#tWork','#tCycle','#tDate','#tWeek2','#tDays','#tWho','#tNote'].map(x=>$(x).value),editing?editing.owner:'',editing?!!editing.done:false,editing?!!editing.shot:false,editing?tplRel(editing):0,[...stageSel].sort(),sibState])}
+function formState(){return JSON.stringify([['#tType','#tNum','#tItem','#tTitle','#tBrand','#tStage','#tMonth','#tWeek','#tWork','#tCycle','#tDate','#tWeek2','#tDays','#tWho','#tNote'].map(x=>$(x).value),editing?editing.owner:'',editing?!!editing.done:false,editing?!!editing.shot:false,editing?tplRel(editing):0,[...stageSel].sort(),sibState,[...groupSel].sort()])}
 async function closeTask(){
   if(!$('#taskOv').classList.contains('show'))return;
   if(formState()!==formSnap){const r=await ask('Discard changes?','This task has changes that are not saved yet.',[{label:'Keep editing',value:'keep'},{label:'Discard',value:'discard',cls:'danger'}]);if(r!=='discard')return}
@@ -1325,7 +1373,7 @@ $('#tDone').querySelectorAll('button').forEach(b=>b.onclick=()=>{const v=b.datas
 $('#tCycleRel').querySelectorAll('button').forEach(b=>b.onclick=()=>{editing.cycleRel=Number(b.dataset.v);delete editing.cycleNext;syncRadios()});
 $('#tStage').addEventListener('change',()=>{refreshRows();dateToWeek()});
 $('#tType').addEventListener('change',()=>syncItemFields(true));
-$('#tBrand').addEventListener('change',()=>renderStagesList());
+$('#tBrand').addEventListener('change',()=>{refreshRows()});
 $('#tMonth').addEventListener('change',()=>{fillWeekOptions();workDayFits()});
 $('#tWeek').addEventListener('change',workDayFits);
 /* A day puts the task in that day's week; the batch stays. A week the day is not in clears the day. */
@@ -1408,10 +1456,17 @@ $('#tSave').onclick=async()=>{
       else if(t.date!==(editing.date||'')||ps.month!==r.ym||ps.week!==r.w){const w=writes.find(x=>x.id===ps.id);if(w){w.month=r.ym;w.week=r.w}else{ops.push({kind:'task',id:ps.id,prev:clone(ps)});writes.push({...ps,...shared,month:r.ym,week:r.w})}}
     }
   }
+  /* Shot with: join, leave or split the shoot-together group, then carry the shared fields to every member.
+     A shoot moved to another stage leaves its group; the old version still says which group that was. */
+  if(t.stage==='shoot'){const g=SR.applyShotWith(t,[...groupSel],viewOf(writes),'g_'+uid());Object.assign(t,g.self);mergeWrites(writes,ops,g.writes)}
+  else if(editing.shootGroup)mergeWrites(writes,ops,SR.leaveOnDelete([t.id],allTasks()));
+  groupWrites(writes,ops);
   pushUndo((state.tasks[t.id]?'edit ':'add ')+(t.title||t.item),ops);
   writes.forEach(w=>persistTask(w,{noUndo:true}));
   dels.forEach(id=>removeTask(id,{noUndo:true}));
-  if(writes.length>1||dels.length)toast(`${t.item}: ${writes.length} stage(s) saved${dels.length?', '+dels.length+' removed':''}`);
+  /* Count this content's stages only; shoots of the group are other contents. */
+  const own=writes.filter(w=>w.cid===t.cid).length;
+  if(own>1||dels.length)toast(`${t.item}: ${own} stage(s) saved${dels.length?', '+dels.length+' removed':''}`);
 };
 $('#tDelete').onclick=async()=>{
   if(!canWrite)return;
