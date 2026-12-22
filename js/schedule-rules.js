@@ -200,8 +200,9 @@
     after.filter(t => t.stage === 'shoot' && t.owner === 'personal').forEach(t => {
       if (typed && t.id === typed.id) return;
       if (typedKey && dayKey(t) === typedKey) { put(t, Number(typed.days) || 0); return; }
-      const was = before.get(t.id); if (!was || mateIds(was, tasks) === mateIds(t, after)) return;
-      const mates = [t, ...dayMates(t, after)];
+      const was = before.get(t.id), mates = [t, ...dayMates(t, after)];
+      /* A new shoot changes the people of a day only when somebody was here already. */
+      if (was ? mateIds(was, tasks) === mateIds(t, after) : !mates.some(m => before.has(m.id))) return;
       if (!mates.every(isShot)) { put(t, 0); return; }
       const kept = mates.find(m => before.get(m.id) && dayKey(before.get(m.id)) === dayKey(t) && Number(m.days) > 0); put(t, kept ? Number(kept.days) : 0);
     });

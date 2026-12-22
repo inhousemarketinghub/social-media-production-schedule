@@ -151,6 +151,12 @@ test('the sync may see no page at all any more: nothing is deleted, and it says 
   x.w.pages.forEach(p => { p.unseen = p.hidden = false; }); x.later(5); await x.go(); assert.ok(x.d.links.every(l => l.state === 'ok' && !l.error));
 });
 
+test('shoot days: whoever joins a day, or comes back to one, leaves its total open for everybody', async () => {
+  const day = { work_date: '2026-12-23' }, days = x => x.d.rows.filter(t => t.stage === 'shoot').map(t => Number(t.days)), rows = [...content(1), ...content(2).filter(t => t.stage !== 'shoot')]; Object.assign(rows[0], day, { days: 1 });
+  const x = await settled({ rows }); edit(x, 'c2', { 'Shoot Date': { date: { start: '2026-12-23', end: null } } }); await x.go(); assert.deepEqual(days(x), [0, 0]);
+  const two = many(2); two.filter(t => t.stage === 'shoot').forEach(t => Object.assign(t, day, { days: 2 })); const y = await settled({ rows: two }); y.page('c1').in_trash = true; await y.go(); y.page('c1').in_trash = false; await twice(y); assert.deepEqual(days(y), [0, 0]);
+});
+
 /* ---------- looking first, and people ---------- */
 test('dry: the list of what would happen, and nothing written', async () => {
   const x = world({ rows: many(2) }), before = JSON.stringify(x.d.state), r = await x.go({ action: 'dry' }); assert.deepEqual(r.plan.map(i => [i.kind, i.title]), [['create', 'Title c1'], ['create', 'Title c2']]); assert.equal(x.d.writes, 0); assert.equal(x.w.pages.size, 0); assert.equal(JSON.stringify(x.d.state), before);

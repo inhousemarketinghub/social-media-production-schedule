@@ -184,6 +184,13 @@ test('a day that is all shot is counted once when one is taken out: the rest kee
 test('giving a lone shoot its first day keeps its days', () => {
   const A = T('A', { days: 0.5 }); assert.equal(R.settleDays([{ ...A, workDate: THU }], [], [A])[0].days, 0.5);
 });
+test('a new shoot on a day that has one clears the days of all of them; new ones that come together keep theirs', () => {
+  const A = T('A', { workDate: THU, days: 2 }), N = T('N', { workDate: THU, days: 0.5 }), M = T('M', { workDate: THU, days: 0.5 });
+  assert.deepEqual(R.settleDays([N], [], [A]).map(x => [x.id, x.days]), [['N', 0], ['A', 0]]);
+  assert.deepEqual(R.settleDays([{ ...N, days: 3 }], [], [A], 'N').map(x => x.days), [3, 3], 'a typed total goes to all');
+  assert.deepEqual(R.settleDays([N, M], [], []).map(x => x.days), [0.5, 0.5]); assert.deepEqual(R.settleDays([N], [], []).map(x => x.days), [0.5]);
+  assert.deepEqual(by(R.settleDays([{ ...N, shot: true }], [], [{ ...A, shot: true }])).N.days, 2, 'all shot: the total that is there holds');
+});
 test('typing the total on one line sets it for the whole day', () => {
   const g = G(); assert.deepEqual(R.settleDays([{ ...g[0], days: 1.5 }], [], g, 'A').map(x => x.days), [1.5, 1.5, 1.5]);
 });
