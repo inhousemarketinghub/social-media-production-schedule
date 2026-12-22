@@ -2,33 +2,32 @@
    smooths, so a new one costs next to nothing. The colours are those of --scene in css/app.css, which stays underneath
    for anyone who asks for less motion. In the page this is window.Sea. */
 (function () {
-  /* c: colour, a: how much of it, x y: its middle, rx ry: how far it reaches (parts of the panel), p: its place in the swell. */
+  /* Pools of colour that share out the whole panel between them, top to bottom.
+     c: colour, a: how much of it on the crest of a swell, x y: where the pool drifts around (parts of the panel), p: its own rhythm. */
   const WATER = {
     light: { base: [251, 252, 250], of: [
-      { c: [246, 170, 204], a: .28, x: 1.0, y: .80, rx: .46, ry: .66, p: 3.9 },
-      { c: [134, 212, 224], a: .36, x: .56, y: .88, rx: .58, ry: .74, p: 1.7 },
-      { c: [152, 221, 157], a: .42, x: .06, y: 1.0, rx: .52, ry: .70, p: 0 },
+      { c: [152, 221, 157], a: .58, x: .06, y: .92, p: 0 }, { c: [134, 212, 224], a: .50, x: .54, y: .78, p: 1.7 }, { c: [246, 170, 204], a: .44, x: .98, y: .86, p: 3.9 },
+      { c: [246, 170, 204], a: .44, x: .10, y: .20, p: 5.1 }, { c: [152, 221, 157], a: .58, x: .56, y: .10, p: 2.6 }, { c: [134, 212, 224], a: .50, x: .96, y: .24, p: .8 },
     ] },
     dark: { base: [14, 35, 33], of: [
-      { c: [190, 60, 120], a: .22, x: 1.0, y: .68, rx: .46, ry: .74, p: 3.9 },
-      { c: [20, 140, 165], a: .27, x: .58, y: .82, rx: .60, ry: .78, p: 1.7 },
-      { c: [60, 150, 90], a: .27, x: .06, y: 1.0, rx: .54, ry: .70, p: 0 },
+      { c: [60, 150, 90], a: .31, x: .06, y: .92, p: 0 }, { c: [20, 140, 165], a: .34, x: .54, y: .78, p: 1.7 }, { c: [190, 60, 120], a: .36, x: .98, y: .86, p: 3.9 },
+      { c: [190, 60, 120], a: .36, x: .10, y: .20, p: 5.1 }, { c: [60, 150, 90], a: .31, x: .56, y: .10, p: 2.6 }, { c: [20, 140, 165], a: .34, x: .96, y: .24, p: .8 },
     ] },
   };
   /* The colour at one spot. u, v: where in the panel (0 to 1). x, y: where on the page, in steps of 1000 px, so a swell is
      the same size everywhere and runs on from week to week. t: seconds.
-     Two rows of swells roll down the page, a long one and a quicker short one. Their crests bend like a shoreline,
-     and the whole tide slowly comes up and goes back out. */
+     Two rows of swells roll down the page, about 100 px a second, their crests bent like a shoreline. */
   const crest = a => Math.sin(a + .45 * Math.sin(a));
+  let pools = [], at = '';
   function color(u, v, x, y, t, theme) {
-    const w = WATER[theme] || WATER.light, [r0, g0, b0] = w.base, bend = Math.sin(3.1 * x + .17 * t);
-    const long = crest(11 * y + 1.25 * bend - .62 * t), short = crest(19 * y - 1.1 * Math.sin(5.3 * x - .23 * t) - .95 * t + 1), lift = .72 * long + .28 * short;
-    let r = r0, g = g0, b = b0;
-    for (const o of w.of) {
-      const dx = (u - o.x + .09 * Math.sin(.31 * t + 5 * y + o.p)) / o.rx, dy = (v - o.y + .09 + .15 * Math.sin(.3 * t + .5 * o.p) + .03 * lift) / o.ry, d = Math.sqrt(dx * dx + dy * dy); if (d >= 1) continue;
-      const k = o.a * (1 - d) * (.72 + .5 * lift); r += (o.c[0] - r) * k; g += (o.c[1] - g) * k; b += (o.c[2] - b) * k;
-    }
-    return [r, g, b];
+    const w = WATER[theme] || WATER.light, [r0, g0, b0] = w.base, now = theme + t;
+    if (now !== at) { at = now; pools = w.of.map(o => ({ ...o, x: o.x + .17 * Math.sin(.33 * t + o.p), y: o.y + .13 * Math.sin(.27 * t + 1.7 * o.p) })); }
+    const long = crest(11.5 * y + 1.8 * x + 1.2 * Math.sin(2.9 * x + .35 * t) - 1.2 * t), short = crest(20 * y - 3.6 * x + .9 * Math.sin(5.1 * x - .4 * t) - 1.9 * t + 1);
+    const lift = .5 + .5 * (.74 * long + .26 * short);
+    let r = 0, g = 0, b = 0, a = 0, all = 0;
+    for (const o of pools) { const dx = u - o.x, dy = v - o.y, k = Math.exp(-20 * (dx * dx + dy * dy)); r += o.c[0] * k; g += o.c[1] * k; b += o.c[2] * k; a += o.a * k; all += k; }
+    const k = a / all * (.14 + .86 * lift);
+    return [r0 + (r / all - r0) * k, g0 + (g / all - g0) * k, b0 + (b / all - b0) * k];
   }
 
   const html = (w, h) => `<canvas class="sea" width="${w}" height="${h}" aria-hidden="true"></canvas>`;
