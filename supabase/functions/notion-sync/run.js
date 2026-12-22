@@ -1,0 +1,99 @@
+/* One sync: read both sides, let sync-rules.js decide, write. Written so that it may break off anywhere and the next run goes on:
+   the link of a content is saved last, so whatever was not finished looks the same as before and is decided again. */
+import * as shared from './schedule-rules.js';
+import { SyncStop, planRun, resolveProps, peopleOf, missing, toNotion } from './sync-rules.js';
+import { OutOfTime } from './notion.js';
+const SR = globalThis.ScheduleRules || shared.default;
+
+const newId = () => 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const nameOf = (cid, rows, link) => { const r = rows.find(x => (x.content_id || 'c_' + x.id) === cid) || ((link && link.saved_rows) || (link && link.base && link.base.rows) || [])[0]; return r ? r.title || r.item : ''; };
+
+/* action: 'run', 'dry' (only says what it would do), 'restore' or 'confirm-deletes' (with contentIds). */
+export async function runSync({ db, notion, now = Date.now, sleep = ms => new Promise(r => setTimeout(r, ms)), uid = newId, action = 'run', contentIds = [], budgetMs = 100000 }) {
+  const began = now(), dry = action === 'dry', iso = () => new Date(now()).toISOString(), late = () => now() - began > budgetMs;
+  const sum = { created: 0, updated: 0, pulled: 0, deleted: 0, restored: 0, held: [], problems: [], left: 0 };
+  if (!dry && !(await db.lock())) return { ok: true, busy: true, ...sum };
+
+  async function pass(first) {
+    const { rows, settings, links, people, state } = await db.read(), schema = (await notion.schema()).properties;
+    const props = resolveProps(schema, state.props), pages = await notion.queryAll(props), members = await notion.members(), gone = {};
+    for (const id of missing(links.filter(l => l.page_id), pages)) { const r = await notion.lookUp(id); if (r.page) pages.push(r.page); else gone[id] = r.gone; }
+    /* Whoever no page names any more stays known, or their old tasks would show no name. */
+    const seen = peopleOf(pages, members), everyone = [...seen, ...people.filter(p => !seen.some(s => s.id === p.id)).map(p => ({ id: p.id, name: p.name, uses: 0 }))];
+    const linked = new Set(links.filter(l => l.page_id).map(l => l.content_id)), isNew = links.some(l => l.page_id && l.state === 'new') || rows.some(r => r.stage === 'post' && !linked.has(r.content_id || 'c_' + r.id));
+    const templates = isNew ? await notion.templates() : {}, chosen = a => first && action === a ? contentIds : [];
+    const plan = planRun({ rows, pages, links, settings: settings && SR.withDefaults(settings), people: everyone, schema, props: state.props, templates, gone, confirmed: chosen('confirm-deletes'), restore: chosen('restore'), waiting: (state.summary && state.summary.held) || [], now: iso(), uid });
+    sum.held = plan.held; const link = cid => links.find(l => l.content_id === cid), title = i => (i.notion.title || nameOf(i.content_id, rows, link(i.content_id)));
+    if (dry) { sum.plan = plan.items.map(i => ({ content_id: i.content_id, kind: i.kind, title: title(i), notion: i.notion, schedule: i.log.filter(l => l.side === 'schedule'), dels: i.dels.length })); return 0; }
+
+    const old = new Map(people.map(p => [p.id, p])), fresh = everyone.filter(p => { const o = old.get(p.id); return !o || o.name !== p.name || o.uses !== p.uses; });
+    if (fresh.length) await db.savePeople(fresh);
+    if (JSON.stringify(plan.props) !== JSON.stringify(SAME(state.props, plan.props))) await db.saveState({ props: plan.props });
+
+    const raw = new Map(rows.map(r => [r.id, r])); let made = 0;
+    /* False when someone changed one of these tasks since they were read: then this content waits for the next run.
+       Other contents' shoots first and the posting last, because a run that breaks off in between is decided again from those. */
+    const save = async (list, cid) => {
+      const rank = t => t.cid !== cid ? 0 : t.stage === 'post' ? 2 : 1;
+      for (const t of [...list].sort((a, b) => rank(a) - rank(b))) {
+        const was = raw.get(t.id), at = iso(); if (!was) { const r = SR.taskToRow(t, at); await db.addTask(r); raw.set(t.id, r); continue; }
+        const patch = SR.rowPatch(SR.rowToTask(was), t); if (!Object.keys(patch).length) continue;
+        if (!(await db.patchTask(t.id, { ...patch, updated_at: at }, was.updated_at))) return false;
+        raw.set(t.id, { ...was, ...patch, updated_at: at });
+      }
+      return true;
+    };
+    const log = i => i.log.length ? db.addLog(i.log.map(l => ({ content_id: i.content_id, ...l }))) : null;
+    async function carryOut(i) {
+      const cid = i.content_id, keep = (more = {}) => db.saveLink({ content_id: cid, ...i.link, synced_at: iso(), ...more }), fields = Object.keys(i.notion).length ? toNotion(i.notion, props) : null;
+      if (i.kind === 'create') {
+        const t = templates[i.template]; let page;
+        try { page = await notion.createPage({ properties: fields, template: t && t.id }); }
+        catch (e) { if (!e.maybe) throw e; await sleep(3000); page = await notion.findPage(props, cid); if (!page) throw e; }
+        await keep({ page_id: page.id, url: page.url }); made++; sum.created++; return;
+      }
+      if (i.kind === 'sync') {
+        if (!(await save(i.writes, cid))) return;
+        if (fields) await notion.updatePage(i.pageId, fields);
+        await log(i); await keep(); if (fields) sum.updated++; if (i.writes.length) sum.pulled++; return;
+      }
+      /* Asked once more, right before: a content that is being saved again may have been away for a moment. */
+      if (i.kind === 'trash') { if ((await db.rowsOf(cid)).length) return; await notion.trashPage(i.pageId); await keep(); sum.deleted++; return; }
+      if (i.kind === 'delete') {
+        await db.saveLink({ content_id: cid, saved_rows: i.link.saved_rows, trashed_by: 'notion' });
+        /* What the database deleted is the last version there was. */
+        const last = new Map(i.link.saved_rows.map(r => [r.id, r])); (await db.deleteContent(cid, i.dels)).forEach(r => last.set(r.id, r));
+        await keep({ saved_rows: [...last.values()] }); await save(i.writes, cid); sum.deleted++; return;
+      }
+      if (i.kind === 'restore' || i.kind === 'putback') {
+        if (i.kind === 'restore') { try { await notion.restorePage(i.pageId); } catch (e) { if (e.status !== 404) throw e; await save(i.writes, cid); await db.saveLink({ content_id: cid, state: 'lost', error: 'The Notion page was deleted for good', saved_rows: null, trashed_by: null, trashed_at: null }); return; } }
+        await save(i.writes, cid); await keep(); sum.restored++; return;
+      }
+      await keep();
+    }
+    for (const [k, i] of plan.items.entries()) {
+      if (late()) { sum.left = plan.items.length - k; break; }
+      try { await carryOut(i); } catch (e) {
+        if (e instanceof SyncStop) throw e;
+        if (e instanceof OutOfTime) { sum.left = plan.items.length - k; break; }
+        const error = String(e.message || e).slice(0, 300); sum.problems.push({ content_id: i.content_id, title: title(i), error });
+        await db.saveLink({ content_id: i.content_id, error }).catch(() => {});
+      }
+    }
+    return made;
+  }
+
+  try {
+    /* Templates arrive a few seconds after a page is made and may write over what was filled in. So look once more. */
+    const made = await pass(true);
+    if (made && !sum.left && now() - began < budgetMs / 2) { await sleep(6000); await pass(false); }
+    if (!dry) await db.saveState({ last_ok_at: iso(), last_error: null, summary: { ...sum, at: iso() } });
+    return { ok: true, ...sum };
+  } catch (e) {
+    const error = e instanceof OutOfTime ? 'Notion was too slow. The next sync tries again.' : String(e.message || e).slice(0, 300);
+    if (!dry) await db.saveState({ last_error: error }).catch(() => {});
+    return { ok: false, error, ...sum };
+  } finally { if (!dry) await db.unlock(); }
+}
+/* The database gives the keys of a stored value back in another order. */
+const SAME = (stored, like) => stored && Object.fromEntries(Object.keys(like).map(k => [k, stored[k] && { id: stored[k].id, name: stored[k].name, type: stored[k].type }]));

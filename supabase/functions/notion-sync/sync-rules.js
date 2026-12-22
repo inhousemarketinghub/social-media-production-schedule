@@ -211,10 +211,11 @@ export const missing = (links, pages) => { const here = new Set(pages.map(p => p
    gone: { pageId: 'trash' or why it cannot be found }. confirmed and restore: contents someone chose. waiting: those a choice is still open for.
    An item: { kind, content_id, pageId, template, notion, writes, dels, link, log }.
    kind: create, sync, trash and restore (the page), delete and putback (the tasks), note (only the link is updated). */
-export function planRun({ rows, pages, links, settings, people, schema, props: saved, templates, gone = {}, confirmed = [], restore = [], waiting = [], now, uid }) {
+export function planRun({ rows, pages, links: allLinks, settings, people, schema, props: saved, templates, gone = {}, confirmed = [], restore = [], waiting = [], now, uid }) {
   if (!rows || !rows.length) throw new SyncStop('The Schedule came back empty');
   if (!settings || !Array.isArray(settings.brands)) throw new SyncStop('The settings could not be read');
-  const props = resolveProps(schema, saved), specialistId = uuid(SR.specialistKey(settings, people));
+  /* A page that could not be made leaves a link without a page, only to show why. */
+  const links = allLinks.filter(l => l.page_id), props = resolveProps(schema, saved), specialistId = uuid(SR.specialistKey(settings, people));
   if (!specialistId) throw new SyncStop('Choose the Specialist in Settings first');
   const lost = missing(links, pages).filter(id => !(id in gone)); if (lost.length) throw new SyncStop('Notion could not check every page');
   const set = { ...settings, specialistId }, raw = new Map(rows.map(r => [r.id, r])), live = new Map(rows.map(r => [r.id, SR.rowToTask(r)])), all = () => [...live.values()];
@@ -254,7 +255,11 @@ export function planRun({ rows, pages, links, settings, people, schema, props: s
       const bin = { state: 'trashed', trashed_at: now, error: null };
       if (!mineNow.length) add(item('note', cid, { pageId: link.page_id, link: { ...bin, trashed_by: link.trashed_by || 'schedule', saved_rows: saved_rows || (link.base && link.base.rows) || null } }));
       else if (restore.includes(cid)) add(item('restore', cid, { pageId: link.page_id, link: { ...ALIVE } }));
-      else if (!held.includes(cid)) { const plan = SR.planDelete(mineNow.map(t => t.id), all()); add(item('delete', cid, { pageId: link.page_id, ...plan, link: { ...bin, trashed_by: 'notion', saved_rows: mineNow.map(t => raw.get(t.id) || SR.taskToRow(t, now)) } })); }
+      else if (!held.includes(cid)) {
+        /* A delete that broke off halfway has saved everything already: keep what is gone, take what is here as it is now. */
+        const kept = new Map((link.trashed_by === 'notion' && saved_rows || []).map(x => [x.id, x])); mineNow.forEach(t => kept.set(t.id, raw.get(t.id) || SR.taskToRow(t, now)));
+        add(item('delete', cid, { pageId: link.page_id, ...SR.planDelete(mineNow.map(t => t.id), all()), link: { ...bin, trashed_by: 'notion', saved_rows: [...kept.values()] } }));
+      }
       continue;
     } else if (!mineNow.length) {
       add(item('trash', cid, { pageId: page.id, link: { state: 'trashed', trashed_by: 'schedule', trashed_at: now, error: null, saved_rows: (link.base && link.base.rows) || null } })); continue;

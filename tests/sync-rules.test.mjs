@@ -290,6 +290,13 @@ test('a run that broke off after the tasks were saved but before they were delet
   assert.equal(one(run({ rows: [...reel(), row('z', { content_id: 'c9', stage: 'pre' })], links: [linkOf(reel(), { saved_rows: reel(), trashed_by: 'notion' })], ...gone('trash') })).kind, 'delete');
   const i = one(run({ rows: [row('z', { content_id: 'c9', stage: 'pre' })], links: [linkOf(reel(), { saved_rows: reel(), trashed_by: 'notion' })], ...gone('trash') })); assert.deepEqual([i.kind, i.link.state, i.link.trashed_by, i.link.saved_rows.length], ['note', 'trashed', 'notion', 3]);
 });
+test('a delete that got only halfway keeps the tasks that are gone already', () => {
+  const l = linkOf(reel(), { saved_rows: reel(), trashed_by: 'notion' }), i = one(run({ rows: [reel({ title: 'newest' })[2], row('z', { content_id: 'c9', stage: 'pre' })], links: [l], ...gone('trash') }));
+  assert.deepEqual([i.dels, i.link.saved_rows.map(x => [x.id, x.title === 'newest'])], [['p1'], [['s1', false], ['e1', false], ['p1', true]]]);
+});
+test('a page that could not be made last time is made now', () => {
+  assert.equal(one(run({ rows: reel(), links: [{ content_id: 'c1', page_id: null, state: 'new', base: null, error: 'Notion had a problem' }] })).kind, 'create');
+});
 test('which pages have to be asked for one by one', () => {
   const l = [linkOf(reel()), linkOf(reel(), { content_id: 'c2', page_id: id(902), state: 'lost' }), linkOf(reel(), { content_id: 'c3', page_id: id(903), state: 'trashed' }), linkOf(reel(), { content_id: 'c4', page_id: id(904) })];
   assert.deepEqual(Y.missing(l, [pageOf(reel(), {}, { id: id(904) })]), [id(901), id(902)]);

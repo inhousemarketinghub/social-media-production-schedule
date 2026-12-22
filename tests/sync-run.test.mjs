@@ -1,0 +1,118 @@
+/* Whole syncs, from reading to writing, with a fake Notion and a fake database: what happens when things break off, change meanwhile or come late. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { runSync } from '../supabase/functions/notion-sync/run.js';
+import { makeNotion } from '../supabase/functions/notion-sync/notion.js';
+import { fakeNotion, nid, DATA, KEY } from './fake-notion.mjs';
+import { fakeDb } from './fake-db.mjs';
+
+const YIWEN = nid(1), BOON = nid(2), DC = '16a7ce8e-74e1-8000-b10e-cfddbe7e1655', T0 = '2026-12-22T09:00:00.000Z';
+const settings = { specialistId: YIWEN, brands: [{ id: 'dc', name: 'Dream Crafter' }] }; /* the brand's project comes from the defaults */
+const row = (id, cid, o = {}) => ({ id, content_id: cid, month: '2026-12', week: 3, stage: 'post', brand: 'dc', item: 'Reels 1', title: 'Title ' + cid, owner: 'personal', people: [], days: 0, cycle: '2026-12', post_date: null, work_date: null,
+  note: '', done: false, done_at: null, shot: false, shot_at: null, updated_at: T0, ...o });
+const content = (n, o = {}) => ['shoot', 'edit', 'post'].map((stage, i) => row(`t${n}${stage[0]}`, 'c' + n, { stage, item: 'Reels ' + n, week: stage === 'post' ? 4 : 3, days: i < 2 ? 1 : 0, ...o }));
+const many = k => Array.from({ length: k }, (_, i) => content(i + 1)).flat();
+const PAGES = /^\/v1\/pages$/, PAGE = /^\/v1\/pages\/./, QUERY = /\/query$/;
+const title = v => ({ title: [{ text: { content: v } }] });
+
+function world({ rows = content(1), notion = {}, templates = true, ...o } = {}) {
+  const w = fakeNotion(notion), d = fakeDb({ rows, settings, ...o }); let n = 0;
+  if (templates) ['Reels', 'Post'].forEach(k => w.template(`Mth - ${k} - Topic`, { Topic: title(`Mth - ${k} - Topic`), 'Posting Date': { date: null }, 'Shoot by': { people: [] }, Status: { status: { name: 'Planning' } }, 'Content Pillar': { select: { name: 'Lifestyle' } } }));
+  const go = (more = {}) => runSync({ db: d.api, notion: makeNotion({ key: KEY, dataSource: DATA, fetch: w.fetch, sleep: w.sleep, now: w.now, until: more.until ? w.now() + more.until : Infinity }), now: w.now, sleep: w.sleep, uid: () => 'n' + (++n), ...more });
+  const page = cid => { const l = [...w.pages.values()].filter(p => w.value(p, 'Schedule ID') === cid); return l[0]; }, later = m => w.sleep(m * 60e3);
+  return { w, d, go, page, later, link: cid => d.links.find(l => l.content_id === cid) };
+}
+/* Synced and settled. */
+async function settled(o) { const x = world(o); await x.go(); x.later(5); await x.go(); x.later(5); x.w.calls.length = 0; x.d.log.length = 0; x.d.writes = 0; return x; }
+const edit = (x, cid, props) => { const p = x.page(cid); for (const [name, v] of Object.entries(props)) { const type = x.w.schema[name].type; p.values[x.w.schema[name].id] = v[type] && type === 'title' ? v.title.map(y => ({ plain_text: y.text.content })) : v[type]; } p.last_edited_time = new Date(x.w.now()).toISOString(); return p; };
+
+test('sixteen new contents: one page each, and the late template does not win', async () => {
+  const x = world({ rows: many(16) }), r = await x.go(); assert.deepEqual([r.ok, r.created, r.problems], [true, 16, []]); assert.equal(x.w.pages.size, 16);
+  for (let i = 1; i <= 16; i++) { const p = x.page('c' + i); assert.deepEqual([x.w.value(p, 'Topic'), x.w.value(p, 'Posting Date'), x.w.value(p, 'Shoot by'), x.w.value(p, 'Content Type'), x.w.value(p, 'Project'), x.w.value(p, 'Content Pillar')], ['Title c' + i, '2026-12-28/2027-01-03', [YIWEN], 'Reels', [DC], 'Lifestyle']); assert.equal(x.link('c' + i).page_id, p.id); }
+  assert.equal(x.w.calls.filter(c => c.headers.Authorization !== 'Bearer ' + KEY).length, 0); assert.equal(x.d.state.running_since, null);
+});
+test('a second sync writes nothing, on either side', async () => {
+  const x = await settled({ rows: many(3) }), r = await x.go(); assert.deepEqual([r.created, r.updated, r.pulled], [0, 0, 0]); assert.equal(x.w.count('POST', PAGES) + x.w.count('PATCH', PAGE), 0); assert.ok(x.d.links.every(l => l.state === 'ok')); assert.equal(x.d.writes, 1, 'only how it went');
+});
+test('one change on each side ends up on both', async () => {
+  const x = await settled(); edit(x, 'c1', { Topic: title('Named in Notion'), 'Edit by': { people: [{ id: BOON }] } }); Object.assign(x.d.rows[0], { work_date: '2026-12-24', updated_at: '2026-12-22T10:09:00.000Z' });
+  const r = await x.go(); assert.deepEqual([r.updated, r.pulled], [1, 1]); assert.ok(x.d.rows.every(t => t.title === 'Named in Notion')); const e = x.d.rows.find(t => t.stage === 'edit'); assert.deepEqual([e.owner, e.people, e.days], ['outsource', [BOON], 0]); assert.equal(x.w.value(x.page('c1'), 'Shoot Date'), '2026-12-24');
+  assert.deepEqual(x.d.log.map(l => [l.content_id, l.field, l.side]).sort(), [['c1', 'editBy', 'schedule'], ['c1', 'shootDate', 'notion'], ['c1', 'title', 'schedule']]);
+  assert.deepEqual(x.w.calls.filter(c => c.method === 'PATCH').map(c => Object.keys(c.body.properties)), [['Shoot Date']], 'only what changed is sent');
+});
+test('only the columns that changed are written to the Schedule', async () => {
+  const x = await settled(), seen = []; x.d.before.patchTask = (id, p) => { seen.push([id, Object.keys(p).sort()]); }; edit(x, 'c1', { 'Edit Date': { date: { start: '2026-12-23', end: null } } }); await x.go(); assert.deepEqual(seen, [['t1e', ['updated_at', 'work_date']]]);
+});
+
+/* ---------- things that go wrong ---------- */
+test('the list of pages breaks off: nothing is written anywhere', async () => {
+  const x = await settled({ rows: many(12), notion: { size: 5 } }); edit(x, 'c1', { Topic: title('New') }); const before = JSON.stringify([x.d.rows, x.d.links]); x.w.fault({ path: QUERY, status: 500, skip: 1, times: 9 });
+  const r = await x.go(); assert.equal(r.ok, false); assert.equal(JSON.stringify([x.d.rows, x.d.links]), before); assert.equal(x.w.count('PATCH', PAGE), 0); assert.ok(x.d.state.last_error); assert.equal(x.d.state.running_since, null, 'the lock is given back');
+});
+test('making pages breaks off halfway: the next sync goes on, without a second page for anyone', async () => {
+  const x = world({ rows: many(6) }); let k = 0; x.d.before.saveLink = l => { if (l.page_id && ++k === 3) throw new Error('database gone'); }; await x.go(); delete x.d.before.saveLink; x.later(5); await x.go();
+  assert.equal(x.w.pages.size, 6); const ids = x.d.links.map(l => l.page_id); assert.equal(new Set(ids).size, 6); assert.ok(ids.every(Boolean)); assert.ok(x.d.links.every(l => !l.error));
+});
+test('no answer after making a page: the page is found again', async () => {
+  const x = world({ rows: many(2) }); x.w.fault({ method: 'POST', path: PAGES, drop: true, after: true }); const r = await x.go(); assert.deepEqual([r.created, r.problems], [2, []]); assert.equal(x.w.pages.size, 2);
+});
+test('time runs out: the rest is done next time', async () => {
+  const x = world({ rows: many(30) }), r = await x.go({ budgetMs: 8000 }); assert.equal(r.ok, true); assert.ok(r.left > 0 && r.created > 0, JSON.stringify(r)); for (let i = 0; i < 6; i++) { x.later(5); await x.go({ budgetMs: 8000 }); } assert.equal(x.w.pages.size, 30);
+});
+test('one content that fails does not stop the others, and says why', async () => {
+  const x = await settled({ rows: many(3) }); [1, 2, 3].forEach(i => x.d.rows.filter(t => t.content_id === 'c' + i).forEach(t => Object.assign(t, { title: 'New ' + i, updated_at: '2026-12-22T10:09:00.000Z' })));
+  x.w.fault({ method: 'PATCH', path: new RegExp(x.page('c2').id), status: 400, message: 'Too long', times: 1 }); const r = await x.go(); assert.deepEqual([r.updated, r.problems.map(p => [p.content_id, p.title])], [2, [['c2', 'New 2']]]); assert.match(x.link('c2').error, /Too long/);
+  x.later(5); await x.go(); assert.equal(x.w.value(x.page('c2'), 'Topic'), 'New 2'); assert.equal(x.link('c2').error, null);
+});
+test('someone changes the same card in the middle of a sync: their change stays, and the rest comes next time', async () => {
+  const x = await settled(); edit(x, 'c1', { 'Edit Date': { date: { start: '2026-12-23', end: null } } }); let once = true;
+  x.d.before.patchTask = id => { if (once) { once = false; Object.assign(x.d.rows.find(t => t.id === id), { note: 'mine', updated_at: '2026-12-22T10:10:05.000Z' }); } };
+  const r = await x.go(); assert.equal(r.pulled, 0); assert.deepEqual([x.d.rows[1].note, x.d.rows[1].work_date], ['mine', null]); x.later(5); await x.go(); assert.deepEqual([x.d.rows[1].note, x.d.rows[1].work_date], ['mine', '2026-12-23']);
+});
+test('a sync is running already: the second one leaves', async () => { const x = world(); x.d.state.running_since = 'now'; const r = await x.go(); assert.deepEqual([r.ok, r.busy], [true, true]); assert.equal(x.w.calls.length, 0); assert.equal(x.d.state.running_since, 'now'); });
+test('the key is refused halfway: it stops there and says so, without the key', async () => {
+  const x = await settled({ rows: many(4) }); x.d.rows.forEach(t => Object.assign(t, { title: t.title + '!', updated_at: '2026-12-22T10:09:00.000Z' })); x.w.fault({ method: 'PATCH', path: PAGE, status: 401, skip: 1, times: 9 });
+  const r = await x.go(); assert.equal(r.ok, false); assert.equal(x.w.count('PATCH', PAGE), 2); assert.match(x.d.state.last_error, /key/); assert.ok(!JSON.stringify([r, x.d.state, x.d.links]).includes(KEY));
+});
+
+/* ---------- deleting ---------- */
+test('deleted in Notion: gone here, and kept for Restore; out of the trash again: back here', async () => {
+  const x = await settled({ rows: many(2) }), p = x.page('c1'); p.in_trash = true; const r = await x.go(); assert.equal(r.deleted, 1); assert.deepEqual(x.d.rows.map(t => t.content_id), ['c2', 'c2', 'c2']); assert.deepEqual([x.link('c1').state, x.link('c1').saved_rows.length], ['trashed', 3]);
+  p.in_trash = false; x.later(5); await x.go(); assert.deepEqual([x.d.rows.length, x.link('c1').state, x.link('c1').saved_rows], [6, 'ok', null]); x.later(5); x.w.calls.length = 0; await x.go(); assert.equal(x.w.count('PATCH', PAGE), 0);
+});
+test('changed here at the very moment it is deleted: the changed version is the one that is kept', async () => {
+  const x = await settled({ rows: many(2) }); x.page('c1').in_trash = true; x.d.before.deleteContent = () => { x.d.rows[0].note = 'last words'; }; await x.go(); assert.equal(x.link('c1').saved_rows.find(t => t.id === 't1s').note, 'last words');
+});
+test('it breaks off in the middle of a delete: nothing is lost, and the next sync finishes it', async () => {
+  for (const name of ['deleteContent', 'saveLink']) {
+    const x = await settled({ rows: many(2) }); x.page('c1').in_trash = true; let k = 0; x.d.before[name] = () => { if (name === 'deleteContent' || ++k === 2) throw new Error('database gone'); }; await x.go(); delete x.d.before[name]; assert.equal(x.link('c1').saved_rows.length, 3);
+    x.later(5); await x.go(); assert.deepEqual([x.link('c1').state, x.link('c1').trashed_by, x.link('c1').saved_rows.length, x.d.rows.length], ['trashed', 'notion', 3, 3], name); assert.equal(x.page('c1').in_trash, true);
+  }
+});
+test('deleted here: the page goes to the trash; undone: it comes back', async () => {
+  const x = await settled({ rows: many(2) }), mine = x.d.rows.filter(t => t.content_id === 'c1'); x.d.rows = x.d.rows.filter(t => t.content_id !== 'c1'); const p = x.page('c1'); await x.go(); assert.deepEqual([p.in_trash, x.link('c1').state, x.link('c1').trashed_by, x.link('c1').saved_rows.length], [true, 'trashed', 'schedule', 3]);
+  x.d.rows.push(...mine); x.later(5); const r = await x.go(); assert.equal(r.restored, 1); assert.deepEqual([p.in_trash, x.link('c1').state], [false, 'ok']); assert.equal(x.w.pages.size, 2);
+});
+test('it is back here before the page was trashed: the page stays', async () => {
+  const x = await settled({ rows: many(2) }), mine = x.d.rows.filter(t => t.content_id === 'c1'); x.d.rows = x.d.rows.filter(t => t.content_id !== 'c1'); x.d.before.rowsOf = () => { if (x.d.rows.length === 3) x.d.rows.push(...mine); }; await x.go(); assert.equal(x.page('c1').in_trash, false); assert.equal(x.link('c1').state, 'ok');
+});
+test('six deleted in Notion at once: nothing goes until someone chooses, for each one', async () => {
+  const x = await settled({ rows: many(8) }); for (let i = 1; i <= 6; i++) x.page('c' + i).in_trash = true; let r = await x.go(); assert.equal(r.held.length, 6); assert.equal(x.d.rows.length, 24); assert.deepEqual(x.d.state.summary.held.sort(), ['c1', 'c2', 'c3', 'c4', 'c5', 'c6']);
+  x.later(5); r = await x.go({ action: 'confirm-deletes', contentIds: ['c1', 'c2'] }); assert.equal(r.deleted, 2); assert.equal(x.d.rows.length, 18); r = await x.go({ action: 'restore', contentIds: ['c3'] }); assert.equal(x.page('c3').in_trash, false);
+  x.later(5); r = await x.go(); assert.deepEqual([r.held.sort(), x.d.rows.length], [['c4', 'c5', 'c6'], 18], 'three left for later stay');
+});
+test('Restore from the list: tasks and page come back', async () => {
+  const x = await settled({ rows: many(2) }), p = x.page('c1'); p.in_trash = true; await x.go(); x.later(5); const r = await x.go({ action: 'restore', contentIds: ['c1'] }); assert.deepEqual([r.restored, p.in_trash, x.d.rows.length, x.link('c1').state], [1, false, 6, 'ok']);
+});
+test('the sync may see no page at all any more: nothing is deleted, and it says why', async () => {
+  const x = await settled({ rows: many(7) }); x.w.pages.forEach(p => { p.unseen = p.hidden = true; }); const r = await x.go(); assert.equal(r.deleted, 0); assert.equal(x.d.rows.length, 21); assert.ok(x.d.links.every(l => l.state === 'lost' && l.error)); assert.equal(x.w.count('POST', PAGES), 0, 'no new pages either');
+  x.w.pages.forEach(p => { p.unseen = p.hidden = false; }); x.later(5); await x.go(); assert.ok(x.d.links.every(l => l.state === 'ok' && !l.error));
+});
+
+/* ---------- looking first, and people ---------- */
+test('dry: the list of what would happen, and nothing written', async () => {
+  const x = world({ rows: many(2) }), before = JSON.stringify(x.d.state), r = await x.go({ action: 'dry' }); assert.deepEqual(r.plan.map(i => [i.kind, i.title]), [['create', 'Title c1'], ['create', 'Title c2']]); assert.equal(x.d.writes, 0); assert.equal(x.w.pages.size, 0); assert.equal(JSON.stringify(x.d.state), before);
+});
+test('people: names from the pages and the members, never an email address', async () => {
+  const x = world(); x.w.make({ Topic: title('old'), 'Production Team': { people: [{ id: BOON }] } }); x.w.users[0].person = { email: 'someone@example.com' }; await x.go(); assert.deepEqual(x.d.people.map(p => [p.name, p.uses]).sort(), [['Boon', 1], ['yiwen', 1]]); assert.ok(!JSON.stringify(x.d).includes('@')); assert.deepEqual(Object.keys(x.d.people[0]).sort(), ['id', 'name', 'uses']);
+});
