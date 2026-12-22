@@ -80,6 +80,7 @@
     el('fbOv').classList.add('show');
     renderForm();
     load();
+    requestAnimationFrame(() => Motion.thumbs(el('fbOv')));
     setTimeout(() => el('fbMsg').focus(), 30);
   }
 
@@ -106,7 +107,6 @@
 
   function start(who) {
     me = who;
-    el('fbBtn').hidden = false;
     if (!isAdmin()) return;
     refreshCount();
     if (!live) {
@@ -119,7 +119,6 @@
     }
   }
 
-  el('fbBtn').onclick = open;
   el('fbClose').onclick = () => el('fbOv').classList.remove('show');
   el('fbKind').addEventListener('click', e => {
     const b = e.target.closest('button[data-v]');

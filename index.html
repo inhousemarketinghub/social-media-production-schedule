@@ -30,38 +30,12 @@
 
 <div class="page" id="page">
   <header class="top">
-    <div class="head">
-      <div class="head-row">
-        <div>
-          <h1>Social Media Production Schedule</h1>
-          <p class="sub-t" id="subtitle"></p>
-        </div>
-        <div class="right">
-          <span class="sync" id="sync"><span class="dot"></span><span id="syncText">Connecting</span></span>
-          <button class="btn sm" id="fbBtn" hidden>Feedback<b class="fbn" id="fbCount" hidden></b></button>
-          <button class="round" id="themeBtn" title="Switch light / dark" aria-label="Switch light / dark"></button>
-          <span class="userpill" id="userPill"></span>
-        </div>
-      </div>
-      <div class="seg big" id="viewSeg" role="group" aria-label="View"></div>
-    </div>
-    <div class="card filters">
-      <div class="frow"><span class="flabel" title="Who produces: only affects Shooting, Editing and Designing. Other stages always show.">Production</span><div class="seg" id="fOwner" role="group" aria-label="Production"></div></div>
-      <div class="frow"><span class="flabel">Brand</span><div class="seg" id="fBrand" role="group" aria-label="Brand"></div></div>
-      <div class="frow" id="rowMonth"><span class="flabel" title="Which month's content batch.">Month</span><div class="seg" id="fMonth" role="group" aria-label="Month"></div></div>
-      <div class="frow"><span class="flabel">Type</span><div class="seg" id="fType" role="group" aria-label="Type"></div></div>
-      <div class="frow"><span class="flabel">Status</span><div class="seg" id="fStatus" role="group" aria-label="Status"></div></div>
-      <div class="actions">
-        <button class="btn primary" id="addBtn" aria-label="Add task"><span>+ Add<span class="long"> task</span></span></button>
-        <button class="btn" id="filterBtn" aria-expanded="false">Filters</button>
-        <button class="btn" id="settingsBtn">Settings</button>
-        <button class="btn" id="undoBtn" aria-label="Undo" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3L2.5 6.5 6 10M3 6.5h6a4 4 0 010 8H6.5"/></svg><span class="long">Undo</span></button>
-        <button class="btn" id="redoBtn" aria-label="Redo" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3l3.5 3.5L10 10M13 6.5H7a4 4 0 000 8h2.5"/></svg><span class="long">Redo</span></button>
-      </div>
-    </div>
+    <div class="ttl"><h1>Social Media Production Schedule</h1><p class="sub-t" id="subtitle"></p></div>
+    <div class="seg" id="viewSeg" role="group" aria-label="View"></div>
+    <div class="acct"><span class="sync" id="sync"><span class="dot"></span><span id="syncText">Connecting</span></span><button class="me" id="meBtn" aria-label="Account and settings" title="Account and settings" aria-haspopup="menu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="4.1"/><path d="M4.2 20.4c1.3-3.9 4.3-5.7 7.8-5.7s6.5 1.8 7.8 5.7"/></svg><b class="fbn" id="fbCount" hidden></b></button></div>
   </header>
 
-  <nav class="bar" aria-label="Month and layout">
+  <nav class="bar" aria-label="Toolbar">
     <div class="mid">
       <button class="round" id="prevBtn" aria-label="Previous month"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button>
       <h2 id="navTitle"></h2>
@@ -69,9 +43,23 @@
       <button class="btn sm" id="todayBtn">Today</button>
     </div>
     <div class="extra" id="navExtra"></div>
+    <div class="tools" role="toolbar" aria-label="Actions">
+      <span class="pair"><button id="undoBtn" aria-label="Undo" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3L2.5 6.5 6 10M3 6.5h6a4 4 0 010 8H6.5"/></svg></button><button id="redoBtn" aria-label="Redo" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3l3.5 3.5L10 10M13 6.5H7a4 4 0 000 8h2.5"/></svg></button></span>
+      <button class="btn tb" id="filterBtn" aria-label="Filter" title="Filter" aria-expanded="false" aria-controls="fPanel"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5h12M4.5 8h7M6.8 11.5h2.4"/></svg><span class="tx">Filter</span><b class="cnt" id="fCnt" hidden></b></button>
+      <button class="btn tb" id="viewBtn" aria-label="View" title="View" aria-haspopup="menu"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5h6.2M11.8 5H14M2 11h2.2M7.8 11H14"/><circle cx="10" cy="5" r="1.8"/><circle cx="6" cy="11" r="1.8"/></svg><span class="tx">View</span></button>
+      <button class="btn primary tb add" id="addBtn" aria-label="Add task" title="Add task"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg><span class="tx">Add task</span></button>
+    </div>
   </nav>
-  <p class="hint nav-hint" id="navHint"></p>
-  <div class="bsum" id="batchSum"></div>
+  <div class="under"><div class="toks" id="fToks"></div><p class="hint nav-hint" id="navHint"></p><div class="bsum" id="batchSum"></div></div>
+
+  <div class="fpanel" id="fPanel" role="dialog" aria-label="Filter">
+    <header><h3>Filter</h3><button class="link" id="fClear">Clear</button></header>
+    <div class="frow"><span class="flabel">Brand</span><div class="seg" id="fBrand" role="group" aria-label="Brand"></div></div>
+    <div class="frow"><span class="flabel">Type</span><div class="seg" id="fType" role="group" aria-label="Type"></div></div>
+    <div class="frow"><span class="flabel" title="Who produces: only affects Shooting, Editing and Designing. Other stages always show.">Production</span><div class="seg" id="fOwner" role="group" aria-label="Production"></div></div>
+    <div class="frow" id="rowMonth"><span class="flabel" title="Which month's content batch.">Month</span><div class="seg" id="fMonth" role="group" aria-label="Month"></div></div>
+    <div class="frow"><span class="flabel">Status</span><div class="seg" id="fStatus" role="group" aria-label="Status"></div></div>
+  </div>
 
   <main id="viewRoot"></main>
   <div class="legend" id="legend"></div>
@@ -169,6 +157,7 @@
 <script src="js/schedule-rules.js?v=1"></script>
 <script src="js/motion.js?v=1"></script>
 <script src="js/app.js?v=1"></script>
+<script src="js/top.js?v=1"></script>
 <script src="js/editor.js?v=1"></script>
 <script>boot()</script>
 </body>

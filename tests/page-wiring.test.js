@@ -3,12 +3,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
-const html = read('index.html'), app = read('js/app.js'), editor = read('js/editor.js'), feedback = read('js/feedback.js');
+const html = read('index.html'), app = read('js/app.js'), editor = read('js/editor.js'), feedback = read('js/feedback.js'), top = read('js/top.js');
 const local = [...html.matchAll(/(?:src|href)="((?:js|css)\/[^"?]+)(?:\?v=(\w+))?"/g)];
 
 test('scripts load in the order they need each other, and the app starts last', () => {
   const order = local.map(m => m[1]).filter(f => f.endsWith('.js'));
-  assert.deepEqual(order, ['js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/app.js', 'js/editor.js']);
+  assert.deepEqual(order, ['js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/app.js', 'js/top.js', 'js/editor.js']);
   assert.ok(html.indexOf('<script>boot()</script>') > html.indexOf('js/editor.js'));
 });
 
@@ -32,7 +32,7 @@ test('every fixed element the scripts look up is on the page', () => {
   const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
   /* Drawn by the scripts themselves. */
   const drawn = new Set([...(app + editor).matchAll(/\bid="([A-Za-z]\w*)"/g)].map(m => m[1]));
-  const used = [...(app + editor + feedback).matchAll(/\$\('#([A-Za-z]\w*)/g)].map(m => m[1]);
+  const used = [...(app + editor + feedback + top).matchAll(/\$\('#([A-Za-z]\w*)/g)].map(m => m[1]);
   assert.deepEqual([...new Set(used)].filter(id => !ids.has(id) && !drawn.has(id)), []);
 });
 
@@ -42,4 +42,14 @@ test('the undo keys reach the open editor, and say so when there is nothing to u
 });
 test('the editor offers only the stages that suit the type', () => {
   assert.match(editor, /SR\.stagesFor\(ed\.type\)\.includes\(s\.id\)/);
+});
+
+test('the top: one toolbar, the filters in a panel, the unread feedback count on the account button', () => {
+  assert.match(html, /<button[^>]*id="meBtn"[\s\S]*?id="fbCount"[\s\S]*?<\/button>/);
+  const bar = html.match(/<nav class="bar"[\s\S]*?<\/nav>/)[0], panel = html.match(/id="fPanel"[\s\S]*?\n  <\/div>/)[0];
+  ['prevBtn', 'navTitle', 'nextBtn', 'todayBtn', 'navExtra', 'undoBtn', 'redoBtn', 'filterBtn', 'viewBtn', 'addBtn'].forEach(id => assert.ok(bar.includes(`id="${id}"`), id));
+  ['fBrand', 'fType', 'fOwner', 'fMonth', 'fStatus', 'fClear'].forEach(id => assert.ok(panel.includes(`id="${id}"`), id));
+});
+test('Generate a month still opens from the template', () => {
+  assert.match(app, /id="applyBtn"/); assert.match(app, /\$\('#batchSum'\)\.addEventListener\('click'[^\n]*#applyBtn[^\n]*openOv\('#applyOv'/);
 });

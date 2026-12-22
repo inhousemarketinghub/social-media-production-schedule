@@ -20,8 +20,6 @@ const ICON = {
   asset: svg('<path d="M2.5 4.5h4l1.5 2h5.5v6h-11z"/>'),
   check: svg('<path d="M3 8.5l3 3 7-7"/>', 2.5),
   link: svg('<path d="M6.5 9.5l3-3M7.5 4.5l1-1a2.5 2.5 0 013.5 3.5l-1 1M8.5 11.5l-1 1A2.5 2.5 0 014 9l1-1"/>', 1.8),
-  sun: svg('<circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.3M8 13.2v1.3M1.5 8h1.3M13.2 8h1.3M3.4 3.4l.9.9M11.7 11.7l.9.9M3.4 12.6l.9-.9M11.7 4.3l.9-.9"/>', 1.6),
-  moon: svg('<path d="M13.5 9.2A5.8 5.8 0 116.8 2.5a4.6 4.6 0 006.7 6.7z"/>', 1.6),
 };
 const BRAND_COLOR = { clay: '#9A3D25', olive: '#4A6010', sun: '#8A6400', sky: '#1F5F7A', plum: '#5B3D7A', stone: '#5C5952' };
 const COLOR_MIGRATE = { blue: 'sky', green: 'olive', peach: 'clay', yellow: 'sun', lilac: 'plum' };
@@ -94,11 +92,10 @@ function fillMonths(sel, cur) { sel.innerHTML = monthOpts(addMonths(nowWeek().ym
 /* ================= theme ================= */
 function applyTheme(t) {
   document.documentElement.setAttribute('data-theme', t);
-  $('#themeBtn').innerHTML = t === 'dark' ? ICON.sun : ICON.moon;
   $('meta[name=theme-color]').content = t === 'dark' ? '#0B1D1B' : '#F0F5F2';
 }
 (function () { let t = 'light'; try { t = localStorage.getItem(LS_THEME) || t; } catch (e) { /* private mode */ } applyTheme(t); })();
-$('#themeBtn').onclick = () => { const t = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'; applyTheme(t); try { localStorage.setItem(LS_THEME, t); } catch (e) { /* private mode */ } };
+function flipTheme() { const t = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'; applyTheme(t); try { localStorage.setItem(LS_THEME, t); } catch (e) { /* private mode */ } }
 
 /* ================= state ================= */
 let state = { tasks: {}, settings: SR.withDefaults(clone(DEFAULT_SETTINGS)), template: { tasks: [] } };
@@ -246,9 +243,10 @@ const SB_URL = 'https://annzpzubmtrzmejgbqjk.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFubnpwenVibXRyem1lamdicWprIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE1MDYzMjEsImV4cCI6MjEwNzA4MjMyMX0.tAlDGS_Cpf3_RH_EQ4raG9KyZLY1ADyujq3mkLaOzyk';
 function setSync() {
   updateUndoBtn();
-  const live = mode === 'live';
-  $('#sync').className = 'sync' + (live ? canWrite ? ' live' : ' ro' : '');
-  $('#syncText').textContent = live ? canWrite ? 'Shared · Live' : 'Shared · View only' : 'Connecting';
+  /* All well: only the green dot on the account button. Words appear when something is different. */
+  const live = mode === 'live', ok = live && canWrite;
+  $('#sync').hidden = ok; $('#syncText').textContent = live ? 'View only' : 'Connecting';
+  $('#meBtn').dataset.state = ok ? 'ok' : live ? 'warn' : '';
   $('#addBtn').disabled = !canWrite;
 }
 const showGate = on => $('#gate').classList.toggle('show', on);
@@ -283,10 +281,9 @@ async function reload() {
 }
 /* The live channel sleeps when the laptop does, or the network is gone: catch up as soon as it is back. */
 async function catchUp() { if (mode === 'live' && session && await reload()) renderSoon(); }
+async function signOut() { await sb.auth.signOut(); location.reload(); }
 async function loadAll() {
   const email = (session && session.user && session.user.email) || '';
-  $('#userPill').innerHTML = `${esc(email)} <button id="signOut">Sign out</button>`;
-  $('#signOut').onclick = async () => { await sb.auth.signOut(); location.reload(); };
   const { data: me, error: e0 } = await sb.from('sm_allowed_users').select('role').eq('email', email.toLowerCase()).maybeSingle();
   if (e0 || !me) { showGate(true); gateMsg('This email is not on the access list. Ask Josiah to add you.', 'err'); await sb.auth.signOut(); return; }
   canWrite = me.role !== 'viewer'; mode = 'live'; setSync();
@@ -386,7 +383,7 @@ function render(move, held) {
   ['#prevBtn', '#nextBtn', '#todayBtn'].forEach(id => { $(id).hidden = tpl; });
   const v = tpl ? templateView() : scheduleView();
   $('#navTitle').textContent = v.title; $('#navHint').textContent = v.hint;
-  Motion.morph($('#navExtra'), v.extra); Motion.morph($('#batchSum'), tpl ? '' : batchSum());
+  Motion.morph($('#navExtra'), v.extra); Motion.morph($('#batchSum'), tpl ? `<button class="btn sm ink" id="applyBtn" ${canWrite ? '' : 'disabled'}>Generate a month</button>` : batchSum());
   Motion.morph($('#viewRoot'), v.html, move, held);
   Motion.morph($('#legend'), legendHtml());
   Motion.thumbs(); refreshPop();
@@ -401,11 +398,14 @@ function renderFilters() {
   const avail = availMonths(), n = (ui.months = ui.months.filter(m => avail.includes(m))).length;
   Motion.morph($('#fMonth'), `<i class="thumb" data-live></i><button type="button" id="mAll" class="${n ? '' : 'on'}">All</button><button type="button" id="mPick" class="${n ? 'on' : ''}">${n === 0 ? 'Choose…' : n < 3 ? ui.months.map(monthLabel).join(' + ') : n + ' months'}</button>`);
   $('#rowMonth').hidden = ui.view === 'template';
-  const on = ['owner', 'brand', 'type', 'status'].filter(k => ui[k] !== 'all').length + (n && ui.view !== 'template' ? 1 : 0);
-  $('#filterBtn').textContent = on ? 'Filters · ' + on : 'Filters';
+  /* What is on shows as labels under the toolbar, each with its own ×. */
+  const b = state.settings.brands.find(x => x.id === ui.brand), on = [
+    b && ['brand', logoHtml(b) + esc(b.name)], ui.type !== 'all' && ['type', ui.type === 'reels' ? 'Reels' : 'Post'], ui.owner !== 'all' && ['owner', ui.owner === 'personal' ? 'Self' : 'Outsource'],
+    n && ui.view !== 'template' && ['months', n < 3 ? ui.months.map(monthLabel).join(' + ') : n + ' months'], ui.status !== 'all' && ['status', 'Done hidden'],
+  ].filter(Boolean);
+  $('#fCnt').hidden = $('#fClear').hidden = !on.length; $('#fCnt').textContent = on.length || ''; $('#filterBtn').classList.toggle('on', on.length > 0); $('#navHint').hidden = on.length > 0;
+  Motion.morph($('#fToks'), on.map(([k, l]) => `<button type="button" class="tok" data-key="k:${k}" data-tok="${k}" title="Remove this filter"><span>${l}</span><i>×</i></button>`).join('') + (on.length > 1 ? '<button type="button" class="link" data-key="k:all" data-tok="all">Clear</button>' : ''));
 }
-/* Phones only: the filters fold behind this button. */
-$('#filterBtn').onclick = () => { $('#filterBtn').setAttribute('aria-expanded', $('.filters').classList.toggle('open')); Motion.thumbs(); };
 function legendHtml() {
   const k = (cls, l) => `<span class="k"><span class="box ${cls}"></span>${l}</span>`;
   return state.settings.brands.map(b => `<span class="k">${logoHtml(b)}${esc(b.name)}</span>`).join('') + k('reels', 'Reels') + k('post', 'Post') + k('general', 'General') + k('', `Solid = ${esc(specialist())} takes part`) + k('dash', 'Dashed = Outsourced') + k('today', 'This week');
@@ -418,9 +418,8 @@ function batchSum() {
   return parts.length ? `<span class="lb">${monthShort(ui.month)} batch</span>${parts.join('')}` : '';
 }
 const SUBS = [{ v: 'week', l: 'By week' }, { v: 'matrix', l: 'Matrix' }, { v: 'capacity', l: 'Capacity' }];
-const axisSeg = () => `<div class="seg" role="group" aria-label="Rows">${segHtml([{ v: 'stage', l: 'By stage' }, { v: 'week', l: 'By week' }], ui.capAxis, 'capAxis')}</div>`;
 const emptyHtml = (t, msg, btn) => `<div class="card empty" data-key="v:empty"><b>${t}</b>${msg}${btn || ''}</div>`;
-const NO_WEEKS = () => emptyHtml('No weeks chosen', 'Pick at least one week with the Weeks button.');
+const NO_WEEKS = () => emptyHtml('No weeks chosen', 'Pick at least one week with View, Weeks to show.');
 function toSpecs(sel) {
   const out = [];
   sel.slice().sort((a, b) => a.dm - b.dm || a.w - b.w).forEach(x => { const m = addMonths(ui.month, x.dm), grp = x.dm < 0 ? 'last' : x.dm > 0 ? 'next' : 'this'; out.push({ m, w: x.w, grp }); if (x.w === 4 && weeksIn(m) === 5) out.push({ m, w: 5, grp }); });
@@ -429,7 +428,7 @@ function toSpecs(sel) {
 const weeksLabel = sel => !sel.length ? 'None' : sel.length === 4 && sel.every(x => x.dm === 0) ? 'This month' : sel.length + ' chosen';
 
 function scheduleView() {
-  const cap = capDays(), extra = `<div class="seg" role="group" aria-label="Layout">${segHtml(SUBS, ui.sub, 'sub')}</div>` + (ui.sub === 'capacity' ? axisSeg() : `<button class="btn sm" id="weeksBtn">Weeks · ${weeksLabel(ui.sub === 'week' ? ui.weeksWeek : ui.weeksMatrix)}</button><button class="btn sm" id="fieldsBtn">Fields</button>`);
+  const cap = capDays(), extra = `<div class="seg" role="group" aria-label="Layout">${segHtml(SUBS, ui.sub, 'sub')}</div>`;
   const v = { title: monthLabel(ui.month), extra };
   if (ui.sub === 'capacity') {
     const l = allTasks().filter(t => t.month === ui.month);
@@ -443,8 +442,8 @@ function scheduleView() {
   return v;
 }
 function templateView() {
-  const cap = capDays(), all = tplTasks().map(t => ({ ...t, month: 'tpl' })), pool = all.filter(t => visible({ ...t, month: '' }, true)), n = ui.tplWeeks.length;
-  const v = { title: 'Monthly template', extra: `<div class="seg" role="group" aria-label="Layout">${segHtml(SUBS, ui.tplSub, 'tplSub')}</div>` + (ui.tplSub === 'capacity' ? axisSeg() : `<button class="btn sm" id="tplWeeksBtn">Weeks · ${n === 4 ? 'All 4' : n + ' chosen'}</button>`) + `<button class="btn sm primary" id="applyBtn" ${canWrite ? '' : 'disabled'}>Generate a month</button>` };
+  const cap = capDays(), all = tplTasks().map(t => ({ ...t, month: 'tpl' })), pool = all.filter(t => visible({ ...t, month: '' }, true));
+  const v = { title: 'Monthly template', extra: `<div class="seg" role="group" aria-label="Layout">${segHtml(SUBS, ui.tplSub, 'tplSub')}</div>` };
   if (!all.length) { v.hint = 'The rule every month runs on.'; v.html = emptyHtml('No template yet', 'Build it from a month that already has the full pattern.', `<br><button class="btn ink" id="buildTpl" ${canWrite ? '' : 'disabled'}>Build template from ${monthLabel(ui.month)}</button>`); return v; }
   if (ui.tplSub === 'capacity') { v.hint = `Where ${specialist()}'s time goes in a standard month, stage by stage. Posting is counted, not timed.`; v.html = capacityHtml(pool, cap, true); return v; }
   const specs = ui.tplWeeks.map(w => ({ m: 'tpl', w, grp: 'this' }));
@@ -736,18 +735,13 @@ document.addEventListener('click', e => {
   else if (n) { const i = n.parentElement.querySelector('input'), v = Math.max(0, SR.halfRound((parseFloat(i.value) || 0) + Number(n.dataset.step))); i.value = v || ''; i.dispatchEvent(new Event('input', { bubbles: true })); }
   if (e.target.closest('.seg')) requestAnimationFrame(() => Motion.thumbs());
 });
-$('#fbBtn').addEventListener('click', () => requestAnimationFrame(() => Motion.thumbs($('#fbOv'))));
 $('#prevBtn').onclick = () => { ui.month = addMonths(ui.month, -1); render(); };
 $('#nextBtn').onclick = () => { ui.month = addMonths(ui.month, 1); render(); };
 $('#todayBtn').onclick = () => { ui.month = nowWeek().ym; render(); };
 $('#undoBtn').onclick = undo; $('#redoBtn').onclick = redo;
 $('#addBtn').onclick = e => { const from = e.currentTarget; if (ui.view === 'template') openTplTask(null, { from }); else openTask(null, { from }); };
 $('#fMonth').addEventListener('click', e => { if (e.target.closest('#mAll')) { ui.months = []; render(); } if (e.target.closest('#mPick')) openMonths(e.target); });
-$('#navExtra').addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return;
-  if (b.id === 'weeksBtn') openWeeks(false, b); if (b.id === 'tplWeeksBtn') openWeeks(true, b);
-  if (b.id === 'fieldsBtn') openFields(b); if (b.id === 'applyBtn') { fillMonths($('#aMonth'), addMonths(ui.month, 1)); openOv('#applyOv', b); }
-});
+$('#batchSum').addEventListener('click', e => { const b = e.target.closest('#applyBtn'); if (b) { fillMonths($('#aMonth'), addMonths(ui.month, 1)); openOv('#applyOv', b); } });
 
 /* ---------- fields: switches work at once ---------- */
 function openFields(from) { $('#fieldsGrid').innerHTML = FIELDS.map(([k, l]) => `<div class="gr"><label for="f_${k}">${l}</label><div class="gv"><span class="sw"><input type="checkbox" id="f_${k}" data-f="${k}" ${ui.card[k] ? 'checked' : ''}><i></i></span></div></div>`).join(''); openOv('#fieldsOv', from); }
@@ -801,11 +795,11 @@ $('#aGo').onclick = async () => {
 
 /* ---------- settings ---------- */
 let sBrands = [], sTeam = [];
-function openSettings(e) {
+function openSettings(from) {
   sBrands = clone(state.settings.brands); sTeam = state.settings.team.slice();
   $('#sDays').value = state.settings.workDays; $('#sLead').value = state.settings.assetLead; $('#sSub').value = state.settings.subtitle || ''; $('#sSpec').value = specialist();
   fillMonths($('#cFrom'), ui.month); fillMonths($('#cTo'), addMonths(ui.month, 1));
-  brandRows(); teamRow(); $('#sSave').disabled = $('#copyBtn').disabled = !canWrite; openOv('#setOv', e && e.currentTarget);
+  brandRows(); teamRow(); $('#sSave').disabled = $('#copyBtn').disabled = !canWrite; openOv('#setOv', from);
 }
 function brandRows() {
   $('#brandRows').innerHTML = sBrands.map((b, i) => `<div class="gr brow"><button class="logo-btn" data-logo="${i}" title="Upload a logo">${b.logo ? `<img src="${esc(b.logo)}" alt="Logo">` : 'Add logo'}</button><input class="plain" data-i="${i}" data-k="name" value="${esc(b.name)}" placeholder="Brand name" aria-label="Brand name"><input class="plain short" data-i="${i}" data-k="short" value="${esc(b.short)}" placeholder="Short" maxlength="8" aria-label="Short name">${b.logo ? `<button class="link rm-logo" data-rmlogo="${i}">Remove logo</button>` : ''}<button class="round x" data-rm="${i}" aria-label="Remove brand" title="Remove brand"></button></div>`).join('') + '<button class="gr act" id="addBrand">Add brand</button>';
@@ -840,7 +834,6 @@ $('#sSave').onclick = async () => {
   $('#sSave').disabled = true; const ok = await commitMeta('Settings', 'settings', next); $('#sSave').disabled = !canWrite;
   if (ok) { closeOv('#setOv'); toast('Settings saved'); }
 };
-$('#settingsBtn').onclick = openSettings;
 $('#copyBtn').onclick = async () => {
   const from = $('#cFrom').value, to = $('#cTo').value; if (from === to) { toast('Pick two different months'); return; }
   const src = allTasks().filter(t => t.month === from), shift = monthDiff(from, to); if (!src.length) { toast('Nothing to copy in ' + monthLabel(from)); return; }
