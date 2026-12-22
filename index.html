@@ -975,7 +975,7 @@ function bindTasks(){
    to the group's other shoots. Adds those shoots to writes, with an undo step for each. Changes both arrays. */
 function viewOf(writes){const v={...state.tasks};writes.forEach(w=>{v[w.id]=w});return Object.values(v)}
 function mergeWrites(writes,ops,list){list.forEach(u=>{const k=writes.findIndex(x=>x.id===u.id);if(k>=0)Object.assign(writes[k],u);else{writes.push(u);if(!ops.some(o=>o.kind==='task'&&o.id===u.id))ops.push({kind:'task',id:u.id,prev:clone(state.tasks[u.id])||null})}})}
-function groupWrites(writes,ops){for(let i=0;i<writes.length;i++){const w=writes[i];if(w.stage==='shoot'&&w.shootGroup)mergeWrites(writes,ops,SR.spread(w,viewOf(writes)))}}
+function groupWrites(writes,ops){for(let i=0;i<writes.length;i++){const w=writes[i];if(w.stage==='shoot'&&w.shootGroup)mergeWrites(writes,ops,SR.spread(w,viewOf(writes),state.tasks[w.id]))}}
 function emptyHtml(msg){return `<div class="card empty"><b>Nothing here yet</b>${msg||'Add a task, or generate this month from the Template tab.'}</div>`}
 function subsegHtml(id,items,cur){return `<div class="subseg" id="${id}">${items.map(([k,l])=>`<button data-k="${k}" class="${cur===k?'on':''}">${l}</button>`).join('')}</div>`}
 

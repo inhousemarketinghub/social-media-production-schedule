@@ -708,7 +708,15 @@ git commit -m "Shoot together: Shot with, one card until shot, shared week, day,
 
 - [ ] **Step 2: 问用户**
 
-问用户："要把地基这一步发布到正式网站吗？" 用户说可以之后再继续：
+问用户："要把地基这一步发布到正式网站吗？" 用户说可以之后再继续。
+
+**先改数据库，再推网页。** 新网页每次保存都会写这三列；数据库还没有这三列时，每一次保存都会失败。
+
+1. 用 `apply_migration`（name `sm_tasks_foundation`）套用 `supabase/migrations/20261222_sm_tasks_foundation.sql`。
+2. 跑 `supabase/tests/sm_tasks_foundation.sql`，Expected：`P0001: ALL PASS`；`select count(*) from sm_tasks where id like 'fdt-%'` 是 `0`。
+3. `get_advisors`（security）跟套用前一样，没有新警告。
+
+以上都通过，才推网页：
 
 ```bash
 git checkout main && git merge --ff-only foundation && git push origin main

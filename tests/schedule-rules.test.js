@@ -174,3 +174,27 @@ test('after the shoot, a member\'s tick only switches asset passed', () => {
   assert.equal(R.groupTick(sh('A', { shot: true }), [A, B]), null);
   assert.equal(R.groupTick(A, [A]), null);
 });
+
+test('an unrelated change does not touch another member\'s shot or asset passed', () => {
+  const A = sh('A', { shootGroup: 'g1' }), B = sh('B', { shootGroup: 'g1', shot: true, shotAt: 'T1', done: true, doneAt: 'T2' });
+  const out = R.spread({ ...A, week: 4 }, [A, B], A);
+  assert.equal(out.length, 1);
+  assert.deepEqual([out[0].week, out[0].done, out[0].shot, out[0].shotAt, out[0].doneAt], [4, true, true, 'T1', 'T2']);
+  const A2 = sh('A', { shootGroup: 'g1', shot: true, shotAt: 'T1' }), C = sh('C', { shootGroup: 'g1' });
+  assert.deepEqual(R.spread({ ...A2, note: 'x' }, [A2, C], A2), []);
+});
+test('a change of shot state still spreads when the previous version is given', () => {
+  const A = sh('A', { shootGroup: 'g1' }), B = sh('B', { shootGroup: 'g1' });
+  const [b] = R.spread({ ...A, shot: true, shotAt: 'T1' }, [A, B], A);
+  assert.deepEqual([b.shot, b.shotAt], [true, 'T1']);
+});
+test('saving with the same ticks leaves a member\'s asset passed alone; only newcomers take the shot state', () => {
+  const S = sh('S', { shootGroup: 'g1' }), B = sh('B', { shootGroup: 'g1', shot: true, shotAt: 'T1', done: true, doneAt: 'T2' });
+  assert.deepEqual(R.applyShotWith(S, ['B'], [S, B], 'gN').writes, []);
+});
+test('a link to a page opened as a side peek gives the page, not the database', () => {
+  assert.equal(R.notionId('https://www.notion.so/ws/2737ce8e74e1808d975ae0f002a8adf5?v=3f47ce8e74e1803886a5000c3369eca2&p=29c7ce8e74e1807198d0fb297f821fcd&pm=s'), '29c7ce8e74e1807198d0fb297f821fcd');
+});
+test('a link with a missing character is not a Notion link', () => {
+  assert.equal(R.notionId('https://www.notion.so/ws/Cafe-29c7ce8e74e1807198d0fb297f821fc'), '');
+});

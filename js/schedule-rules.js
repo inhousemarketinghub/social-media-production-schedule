@@ -66,11 +66,19 @@
     return x.toLocaleString('en', { weekday: 'short' }) + ' ' + d + ' ' + x.toLocaleString('en', { month: 'short' });
   }
 
-  /* The Notion page id at the end of a link, or a bare id. The end only: a page name can hold hex letters too. */
+  /* The Notion page id in a link, or a bare id.
+     A page opened as a side peek carries it in p=; otherwise it ends the link's last part, either as
+     32 hex characters or dashed, after the page name and a '-'. A name can hold hex letters too, so the
+     id must start the part or follow a '-'. */
   function notionId(s) {
-    const x = String(s || '').trim().split(/[?#]/)[0].replace(/\/+$/, '').replace(/-/g, '');
-    const m = x.match(/[0-9a-f]{32}$/i);
-    return m ? m[0].toLowerCase() : '';
+    const raw = String(s || '').trim();
+    const p = raw.match(/[?&]p=([0-9a-f]{32})(?:[&#]|$)/i);
+    if (p) return p[1].toLowerCase();
+    const seg = raw.split(/[?#]/)[0].replace(/\/+$/, '').split('/').pop();
+    const u = seg.match(/(?:^|-)([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);
+    if (u) return u[1].replace(/-/g, '').toLowerCase();
+    const m = seg.match(/(?:^|-)([0-9a-f]{32})$/i);
+    return m ? m[1].toLowerCase() : '';
   }
 
   /* A brand's Notion project is filled in only when the key is missing: '' means it was cleared on purpose. */
@@ -95,20 +103,24 @@
     return [t, ...(tasks || []).filter(x => x.id !== t.id && inGroup(x, t.shootGroup))];
   }
 
-  /* m takes the shared fields and the shot state of lead. */
-  function follow(m, lead) {
+  /* m takes the shared fields of lead, and its shot state too when withShot. */
+  function follow(m, lead, withShot) {
     const o = { ...m };
     SHARED_GROUP_FIELDS.forEach(k => { if (lead[k] !== undefined) o[k] = lead[k]; });
+    if (withShot === false) return o;
     if (!isShot(lead) && isShot(m)) Object.assign(o, UNSHOT);
     else if (isShot(lead) && !isShot(m)) { o.shot = true; o.shotAt = lead.shotAt || ''; }
     return o;
   }
 
-  /* next is a member just changed; returns the other members that must change with it. */
-  function spread(next, tasks) {
+  /* next is a member just changed, prev its version before. Returns the other members that must change with it.
+     Shot / not shot spreads only when next's own shot state changed, so a move or an edit never wipes
+     another member's Asset passed, even when the group's states already disagree. */
+  function spread(next, tasks, prev) {
     if (!next.shootGroup) return [];
+    const withShot = !prev || isShot(prev) !== isShot(next);
     return (tasks || []).filter(x => x.id !== next.id && inGroup(x, next.shootGroup))
-      .map(m => { const u = follow(m, next); return changed(m, u) ? u : null; }).filter(Boolean);
+      .map(m => { const u = follow(m, next, withShot); return changed(m, u) ? u : null; }).filter(Boolean);
   }
 
   /* self: the shoot being saved, its shared fields final. picked: ids ticked in Shot with.
@@ -132,7 +144,8 @@
     pick.forEach(id => {
       const x = byId.get(id);
       if (x.shootGroup && x.shootGroup !== gid) left.add(x.shootGroup);
-      put(x, { ...follow(x, s), shootGroup: gid });
+      /* Only a newcomer takes the shoot's shot state; members already in the group keep theirs. */
+      put(x, { ...follow(x, s, x.shootGroup !== gid), shootGroup: gid });
     });
     left.forEach(g => { const rest = others(g).filter(x => !pick.has(x.id)); if (rest.length === 1) put(rest[0], { ...rest[0], shootGroup: '' }); });
     return { self: s, writes: [...out.values()] };
