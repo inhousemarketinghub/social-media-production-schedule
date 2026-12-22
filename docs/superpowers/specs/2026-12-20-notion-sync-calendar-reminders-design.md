@@ -1,6 +1,6 @@
 # Schedule × Notion：同步、日历、手机提醒、反馈 — 设计文档
 
-日期：2026-12-20（2026-12-21 更新：同步范围、合拍；2026-12-22 更新：谁做可多选、同一天合拍、Assets 列、环节顺序、Apple 样子） · 状态：设计图已批准（2026-12-22），地基和新样子在本地做，还没上线
+日期：2026-12-20（2026-12-21 更新：同步范围、合拍；2026-12-22 更新：谁做可多选、同一天合拍、Assets 列、环节顺序、Apple 样子、人名从 Notion 来、全部做完才一次上线） · 状态：地基和新样子已在本地做好并试过（2026-12-22）；Notion 同步在写计划。全部还没上线
 
 ---
 
@@ -56,6 +56,7 @@
   - 2990's → `29c7ce8e74e1807198d0fb297f821fcd`
   - Dream Crafter → `16a7ce8e74e18000b10ecfddbe7e1655`
 - Notion 接口每秒最多处理大约 3 次请求，每月几十条内容不会碰到这个上限。
+- Notion 接口的"用户名单"只有工作区成员，**没有访客**。Yiwen（Notion 显示名 `yiwen`）、设计和拍摄的人都是访客。但是某一页的人员栏位里写着谁，接口会给出编号和名字，访客也有。
 - iPhone 的网页推送有几个条件：iOS 16.4 以上，用 Safari 加到主屏幕，并且要从主屏幕打开。偶尔会延迟。
 
 ## 4. 做法（考虑过的方案）
@@ -87,10 +88,15 @@
 - **谁做（Done by）可以多选**：名单里选。有 Specialist（Yiwen）就是自己做，卡片是实心，天数算进工作量；没有就是外包，卡片是空心虚线，不算天数。还没定外包给谁，显示 `Outsource (TBD)`。每张卡只看自己这个环节。Posting 永远是自己做。
 - **拍摄的状态只有 To do 和 Shot**。素材交了没有（Assets）是另外一个勾，不影响拍摄算不算完成。勾了素材，等于也拍了；把 Shot 退回 To do，素材的勾也一起退回。
 - **Settings 新增**：
-  - Specialist 名字，默认 Yiwen；
-  - Team：可以选的名单，第 3 份计划接上 Notion 之后改用 Production Team；
+  - Specialist：从 Notion 的人里选一个，默认 Yiwen；
   - Assets due：素材提早多久交，默认 1 week before；
   - 每个品牌对应的 Notion Project，已经预先填好 DC 和 2990's。
+- **人名从 Notion 来（你定的）**：
+  - Done by 的名单 = 在 Content Calendar 任何一页的人员栏位出现过的人，加上 Notion 工作区成员。常用的排前面。Settings 里没有 Team 名单，也不能自己打名字。
+  - Done by 可以留空，留空就是 `Outsource (TBD)`。
+  - 要加新的人：在 Notion 任何一条内容的人员栏位选过这个人一次，下一次同步就会出现在名单里。
+  - 存的是 Notion 的人员编号，不是名字，所以在 Notion 改名不会断。只存编号和名字，不存 email。
+  - 名字照 Notion 写；整个名字都是小写的，第一个字母显示成大写（`yiwen` → `Yiwen`）。
 
 ### 5.2 Notion 字段
 
@@ -105,7 +111,7 @@
 | Design Date | **新** | 日期 | Schedule → Notion | 有具体日子写那天，没有就写那一周的区间 |
 | Shoot Date | 由 Production Date **改名** | 日期 | Schedule → Notion | 同上，旧数据保留 |
 | Edit Date | **新** | 日期 | Schedule → Notion | 同上 |
-| Design by | **新** | 人员，可多选 | 两边都能改，以最后改的为准 | 跟 Production Team 用同一批人。有 Yiwen 就是自己做，没有就是外包；留空等于 Outsource (TBD) |
+| Design by | **新** | 人员，可多选 | 两边都能改，以最后改的为准 | 名单见 5.1，跟 Production Team 用同一批人。有 Yiwen 就是自己做，没有就是外包；留空等于 Outsource (TBD) |
 | Shoot by | **新** | 人员，可多选 | 同上 | 同上 |
 | Edit by | **新** | 人员，可多选 | 同上 | 同上 |
 | Schedule ID | **新** | 文字 | 自动 | 两边配对用，防重复 |
@@ -113,9 +119,9 @@
 
 **新建 page 时的默认值**
 - 套用现成模板："Mth - Reels - Topic" 或 "Mth - Post - Topic"。
-- 三个 "by" 字段：Schedule 里是自己做的，就填 Yiwen；标了外包、还没定是谁的，留空。这条内容没有的环节，留空。
+- 三个 "by" 字段：Schedule 里有 Specialist 的，就填 Yiwen 的 Notion 账号；选了别人的，也填上；还没定是谁的，留空。这条内容没有的环节，留空。
 
-**Schedule 永远不写的字段**：Content Pillar、Hook Pattern、Objective / Content、Remark...、referen、Task List、Event & Campaign Management、Production Team、Campaign、Format、Done Design。
+**Schedule 永远不写的字段**：Content Pillar、Hook Pattern、Objective / Content、Remark...、referen、Task List、Event & Campaign Management、Project Management、Production Team、Campaign、Format、Done Design。
 
 ### 5.3 同步规则
 
@@ -131,9 +137,14 @@
   - Planning 和 Done Planning 由你在 Notion 改。
   - Producing、Done Production、Posted 跟着 Schedule 的打勾自动变：任何一个生产环节开始打勾 → Producing；全部生产环节做完 → Done Production；posting 打勾 → Posted。
   - 状态只往前走，不会把你设好的 Done Planning 退回 Planning。
-  - 在 Notion 把 Status 改成 Posted，Schedule 的 posting 也会自动打勾。
+  - 在 Notion 把 Status 改成 Posted，Schedule 的 posting 也会自动打勾；从 Posted 改回别的，勾也拿掉。
+  - 在 Schedule 取消勾：Status 退回到勾数对应的那一格，最低退到 Done Planning。只有 Status 还是同步写上去的那个值时才退，你自己改过的不动。
 - **合拍的内容**：每一条内容的 Notion page 都写上这场拍摄的 Shoot Date 和 Shoot by。
-- **在 Schedule 删除内容**：Notion page 保留，只勾上 Removed from schedule。
+- **在 Schedule 删除内容**：Notion page 保留，只勾上 Removed from schedule。按 Undo 拿回来，勾会自动取消。
+- **在 Notion 删掉 page**：Schedule 的内容不动，也不会自动再建一页。Settings 的同步状态会列出来，可以按 Create again。
+- **在 Notion 复制 page**：副本会带着同一个 Schedule ID，同步只认原来那一页，不碰副本。
+- **日期栏位的方向**：Shoot Date、Edit Date、Design Date、Batch 只听 Schedule 的，在 Notion 改了会被改回来。
+- **宁可停，不乱写**：读不全资料、栏位被删掉、钥匙失效时，这一次什么都不改，在 Settings 写明原因。
 - **Posting 日期被改到生产来不及的位置**：例如剪辑排在 posting 之后，Schedule 里那张卡会标红，第二天的提醒也会提到。
 - **第一次上线**（每一步都先列出来给你确认，确认了才动）：
   1. **配对**：把 Schedule 的全部内容（发了和没发的）跟 Notion 现有的 page 配对。先看品牌和 posting 日期，名字只做参考。每一对都并排列出两边的名字和日期，由你逐条确认；拿不准的默认不配，留给你手动选。
@@ -270,7 +281,7 @@
 
 ## 6. 我替你做的决定（请检查）
 
-1. 新建 page 时，模板里本来标外包的环节填 Outsource (TBD)，其余填 Yiwen。
+1. 新建 page 时，三个 "by" 字段照 Schedule 当时的 Done by 填；Outsource (TBD) 就留空。
 2. Topic、Posting Date、三个 "by" 字段两边都能改，以最后改的为准。几个日期字段和 Batch 只从 Schedule 写到 Notion。
 3. Content Type 只在新建时写一次，以后不覆盖。
 4. 内容一出现在 Schedule 就建 Notion page，名字没定的用临时名。
@@ -289,6 +300,8 @@
 15. 谁做是每条内容各自的。只有用 Shot with 加进来时，才跟着这一场改。
 16. 第一次上线时，"Shooting - Sofa Process EP 1-4" 这种单独的拍摄卡会问你它服务哪几条，换好后那张卡删掉。
 17. 衬线字体（标题那种）换成 Apple 的系统字体。品牌色保留。
+18. 两边在同一次同步之间改了同一个栏位：谁的修改时间比较新就用谁的；分不出先后，用 Schedule 的。被盖掉的旧值会记在同步记录里。
+19. 第一次配对的清单是一个只在你电脑上的临时网页，不放进正式的 app，用完就丢。
 
 ## 7. 留给开发决定的
 
@@ -300,9 +313,9 @@
 
 ## 8. 做的顺序
 
-每一步做完都可以单独上线、单独试用。
+每一步在本地做完、你试过，就接着做下一步。**第 2 到第 5 步全部做完，才一次上线（你定的）**；上线前要你明确说可以。
 
-1. **Feedback**：最小、不依赖其他部分。先做好，后面几步上线时 Yiwen 遇到问题就可以直接在 app 里报。
+1. **Feedback**：最小、不依赖其他部分，已经上线。Yiwen 遇到问题可以直接在 app 里报。
 2. **地基和新样子**：Day、谁做可多选、同一天合拍、Assets 列、新的编辑框和悬停预览、整个 app 换成 Apple 的样子。
 3. **Notion 同步**：改 Notion 字段、第一次配对和确认、日常的双向同步。
 4. **日历视图**。
@@ -317,7 +330,7 @@
   - `renderWeekCards`（工作量只算 `owner==='personal' && stage!=='post'`）
   - 生成月份在 `#aGo`
   - 日期都按周一为一周开头（`weekStarts`、`mondayOf`）
-- 合拍不存组 id。拍摄行的 `work_date` 和 `owner` 一样就是同一场，`days` 在同场每一行都存同一个总数，算工作量时同一场只算一次。`people` 存 Specialist 以外的名字，`owner` 仍然是 personal / outsource，所以旧的算法和 Notion 同步都看得懂。`done` 在拍摄行上仍然表示素材交了。
+- 合拍不存组 id。拍摄行的 `work_date` 和 `owner` 一样就是同一场，`days` 在同场每一行都存同一个总数，算工作量时同一场只算一次。`people` 存 Specialist 以外的人的 Notion 编号，`owner` 仍然是 personal / outsource，所以旧的算法和 Notion 同步都看得懂。`done` 在拍摄行上仍然表示素材交了。
 - 现有数据：截至 2026-12-21，`sm_tasks` 里有 43 条带 posting 环节的内容，按批次是 2026-09 有 10 条、2026-10 有 14 条、2026-11 有 16 条、2026-12 有 3 条，其中 33 条的 posting 已经打勾。另外有两条只有拍摄环节、类型是 Reels 的内容：一条是 9 月拆出来的 Ep 1 拍摄，一条是 12 月的 "Shooting - Sofa Process EP 1-4"。
 - Notion 接口新建 page 时可以指定 data source 模板。Status 属性的选项不能通过接口修改，所以本设计不新增 Status 选项。
 - Notion 改名 Production Date → Shoot Date，以及新增字段，通过 Notion 接口或 MCP 完成。现有视图会跟着字段改名。
