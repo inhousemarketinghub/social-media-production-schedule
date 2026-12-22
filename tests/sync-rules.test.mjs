@@ -35,7 +35,9 @@ const reel = (o = {}) => [row('s1', { stage: 'shoot', days: 1, ...o }), row('e1'
 const task = r => SR.rowToTask(r), tasks = l => l.map(task);
 
 let n = 0; const uid = () => 'new' + (++n);
-const run = o => Y.planRun({ rows: [], pages: [], links: [], settings, people: [{ id: YIWEN, name: 'yiwen', uses: 3 }], schema, props: null, templates: {}, gone: {}, now: NOW, uid, ...o });
+/* Contents without a page are only remembered; the last test looks at that, the others leave it out. */
+const everything = o => Y.planRun({ rows: [], pages: [], links: [], settings, people: [{ id: YIWEN, name: 'yiwen', uses: 3 }], schema, props: null, templates: {}, gone: {}, now: NOW, uid, ...o });
+const run = o => { const r = everything(o); return { ...r, items: r.items.filter(i => i.kind !== 'remember') }; };
 const one = r => { assert.equal(r.items.length, 1, JSON.stringify(r.items.map(i => i.kind))); return r.items[0]; };
 /* Both sides as a finished sync leaves them, then changed by the test. */
 const pageOf = (rows, o = {}, meta = {}) => { const s = Y.scheduleSide(tasks(rows), settings);
@@ -342,4 +344,27 @@ test('after a sync there is nothing left to do, whatever was changed', () => {
   const old = reel(), now = reel({ note: 'n', updated_at: LATER }); now[0].people = ['other:Ali', IZZUL]; const post = [row('q1', { content_id: 'c2', item: 'Post 1', title: '', post_date: '2026-12-24' }), row('q2', { content_id: 'c2', item: 'Post 1', title: '', stage: 'design', post_date: '2026-12-24' })];
   const w = carryOut({ rows: [...now, ...post], pages: [pageOf(old, both)], links: [linkOf(old)] }, run({ rows: [...now, ...post], pages: [pageOf(old, both)], links: [linkOf(old)] })); assert.equal(w.pages.length, 2);
   const again = run({ rows: w.rows, pages: w.pages, links: w.links }); quiet(again); carryOut(w, again); assert.deepEqual(run({ rows: w.rows, pages: w.pages, links: w.links }).items, []);
+});
+test('a content without a Posting stage: remembered once, again when it changes, and kept when it is deleted', () => {
+  const rows = [...reel(), row('s9', { content_id: 'c9', stage: 'shoot', days: 1 })], kinds = r => r.items.map(i => [i.kind, i.content_id]), page1 = { pages: [pageOf(reel())], links: [linkOf(reel())] };
+  const first = everything({ ...page1, rows }), i = first.items[0]; assert.deepEqual(kinds(first), [['remember', 'c9']]); assert.deepEqual([i.notion, i.writes, i.dels, i.log, i.link.state, i.link.base.rows.map(r => r.id)], [{}, [], [], [], 'ok', ['s9']]);
+  const kept = { content_id: 'c9', page_id: null, saved_rows: null, trashed_by: null, trashed_at: null, ...JSON.parse(JSON.stringify(i.link)) }, withKept = o => ({ ...page1, links: [linkOf(reel()), { ...kept, ...o }], rows });
+  assert.deepEqual(kinds(everything(withKept())), []); assert.deepEqual(kinds(everything({ ...withKept(), rows: rows.map(r => r.id === 's9' ? { ...r, note: 'x' } : r) })), [['remember', 'c9']]);
+  const gone = everything({ ...withKept(), rows: reel() }).items[0]; assert.deepEqual([gone.kind, gone.link.state, gone.link.trashed_by, gone.link.saved_rows.map(r => r.id)], ['remember', 'trashed', 'schedule', ['s9']]);
+  const bin = withKept(gone.link); assert.deepEqual(kinds(everything({ ...bin, rows: reel() })), [], 'and then it is quiet'); assert.deepEqual(kinds(everything(bin)), [['remember', 'c9']], 'back here: a live one again');
+});
+/* What a template puts on a page. */
+const TPL = 'Mth - Reels - Topic', templateOf = (name, o = {}) => ({ id: 't', name, page: page(50, { Topic: name, Status: 'Planning', ...o }) });
+test('a content that really is called like the template: taking back Posted in Notion still counts', () => {
+  const rows = reel({ title: TPL, done: true, done_at: EARLY, shot: true, shot_at: EARLY }), i = one(run({ rows, links: [linkOf(rows)], templates: { reels: templateOf(TPL) }, pages: [pageOf(rows, { Status: 'Producing' }, { last_edited_time: LATER })] }));
+  assert.equal(i.writes.find(t => t.stage === 'post').done, false);
+});
+test('the template of another type was laid over the page: nothing of it is taken over', () => {
+  const rows = reel({ post_date: '2026-12-30' }), post = templateOf('Mth - Post - Topic', { 'Posting Date': '2027-01-06' });
+  const i = one(run({ rows, links: [linkOf(rows)], templates: { post, reels: templateOf(TPL) }, pages: [pageOf(rows, { Topic: 'Mth - Post - Topic', 'Posting Date': '2027-01-06' }, { last_edited_time: LATER })] }));
+  assert.deepEqual(i.writes, []); assert.deepEqual([i.notion.title, i.notion.post], [rows[0].title, '2026-12-30']);
+});
+test('deleted without a page, back as a whole with a Posting stage: it gets its page, and nothing is left to bring back', () => {
+  const rows = reel(), i = one(run({ rows, links: [{ content_id: 'c1', page_id: null, state: 'trashed', trashed_by: 'schedule', trashed_at: EARLY, base: null, error: null, saved_rows: rows.slice(0, 2) }] }));
+  assert.deepEqual([i.kind, i.link.state, i.link.saved_rows, i.link.trashed_at], ['create', 'new', null, null]);
 });

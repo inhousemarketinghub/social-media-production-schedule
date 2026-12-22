@@ -21,11 +21,13 @@ export async function runSync({ db, notion, now = Date.now, sleep = ms => new Pr
     for (const id of missing(links.filter(l => l.page_id), pages)) { const r = await notion.lookUp(id); if (r.page) pages.push(r.page); else gone[id] = r.gone; }
     /* Whoever no page names any more stays known, or their old tasks would show no name. */
     const seen = peopleOf(pages, members), everyone = [...seen, ...people.filter(p => !seen.some(s => s.id === p.id)).map(p => ({ id: p.id, name: p.name, uses: 0 }))];
-    const linked = new Set(links.filter(l => l.page_id).map(l => l.content_id)), isNew = links.some(l => l.page_id && l.state === 'new') || rows.some(r => r.stage === 'post' && !linked.has(r.content_id || 'c_' + r.id));
+    const linked = new Set(links.filter(l => l.page_id).map(l => l.content_id)), named = new Map(pages.map(p => [p.id, titleOf(p)]));
+    /* Templates are only asked for when one may have been laid over a page: a new page, or a page with another name. */
+    const isNew = links.some(l => l.page_id && (l.state === 'new' || (l.base && named.has(l.page_id) && named.get(l.page_id) !== l.base.title))) || rows.some(r => r.stage === 'post' && !linked.has(r.content_id || 'c_' + r.id));
     const templates = isNew ? await notion.templates() : {}, chosen = a => first && action === a ? contentIds : [];
     const plan = planRun({ rows, pages, links, settings: settings && SR.withDefaults(settings), people: everyone, schema, props: state.props, templates, gone, confirmed: chosen('confirm-deletes'), restore: chosen('restore'), waiting: (state.summary && state.summary.held) || [], now: iso(), uid });
     sum.held = plan.held; const link = cid => links.find(l => l.content_id === cid), title = i => (i.notion.title || nameOf(i.content_id, rows, link(i.content_id)));
-    if (dry) { sum.plan = plan.items.map(i => ({ content_id: i.content_id, kind: i.kind, title: title(i), notion: i.notion, schedule: i.log.filter(l => l.side === 'schedule'), dels: i.dels.length })); return 0; }
+    if (dry) { sum.plan = plan.items.filter(i => i.kind !== 'remember').map(i => ({ content_id: i.content_id, kind: i.kind, title: title(i), notion: i.notion, schedule: i.log.filter(l => l.side === 'schedule'), dels: i.dels.length })); return 0; }
 
     const old = new Map(people.map(p => [p.id, p])), fresh = everyone.filter(p => { const o = old.get(p.id); return !o || o.name !== p.name || o.uses !== p.uses; });
     if (fresh.length) await db.savePeople(fresh);
@@ -83,7 +85,8 @@ export async function runSync({ db, notion, now = Date.now, sleep = ms => new Pr
         if (e instanceof SyncStop) throw e;
         if (e instanceof OutOfTime) { sum.left = plan.items.length - k; break; }
         const error = String(e.message || e).slice(0, 300); sum.problems.push({ content_id: i.content_id, title: title(i), error });
-        await db.saveLink({ content_id: i.content_id, error }).catch(() => {});
+        /* What it was is kept along, so that it can be brought back even when it never got a page. */
+        await db.saveLink({ content_id: i.content_id, error, ...(i.kind === 'create' ? { base: i.link.base } : {}) }).catch(() => {});
       }
     }
     if (first) await nameProjects(settings, state.projects || {});

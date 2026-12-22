@@ -55,6 +55,8 @@ window.Notion = (function () {
 
   /* ---------- one content ---------- */
   const on = () => !!st && st.enabled, pageOf = cid => { const l = links.get(cid); return l && l.state !== 'lost' ? SR.notionId(l.page_id) : ''; };
+  /* What deleting all of a content means, for the question. */
+  const fate = cid => has(cid) ? 'page' : on() && links.has(cid) ? 'kept' : '';
   const has = cid => !!pageOf(cid), hrefOf = id => 'https://www.notion.so/' + id;
   const openLink = id => `<a class="nlink" href="${hrefOf(id)}" target="_blank" rel="noopener">Open in Notion${ARROW}</a>`, link = cid => has(cid) ? openLink(pageOf(cid)) : '';
   const go = cid => window.open(hrefOf(pageOf(cid)), '_blank', 'noopener');
@@ -79,7 +81,7 @@ window.Notion = (function () {
     const bad = on() ? [...links.values()].filter(l => l.error && alive(l.content_id)) : [];
     put('nIssues', bad.length ? `<h4 class="gh">Not synced</h4><div class="grp">${bad.map(l => `<div class="gr"><span class="two"><span>${esc(nameOf(rowsOf(l.content_id)[0]))}</span><small>${esc(l.error)}</small></span>${link(l.content_id)}</div>`).join('')}</div>` : '');
     const l = recent();
-    put('nTrash', l.length ? `<h4 class="gh">Recently deleted</h4><div class="grp">${l.map(x => trow(x.cid, x.rows, `${x.by === 'notion' ? 'Deleted in Notion' : 'Deleted here'} · ${dayMonth(ymd(new Date(x.at)))} · ${x.left === 1 ? '1 day' : x.left + ' days'} left`, canWrite ? `<button class="btn sm" data-n="restore" data-c="${esc(x.cid)}">Restore</button>` : '')).join('')}</div><p class="gf">Press one to see what is in it.${canWrite ? ' Restore brings back the tasks here and the page in Notion.' : ''}</p>` : '');
+    put('nTrash', l.length ? `<h4 class="gh">Recently deleted</h4><div class="grp">${l.map(x => trow(x.cid, x.rows, `${x.by === 'notion' ? 'Deleted in Notion' : 'Deleted here'} · ${dayMonth(ymd(new Date(x.at)))} · ${x.left === 1 ? '1 day' : x.left + ' days'} left`, canWrite ? `<button class="btn sm" data-n="restore" data-c="${esc(x.cid)}">Restore</button>` : '')).join('')}</div><p class="gf">Press one to see what is in it.${canWrite ? ' Restore brings back the tasks here, and the page in Notion if it had one.' : ''}</p>` : '');
   }
   const seen = sel => $(sel).classList.contains('show');
   function draw() { bar(); if (seen('#setOv')) settings(); if (seen('#revOv')) reviewRows(); }
@@ -159,5 +161,5 @@ window.Notion = (function () {
   /* "Stopped" and "3 h ago" are about the time that passes. */
   setInterval(draw, MIN);
 
-  return { cloud, use, load, draw, settings, projects, take, forget, has, link, go };
+  return { cloud, use, load, draw, settings, projects, take, forget, has, fate, link, go };
 })();

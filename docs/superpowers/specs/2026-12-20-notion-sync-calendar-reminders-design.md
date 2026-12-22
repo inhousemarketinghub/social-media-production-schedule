@@ -137,7 +137,7 @@
 
 - **哪些内容会同步（你定的）**：Schedule 是总名单。Schedule 里**每一条有 posting 环节的内容**都对应一个 Notion page，不管哪个批次、发了没有。已经发了的，Status 写 Posted。
   - 截至 2026-12-21，一共 43 条：9 月 10 条、10 月 14 条、11 月 16 条、12 月 3 条，其中 33 条已经发了。Notion 里已经有的会配对，其余新建，所以 Notion 日历上会多出 9、10 月的旧内容。
-  - 没有 posting 环节的不进 Notion，例如 Content Planning、Content Drafting，以及单独一张的拍摄卡。
+  - 没有 posting 环节的不进 Notion，例如 Content Planning、Content Drafting，以及单独一张的拍摄卡。同步只记住它们的内容，所以删了以后一样在 `Recently deleted` 里，可以 `Restore`。
 - **Notion 里有、Schedule 里没有的 page**：不动，也不会自动拉进 Schedule。第一次上线时例外，见下面第 4 步。
 - **什么时候建 page**：内容一出现在 Schedule 就建，包括用 Generate a month 生成的。
 - **不靠猜名字配对（你定的）**：名字常常取得很像（例如 Sofa Process Ep 1–4），按名字猜会配错。所以上线以后，Schedule 新建内容时**一律新建 Notion page**，不去找"像它的" page。两边只靠 Schedule ID 认对方。

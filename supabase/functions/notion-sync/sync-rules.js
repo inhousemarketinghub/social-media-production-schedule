@@ -210,7 +210,8 @@ export const missing = (links, pages) => { const here = new Set(pages.map(p => p
 /* Everything there is to do, one item for each content, so that one that fails does not stop the others.
    gone: { pageId: 'trash' or why it cannot be found }. confirmed and restore: contents someone chose. waiting: those a choice is still open for.
    An item: { kind, content_id, pageId, template, notion, writes, dels, link, log }.
-   kind: create, sync, trash and restore (the page), delete and putback (the tasks), note (only the link is updated). */
+   kind: create, sync, trash and restore (the page), delete and putback (the tasks), note (only the link is updated),
+   remember (the same for a content without a page). */
 export function planRun({ rows, pages, links: allLinks, settings, people, schema, props: saved, templates, gone = {}, confirmed = [], restore = [], waiting = [], now, uid }) {
   if (!rows || !rows.length) throw new SyncStop('The Schedule came back empty');
   if (!settings || !Array.isArray(settings.brands)) throw new SyncStop('The settings could not be read');
@@ -225,6 +226,8 @@ export function planRun({ rows, pages, links: allLinks, settings, people, schema
   const items = [], held = [], add = i => { i.writes.forEach(t => live.set(t.id, t)); i.dels.forEach(id => live.delete(id)); items.push(i); };
   const item = (kind, cid, o) => ({ kind, content_id: cid, pageId: '', template: '', notion: {}, writes: [], dels: [], link: {}, log: [], ...o });
   const ALIVE = { state: 'ok', saved_rows: null, trashed_by: null, trashed_at: null, error: null };
+  /* Contents without a page are only remembered, so that they too can be brought back once deleted. */
+  const plain = new Map(allLinks.filter(l => !l.page_id).map(l => [l.content_id, l])), backOf = l => l && l.state === 'trashed' ? (l.saved_rows || []).filter(r => !raw.has(r.id)) : [];
   const putBack = l => SR.settleDays(l.map(SR.rowToTask), [], all());
 
   /* Pages in the Notion trash whose tasks are still here. A handful is deleted here too; more than that, somebody has to say so. */
@@ -236,6 +239,7 @@ export function planRun({ rows, pages, links: allLinks, settings, people, schema
   for (const cid of contents) {
     const mineNow = mine(cid); let link = linkOf.get(cid), page = link && pageById.get(link.page_id);
     if (!link) {
+      const back = backOf(plain.get(cid)); if (back.length) { add(item('putback', cid, { writes: putBack(back), link: { ...ALIVE } })); continue; }
       page = pages.filter(p => !p.in_trash && !taken.has(p.id) && notionSide(p, props).scheduleId === cid).sort((a, b) => a.created_time < b.created_time ? -1 : 1)[0];
       if (!page) { create.push(cid); continue; }
       link = { content_id: cid, page_id: page.id, state: 'new', base: null, isNew: true }; taken.add(page.id);
@@ -268,9 +272,11 @@ export function planRun({ rows, pages, links: allLinks, settings, people, schema
     }
 
     /* Both are there. */
-    const n = notionSide(page, props), s = scheduleSide(mineNow, set), base = link.base || null, fresh = link.state === 'new', type = s.type;
+    const n = notionSide(page, props), s = scheduleSide(mineNow, set), base = link.base || null, type = s.type;
+    /* The page suddenly has the name of a template: the template was laid over it, late or again. Then nothing on it is a choice somebody made. */
+    const over = base && n.title !== base.title && Object.values(model).find(m => m.title && m.title === n.title), fresh = link.state === 'new' || !!over;
     const edited = mineNow.map(t => (raw.get(t.id) || {}).updated_at || '').map(v => Date.parse(v) || 0), newer = Date.parse(n.edited) > Math.max(...edited);
-    const change = takeOver({ s, n, base, fresh, template: model[type.toLowerCase()], newer, settings: set, has: stage => mineNow.some(t => t.stage === stage), type }), step = statusStep({ s: s.status, n: n.status, base, fresh });
+    const change = takeOver({ s, n, base, fresh, template: over || model[type.toLowerCase()], newer, settings: set, has: stage => mineNow.some(t => t.stage === stage), type }), step = statusStep({ s: s.status, n: n.status, base, fresh });
     if ('tick' in step && mineNow.some(t => t.stage === 'post')) change.posted = step.tick;
     const writes = Object.keys(change).length ? applyToSchedule(change, mineNow, all(), { settings: set, now, uid }) : [];
     const after = [...new Map([...mineNow, ...writes.filter(t => t.cid === cid)].map(t => [t.id, t])).values()].sort((a, b) => order(a) - order(b)), s2 = scheduleSide(after, set);
@@ -284,11 +290,18 @@ export function planRun({ rows, pages, links: allLinks, settings, people, schema
     const patch = { state, base: next, error: null }; if (link.isNew) Object.assign(patch, { page_id: page.id, url: n.url }); if (link.state === 'trashed' || saved_rows) Object.assign(patch, ALIVE, { state });
     if (!quiet || link.isNew || state !== link.state || !deep(next, base) || link.error || saved_rows) add(item(quiet ? 'note' : 'sync', cid, { pageId: page.id, notion, writes, link: patch, log }));
   }
+  for (const cid of new Set([...plain.keys(), ...all().map(t => t.cid)])) {
+    if (linkOf.has(cid) || contents.includes(cid)) continue; const l = plain.get(cid), here = mine(cid), back = backOf(l);
+    if (here.length) {
+      const base = baseOf(scheduleSide(here, set), { status: '', ticks: '', wrote: '' }, here);
+      if (back.length) add(item('putback', cid, { writes: putBack(back), link: { ...ALIVE } })); else if (!l || l.state !== 'ok' || l.error || !deep(base, l.base)) add(item('remember', cid, { link: { ...ALIVE, base } }));
+    } else if (l.state !== 'trashed' && l.base && l.base.rows.length) add(item('remember', cid, { link: { state: 'trashed', trashed_by: 'schedule', trashed_at: now, saved_rows: l.base.rows, error: null } }));
+  }
   /* New pages last: they are the slowest, and what is left over is made in the next run. */
   for (const cid of create) {
     const own = mine(cid), s = scheduleSide(own, set), { status, type, ...rest } = s, notion = Object.fromEntries(Object.entries(rest).filter(([k, v]) => v !== null && (v !== '' || k === 'others')));
     if (type) notion.type = type; if (status) notion.status = status; notion.scheduleId = cid;
-    add(item('create', cid, { template: type.toLowerCase(), notion, link: { state: 'new', base: baseOf(s, { status: status || STATUS[0], ticks: status, wrote: status }, own), error: null } }));
+    add(item('create', cid, { template: type.toLowerCase(), notion, link: { ...ALIVE, state: 'new', base: baseOf(s, { status: status || STATUS[0], ticks: status, wrote: status }, own) } }));
   }
   return { props, items, held, specialistId };
 }

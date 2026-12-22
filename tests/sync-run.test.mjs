@@ -53,6 +53,13 @@ test('making pages breaks off halfway: the next sync goes on, without a second p
   const x = world({ rows: many(6) }); let k = 0; x.d.before.saveLink = l => { if (l.page_id && ++k === 3) throw new Error('database gone'); }; await x.go(); delete x.d.before.saveLink; x.later(5); await x.go();
   assert.equal(x.w.pages.size, 6); const ids = x.d.links.map(l => l.page_id); assert.equal(new Set(ids).size, 6); assert.ok(ids.every(Boolean)); assert.ok(x.d.links.every(l => !l.error));
 });
+test('a template that arrives long after the page was settled does not win: name, dates, people and status stay, on both sides', async () => {
+  const rows = [...content(1, { shot: true, shot_at: T0 }), ...content(2)]; Object.assign(rows[0], { work_date: '2026-12-23' }); rows.slice(0, 3).forEach(t => { t.post_date = '2026-12-30'; });
+  const x = world({ rows, notion: { templateDelay: 7 * 60e3 } }), before = JSON.stringify(x.d.rows.map(t => [t.id, t.title, t.post_date, t.work_date, t.week])); await x.go(); x.later(5); await x.go(); assert.equal(x.link('c1').state, 'ok'); x.later(5); await x.go(); assert.equal(x.w.late.length, 0, 'the template has arrived');
+  for (let i = 0; i < 2; i++) { x.later(5); await x.go(); } assert.equal(JSON.stringify(x.d.rows.map(t => [t.id, t.title, t.post_date, t.work_date, t.week])), before); const p = x.page('c1');
+  assert.deepEqual([x.w.value(p, 'Topic'), x.w.value(p, 'Posting Date'), x.w.value(p, 'Shoot Date'), x.w.value(p, 'Shoot by'), x.w.value(p, 'Status')], ['Title c1', '2026-12-30', '2026-12-23', [YIWEN], 'Producing']); assert.equal(x.link('c1').state, 'ok'); x.w.calls.length = 0; x.later(5); await x.go(); assert.equal(x.w.count('PATCH', PAGE), 0);
+});
+test('a real new name in Notion still comes over, also one that starts like the template', async () => { const x = await settled(); edit(x, 'c1', { Topic: title('Mth - Reels - Topic about sofas') }); await x.go(); assert.ok(x.d.rows.every(t => t.title === 'Mth - Reels - Topic about sofas')); });
 test('no answer after making a page: the page is found again', async () => {
   const x = world({ rows: many(2) }); x.w.fault({ method: 'POST', path: PAGES, drop: true, after: true }); const r = await x.go(); assert.deepEqual([r.created, r.problems], [2, []]); assert.equal(x.w.pages.size, 2);
 });
@@ -155,6 +162,19 @@ test('shoot days: whoever joins a day, or comes back to one, leaves its total op
   const day = { work_date: '2026-12-23' }, days = x => x.d.rows.filter(t => t.stage === 'shoot').map(t => Number(t.days)), rows = [...content(1), ...content(2).filter(t => t.stage !== 'shoot')]; Object.assign(rows[0], day, { days: 1 });
   const x = await settled({ rows }); edit(x, 'c2', { 'Shoot Date': { date: { start: '2026-12-23', end: null } } }); await x.go(); assert.deepEqual(days(x), [0, 0]);
   const two = many(2); two.filter(t => t.stage === 'shoot').forEach(t => Object.assign(t, day, { days: 2 })); const y = await settled({ rows: two }); y.page('c1').in_trash = true; await y.go(); y.page('c1').in_trash = false; await twice(y); assert.deepEqual(days(y), [0, 0]);
+});
+
+/* ---------- contents that have no page ---------- */
+const plain = () => [...content(1), row('t9e', 'c9', { stage: 'edit', item: 'Reels 9', days: 1 }), row('t9s', 'c9', { stage: 'shoot', item: 'Reels 9', days: 1 })];
+test('a content without a Posting stage has no page, but once deleted it can be brought back too', async () => {
+  const x = await settled({ rows: plain() }); assert.equal(x.w.pages.size, 1); assert.deepEqual([x.link('c9').page_id, x.link('c9').state, x.link('c9').error], [null, 'ok', null]); await x.go(); assert.equal(x.d.writes, 1, 'nothing changed: only how it went'); x.d.rows.find(t => t.id === 't9e').note = 'last words'; x.later(5); await x.go();
+  const mine = structuredClone(x.d.rows.filter(t => t.content_id === 'c9')); x.d.rows = x.d.rows.filter(t => t.content_id !== 'c9'); x.later(5); x.w.calls.length = 0; await x.go(); const l = x.link('c9'); assert.deepEqual([l.state, l.trashed_by, l.saved_rows.map(t => t.id).sort(), l.saved_rows.find(t => t.id === 't9e').note], ['trashed', 'schedule', ['t9e', 't9s'], 'last words']); assert.ok(l.trashed_at); assert.equal(x.w.count('PATCH', PAGE) + x.w.count('POST', PAGES), 0);
+  x.d.rows.push(mine[0]); x.later(5); await x.go(); assert.deepEqual([stages(x, 'c9'), x.link('c9').state, x.link('c9').saved_rows], ['edit shoot', 'ok', null], 'back as a whole'); assert.equal(x.w.pages.size, 1);
+});
+test('it gets a Posting stage later: then it gets its page', async () => { const x = await settled({ rows: plain() }); x.d.rows.push(row('t9p', 'c9', { item: 'Reels 9', week: 4 })); await x.go(); await twice(x); assert.equal(x.w.pages.size, 2); assert.equal(x.link('c9').page_id, x.page('c9').id); assert.equal(x.link('c9').state, 'ok'); });
+test('its page could not be made, and it is deleted: it can be brought back, and one stage brings all', async () => {
+  const x = await settled({ rows: many(1) }); x.d.rows.push(...content(3)); x.w.fault({ method: 'POST', path: PAGES, status: 400, message: 'No', times: 1 }); await x.go(); assert.match(x.link('c3').error, /No/); const post = structuredClone(x.d.rows.find(t => t.id === 't3p')); x.d.rows = x.d.rows.filter(t => t.content_id !== 'c3'); x.later(5); await x.go();
+  assert.deepEqual([x.link('c3').state, x.link('c3').saved_rows.length, x.link('c3').error, x.w.pages.size], ['trashed', 3, null, 1]); x.d.rows.push(post); await twice(x); await twice(x); whole(x, 'c3');
 });
 
 /* ---------- looking first, and people ---------- */

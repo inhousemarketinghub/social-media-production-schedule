@@ -286,7 +286,7 @@ async function deleteEditor() {
   const r = curRow();
   if (!isSaved(r)) { if (ed.rows.length > 1) dropRow(r.id); else { shutEditor(); toast('Someone else deleted this already.', 3000); } return; }
   const ids = ed.rows.filter(isSaved).map(x => x.id), n = ids.length, name = ed.tpl ? ed.info.item : nameOf(ed.info), stage = stageOf(r.stage).name;
-  const a = await askDelete(name, n, stage, `You are on ${stage}.`, !ed.tpl && Notion.has(ed.cid));
+  const a = await askDelete(name, n, stage, `You are on ${stage}.`, ed.tpl ? '' : Notion.fate(ed.cid));
   if (!a || !ed) return;
   const out = a === 'all' ? ids : [r.id], tpl = ed.tpl;
   /* One stage gone: the editor stays open on the others, with whatever was changed there. */
@@ -297,13 +297,13 @@ async function deleteEditor() {
 async function deleteTask(id, tpl, asset) {
   const list = () => tpl ? tplTasks() : allTasks(), t = list().find(x => x.id === id); if (!t || !canWrite) return;
   const same = () => list().filter(x => x.cid === t.cid).map(x => x.id), name = tpl ? t.item : nameOf(t), stage = stageOf(t.stage).name;
-  const a = await askDelete(name, same().length, stage, asset ? `These assets belong to ${stage}.` : `This card is ${stage}.`, !tpl && Notion.has(t.cid)); if (!a) return;
+  const a = await askDelete(name, same().length, stage, asset ? `These assets belong to ${stage}.` : `This card is ${stage}.`, tpl ? '' : Notion.fate(t.cid)); if (!a) return;
   /* Someone else may have deleted it while the question was open. */
   const out = a === 'all' ? same() : same().filter(x => x === id); if (!out.length) { toast('Someone else deleted this already.', 3000); return; }
   await removeTasks(out, tpl, name + (a === 'one' ? ' · ' + stage : ''));
 }
-/* page: it has a page in Notion, which goes along when nothing of it is left. */
-const askDelete = (name, n, stage, here, page) => ask(`Delete ${name}?`, n > 1 ? `This content has ${n} stages. ${here}${page ? ` Deleting all ${n} also moves its Notion page to Trash. You can restore it for 30 days.` : ''}` : page ? 'Also moves its Notion page to Trash. You can restore it for 30 days.' : 'Undo brings it back.', n > 1 ? [{ label: `Only ${stage}`, value: 'one', cls: 'danger' }, { label: `All ${n} stages`, value: 'all', cls: 'danger' }, { label: 'Cancel', value: null }] : [{ label: 'Cancel', value: null }, { label: 'Delete', value: 'all', cls: 'danger' }]);
+/* fate: 'page' when it has a page in Notion, which goes along when nothing of it is left; 'kept' when it only stays in Recently deleted. */
+const askDelete = (name, n, stage, here, fate) => ask(`Delete ${name}?`, n > 1 ? `This content has ${n} stages. ${here}${fate === 'page' ? ` Deleting all ${n} also moves its Notion page to Trash. You can restore it for 30 days.` : fate ? ` After deleting all ${n}, you can restore it for 30 days.` : ''}` : fate === 'page' ? 'Also moves its Notion page to Trash. You can restore it for 30 days.' : fate ? 'You can restore it for 30 days.' : 'Undo brings it back.', n > 1 ? [{ label: `Only ${stage}`, value: 'one', cls: 'danger' }, { label: `All ${n} stages`, value: 'all', cls: 'danger' }, { label: 'Cancel', value: null }] : [{ label: 'Cancel', value: null }, { label: 'Delete', value: 'all', cls: 'danger' }]);
 async function removeTasks(ids, tpl, what) {
   if (tpl) saveTemplate((state.template.tasks || []).filter(t => !ids.includes(t.id)), `Delete ${what}`);
   else { const p = SR.planDelete(ids, allTasks()); if (!await commit(`Delete ${what}`, p.writes, p.dels)) return; }
