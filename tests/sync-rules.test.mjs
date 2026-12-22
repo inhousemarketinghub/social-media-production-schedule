@@ -1,0 +1,338 @@
+/* What the Notion sync decides, one test for each line of the table in docs/superpowers/plans/2026-12-22-notion-sync.md (Task 4).
+   2026-12-21 is a Monday: Dec W3 is 21 to 27 Dec, W4 is 28 Dec to 3 Jan, Jan W1 is 4 to 10 Jan. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import * as Y from '../supabase/functions/notion-sync/sync-rules.js';
+import SR from '../js/schedule-rules.js';
+
+const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
+const id = n => `1a1a1a1a-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const YIWEN = id(1), BOON = id(2), IZZUL = id(3), GUEST = id(4);
+const DC = '16a7ce8e-74e1-8000-b10e-cfddbe7e1655', P29 = '29c7ce8e-74e1-8071-98d0-fb297f821fcd', compact = s => s.replace(/-/g, '');
+const settings = { specialistId: YIWEN, assetLead: 1, brands: [{ id: 'dc', name: 'Dream Crafter', notion: compact(DC) }, { id: '2990', name: "2990's", notion: compact(P29) }, { id: 'x', name: 'No link', notion: '' }] };
+const NOW = '2026-12-22T10:00:00.000Z', LATER = '2026-12-22T09:30:00.000Z', EARLY = '2026-12-22T09:00:00.000Z';
+const W3 = '2026-12-21/2026-12-27', W4 = '2026-12-28/2027-01-03', J1 = '2027-01-04/2027-01-10';
+
+/* The calendar as Notion describes it: every field has an id of its own. */
+const TYPES = { Topic: 'title', 'Posting Date': 'date', Project: 'relation', Status: 'status', 'Content Type': 'select', 'Shoot Date': 'date', 'Edit Date': 'date', 'Design Date': 'date',
+  'Shoot by': 'people', 'Edit by': 'people', 'Design by': 'people', Others: 'rich_text', Batch: 'select', 'Schedule ID': 'rich_text', 'Production Team': 'people', 'Production Date': 'date' };
+const schema = Object.fromEntries(Object.entries(TYPES).map(([name, type], i) => [name, { id: type === 'title' ? 'title' : 'f%3A' + i, name, type,
+  ...(type === 'status' ? { status: { options: ['Planning', 'Done Planning', 'Producing', 'Done Production', 'Posted'].map(n => ({ name: n })) } } : {}) }]));
+const props = Y.resolveProps(schema);
+
+const day = v => { if (!v) return null; const [start, end] = v.split('/'); return { start, end: end || null, time_zone: null }; };
+const person = p => { const [pid, name] = Array.isArray(p) ? p : [p, 'yiwen']; return { object: 'user', id: pid, name, avatar_url: null, type: 'person', person: {} }; };
+const VALUE = { title: v => v ? [{ type: 'text', plain_text: v }] : [], rich_text: v => v ? [{ type: 'text', plain_text: v }] : [], date: day, relation: v => (v || []).map(x => ({ id: x })),
+  status: v => ({ id: 's', name: v || 'Planning', color: 'default' }), select: v => v ? { id: 'o', name: v, color: 'blue' } : null, people: v => (v || []).map(person) };
+const page = (n, values = {}, o = {}) => ({ object: 'page', id: id(900 + n), url: 'https://www.notion.so/' + compact(id(900 + n)), created_time: '2026-12-20T00:00:00.000Z', last_edited_time: EARLY, in_trash: false,
+  parent: { type: 'data_source_id' }, properties: Object.fromEntries(Object.entries(schema).map(([name, p]) => [name, { id: p.id, type: p.type, [p.type]: VALUE[p.type](values[name]) }])), ...o });
+
+const row = (rid, o = {}) => ({ id: rid, content_id: 'c1', month: '2026-12', week: 3, stage: 'post', brand: 'dc', item: 'Reels 1', title: 'December - Reels - Ep 1', owner: 'personal', people: [], days: 0, cycle: '2026-12',
+  post_date: null, work_date: null, note: '', done: false, done_at: null, shot: false, shot_at: null, updated_at: EARLY, ...o });
+/* Filmed and edited in W3, posted in W4. */
+const reel = (o = {}) => [row('s1', { stage: 'shoot', days: 1, ...o }), row('e1', { stage: 'edit', days: 2, ...o }), row('p1', { week: 4, ...o })];
+const task = r => SR.rowToTask(r), tasks = l => l.map(task);
+
+let n = 0; const uid = () => 'new' + (++n);
+const run = o => Y.planRun({ rows: [], pages: [], links: [], settings, people: [{ id: YIWEN, name: 'yiwen', uses: 3 }], schema, props: null, templates: {}, gone: {}, now: NOW, uid, ...o });
+const one = r => { assert.equal(r.items.length, 1, JSON.stringify(r.items.map(i => i.kind))); return r.items[0]; };
+/* Both sides as a finished sync leaves them, then changed by the test. */
+const pageOf = (rows, o = {}, meta = {}) => { const s = Y.scheduleSide(tasks(rows), settings);
+  return page(1, { Topic: s.title, 'Posting Date': s.post, Project: [DC], Status: s.status || 'Planning', 'Content Type': 'Reels', 'Shoot Date': s.shootDate, 'Edit Date': s.editDate, 'Design Date': s.designDate,
+    'Shoot by': s.shootBy || [], 'Edit by': s.editBy || [], 'Design by': s.designBy || [], Others: s.others, Batch: s.batch, 'Schedule ID': 'c1', ...o }, meta); };
+const linkOf = (rows, o = {}) => { const s = Y.scheduleSide(tasks(rows), settings);
+  return { content_id: 'c1', page_id: id(901), url: 'u', state: 'ok', base: Y.baseOf(s, { status: s.status || 'Planning', ticks: s.status, wrote: s.status }, tasks(rows)), saved_rows: null, trashed_by: null, trashed_at: null, error: null, ...o }; };
+/* before: the rows at the last sync. rows: now. notion: what someone changed on the page. */
+const sync = ({ before = reel(), rows = before, notion = {}, meta = {}, link = {}, more = [], ...o }) => run({ rows: [...rows, ...more], pages: [pageOf(before, notion, meta)], links: [linkOf(before, link)], ...o });
+const put = (r, rid) => { const t = one(r).writes.find(x => x.id === rid); assert.ok(t, `${rid} was not written: ` + JSON.stringify(one(r).writes)); return t; };
+const quiet = r => assert.deepEqual(r.items.filter(i => i.kind !== 'note').map(i => [i.kind, i.notion, i.writes, i.dels]), []);
+
+/* ---------- what each side says ---------- */
+test('the page and the function use the same schedule rules', () => {
+  assert.equal(read('../supabase/functions/notion-sync/schedule-rules.js'), read('../js/schedule-rules.js'));
+});
+test('the Schedule side: whole weeks without a day, the day when there is one, and who', () => {
+  const s = Y.scheduleSide(tasks([row('s1', { stage: 'shoot', work_date: '2026-12-24' }), row('e1', { stage: 'edit', owner: 'outsource', people: [BOON, 'other:Ali', 'other:'] }), row('p1', { week: 4, post_date: '2026-12-30' })]), settings);
+  assert.deepEqual([s.title, s.post, s.batch, s.project, s.type], ['December - Reels - Ep 1', '2026-12-30', '2026-12', compact(DC), 'Reels']);
+  assert.deepEqual([s.shootDate, s.editDate, s.designDate], ['2026-12-24', W3, '']);
+  assert.deepEqual([s.shootBy, s.editBy, s.designBy], [[YIWEN], [BOON], null]);
+  assert.equal(s.others, 'Edit: Ali, Others');
+});
+test('the Schedule side: the ticks as a Status', () => {
+  const st = (...l) => Y.scheduleSide(tasks(l), settings).status, S = o => row('s1', { stage: 'shoot', ...o }), E = o => row('e1', { stage: 'edit', ...o }), P = o => row('p1', o);
+  assert.equal(st(S(), E(), P()), ''); assert.equal(st(S({ shot: true }), E(), P()), 'Producing'); assert.equal(st(S({ shot: true }), E({ done: true }), P()), 'Done Production');
+  assert.equal(st(S(), E(), P({ done: true })), 'Posted'); assert.equal(st(P()), '', 'no production stage is not a finished production');
+});
+test('the Notion side reads the fields by their id, so a renamed field still works', () => {
+  const p = page(1, { Topic: ' Ep 1 ', 'Posting Date': '2026-12-30/2026-12-30', 'Shoot by': [[BOON, 'Boon '], YIWEN] }); p.properties = { Title: p.properties.Topic, ...p.properties }; delete p.properties.Topic;
+  const r = Y.notionSide(p, props); assert.deepEqual([r.title, r.post, r.shootBy, r.pageId, r.removed], ['Ep 1', '2026-12-30', [YIWEN, BOON], id(901), false]);
+});
+test('a time on a date: the day in Malaysia', () => {
+  const at = start => Y.notionSide(page(1, { 'Posting Date': start }), props).post;
+  assert.equal(at('2026-12-24T15:00:00.000+08:00'), '2026-12-24'); assert.equal(at('2026-12-23T17:00:00.000Z'), '2026-12-24'); assert.equal(at('2026-12-24T15:00:00'), '2026-12-24');
+});
+test('a page without a name or people does not break anything', () => {
+  const r = Y.notionSide(page(1), props); assert.deepEqual([r.title, r.post, r.project, r.shootBy, r.batch, r.others, r.scheduleId], ['', '', [], [], '', '', '']);
+});
+
+/* ---------- nothing to do ---------- */
+test('both sides the same: nothing is written', () => quiet(sync({})));
+test('the stored values in another order are still the same values', () => {
+  const l = linkOf(reel()); l.base = JSON.parse(JSON.stringify(l.base), (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).reverse()) : v);
+  assert.deepEqual(run({ rows: reel(), pages: [pageOf(reel())], links: [l] }).items, []);
+});
+test('both sides changed to the same value: only the memory is updated', () => {
+  const r = sync({ rows: reel({ title: 'New' }), notion: { Topic: 'New' } }), i = one(r); assert.deepEqual([i.kind, i.notion, i.writes, i.link.base.title], ['note', {}, [], 'New']);
+});
+
+/* ---------- one side changed ---------- */
+test('changed in the Schedule: written to Notion', () => {
+  const rows = reel({ title: 'Ep 1 v2', cycle: '2027-01', brand: '2990' }); rows[0].work_date = '2026-12-24'; rows[1].week = 4; rows[1].people = [BOON]; rows.forEach(r => { r.post_date = '2026-12-30'; });
+  assert.deepEqual(one(sync({ before: reel(), rows })).notion, { title: 'Ep 1 v2', batch: '2027-01', project: compact(P29), post: '2026-12-30', shootDate: '2026-12-24', editDate: W4, editBy: [YIWEN, BOON] });
+});
+test('changed in Notion: written to the Schedule, on every stage of the content', () => {
+  const r = sync({ notion: { Topic: 'Named in Notion', Project: [P29], Batch: '2027-01', 'Posting Date': '2027-01-05' } }), i = one(r);
+  assert.deepEqual(i.notion, {}); assert.equal(i.writes.length, 3); i.writes.forEach(t => assert.deepEqual([t.title, t.brand, t.cycle, t.date], ['Named in Notion', '2990', '2027-01', '2027-01-05']));
+  const p = put(r, 'p1'); assert.deepEqual([p.month, p.week], ['2027-01', 1]); assert.deepEqual([put(r, 's1').month, put(r, 's1').week], ['2026-12', 3]);
+});
+test('changed in Notion: a day for the edit, and who', () => {
+  const r = sync({ notion: { 'Edit Date': '2026-12-30', 'Edit by': [BOON] } }), e = put(r, 'e1');
+  assert.deepEqual([e.workDate, e.month, e.week, e.owner, e.people, e.days], ['2026-12-30', '2026-12', 4, 'outsource', [BOON], 0]); assert.equal(one(r).writes.length, 1); assert.deepEqual(one(r).notion, {});
+});
+test('the Specialist added in Notion brings the usual days back', () => {
+  const before = reel(); Object.assign(before[1], { owner: 'outsource', people: [BOON], days: 0 });
+  const e = put(sync({ before, notion: { 'Edit by': [BOON, YIWEN] } }), 'e1'); assert.deepEqual([e.owner, e.people, e.days], ['personal', [BOON], 1]);
+});
+
+/* ---------- both sides changed ---------- */
+test('both changed: the newer one wins, and the lost value is in the log', () => {
+  const rows = reel({ title: 'S', updated_at: LATER }), old = { last_edited_time: EARLY }, young = { last_edited_time: '2026-12-22T09:45:00.000Z' };
+  const a = one(sync({ before: reel(), rows, notion: { Topic: 'N' }, meta: old })); assert.deepEqual([a.notion.title, a.writes], ['S', []]); assert.deepEqual(a.log, [{ field: 'title', side: 'notion', was: 'N', now: 'S' }]);
+  const b = one(sync({ before: reel(), rows, notion: { Topic: 'N' }, meta: young })); assert.deepEqual([b.notion, b.writes[0].title], [{}, 'N']); assert.deepEqual(b.log, [{ field: 'title', side: 'schedule', was: 'S', now: 'N' }]);
+});
+test('both changed at the same time: the Schedule wins', () => {
+  assert.equal(one(sync({ before: reel(), rows: reel({ title: 'S', updated_at: LATER }), notion: { Topic: 'N' }, meta: { last_edited_time: LATER } })).notion.title, 'S');
+});
+test('each side changed something else: both changes stay', () => {
+  const r = one(sync({ before: reel(), rows: reel({ title: 'S', updated_at: LATER }), notion: { Batch: '2027-01' } })); assert.deepEqual(r.notion, { title: 'S' }); assert.equal(r.writes[0].cycle, '2027-01'); assert.equal(r.writes[0].title, 'S');
+});
+
+/* ---------- dates ---------- */
+test('a range of a week or more: the whole week its middle is in, without a day, written back tidily', () => {
+  const r = sync({ notion: { 'Shoot Date': '2026-12-30/2027-01-08' } }), s = put(r, 's1'); /* the middle is Sunday 3 January */
+  assert.deepEqual([s.workDate, s.month, s.week], ['', '2026-12', 4]); assert.deepEqual(one(r).notion, { shootDate: W4 });
+  const d = sync({ notion: { 'Posting Date': '2027-01-05/2027-01-11' } }); assert.deepEqual([put(d, 'p1').date, put(d, 'p1').month, put(d, 'p1').week], ['', '2027-01', 1]); assert.deepEqual(one(d).notion, { post: J1 });
+});
+test('a range of 2 to 6 days: the first day, and Notion keeps the range', () => {
+  const r = sync({ notion: { 'Shoot Date': '2026-12-29/2026-12-31' } }); assert.equal(put(r, 's1').workDate, '2026-12-29'); assert.deepEqual(one(r).notion, {});
+  const after = reel(); Object.assign(after[0], { work_date: '2026-12-29', week: 4 }); quiet(sync({ before: after, notion: { 'Shoot Date': '2026-12-29/2026-12-31' } }));
+});
+test('the Schedule moves a day that Notion shows as a short range: Notion gets the new day', () => {
+  const before = reel(); before[0].work_date = '2026-12-22'; const rows = structuredClone(before); rows[0].work_date = '2026-12-23';
+  assert.deepEqual(one(sync({ before, rows, notion: { 'Shoot Date': '2026-12-22/2026-12-24' } })).notion, { shootDate: '2026-12-23' });
+});
+test('a time stays: the same day writes nothing, another day keeps the hour', () => {
+  const before = reel({ post_date: '2026-12-30' }), at = { 'Posting Date': '2026-12-30T15:00:00.000+08:00' }; quiet(sync({ before, notion: at }));
+  assert.deepEqual(one(sync({ before, rows: reel({ post_date: '2026-12-31' }), notion: at })).notion, { post: '2026-12-31T15:00:00+08:00' });
+});
+test('a date cleared in Notion: the day goes, the week stays, and Notion gets the week', () => {
+  const before = reel({ post_date: '2026-12-30' }); before[0].work_date = '2026-12-24';
+  const r = sync({ before, notion: { 'Shoot Date': '', 'Posting Date': '' } }), s = put(r, 's1'), p = put(r, 'p1');
+  assert.deepEqual([s.workDate, s.month, s.week], ['', '2026-12', 3]); assert.deepEqual([p.date, p.month, p.week], ['', '2026-12', 4]); assert.deepEqual(one(r).notion, { post: W4, shootDate: W3 });
+});
+test('a week cleared in Notion: only written back', () => {
+  const i = one(sync({ notion: { 'Edit Date': '' } })); assert.deepEqual([i.notion, i.writes], [{ editDate: W3 }, []]);
+});
+test('a shoot moved in Notion: only that one moves, and both shared days are counted again', () => {
+  const before = reel(); Object.assign(before[0], { work_date: '2026-12-22', days: 1 });
+  const more = [row('s2', { content_id: 'c2', stage: 'shoot', days: 1, work_date: '2026-12-22', item: 'Reels 2' }), row('s3', { content_id: 'c3', stage: 'shoot', days: 1, work_date: '2026-12-24', item: 'Reels 3' })];
+  const i = one(sync({ before, more, notion: { 'Shoot Date': '2026-12-24' } })), w = Object.fromEntries(i.writes.map(t => [t.id, [t.workDate, t.days]]));
+  assert.deepEqual(w, { s1: ['2026-12-24', 0], s2: ['2026-12-22', 0], s3: ['2026-12-24', 0] });
+});
+
+/* ---------- names, projects, batches ---------- */
+test('a content without a name gets one for the time being, and only a real new name comes back', () => {
+  const before = reel({ title: '', cycle: '2027-01', item: 'Reels 3' }); assert.equal(Y.scheduleSide(tasks(before), settings).title, 'Jan - Reels 3');
+  quiet(sync({ before })); assert.equal(one(sync({ before, notion: { Topic: 'Sofa tour' } })).writes[0].title, 'Sofa tour');
+});
+test('a name cleared in Notion is written back', () => assert.deepEqual(one(sync({ notion: { Topic: '' } })).notion, { title: 'December - Reels - Ep 1' }));
+test('an unknown or empty Project, or a Batch that is no month: the Schedule value comes back', () => {
+  assert.deepEqual(one(sync({ notion: { Project: [id(77)], Batch: 'Raya' } })).notion, { project: compact(DC), batch: '2026-12' }); assert.deepEqual(one(sync({ notion: { Project: [] } })).notion, { project: compact(DC) });
+  assert.deepEqual(one(sync({ notion: { Project: [] } })).writes, []);
+});
+test('a brand without a Notion project leaves Project alone', () => { const before = reel({ brand: 'x' }); quiet(sync({ before, notion: { Project: [] } })); quiet(sync({ before, notion: { Project: [id(77)] } })); });
+test('Others goes to Notion only, and never counts as a change of people', () => {
+  const before = reel(); before[1].people = ['other:Ali']; quiet(sync({ before })); assert.deepEqual(one(sync({ before, notion: { Others: 'Edit: Abu' } })).notion, { others: 'Edit: Ali' });
+  const e = put(sync({ before, notion: { 'Edit by': [BOON] } }), 'e1'); assert.deepEqual([e.owner, e.people], ['outsource', [BOON, 'other:Ali']]);
+});
+test('Content Type is written only on a new page', () => quiet(sync({ notion: { 'Content Type': 'Journal' } })));
+
+/* ---------- Status ---------- */
+const ticked = (which, before = reel()) => { const l = structuredClone(before); l.forEach(r => { if (which.includes(r.id)) Object.assign(r, r.stage === 'shoot' ? { shot: true } : { done: true }); }); return l; };
+test('ticks move Status forward', () => {
+  const st = (which, from) => one(sync({ before: reel(), rows: ticked(which), notion: { Status: from } })).notion.status;
+  assert.equal(st(['s1'], 'Done Planning'), 'Producing'); assert.equal(st(['s1', 'e1'], 'Planning'), 'Done Production'); assert.equal(st(['p1'], 'Planning'), 'Posted');
+});
+test('Status never goes back because of a tick, and stays alone when no tick changed', () => {
+  assert.deepEqual(one(sync({ before: reel(), rows: ticked(['s1']), notion: { Status: 'Done Production' } })).notion, {});
+  quiet(sync({ notion: { Status: 'Done Planning' } })); quiet(sync({ before: ticked(['s1']), notion: { Status: 'Planning' } }));
+});
+test('a tick taken away in the Schedule: back to where the ticks are, not below Done Planning, and only what the sync wrote', () => {
+  const back = (from, to, o) => one(sync({ before: ticked(from), rows: ticked(to), ...o })).notion.status;
+  assert.equal(back(['s1'], []), 'Done Planning'); assert.equal(back(['s1', 'e1'], ['s1']), 'Producing'); assert.equal(back(['s1', 'e1', 'p1'], ['s1', 'e1']), 'Done Production');
+  assert.equal(back(['s1'], [], { notion: { Status: 'Done Production' } }), undefined, 'someone set it by hand since');
+  const l = linkOf(ticked(['s1'])); l.base.wrote = ''; assert.equal(one(run({ rows: reel(), pages: [pageOf(ticked(['s1']))], links: [l] })).notion.status, undefined, 'it was set by hand all along');
+});
+test('Posted set in Notion ticks the posting; taken away, the tick goes, and Notion keeps what was chosen', () => {
+  const a = sync({ notion: { Status: 'Posted' } }), p = put(a, 'p1'); assert.deepEqual([p.done, p.doneAt], [true, NOW]); assert.deepEqual(one(a).notion, {}); assert.deepEqual([one(a).link.base.status, one(a).link.base.ticks], ['Posted', 'Posted']);
+  const b = sync({ before: ticked(['s1', 'e1', 'p1']), notion: { Status: 'Planning' } }); assert.deepEqual([put(b, 'p1').done, put(b, 'p1').doneAt], [false, '']); assert.deepEqual(one(b).notion, {});
+});
+
+/* ---------- stages ---------- */
+test('two cards of one stage: from the first day to the last, everyone together; Notion changes both', () => {
+  const before = [...reel(), row('e2', { stage: 'edit', week: 4, people: [BOON] })]; const s = Y.scheduleSide(tasks(before), settings); assert.deepEqual([s.editDate, s.editBy], ['2026-12-21/2027-01-03', [YIWEN, BOON]]); quiet(sync({ before }));
+  const r = sync({ before, notion: { 'Edit Date': '2026-12-29', 'Edit by': [IZZUL] } }); ['e1', 'e2'].forEach(x => assert.deepEqual([put(r, x).workDate, put(r, x).people, put(r, x).owner], ['2026-12-29', [IZZUL], 'outsource']));
+});
+test('a stage the content does not have: a date or a person in Notion adds it', () => {
+  const before = [row('p1', { item: 'Post 2', week: 4 })], a = one(sync({ before, notion: { 'Design Date': '2026-12-23' } })), t = a.writes[0];
+  assert.deepEqual([a.writes.length, t.cid, t.stage, t.workDate, t.owner, t.people, t.days, t.item, t.title, t.brand, t.cycle], [1, 'c1', 'design', '2026-12-23', 'personal', [], 0.5, 'Post 2', 'December - Reels - Ep 1', 'dc', '2026-12']); assert.deepEqual(a.notion, { designBy: [YIWEN] });
+  const b = one(sync({ before, notion: { 'Edit by': [BOON] } })), e = b.writes[0]; assert.deepEqual([e.stage, e.owner, e.people, e.days, e.month, e.week], ['edit', 'outsource', [BOON], 0, '2026-12', 4]); assert.deepEqual(b.notion, { editDate: W4 });
+});
+test('a Reels never gets a Design stage from Notion, and Notion is left alone', () => {
+  const i = sync({ notion: { 'Design Date': '2026-12-23', 'Design by': [BOON] } }); quiet(i);
+  const before = [...reel(), row('d1', { stage: 'design' })]; assert.equal(put(sync({ before, notion: { 'Design Date': '2026-12-23' } }), 'd1').workDate, '2026-12-23', 'an old one that has it still syncs');
+});
+test('date and people of a stage cleared in Notion: the stage stays, not assigned', () => {
+  const i = one(sync({ notion: { 'Edit Date': '', 'Edit by': [] } })), e = i.writes[0]; assert.deepEqual([i.dels, e.id, e.owner, e.people, e.week], [[], 'e1', 'outsource', [], 3]); assert.deepEqual(i.notion, { editDate: W3 });
+});
+test('one stage deleted in the Schedule: the page stays and its fields are cleared', () => {
+  const before = reel(); assert.deepEqual(one(sync({ before, rows: before.filter(r => r.id !== 'e1') })).notion, { editDate: '', editBy: [] });
+  const i = one(sync({ before, rows: before.filter(r => r.id !== 'p1') })); assert.deepEqual([i.kind, i.notion], ['sync', { post: '' }]);
+});
+
+/* ---------- new pages ---------- */
+test('a content with a posting gets a page; one without does not', () => {
+  const rows = [...ticked(['s1'], reel({ post_date: '2026-12-30' })), row('x1', { content_id: 'c9', stage: 'pre', item: 'Content Planning' })], i = one(run({ rows }));
+  assert.deepEqual([i.kind, i.content_id, i.template], ['create', 'c1', 'reels']); assert.deepEqual(i.notion, { title: 'December - Reels - Ep 1', post: '2026-12-30', batch: '2026-12', project: compact(DC), type: 'Reels', status: 'Producing',
+    shootDate: W3, editDate: W3, shootBy: [YIWEN], editBy: [YIWEN], others: '', scheduleId: 'c1' }); assert.equal(i.link.state, 'new');
+});
+test('no link, but a page carries the Schedule ID: that page is used, the oldest when it was copied', () => {
+  const copy = page(2, { Topic: 'copy', 'Schedule ID': 'c1' }, { created_time: '2026-12-21T00:00:00.000Z' }), i = one(run({ rows: reel(), pages: [copy, pageOf(reel())] }));
+  assert.deepEqual([i.kind, i.pageId, i.link.page_id], ['note', id(901), id(901)]);
+});
+test('two pages with the same Schedule ID: only the linked one counts', () => {
+  const copy = page(2, { Topic: 'copy', 'Schedule ID': 'c1' }); quiet(run({ rows: reel(), pages: [copy, pageOf(reel())], links: [linkOf(reel())] }));
+  quiet(run({ rows: reel(), pages: [page(1, { ...{}, Topic: 'x' }), pageOf(reel(), {}, { id: id(902) })], links: [linkOf(reel(), { page_id: id(902) })] }));
+});
+test('a page that belongs to another content is never taken, whatever its Schedule ID says', () => {
+  const other = reel().map(r => ({ ...r, id: r.id + 'b', content_id: 'c2' })), r = run({ rows: [...reel(), ...other], pages: [pageOf(reel())], links: [linkOf(reel(), { content_id: 'c2' })] });
+  assert.deepEqual(r.items.map(i => [i.content_id, i.kind, i.notion.scheduleId]), [['c2', 'sync', 'c2'], ['c1', 'create', 'c1']]);
+});
+test('a page that was just made: what is empty or came with the template is filled in, the rest was typed by someone', () => {
+  const rows = reel(), link = linkOf(rows, { state: 'new' }), templates = { reels: { id: 't', page: page(9, { Topic: 'Mth - Reels - Topic', 'Posting Date': '2026-01-01' }) } }, at = { created_time: '2026-12-22T09:59:00.000Z' };
+  const p = pageOf(rows, { Topic: 'Mth - Reels - Topic', 'Posting Date': '2026-01-01', 'Shoot Date': '', 'Shoot by': [], 'Edit Date': '2026-12-29', Batch: '' }, at), i = one(run({ rows, pages: [p], links: [link], templates }));
+  assert.deepEqual(i.notion, { title: 'December - Reels - Ep 1', post: W4, batch: '2026-12', shootDate: W3, shootBy: [YIWEN] }); assert.deepEqual(i.writes.map(t => [t.id, t.workDate]), [['e1', '2026-12-29']]);
+});
+test('a Status that the template put back is written again', () => {
+  const rows = ticked(['s1', 'e1', 'p1']); assert.deepEqual(one(run({ rows, pages: [pageOf(rows, { Status: 'Planning' })], links: [linkOf(rows, { state: 'new' })] })).notion, { status: 'Posted' });
+});
+test('a new page counts as settled once it matches and is a few minutes old', () => {
+  const rows = reel(), link = linkOf(rows, { state: 'new' }), st = created_time => run({ rows, pages: [pageOf(rows, {}, { created_time })], links: [link] }).items.map(i => i.link.state);
+  assert.deepEqual(st('2026-12-22T09:59:30.000Z'), []); assert.deepEqual(st('2026-12-22T09:50:00.000Z'), ['ok']);
+});
+
+/* ---------- deleting and bringing back ---------- */
+const gone = s => ({ gone: { [id(901)]: s } });
+test('a content deleted in the Schedule: the page goes to the trash, and its tasks are kept', () => {
+  const l = linkOf(reel()), i = one(run({ rows: [row('z', { content_id: 'c9', stage: 'pre' })], pages: [pageOf(reel())], links: [l] }));
+  assert.deepEqual([i.kind, i.pageId, i.link.state, i.link.trashed_by, i.link.trashed_at], ['trash', id(901), 'trashed', 'schedule', NOW]); assert.deepEqual(i.link.saved_rows.map(r => r.id), ['s1', 'e1', 'p1']);
+});
+test('it comes back in the Schedule: so does the page', () => {
+  const link = linkOf(reel(), { state: 'trashed', trashed_by: 'schedule', trashed_at: EARLY, saved_rows: reel() }), i = one(run({ rows: reel(), links: [link] }));
+  assert.deepEqual([i.kind, i.pageId, i.link.state, i.link.saved_rows, i.link.trashed_at], ['restore', id(901), 'ok', null, null]);
+});
+test('a page in the Notion trash: the tasks are kept, then deleted, and the shared shoot is counted again', () => {
+  const rows = reel(); Object.assign(rows[0], { work_date: '2026-12-22' }); const mate = row('s2', { content_id: 'c2', stage: 'shoot', days: 1, work_date: '2026-12-22' });
+  const i = one(run({ rows: [...rows, mate], links: [linkOf(rows)], ...gone('trash') }));
+  assert.deepEqual([i.kind, i.dels, i.link.state, i.link.trashed_by], ['delete', ['s1', 'e1', 'p1'], 'trashed', 'notion']); assert.deepEqual(i.link.saved_rows.map(r => r.id), ['s1', 'e1', 'p1']); assert.deepEqual(i.writes.map(t => [t.id, t.days]), [['s2', 0]]);
+});
+test('changed in the Schedule while it went to the Notion trash: deleted, and the changed version is kept', () => {
+  assert.equal(one(run({ rows: [...reel({ title: 'newest', updated_at: NOW }), row('z', { content_id: 'c9', stage: 'pre' })], links: [linkOf(reel())], ...gone('trash') })).link.saved_rows[0].title, 'newest');
+});
+test('a page that cannot be found, or that moved to another database: nothing is deleted and nothing is made again', () => {
+  const i = one(run({ rows: reel(), links: [linkOf(reel())], ...gone('It was moved') })); assert.deepEqual([i.kind, i.writes, i.dels, i.link.state, i.link.error], ['note', [], [], 'lost', 'It was moved']);
+  assert.deepEqual(run({ rows: reel(), links: [linkOf(reel(), { state: 'lost', error: 'It was moved' })], ...gone('It was moved') }).items, []);
+  assert.equal(one(run({ rows: reel(), pages: [pageOf(reel())], links: [linkOf(reel(), { state: 'lost', error: 'It was moved' })] })).link.state, 'ok', 'it is back');
+});
+const many = k => { const rows = [], links = [], g = {}; for (let i = 1; i <= k; i++) { const l = [row('m' + i, { content_id: 'm' + i, item: 'Post ' + i })]; rows.push(...l); links.push(linkOf(l, { content_id: 'm' + i, page_id: id(500 + i) })); g[id(500 + i)] = 'trash'; } return { rows: [...rows, row('z', { content_id: 'c9', stage: 'pre' })], links, gone: g }; };
+test('five in the Notion trash are deleted; six wait for someone to choose', () => {
+  assert.equal(run(many(5)).items.length, 5); const r = run(many(6)); assert.deepEqual([r.items, r.held], [[], ['m1', 'm2', 'm3', 'm4', 'm5', 'm6']]);
+});
+test('the waiting ones: delete here, or put back in Notion', () => {
+  const r = run({ ...many(8), confirmed: ['m1'], restore: ['m2'] }), k = Object.fromEntries(r.items.map(i => [i.content_id, i.kind])); assert.deepEqual(k, { m1: 'delete', m2: 'restore' }); assert.equal(r.held.length, 6);
+  assert.deepEqual(r.items.find(i => i.kind === 'restore').writes, []);
+});
+test('what was left for later stays open, also when only a few are left', () => {
+  const r = run({ ...many(3), waiting: ['m1', 'm2'] }); assert.deepEqual([r.items.map(i => i.content_id), r.held], [['m3'], ['m1', 'm2']]);
+});
+test('back on both sides at once: they are a pair again, with the changes made meanwhile', () => {
+  const i = one(run({ rows: reel({ title: 'New' }), pages: [pageOf(reel())], links: [linkOf(reel(), { state: 'trashed', trashed_by: 'schedule', trashed_at: EARLY, saved_rows: reel() })] }));
+  assert.deepEqual([i.kind, i.notion, i.link.state, i.link.trashed_by, i.link.saved_rows], ['sync', { title: 'New' }, 'ok', null, null]);
+});
+test('Restore, or taken out of the Notion trash: the tasks come back, and so does the page', () => {
+  const link = linkOf(reel(), { state: 'trashed', trashed_by: 'notion', trashed_at: EARLY, saved_rows: reel() }), other = row('z', { content_id: 'c9', stage: 'pre' });
+  const a = one(run({ rows: [other], links: [link], restore: ['c1'] })); assert.deepEqual([a.kind, a.pageId, a.writes.map(t => t.id), a.link.state, a.link.saved_rows], ['restore', id(901), ['s1', 'e1', 'p1'], 'ok', null]);
+  const b = one(run({ rows: [other], links: [link], pages: [pageOf(reel())] })); assert.deepEqual([b.kind, b.writes.map(t => t.id), b.link.state], ['putback', ['s1', 'e1', 'p1'], 'ok']);
+  assert.deepEqual(run({ rows: [other], links: [{ ...link, trashed_at: '2026-12-22T09:59:40.000Z' }], pages: [pageOf(reel())] }).items, [], 'Notion may still show a page that was trashed a moment ago');
+});
+test('a run that broke off after the tasks were saved but before they were deleted goes on where it was', () => {
+  assert.equal(one(run({ rows: [...reel(), row('z', { content_id: 'c9', stage: 'pre' })], links: [linkOf(reel(), { saved_rows: reel(), trashed_by: 'notion' })], ...gone('trash') })).kind, 'delete');
+  const i = one(run({ rows: [row('z', { content_id: 'c9', stage: 'pre' })], links: [linkOf(reel(), { saved_rows: reel(), trashed_by: 'notion' })], ...gone('trash') })); assert.deepEqual([i.kind, i.link.state, i.link.trashed_by, i.link.saved_rows.length], ['note', 'trashed', 'notion', 3]);
+});
+test('which pages have to be asked for one by one', () => {
+  const l = [linkOf(reel()), linkOf(reel(), { content_id: 'c2', page_id: id(902), state: 'lost' }), linkOf(reel(), { content_id: 'c3', page_id: id(903), state: 'trashed' }), linkOf(reel(), { content_id: 'c4', page_id: id(904) })];
+  assert.deepEqual(Y.missing(l, [pageOf(reel(), {}, { id: id(904) })]), [id(901), id(902)]);
+});
+
+/* ---------- stopping ---------- */
+test('it stops, and writes nothing, when what it reads cannot be right', () => {
+  const stops = (o, re) => assert.throws(() => run(o), e => e instanceof Y.SyncStop && re.test(e.message), String(re));
+  stops({ rows: [] }, /empty/i); stops({ rows: reel(), settings: null }, /settings/i); stops({ rows: reel(), links: [linkOf(reel())] }, /could not check/i);
+  const less = { ...schema }; delete less.Batch; stops({ rows: reel(), schema: less }, /"Batch"/); stops({ rows: reel(), schema: { ...schema, Batch: { ...schema.Batch, type: 'rich_text' } } }, /"Batch"/);
+  stops({ rows: reel(), schema: { ...schema, Batch: { ...schema.Batch, id: 'again' } }, props }, /"Batch"/); /* deleted and made again: every page would look cleared */
+  stops({ rows: reel(), schema: { ...schema, Status: { ...schema.Status, status: { options: [{ name: 'Planning' }] } } } }, /"Status"/);
+  stops({ rows: reel(), people: [], settings: { ...settings, specialistId: '' } }, /Specialist/);
+});
+
+/* ---------- people ---------- */
+test('the people list: everyone a page names and every member, counted, without email addresses', () => {
+  const pages = [page(1, { 'Shoot by': [[GUEST, 'Lemon Houzs']], 'Production Team': [[GUEST, 'Lemon Houzs'], [BOON, 'Boon']] }), page(2, { 'Edit by': [[BOON, 'Boon ']] })];
+  const l = Y.peopleOf(pages, [{ id: YIWEN, name: 'yiwen', type: 'person', person: { email: 'x@y' } }, { id: id(99), name: 'Sync', type: 'bot' }]);
+  assert.deepEqual(l, [{ id: YIWEN, name: 'yiwen', uses: 0 }, { id: BOON, name: 'Boon', uses: 2 }, { id: GUEST, name: 'Lemon Houzs', uses: 1 }]);
+});
+
+/* ---------- writing to Notion ---------- */
+test('the values as Notion wants them', () => {
+  const v = Y.toNotion({ title: 'T', post: W4, shootDate: '2026-12-31T15:00:00+08:00', editDate: '', shootBy: [YIWEN], project: compact(DC), status: 'Posted', type: 'Reels', batch: '2026-12', others: '', scheduleId: 'c1' }, props);
+  assert.deepEqual(v, { Topic: { title: [{ text: { content: 'T' } }] }, 'Posting Date': { date: { start: '2026-12-28', end: '2027-01-03' } }, 'Shoot Date': { date: { start: '2026-12-31T15:00:00+08:00' } }, 'Edit Date': { date: null },
+    'Shoot by': { people: [{ id: YIWEN }] }, Project: { relation: [{ id: compact(DC) }] }, Status: { status: { name: 'Posted' } }, 'Content Type': { select: { name: 'Reels' } }, Batch: { select: { name: '2026-12' } }, Others: { rich_text: [] }, 'Schedule ID': { rich_text: [{ text: { content: 'c1' } }] } });
+});
+
+/* ---------- twice ---------- */
+/* Carries out a plan on copies of both sides, the way the function does. */
+function carryOut(w, r) {
+  r.items.forEach(i => {
+    const rows = new Map(w.rows.map(x => [x.id, x])); i.writes.forEach(t => rows.set(t.id, SR.taskToRow(t, NOW))); i.dels.forEach(x => rows.delete(x)); w.rows = [...rows.values()];
+    let p = w.pages.find(x => x.id === i.pageId); if (i.kind === 'create') { p = page(100 + w.pages.length, {}, { last_edited_time: NOW }); w.pages.push(p); i.link.page_id = p.id; }
+    const raw = Y.toNotion(i.notion, props); if (p) Object.entries(raw).forEach(([name, v]) => { const t = TYPES[name], x = v[t]; p.properties[name][t] = t === 'title' || t === 'rich_text' ? x.map(y => ({ plain_text: y.text.content })) : t === 'date' ? x && { start: x.start, end: x.end || null } : x; });
+    w.links = [...w.links.filter(l => l.content_id !== i.content_id), { ...(w.links.find(l => l.content_id === i.content_id) || {}), content_id: i.content_id, ...JSON.parse(JSON.stringify(i.link)) }];
+  });
+  return w;
+}
+test('after a sync there is nothing left to do, whatever was changed', () => {
+  const both = { Topic: 'N', 'Posting Date': '2027-01-05/2027-01-20', 'Shoot Date': '2026-12-29/2026-12-30', 'Edit Date': '', 'Edit by': [BOON], 'Design by': [IZZUL], Status: 'Posted', Batch: 'x', Project: [P29] };
+  const old = reel(), now = reel({ note: 'n', updated_at: LATER }); now[0].people = ['other:Ali', IZZUL]; const post = [row('q1', { content_id: 'c2', item: 'Post 1', title: '', post_date: '2026-12-24' }), row('q2', { content_id: 'c2', item: 'Post 1', title: '', stage: 'design', post_date: '2026-12-24' })];
+  const w = carryOut({ rows: [...now, ...post], pages: [pageOf(old, both)], links: [linkOf(old)] }, run({ rows: [...now, ...post], pages: [pageOf(old, both)], links: [linkOf(old)] })); assert.equal(w.pages.length, 2);
+  const again = run({ rows: w.rows, pages: w.pages, links: w.links }); quiet(again); carryOut(w, again); assert.deepEqual(run({ rows: w.rows, pages: w.pages, links: w.links }).items, []);
+});
