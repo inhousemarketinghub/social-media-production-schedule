@@ -11,13 +11,8 @@ const STAGES = [
   { id: 'post', name: 'Posting', short: 'Post' },
 ];
 const svg = (d, w = 2) => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+/* The stages' own icons come from js/look.js, because everyone can choose them. */
 const ICON = {
-  pre: svg('<path d="M3 4h10M3 8h10M3 12h6"/>'),
-  design: svg('<rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M3 12l3.5-3.5 2.5 2.5 2-2L13 12"/>'),
-  shoot: svg('<path d="M2.5 5.5h2l1-2h5l1 2h2v7h-11z"/><circle cx="8" cy="9" r="2.2"/>'),
-  edit: svg('<circle cx="5" cy="4.5" r="2"/><circle cx="5" cy="11.5" r="2"/><path d="M6.5 6l7 5M6.5 10l7-5"/>'),
-  post: svg('<path d="M8 13V4M4 8l4-4 4 4M3 13h10"/>'),
-  asset: svg('<path d="M2.5 4.5h4l1.5 2h5.5v6h-11z"/>'),
   check: svg('<path d="M3 8.5l3 3 7-7"/>', 2.5),
   link: svg('<path d="M6.5 9.5l3-3M7.5 4.5l1-1a2.5 2.5 0 013.5 3.5l-1 1M8.5 11.5l-1 1A2.5 2.5 0 014 9l1-1"/>', 1.8),
 };
@@ -108,8 +103,10 @@ let state = { tasks: {}, settings: SR.withDefaults(clone(DEFAULT_SETTINGS)), tem
 let ui = {
   view: 'schedule', sub: 'matrix', tplSub: 'week', capAxis: 'stage', owner: 'all', brand: 'all', type: 'all', status: 'open', months: [], month: nowWeek().ym,
   weeksWeek: WEEKS_WEEK_DEFAULT.slice(), weeksMatrix: WEEKS_MATRIX_DEFAULT.slice(), tplWeeks: [1, 2, 3, 4], card: Object.fromEntries(FIELDS.map(f => [f[0], f[2]])),
+  /* Later weeks of the calendar that were uncovered, by their Monday. */
+  shown: [],
 };
-const KEEP_UI = ['weeksWeek', 'weeksMatrix', 'tplWeeks', 'card'];
+const KEEP_UI = ['weeksWeek', 'weeksMatrix', 'tplWeeks', 'card', 'shown'];
 (function () { try { const o = JSON.parse(localStorage.getItem(LS_UI) || '{}'); KEEP_UI.forEach(k => { if (o[k]) ui[k] = k === 'card' ? { ...ui.card, ...o.card } : o[k]; }); } catch (e) { /* a broken copy falls back to the defaults */ } })();
 function saveUi() { try { localStorage.setItem(LS_UI, JSON.stringify(Object.fromEntries(KEEP_UI.map(k => [k, ui[k]])))); } catch (e) { /* private mode */ } }
 let canWrite = true, mode = 'local', sb = null, session = null;
@@ -289,7 +286,8 @@ async function reload() {
 }
 /* The live channel sleeps when the laptop does, or the network is gone: catch up as soon as it is back. */
 async function catchUp() { if (mode === 'live' && session && await reload()) { renderSoon(); Notion.load(); } }
-async function signOut() { await sb.auth.signOut(); location.reload(); }
+/* Only here: signing out on the computer must not sign the phone out. */
+async function signOut() { await Reminders.leave(); await sb.auth.signOut({ scope: 'local' }); location.reload(); }
 async function loadAll() {
   const email = (session && session.user && session.user.email) || '';
   const { data: me, error: e0 } = await sb.from('sm_allowed_users').select('role').eq('email', email.toLowerCase()).maybeSingle();
@@ -297,7 +295,7 @@ async function loadAll() {
   canWrite = me.role !== 'viewer'; mode = 'live'; setSync();
   if (window.Feedback) { try { Feedback.start({ role: me.role, email, uid: session.user.id }); } catch (e) { /* the schedule works without it */ } }
   if (!await reload()) { toast('Could not load data. Reload the page.', 5000); return; }
-  render(); Notion.use(Notion.cloud(sb));
+  render(); Notion.use(Notion.cloud(sb)); Reminders.start(Reminders.cloud(sb));
   sb.channel('sm-live')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'sm_tasks' }, p => {
       const gone = p.eventType === 'DELETE', id = (gone ? p.old : p.new).id, m = mine.get(id);
@@ -356,7 +354,7 @@ function metaTags(t, o) {
   const F = ui.card, out = [];
   if (o.tpl) { const r = tplRel(t); if (r) out.push(`<span class="tg">${r < 0 ? 'Last month' : 'Next month'}</span>`); if (t.owner === 'personal' && t.stage !== 'post' && t.days > 0) out.push(`<span class="tg">${t.days}d</span>`); return out.join(''); }
   if (assets.missing.has(t.id)) out.push('<span class="tg late">No assets yet</span>');
-  const d = t.stage === 'post' ? t.date : t.workDate; if (F.day && d) out.push(`<span>${SR.dayShort(d)}</span>`);
+  const d = t.stage === 'post' ? t.date : t.workDate; if (o.late) out.push(`<span class="lt">${d ? SR.dayShort(d) : weekName(t.month, t.week)}</span>`); else if (F.day && d && !o.noDay) out.push(`<span>${SR.dayShort(d)}</span>`);
   if (t.stage === 'post' && early.has(t.cid)) out.push(`<span class="tg late">⚠️ Before ${stageOf(early.get(t.cid)).name}</span>`);
   out.push(daysTag(t), whoTag(t));
   if (F.date && t.date && t.stage !== 'post') out.push(`<span>Posts ${dayMonth(t.date)}</span>`);
@@ -367,18 +365,19 @@ function metaTags(t, o) {
 function cardHtml(t, o) {
   const done = !o.tpl && SR.stageDone(t), meta = metaTags(t, o), name = o.tpl ? t.item : nameOf(t), note = ui.card.note && t.note ? `<div class="tk-note">${esc(t.note)}</div>` : '';
   const label = t.stage === 'shoot' ? 'Shot' : 'Done';
-  return `<div class="tk ${itemType(t.item)}${t.owner === 'outsource' && t.stage !== 'post' ? ' out' : ''}${doneCls(done)}" data-key="t:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="${t.stage}" data-c="${esc(t.cid)}" ${o.tpl ? 'data-tpl="1"' : ''} role="button" tabindex="0"><div class="tk-top">${o.check ? tickHtml('stage', done, label) : ''}${logoHtml(brandOf(t.brand))}<span class="tk-name"><span class="tx">${esc(name)}</span></span></div>${meta ? `<div class="tk-meta">${meta}</div>` : ''}${note}</div>`;
+  return `<div class="tk ${Look.of(itemType(t.item), t.stage)}${t.owner === 'outsource' && t.stage !== 'post' ? ' out' : ''}${doneCls(done)}" data-key="t:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="${t.stage}" data-c="${esc(t.cid)}" ${o.tpl ? 'data-tpl="1"' : ''} role="button" tabindex="0"><div class="tk-top">${o.check ? tickHtml('stage', done, label) : ''}${logoHtml(brandOf(t.brand))}<span class="tk-name"><span class="tx">${esc(name)}</span></span></div>${meta ? `<div class="tk-meta">${meta}</div>` : ''}${note}</div>`;
 }
 /* Shoots of one day: one box, one line per content. The title acts for the whole day, hidden lines included. */
 function dayHtml(b) {
   const f = b.all[0], days = Math.max(...b.all.map(x => x.days)), one = b.all.every(x => x.brand === f.brand), hid = b.all.length - b.members.length;
   return `<div class="day${f.owner === 'outsource' ? ' out' : ''}" data-key="d:${b.key}" data-leave><div class="hd" data-day="${b.key}" title="Drag to move the whole day">${tickHtml('day', b.all.every(SR.isShot), 'All shot')}${one ? logoHtml(brandOf(f.brand)) : ''}<b>${SR.dayShort(b.date)}</b>${daysTag({ ...f, days })}${hid ? `<span class="tg" title="Hidden by a filter">+${hid}</span>` : ''}${whoTag(f)}</div>`
-    + b.members.map((t, i) => `<div class="ditem ${itemType(t.item)}${doneCls(SR.isShot(t))}" style="--n:${i}" data-key="t:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="shoot" data-c="${esc(t.cid)}" role="button" tabindex="0">${tickHtml('stage', SR.isShot(t), 'Shot')}${one ? '' : logoHtml(brandOf(t.brand))}<b><span class="tx">${esc(nameOf(t))}</span></b></div>`).join('') + '</div>';
+    + b.members.map((t, i) => `<div class="ditem ${Look.of(itemType(t.item), 'shoot')}${doneCls(SR.isShot(t))}" style="--n:${i}" data-key="t:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="shoot" data-c="${esc(t.cid)}" role="button" tabindex="0">${tickHtml('stage', SR.isShot(t), 'Shot')}${one ? '' : logoHtml(brandOf(t.brand))}<b><span class="tx">${esc(nameOf(t))}</span></b></div>`).join('') + '</div>';
 }
-function assetHtml(b) {
+/* title: instead of the day it is due. */
+function assetHtml(b, title) {
   const one = b.items.every(i => i.shoot.brand === b.items[0].shoot.brand);
-  return `<div class="abox${b.late ? ' late' : ''}" data-key="a:${b.key}" data-leave><div class="hd">${one ? logoHtml(brandOf(b.items[0].shoot.brand)) : ''}${b.late ? 'Late · Was due ' : 'Due '}${SR.dayShort(b.due)}</div>`
-    + b.items.map(({ shoot: t }) => { const on = !!state.tasks[t.id] && state.tasks[t.id].done; return `<div class="aitem${doneCls(on)}" data-key="s:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="asset" data-c="${esc(t.cid)}" role="button" tabindex="0">${tickHtml('asset', on, 'Assets handed over')}${one ? '' : logoHtml(brandOf(t.brand))}<b><span class="tx">${esc(nameOf(t))}</span></b></div>`; }).join('') + '</div>';
+  return `<div class="abox${b.late ? ' late' : ''}" data-key="a:${b.key}" data-leave><div class="hd">${one ? logoHtml(brandOf(b.items[0].shoot.brand)) : ''}${title || (b.late ? 'Late · Was due ' : 'Due ') + SR.dayShort(b.due)}</div>`
+    + b.items.map(({ shoot: t }) => { const on = !!state.tasks[t.id] && state.tasks[t.id].done; return `<div class="aitem ${Look.of(itemType(t.item), 'shoot')}${doneCls(on)}" data-key="s:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="asset" data-c="${esc(t.cid)}" role="button" tabindex="0">${tickHtml('asset', on, 'Assets handed over')}${one ? '' : logoHtml(brandOf(t.brand))}<b><span class="tx">${esc(nameOf(t))}</span></b></div>`; }).join('') + '</div>';
 }
 const assetsIn = (ym, w) => assets.boxes.filter(b => b.ym === ym && b.w === w).map(b => ({ ...b, items: b.items.filter(i => visible(i.shoot, true)) })).filter(b => b.items.length).map(assetHtml).join('');
 const cardsHtml = (list, o) => o.tpl ? list.map(t => cardHtml(t, o)).join('') : SR.dayBoxes(list, allTasks()).map(e => e.t ? cardHtml(e.t, o) : dayHtml(e)).join('');
@@ -401,7 +400,7 @@ function render(move, held) {
   Motion.morph($('#navExtra'), v.extra); Motion.morph($('#batchSum'), tpl ? `<button class="btn sm ink" id="applyBtn" ${canWrite ? '' : 'disabled'}>Generate a month</button>` : batchSum());
   Motion.morph($('#viewRoot'), v.html, move, held);
   Motion.morph($('#legend'), legendHtml());
-  Motion.thumbs(); refreshPop(); Sea.wake(); Notion.draw();
+  Motion.thumbs(); refreshPop(); Sea.wake(); Dust.wake(); Notion.draw();
 }
 const availMonths = () => [...new Set(allTasks().map(t => t.cycle || t.month))].filter(Boolean).sort();
 function renderFilters() {
@@ -423,7 +422,7 @@ function renderFilters() {
 }
 function legendHtml() {
   const k = (cls, l) => `<span class="k"><span class="box ${cls}"></span>${l}</span>`;
-  return state.settings.brands.map(b => `<span class="k">${logoHtml(b)}${esc(b.name)}</span>`).join('') + k('reels', 'Reels') + k('post', 'Post') + k('general', 'General') + k('', `Solid = ${esc(specialistName())} takes part`) + k('dash', 'Dashed = Outsourced') + k('today', 'This week');
+  return state.settings.brands.map(b => `<span class="k">${logoHtml(b)}${esc(b.name)}</span>`).join('') + Look.legend().map(x => k(x.cls, x.name)).join('') + (ui.view === 'schedule' && ui.sub === 'cal' ? STAGES.map(s => `<span class="k ik">${Look.icon(s.id)}${s.name}</span>`).join('') : '') + k('', `Solid = ${esc(specialistName())} takes part`) + k('dash', 'Dashed = Outsourced') + (ui.view === 'schedule' && ui.sub === 'cal' ? '' : k('today', 'This week'));
 }
 /* How many Reels and Posts each brand has in this month's batch. */
 function batchSum() {
@@ -432,7 +431,7 @@ function batchSum() {
   const parts = state.settings.brands.filter(b => seen[b.id]).map(b => `<span class="k">${logoHtml(b)}<span><b>${seen[b.id].reels.size}</b> Reels · <b>${seen[b.id].post.size}</b> Posts</span></span>`);
   return parts.length ? `<span class="lb">${monthShort(ui.month)} batch</span>${parts.join('')}` : '';
 }
-const SUBS = [{ v: 'week', l: 'By week' }, { v: 'matrix', l: 'Matrix' }, { v: 'capacity', l: 'Capacity' }];
+const TPL_SUBS = [{ v: 'week', l: 'To-do' }, { v: 'matrix', l: 'Board' }, { v: 'capacity', l: 'Workload' }], SUBS = [...TPL_SUBS.slice(0, 2), { v: 'cal', l: 'Calendar' }, TPL_SUBS[2]];
 const emptyHtml = (t, msg, btn) => `<div class="card empty" data-key="v:empty"><b>${t}</b>${msg}${btn || ''}</div>`;
 const NO_WEEKS = () => emptyHtml('No weeks chosen', 'Pick at least one week with View, Weeks to show.');
 function toSpecs(sel) {
@@ -451,6 +450,7 @@ function scheduleView() {
     v.html = l.length ? capacityHtml(l.filter(t => visible(t, true)), cap) : emptyHtml('Nothing here yet', 'Add a task, or generate this month from the Template tab.');
     return v;
   }
+  if (ui.sub === 'cal') { v.hint = Calendar.hint(); v.html = Calendar.html(allTasks().filter(t => visible(t)), ui.month); return v; }
   const pool = allTasks().filter(t => visible(t)), specs = toSpecs(ui.sub === 'week' ? ui.weeksWeek : ui.weeksMatrix);
   v.hint = ui.sub === 'week' ? 'What gets done each week. Tick a task when it is finished.' : matchMedia('(hover:none)').matches ? 'Week by stage. Tap a card to open it, hold it to drag.' : 'Week by stage. Drag a card to another week to move it. Point at a card to see the whole content.';
   v.html = !specs.length ? NO_WEEKS() : ui.sub === 'week' ? weeksHtml(specs, pool, allTasks(), cap, {}) : matrixHtml(specs, pool, {});
@@ -458,7 +458,7 @@ function scheduleView() {
 }
 function templateView() {
   const cap = capDays(), all = tplTasks().map(t => ({ ...t, month: 'tpl' })), pool = all.filter(t => visible({ ...t, month: '' }, true));
-  const v = { title: 'Monthly template', extra: `<div class="seg" role="group" aria-label="Layout">${segHtml(SUBS, ui.tplSub, 'tplSub')}</div>` };
+  const v = { title: 'Monthly template', extra: `<div class="seg" role="group" aria-label="Layout">${segHtml(TPL_SUBS, ui.tplSub, 'tplSub')}</div>` };
   if (!all.length) { v.hint = 'The rule every month runs on.'; v.html = emptyHtml('No template yet', 'Build it from a month that already has the full pattern.', `<br><button class="btn ink" id="buildTpl" ${canWrite ? '' : 'disabled'}>Build template from ${monthLabel(ui.month)}</button>`); return v; }
   if (ui.tplSub === 'capacity') { v.hint = `Where ${specialistName()}'s time goes in a standard month, stage by stage. Posting is counted, not timed.`; v.html = capacityHtml(pool, cap, true); return v; }
   const specs = ui.tplWeeks.map(w => ({ m: 'tpl', w, grp: 'this' }));
@@ -475,8 +475,8 @@ function weeksHtml(specs, pool, all, cap, o) {
     const secs = STAGES.map(st => {
       const l = list.filter(t => t.stage === st.id).sort((a, b) => settled(a) - settled(b) || cardSort(a, b));
       const as = st.id === 'shoot' && !o.tpl ? assetsIn(sp.m, sp.w) : '', d = SR.selfDays(l);
-      return (l.length ? `<div class="st" data-key="st:${st.id}"><h5>${ICON[st.id]}${st.name}<span class="dd">${st.id === 'post' ? l.length + ' to post' : d ? d + 'd' : ''}</span></h5><div class="stack">${cardsHtml(l, { ...o, check: !o.tpl })}</div></div>` : '')
-        + (as ? `<div class="st" data-key="st:asset"><h5>${ICON.asset}Assets</h5><div class="stack">${as}</div></div>` : '');
+      return (l.length ? `<div class="st" data-key="st:${st.id}"><h5>${Look.icon(st.id)}${st.name}<span class="dd">${st.id === 'post' ? l.length + ' to post' : d ? d + 'd' : ''}</span></h5><div class="stack">${cardsHtml(l, { ...o, check: !o.tpl })}</div></div>` : '')
+        + (as ? `<div class="st" data-key="st:asset"><h5>${Look.icon('asset')}Assets</h5><div class="stack">${as}</div></div>` : '');
     }).join('');
     return `<section class="wk drop${now ? ' now' : ''}" data-key="w:${sp.m}:${sp.w}" data-m="${sp.m}" data-w="${sp.w}">${Sea.html(24, 48)}${addHtml(sp.m, sp.w)}<h3>${sp.grp !== 'this' ? monthShort(sp.m) + ' ' : ''}W${sp.w}<small>${o.tpl ? NTH[sp.w] : weekRange(sp.m, sp.w)}</small>${now ? '<span class="tag-now">This week</span>' : ''}</h3><div class="load"><i class="${over ? 'over' : used >= cap * .9 ? 'warn' : ''}" style="width:${Math.min(100, used / cap * 100)}%"></i></div><div class="cap"><b class="${over ? 'over' : ''}">${used}</b> of ${cap} self days${!o.tpl && every.length ? ` · ${every.filter(SR.stageDone).length}/${every.length} done` : ''}</div>${secs || `<div class="none">${!o.tpl && every.length ? 'All done' : 'Nothing this week'}</div>`}</section>`;
   }).join('') + '</div>';
@@ -502,13 +502,13 @@ function capacityHtml(tasks, cap, tpl) {
   const sum = cs => cs.reduce((a, c) => ({ d: a.d + c.d, n: a.n + c.n, out: a.out + c.out }), { d: 0, n: 0, out: 0 });
   const byW = wks.map(w => sum(STAGES.map(s => at[s.id][w]))), byS = STAGES.map(s => sum(wks.map(w => at[s.id][w]))), tot = sum(byS), room = cap * wks.length, max = Math.max(cap, ...byW.map(x => x.d));
   const heavy = STAGES.map((s, i) => ({ s, d: byS[i].d })).sort((a, b) => b.d - a.d)[0], timed = STAGES.filter(s => s.id !== 'post');
-  const big = (b, small, cls) => `<div class="cp ${cls || ''}"><b>${b}</b><small>${small}</small></div>`, dot = s => `<i class="dotc" style="background:${STAGE_COLOR[s.id]}"></i>`;
+  const big = (b, small, cls) => `<div class="cp ${cls || ''}"><b>${b}</b><small>${small}</small></div>`, dot = s => `<i class="dotc" style="background:${Look.stageColor(s.id, STAGE_COLOR[s.id])}"></i>`;
   const outs = c => c.out ? ` · ${c.out} outsourced` : '';
   const one = (s, c) => !c.n ? big('·', '', 'nil') : s.id === 'post' ? big(c.n, 'to post') : big(c.d + 'd', `${c.n - c.out} self${outs(c)}`);
   const total = (s, c) => s.id === 'post' ? big(c.n, 'to post') : big(c.d + 'd', `${c.n} task(s)${outs(c)}`);
   const kpi = (l, n, u, hint) => `<div class="card kpi"><span class="l">${l}</span><span class="n">${n}<span>${u}</span></span><span class="hint">${hint}</span></div>`;
   let h = `<div data-key="v:capacity"><div class="capgrid">${kpi(tpl ? 'Self days per month' : 'Self days this month', tot.d, ' of ' + room, `${pct(tot.d, room)}% of the days available. Posting is not timed.`)}${kpi('Heaviest stage', heavy.d ? heavy.s.name : '·', '', heavy.d ? `${heavy.d} days, ${pct(heavy.d, tot.d)}% of self time.` : 'No timed tasks.')}${kpi('Outsourced', tot.out, ' task(s)', STAGES.map((s, i) => byS[i].out ? `${s.name} ${byS[i].out}` : '').filter(Boolean).join(', ') || 'Nothing outsourced')}`
-    + `<div class="card wide kpi"><span class="l">Self days per week</span><div class="sbars">${wks.map((w, i) => `<div class="sbar"><span>W${w}</span><div class="tr">${timed.map(s => `<i style="width:${at[s.id][w].d / max * 100}%;background:${STAGE_COLOR[s.id]}" title="${s.name} ${at[s.id][w].d}d"></i>`).join('')}<span class="capline" style="left:calc(${cap / max * 100}% - 2px)"></span></div><span class="tot${byW[i].d > cap ? ' over' : ''}">${byW[i].d} of ${cap}d</span></div>`).join('')}</div><div class="slegend">${timed.map(s => `<span class="k">${dot(s)}${s.name}</span>`).join('')}<span class="k">Line = ${cap} days a week</span></div></div></div>`;
+    + `<div class="card wide kpi"><span class="l">Self days per week</span><div class="sbars">${wks.map((w, i) => `<div class="sbar"><span>W${w}</span><div class="tr">${timed.map(s => `<i style="width:${at[s.id][w].d / max * 100}%;background:${Look.stageColor(s.id, STAGE_COLOR[s.id])}" title="${s.name} ${at[s.id][w].d}d"></i>`).join('')}<span class="capline" style="left:calc(${cap / max * 100}% - 2px)"></span></div><span class="tot${byW[i].d > cap ? ' over' : ''}">${byW[i].d} of ${cap}d</span></div>`).join('')}</div><div class="slegend">${timed.map(s => `<span class="k">${dot(s)}${s.name}</span>`).join('')}<span class="k">Line = ${cap} days a week</span></div></div></div>`;
   h += `<div class="mx-box">${Sea.html(48, 48)}<div class="mx-wrap"><table class="cap-t">`;
   if (ui.capAxis === 'stage') {
     h += `<thead><tr><th>Stage</th>${wks.map(w => `<th>W${w}</th>`).join('')}<th class="tot">Month</th><th class="tot">Share</th></tr></thead><tbody>${STAGES.map((s, i) => `<tr><td>${dot(s)}${s.name}</td>${wks.map(w => `<td>${one(s, at[s.id][w])}</td>`).join('')}<td class="tot">${total(s, byS[i])}</td><td class="tot">${s.id === 'post' || !tot.d ? '·' : pct(byS[i].d, tot.d) + '%'}</td></tr>`).join('')}`
@@ -622,7 +622,7 @@ root.addEventListener('change', onTick); pop.addEventListener('change', onTick);
 const openCard = (id, tpl, from) => { hidePop(true); if (tpl) openTplTask(id, { from }); else openTask(id, { from }); };
 root.addEventListener('click', e => {
   if (e.target.closest('.tick')) return;
-  const add = e.target.closest('.addc'); if (add) { const d = add.dataset, p = { week: Number(d.addW), stage: d.addS, month: d.addM }; if (d.addM === 'tpl') openTplTask(null, { preset: p, from: add }); else openTask(null, { preset: p, from: add }); return; }
+  const add = e.target.closest('.addc'); if (add) { const d = add.dataset, p = d.addD ? { day: d.addD } : { week: Number(d.addW), stage: d.addS, month: d.addM }; if (d.addM === 'tpl') openTplTask(null, { preset: p, from: add }); else openTask(null, { preset: p, from: add }); return; }
   if (e.target.closest('#buildTpl')) { buildTemplate(); return; }
   const el = e.target.closest('[data-id]'); if (el) openCard(el.dataset.id, el.dataset.tpl, el);
 });
@@ -635,7 +635,7 @@ function cardMenu(el, x, y) {
   const { id } = el.dataset, tpl = !!el.dataset.tpl, t = findTask(id, tpl); if (!t || !canWrite) return;
   const n = (tpl ? tplTasks() : allTasks()).filter(o => o.cid === t.cid).length; hidePop(true);
   const copy = n > 1 ? [{ v: 'all', l: `Duplicate all ${n} stages` }, { v: 'one', l: `Duplicate only ${stageOf(t.stage).short}` }] : [{ v: 'all', l: 'Duplicate' }];
-  openMenu(el, [...(!tpl && Notion.has(t.cid) ? [{ v: 'notion', l: 'Open in Notion' }] : []), ...copy, { v: 'del', l: 'Delete…', cls: 'del' }], { at: { x, y }, pick: v => v === 'notion' ? Notion.go(t.cid) : v === 'del' ? deleteTask(id, tpl, el.dataset.k === 'asset') : duplicateTask(id, tpl, v === 'one', el) });
+  openMenu(el, [...(!tpl && Notion.has(t.cid) ? [{ v: 'notion', l: 'Open in Notion' }] : []), ...copy, { v: 'del', l: 'Delete…', cls: 'del' }, ...Calendar.weekItems(el.closest('[data-mon]'))], { at: { x, y }, pick: v => v.startsWith('wk-') ? Calendar.pickWeek(v, el.closest('[data-mon]'), { x, y }) : v === 'notion' ? Notion.go(t.cid) : v === 'del' ? deleteTask(id, tpl, el.dataset.k === 'asset') : duplicateTask(id, tpl, v === 'one', el) });
 }
 [root, pop].forEach(n => n.addEventListener('contextmenu', e => {
   const el = e.target.closest('[data-id]'); if (!el || !canWrite) return; e.preventDefault();
@@ -657,8 +657,8 @@ root.addEventListener('pointerdown', e => {
   const touch = !mouse(e); let x0 = e.clientX, y0 = e.clientY, fly = null, moved = false, hold = 0, sp, home, x = x0, y = y0, lean = 0, still = 0, hot = null, pan = 0;
   /* What lies under the pointer. A message at the bottom does not get in the way, the bar at the top does. */
   const spot = () => { const all = document.elementsFromPoint(x, y); return all.some(n => n.closest('.bar')) ? null : all.find(n => n.matches('.drop') && root.contains(n)) || null; };
-  const fits = d => !d.dataset.s || d.dataset.s === src.stage;
-  const aim = () => { const d = spot(), ok = d && fits(d) && !(d.dataset.m === src.month && Number(d.dataset.w) === src.week) && !(tpl && Number(d.dataset.w) === src.week) ? d : null; if (ok !== hot) { if (hot) hot.classList.remove('hot'); if (ok) ok.classList.add('hot'); hot = ok; } };
+  const onCal = d => !!(d.dataset.on || d.dataset.loose), fits = d => !d.dataset.s || d.dataset.s === src.stage;
+  const aim = () => { const d = spot(), ok = d && fits(d) && (onCal(d) ? !Calendar.here(ids, d) : !(d.dataset.m === src.month && Number(d.dataset.w) === src.week)) && !(tpl && Number(d.dataset.w) === src.week) ? d : null; if (ok !== hot) { if (hot) hot.classList.remove('hot'); if (ok) ok.classList.add('hot'); hot = ok; } };
   /* Near an edge the page, or the wide table, scrolls along. The top edge is where the bar ends. */
   const roll = () => {
     const push = (v, max) => v < 70 ? (v - 70) / 6 : v > max - 70 ? (v - max + 70) / 6 : 0, w = root.querySelector('.mx-wrap'), top = Math.min(bar.getBoundingClientRect().bottom, bar.offsetHeight + 20) + 40, dy = y < top ? Math.max(-16, (y - top) / 6) : Math.max(0, push(y, innerHeight));
@@ -693,7 +693,7 @@ root.addEventListener('pointerdown', e => {
     if (d && !fits(d)) toast('Cards move between weeks, not between stages');
     let land = el; if (touch && !moved && ev && ev.type === 'pointerup' && el.dataset.id) cardMenu(el, x, y);
     if (d && to) {
-      if (tpl) moveTpl(src.id, Number(to.dataset.w)); else moveCards(ids, to.dataset.m, Number(to.dataset.w), !!head);
+      if (tpl) moveTpl(src.id, Number(to.dataset.w)); else if (onCal(to)) Calendar.drop(ids, to, !!head); else moveCards(ids, to.dataset.m, Number(to.dataset.w), !!head);
       const at = liveEl(ids); if (at) { land = head ? at.closest('.day') || at : at; land.classList.add('lifted'); }
     }
     const done = () => { cancelAnimationFrame(pan); land.classList.remove('lifted'); el.classList.remove('lifted'); fly.remove(); };
@@ -752,7 +752,7 @@ document.addEventListener('click', e => {
 });
 $('#prevBtn').onclick = () => { ui.month = addMonths(ui.month, -1); render(); };
 $('#nextBtn').onclick = () => { ui.month = addMonths(ui.month, 1); render(); };
-$('#todayBtn').onclick = () => { ui.month = nowWeek().ym; render(); };
+$('#todayBtn').onclick = () => { ui.month = nowWeek().ym; render(); if (ui.sub === 'cal') Calendar.toToday(); };
 $('#undoBtn').onclick = undo; $('#redoBtn').onclick = redo;
 $('#addBtn').onclick = e => { const from = e.currentTarget; if (ui.view === 'template') openTplTask(null, { from }); else openTask(null, { from }); };
 $('#fMonth').addEventListener('click', e => { if (e.target.closest('#mAll')) { ui.months = []; render(); } if (e.target.closest('#mPick')) openMonths(e.target); });
@@ -810,12 +810,12 @@ $('#aGo').onclick = async () => {
 
 /* ---------- settings ---------- */
 let sBrands = [];
-function openSettings(from) {
+function openSettings(from, where) {
   sBrands = clone(state.settings.brands); Notion.forget();
   $('#sDays').value = state.settings.workDays; $('#sLead').value = state.settings.assetLead; $('#sSub').value = state.settings.subtitle || '';
   $('#sSpec').innerHTML = SR.teamOptions(state.people, [], specialist()).map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
   fillMonths($('#cFrom'), ui.month); fillMonths($('#cTo'), addMonths(ui.month, 1));
-  brandRows(); $('#sSave').disabled = $('#copyBtn').disabled = !canWrite; openOv('#setOv', from); Notion.settings();
+  brandRows(); $('#sSave').disabled = $('#copyBtn').disabled = !canWrite; Look.show(where); openOv('#setOv', from); Notion.settings();
 }
 function brandRows() {
   $('#brandRows').innerHTML = sBrands.map((b, i) => `<div class="gr brow"><button class="logo-btn" data-logo="${i}" title="Upload a logo">${b.logo ? `<img src="${esc(b.logo)}" alt="Logo">` : 'Add logo'}</button><input class="plain" data-i="${i}" data-k="name" value="${esc(b.name)}" placeholder="Brand name" aria-label="Brand name"><input class="plain short" data-i="${i}" data-k="short" value="${esc(b.short)}" placeholder="Short" maxlength="8" aria-label="Short name">${b.logo ? `<button class="link rm-logo" data-rmlogo="${i}">Remove logo</button>` : ''}<button class="round x" data-rm="${i}" aria-label="Remove brand" title="Remove brand"></button></div>`).join('') + '<button class="gr act" id="addBrand">Add brand</button>';
@@ -912,4 +912,4 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && Da
 let seenDay = today();
 
 /* ================= start ================= */
-function boot() { if (!SB_URL.startsWith('http')) loadLocal(); render(); setSync(); initDb(); }
+function boot() { Look.start(); if (!SB_URL.startsWith('http')) loadLocal(); render(); setSync(); initDb(); }

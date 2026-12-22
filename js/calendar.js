@@ -1,0 +1,129 @@
+/* The calendar: weeks of days on a wide screen; on a phone what matters now, and a small month under Show more.
+   Rules come from js/calendar-rules.js, colours and icons from js/look.js, the dust over later weeks from js/dust.js;
+   everything a card can do comes from js/app.js. Loaded after it. */
+window.Calendar = (function () {
+  const CR = window.CalendarRules, phone = matchMedia('(max-width:700px)'), WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], view = document.querySelector('#viewRoot');
+  /* On a phone: is the month open, and which day of it. */
+  let more = false, chosen = '';
+  const inOrder = (a, b) => stageIdx(a.stage) - stageIdx(b.stage) || cardSort(a, b), colour = t => Look.of(itemType(t.item), t.stage);
+
+  /* ---------- cards ---------- */
+  /* The sign of the stage turns into the tick when you point at the card; with a finger both are there. */
+  const sign = (t, on) => `<span class="ct" title="${stageOf(t.stage).name}">${Look.icon(t.stage)}${tickHtml('stage', on, t.stage === 'shoot' ? 'Shot' : 'Done')}</span>`;
+  const attrs = t => `data-key="t:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="${t.stage}" data-c="${esc(t.cid)}" role="button" tabindex="0"`;
+  function card(t, o = { noDay: true }) {
+    const done = SR.stageDone(t), meta = metaTags(t, o), note = ui.card.note && t.note ? `<div class="tk-note">${esc(t.note)}</div>` : '';
+    return `<div class="tk ${colour(t)}${t.owner === 'outsource' && t.stage !== 'post' ? ' out' : ''}${doneCls(done)}" ${attrs(t)}><div class="tk-top">${sign(t, done)}${logoHtml(brandOf(t.brand))}<span class="tk-name"><span class="tx">${esc(nameOf(t))}</span></span><span class="cs">${stageOf(t.stage).short}</span></div>${meta ? `<div class="tk-meta">${meta}</div>` : ''}${note}</div>`;
+  }
+  /* Shoots of one day: one box. The day is in the calendar already, so its title says Shoot. */
+  function shoots(b) {
+    const f = b.all[0], days = Math.max(...b.all.map(x => x.days)), one = b.all.every(x => x.brand === f.brand), hid = b.all.length - b.members.length;
+    return `<div class="day${f.owner === 'outsource' ? ' out' : ''}" data-key="d:${b.key}" data-leave><div class="hd" data-day="${b.key}" title="Drag to move the whole shoot">${tickHtml('day', b.all.every(SR.isShot), 'All shot')}<span class="si">${Look.icon('shoot')}</span>${one ? logoHtml(brandOf(f.brand)) : ''}<b>Shoot</b>${daysTag({ ...f, days })}${hid ? `<span class="tg" title="Hidden by a filter">+${hid}</span>` : ''}${whoTag(f)}</div>`
+      + b.members.map((t, i) => `<div class="ditem ${colour(t)}${doneCls(SR.isShot(t))}" style="--n:${i}" ${attrs(t)}>${tickHtml('stage', SR.isShot(t), 'Shot')}${one ? '' : logoHtml(brandOf(t.brand))}<b><span class="tx">${esc(nameOf(t))}</span></b></div>`).join('') + '</div>';
+  }
+  const cards = (l, o) => SR.dayBoxes(l.slice().sort(inOrder), allTasks()).map(e => e.t ? card(e.t, o) : shoots(e)).join('');
+  const due = l => l.map(b => assetHtml(b, b.late ? 'Assets late' : 'Assets due')).join('');
+  const boxes = () => assets.boxes.map(b => ({ ...b, items: b.items.filter(i => visible(i.shoot, true)) })).filter(b => b.items.length);
+  const add = ds => canWrite ? `<button class="addc" data-add-d="${ds}" aria-label="Add a task on ${SR.dayLong(ds)}" title="Add a task on this day">+</button>` : '';
+  const numb = ds => ds.slice(8) === '01' && ds !== today() ? '1 ' + monthShort(ds.slice(0, 7)) : Number(ds.slice(8));
+
+  /* ---------- weeks of days ---------- */
+  const isCovered = row => Look.get().cover && CR.isLater(row, today()) && !ui.shown.includes(row.days[0]);
+  const span = row => dayMonth(row.days[0]) + ' to ' + dayMonth(row.days[6]);
+  /* n: how much lies under the dust. */
+  const cover = (row, n) => `${Dust.html}<button type="button" class="cov-b" data-cal="show" aria-label="Show ${span(row)}, ${n} task${n === 1 ? '' : 's'}"><span>Show W${row.w}<small>${n || 'No'} task${n === 1 ? '' : 's'}</small></span></button>`;
+  function loose(l, row) {
+    return `<div class="cl drop${l.length ? '' : ' none'}" data-key="cl:${row.days[0]}" data-loose="1" data-m="${row.ym}" data-w="${row.w}"><b>No day yet</b><div class="pl" style="--l:${CR.even(l.length, 6)};--m:${CR.even(l.length, 4)}">${l.sort(inOrder).map(t => card(t)).join('')}</div></div>`;
+  }
+  function weeks(list, ym) {
+    const all = boxes(), now = today();
+    return `<div class="cal" data-key="v:cal">${Sea.html(56, 56)}<div class="cal-h">${WD.map((d, i) => `<span${i > 4 ? ' class="we"' : ''}>${d}</span>`).join('')}</div>` + CR.rows(ym, Look.get().weeks, now).map(row => {
+      const { on, loose: free } = CR.place(list, row), hid = isCovered(row), n = free.length + row.days.reduce((s, d) => s + on[d].length, 0);
+      return `<section class="cw${hid ? ' cov' : ''}" data-key="cw:${row.days[0]}" data-mon="${row.days[0]}">` + row.days.map((ds, i) => `<div class="cd drop${ds.slice(0, 7) !== ym ? ' oth' : ''}${i > 4 ? ' we' : ''}${ds === now ? ' now' : ''}" data-key="cd:${ds}" data-on="${ds}" style="grid-column:${i + 1}"><div class="dn">${i ? '' : `<small>W${row.w}</small>`}<span${ds === now ? ' aria-label="Today"' : ''}>${numb(ds)}</span></div>`
+        + (hid ? '' : `${add(ds)}<div class="stack">${due(all.filter(b => b.due === ds))}${cards(on[ds])}</div>`) + '</div>').join('') + (hid ? cover(row, n) : loose(free, row)) + '</section>';
+    }).join('') + '</div>';
+  }
+
+  /* ---------- a phone ---------- */
+  function part(key, name, small, s, o = {}) {
+    const where = o.on ? `data-on="${o.on}"` : o.week ? `data-loose="1" data-m="${o.week.ym}" data-w="${o.week.w}"` : '', body = due(s.boxes) + (o.flat ? s.tasks.map(t => card(t, { late: o.late })).join('') : cards(s.tasks));
+    return `<section class="ag${where ? ' drop' : ''}${o.cls ? ' ' + o.cls : ''}" data-key="ag:${key}" ${where}><h3>${name}${small ? `<small>${small}</small>` : ''}</h3>${o.on ? add(o.on) : ''}<div class="stack">${body || '<p class="hint">Nothing planned</p>'}</div></section>`;
+  }
+  function mini(list, ym) {
+    const now = today(), rows = CR.rows(ym, Look.get().weeks, now), days = rows.flatMap(r => r.days), all = boxes(), k = SR.weekOf(chosen && days.includes(chosen) ? chosen : days.includes(now) ? now : days.find(d => d.slice(0, 7) === ym)), day = chosen && days.includes(chosen) ? chosen : days.includes(now) ? now : days.find(d => d.slice(0, 7) === ym);
+    const row = rows.find(r => r.days.includes(day)), at = CR.place(list, row), hid = isCovered(row);
+    return `<div class="mini" data-key="mini" data-leave>${WD.map((d, i) => `<span class="mh${i > 4 ? ' we' : ''}">${d[0]}</span>`).join('')}` + rows.map(r => {
+      const { on, loose: free } = CR.place(list, r), h = isCovered(r), n = free.length + r.days.reduce((s, d) => s + on[d].length, 0);
+      return `<section class="mw${h ? ' cov' : ''}" data-key="cw:${r.days[0]}" data-mon="${r.days[0]}">` + r.days.map(ds => { const l = on[ds].slice().sort(inOrder), a = all.filter(b => b.due === ds).length; return `<button type="button" class="md drop${ds.slice(0, 7) !== ym ? ' oth' : ''}${ds === now ? ' now' : ''}${ds === day ? ' on' : ''}" data-key="cd:${ds}" data-on="${ds}" data-cal="day" aria-label="${SR.dayLong(ds)}, ${l.length} task${l.length === 1 ? '' : 's'}" aria-pressed="${ds === day}"><b>${Number(ds.slice(8))}</b><i>${h ? '' : l.slice(0, 4).map(t => `<u class="${colour(t)}"></u>`).join('') + (a ? '<u class="as"></u>' : '')}</i></button>`; }).join('') + (h ? cover(r, n) : '') + '</section>';
+    }).join('') + '</div>' + (hid ? '' : part('day:' + day, SR.dayLong(day), '', { tasks: at.on[day], boxes: all.filter(b => b.due === day) }, { on: day }) + (at.loose.length ? part('free:' + row.days[0], 'No day yet', `W${row.w} · ${span(row)}`, { tasks: at.loose, boxes: [] }, { week: k, flat: true }) : ''));
+  }
+  function list(pool, ym) {
+    const now = ym === NOW.ym, s = CR.soon(pool, boxes(), today()), any = x => x.tasks.length + x.boxes.length, open = more || !now;
+    return `<div class="agl" data-key="v:agenda">${Sea.html(48, 96)}` + (now ? (any(s.late) ? part('late', 'Late', any(s.late), s.late, { flat: true, late: true, cls: 'late' }) : '') + part('today', 'Today', SR.dayLong(s.today.date), s.today, { on: s.today.date, cls: 'now' }) + part('tomorrow', 'Tomorrow', SR.dayLong(s.tomorrow.date), s.tomorrow, { on: s.tomorrow.date })
+      + (any(s.week) ? part('week', 'This week', '', s.week, { week: s.week, flat: true }) : '') + `<button type="button" class="btn sm" data-key="more" data-cal="more" aria-expanded="${open}">${open ? 'Show less' : 'Show more'}</button>` : '') + (open ? mini(pool, ym) : '') + '</div>';
+  }
+  const html = (pool, ym) => phone.matches ? list(pool, ym) : weeks(pool, ym);
+  const hint = () => phone.matches ? 'Tap a card to open it, hold it to drag.' : 'Drag a card to a day to plan it. What has no day yet waits at the top of its week.';
+
+  /* ---------- dropping ---------- */
+  const planAt = (ids, d) => d.on ? CR.planDay(ids, d.on, allTasks()) : CR.planLoose(ids, d.m, Number(d.w), allTasks());
+  /* Nothing would change there. */
+  const here = (ids, el) => !planAt(ids, el.dataset).writes.length;
+  function drop(ids, el, whole) {
+    const d = el.dataset, list = ids.map(id => state.tasks[id]).filter(Boolean), p = planAt(ids, d); if (!p.writes.length) return;
+    const t = p.writes.find(x => ids.includes(x.id)), day = CR.dayOf(t), name = labelOf(list), sec = el.closest('.cov'); if (sec) show(sec);
+    commit((day ? 'Plan ' : 'Move ') + name, p.writes, [], [...ids.map(id => 't:' + id), ...(whole ? ['d:' + SR.dayKey(t)] : [])]);
+    toast((day ? `${name} ${t.stage === 'post' ? 'is posted on' : 'is on'} ${SR.dayLong(day)}` : `${name} is in ${weekName(t.month, t.week)}${d.on ? '. Pre-production has no day' : ', without a day'}`) + (p.daysCleared ? ' · Fill in the days again' : ''), p.daysCleared || !day ? 4200 : 2400);
+  }
+
+  /* ---------- covering and showing a week ---------- */
+  const SPRING = 'cubic-bezier(.32,1.12,.4,1)', layer = () => view.querySelector('.cal,.mini'), secOf = mon => view.querySelector(`[data-mon="${mon}"]`);
+  const keepShown = l => { ui.shown = [...new Set(l)].filter(d => d > today()); saveUi(); };
+  const size = (sec, was) => { const h = sec.offsetHeight; if (Math.abs(h - was) > 1 && !Motion.calm()) sec.animate([{ height: was + 'px' }, { height: h + 'px' }], { duration: 560, easing: SPRING }); };
+  /* A card that comes up under a resting pointer opens no preview: only a pointer that moves asks for one. */
+  let still = null;
+  view.addEventListener('pointerover', e => { if (still) e.stopPropagation(); }, true);
+  view.addEventListener('pointermove', e => { if (!still || Math.hypot(e.clientX - still.x, e.clientY - still.y) < 6) return; still = null; e.target.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: e.pointerType, clientX: e.clientX, clientY: e.clientY })); }, true);
+  /* The dust scatters from the pointer, and the cards come up behind it as it runs outwards. */
+  function show(sec, e) {
+    const mon = sec.dataset.mon, was = sec.offsetHeight, d = sec.querySelector(':scope>.dust'), r = sec.getBoundingClientRect(), x = e && e.clientX ? e.clientX : r.left + r.width / 2, y = e && e.clientY ? e.clientY : r.top + r.height / 2;
+    still = { x, y }; if (d) Dust.scatter(d, layer(), e && e.clientX ? e : null); keepShown([...ui.shown, mon]); render(); size(sec, was); if (Motion.calm()) return;
+    sec.querySelectorAll('.tk,.day,.abox,.cl>b,.md i').forEach(n => { const b = n.getBoundingClientRect(); n.animate([{ opacity: 0, filter: 'blur(9px)', scale: .94 }, { opacity: 1, filter: 'blur(0)', scale: 1 }], { duration: 460, delay: 90 + Math.hypot(b.left + b.width / 2 - x, b.top + b.height / 2 - y) / 1.7, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'backwards' }); });
+  }
+  /* The dust flies in while what was there fades below it. */
+  function hide(mons, p) {
+    const was = mons.map(m => { const sec = secOf(m), g = document.createElement('div'); if (!sec || sec.classList.contains('cov')) return null; g._leaving = true; g.className = 'gho'; g.innerHTML = sec.innerHTML; g.style.gridTemplateRows = getComputedStyle(sec).gridTemplateRows; g.querySelectorAll('.dn').forEach(n => { n.style.visibility = 'hidden'; }); return { sec, g, h: sec.offsetHeight }; }).filter(Boolean);
+    keepShown(ui.shown.filter(d => !mons.includes(d))); render();
+    was.forEach(({ sec, g, h }) => {
+      size(sec, h); const d = sec.querySelector(':scope>.dust'); if (!d || Motion.calm()) return;
+      const r = d.getBoundingClientRect(); Dust.gather(d, { x: p ? p.x - r.left : r.width / 2, y: Math.max(0, Math.min(d.offsetHeight, p ? p.y - r.top : d.offsetHeight / 2)) });
+      if (sec.matches('.cw')) { sec.append(g); g.animate([{ opacity: 1, filter: 'blur(0)' }, { opacity: 0, filter: 'blur(10px)' }], { duration: 300, easing: 'ease-out', fill: 'forwards' }).onfinish = () => g.remove(); }
+    });
+  }
+  /* What a right-click offers for a week: also at the end of a card's own menu. */
+  function weekItems(sec) {
+    if (!sec || !Look.get().cover || !(sec.dataset.mon > today())) return [];
+    if (sec.classList.contains('cov')) return [{ v: 'wk-show', l: 'Show this week' }, { v: 'wk-showall', l: 'Show all weeks' }];
+    return [{ v: 'wk-hide', l: 'Cover this week', cls: 'sep' }, ...(ui.shown.length > 1 ? [{ v: 'wk-hideall', l: 'Cover all later weeks' }] : [])];
+  }
+  function pickWeek(v, sec, p) {
+    const all = [...view.querySelectorAll('[data-mon]')].filter(s => s.dataset.mon > today());
+    if (v === 'wk-show') show(sec, { clientX: p.x, clientY: p.y }); else if (v === 'wk-showall') all.filter(s => s.classList.contains('cov')).forEach(s => show(s)); else if (v === 'wk-hide') hide([sec.dataset.mon], p); else if (v === 'wk-hideall') hide(all.map(s => s.dataset.mon), p);
+  }
+  function weekMenu(sec, x, y) { const l = weekItems(sec).map(i => ({ ...i, cls: '' })); if (l.length) { hidePop(true); openMenu(sec, l, { at: { x, y }, pick: v => pickWeek(v, sec, { x, y }) }); } return l.length > 0; }
+
+  view.addEventListener('click', e => {
+    const b = e.target.closest('[data-cal]'); if (!b) return; const w = b.dataset.cal;
+    if (w === 'show') show(b.closest('[data-mon]'), e); if (w === 'more') { more = !more; chosen = ''; render(true); } if (w === 'day') { chosen = b.dataset.on; render(); }
+  });
+  view.addEventListener('contextmenu', e => { const sec = e.target.closest('[data-mon]'); if (!sec || e.target.closest('[data-id]') || e.pointerType === 'touch') return; const b = sec.getBoundingClientRect(); if (weekMenu(sec, e.clientX || b.left + 20, e.clientY || b.top + 20)) e.preventDefault(); });
+  /* A finger holds the week instead. */
+  view.addEventListener('pointerdown', e => {
+    const sec = e.pointerType === 'touch' && !e.target.closest('[data-id]') && e.target.closest('[data-mon]'); if (!sec) return; const { clientX: x, clientY: y } = e;
+    const t = setTimeout(() => { off(); if (weekMenu(sec, x, y)) { const eat = c => { c.stopPropagation(); c.preventDefault(); }; addEventListener('click', eat, true); setTimeout(() => removeEventListener('click', eat, true), 700); } }, 450), move = m => { if (Math.hypot(m.clientX - x, m.clientY - y) > 8) off(); };
+    const off = () => { clearTimeout(t); removeEventListener('pointermove', move); removeEventListener('pointerup', off); removeEventListener('pointercancel', off); }; addEventListener('pointermove', move); addEventListener('pointerup', off); addEventListener('pointercancel', off);
+  });
+  phone.addEventListener('change', () => render());
+  const toToday = () => { const n = view.querySelector('.cd.now,.ag.now'); if (n) n.scrollIntoView({ block: phone.matches ? 'start' : 'center', behavior: Motion.calm() ? 'auto' : 'smooth' }); };
+  return { html, hint, here, drop, toToday, weekItems, pickWeek };
+})();

@@ -18,10 +18,16 @@
   <div class="gate-box">
     <img src="apple-touch-icon.png" width="64" height="64" alt="">
     <h1>Social Media Production Schedule</h1>
-    <p>Sign in with the Google account that is on the access list.</p>
+    <p id="gIntro">Sign in with the Google account that is on the access list.</p>
     <button class="btn ink wide" id="gGoogle"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.5l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.5 13.3l7.9 6.1C12.3 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.4 28.6c-.5-1.5-.8-3-.8-4.6s.3-3.1.8-4.6l-7.9-6.1C.9 16.5 0 20.1 0 24s.9 7.5 2.5 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.3 0 11.7-2.1 15.6-5.7l-7.5-5.8c-2.1 1.4-4.8 2.3-8.1 2.3-6.3 0-11.7-4.1-13.6-9.9l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>Continue with Google</button>
     <div class="msg" id="gMsg" role="status"></div>
-    <details><summary>No Google? Use an email link instead</summary>
+    <details id="gCode"><summary>Use a code from your computer</summary>
+      <p>On your computer, open Schedule, press the round button at the top right, then Phone reminders.</p>
+      <input class="field" type="email" id="gCodeMail" placeholder="Email" autocomplete="email" aria-label="Email">
+      <input class="field" id="gCodeNum" placeholder="Code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" aria-label="Code">
+      <button class="btn ink wide" id="gCodeGo">Sign in</button>
+    </details>
+    <details id="gLink"><summary>No Google? Use an email link instead</summary>
       <input class="field" type="email" id="gEmail" placeholder="name@company.com" autocomplete="email" aria-label="Email">
       <button class="btn wide" id="gSend">Send login link</button>
     </details>
@@ -30,6 +36,7 @@
 
 <div class="page" id="page">
   <div class="nbar" id="nBar" role="status" hidden></div>
+  <div class="nbar" id="rBar" hidden></div>
   <header class="top">
     <div class="ttl"><h1>Social Media Production Schedule</h1><p class="sub-t" id="subtitle"></p></div>
     <div class="seg" id="viewSeg" role="group" aria-label="View"></div>
@@ -71,7 +78,10 @@
 
 <div class="ov" id="setOv"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="setTitle" tabindex="-1">
   <header class="sh-h"><h3 id="setTitle">Settings</h3><button class="round x" data-close aria-label="Close"></button></header>
+  <div class="set-t"><div class="seg" id="setTabs" role="group" aria-label="Whose settings"><i class="thumb" data-live></i><button type="button" data-tab="mine">My view</button><button type="button" data-tab="all">Everyone</button></div></div>
   <div class="sh-b">
+    <div id="setMine"></div>
+    <div id="setAll" hidden>
     <h4 class="gh">Brands</h4>
     <div class="grp" id="brandRows"></div>
     <h4 class="gh">Schedule</h4>
@@ -96,8 +106,10 @@
       <button class="gr act" id="copyBtn">Copy month</button>
     </div>
     <p class="gf">Copies every task of one month into another, including changes you made that month. To start a month clean from the rules, use Generate a month in the Template tab.</p>
+    </div>
   </div>
-  <footer class="sh-f"><span class="sp"></span><button class="btn" data-close>Cancel</button><button class="btn ink" id="sSave">Save</button></footer>
+  <footer class="sh-f" id="setFootMine"><span class="sp"></span><button class="btn ink" data-close>Done</button></footer>
+  <footer class="sh-f" id="setFootAll" hidden><span class="sp"></span><button class="btn" data-close>Cancel</button><button class="btn ink" id="sSave">Save</button></footer>
 </div></div>
 
 <div class="ov" id="weeksOv"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="weeksTitle" tabindex="-1">
@@ -117,6 +129,11 @@
     <div id="monthsGrid"></div>
   </div>
   <footer class="sh-f"><span class="sp"></span><button class="btn" data-close>Cancel</button><button class="btn ink" id="mApply">Apply</button></footer>
+</div></div>
+
+<div class="ov" id="remOv"><div class="sheet small" role="dialog" aria-modal="true" aria-labelledby="remTitle" tabindex="-1">
+  <header class="sh-h"><h3 id="remTitle">Phone reminders</h3><button class="round x" data-close aria-label="Close"></button></header>
+  <div class="sh-b" id="remBody"></div>
 </div></div>
 
 <div class="ov" id="fieldsOv"><div class="sheet small" role="dialog" aria-modal="true" aria-labelledby="fieldsTitle" tabindex="-1">
@@ -165,10 +182,16 @@
 <script src="js/schedule-rules.js?v=1"></script>
 <script src="js/motion.js?v=1"></script>
 <script src="js/sea.js?v=1"></script>
+<script src="js/look-rules.js?v=1"></script>
+<script src="js/look.js?v=1"></script>
+<script src="js/dust.js?v=1"></script>
 <script src="js/app.js?v=1"></script>
 <script src="js/top.js?v=1"></script>
 <script src="js/editor.js?v=1"></script>
 <script src="js/notion.js?v=1"></script>
+<script src="js/calendar-rules.js?v=1"></script>
+<script src="js/calendar.js?v=1"></script>
+<script src="js/reminders.js?v=1"></script>
 <script>boot()</script>
 </body>
 </html>

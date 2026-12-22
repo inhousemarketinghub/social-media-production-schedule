@@ -1,17 +1,25 @@
 /* The calendar's rules: which days a month shows, which day a card stands on, what dropping it somewhere has to write,
-   and the list a phone shows instead of a grid. Pure functions on top of js/schedule-rules.js, so Node can test them.
+   and what a phone lists first. Pure functions on top of js/schedule-rules.js, so Node can test them.
    In the page this is window.CalendarRules (CR in js/calendar.js). */
 (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./schedule-rules.js')); else root.CalendarRules = make(root.ScheduleRules); })(globalThis, function (SR) {
   const { addDays, weekOf, weekStart } = SR;
-  /* How far the list on a phone looks ahead, at least. */
-  const AHEAD = 14;
 
   /* The weeks a month touches, Monday first. ym and w: which week of the schedule a row is. */
   function grid(ym) {
     const last = addDays(ym + '-28', 10).slice(0, 7), out = [];
-    for (let d = weekStart(weekOf(ym + '-01').ym, weekOf(ym + '-01').w); d.slice(0, 7) <= ym; d = addDays(d, 7)) { const mon = d; out.push({ ...weekOf(mon), days: Array.from({ length: 7 }, (_, i) => addDays(mon, i)) }); }
+    for (let d = weekStart(weekOf(ym + '-01').ym, weekOf(ym + '-01').w); d.slice(0, 7) <= ym; d = addDays(d, 7)) out.push(row(d));
     return out.filter(r => r.days[0].slice(0, 7) !== last);
   }
+  const row = mon => ({ ...weekOf(mon), days: Array.from({ length: 7 }, (_, i) => addDays(mon, i)) });
+  /* n weeks from this week on, or from the first week of another month. 0: the whole month. */
+  function rows(ym, n, today) {
+    const all = grid(ym), now = weekOf(today); if (!n) return all;
+    const mon = now.ym === ym ? weekStart(now.ym, now.w) : all[0].days[0]; return Array.from({ length: n }, (_, i) => row(addDays(mon, 7 * i)));
+  }
+  /* A week that has not begun. */
+  const isLater = (r, today) => r.days[0] > today;
+  /* How many go in a line, so the lines come out even: 10 with room for 6 is 5 and 5. A few keep the width of four. */
+  const even = (n, max) => Math.max(Math.min(4, max), Math.ceil(n / Math.ceil(n / max)) || 1);
   const dayOf = t => (t.stage === 'post' ? t.date : t.workDate) || '';
   /* One row: what has a day stands on it, the rest is loose in its week. */
   function place(list, row) {
@@ -40,26 +48,13 @@
   /* The last day it can still be done in time. */
   const until = t => dayOf(t) || addDays(weekStart(t.month, t.week), 6);
   const isLate = (t, today) => !SR.stageDone(t) && until(t) < today;
-  /* list: the tasks a filter lets through, boxes: the assets that are due. Returns sections of { kind, date | ym w, tasks, boxes }:
-     late (only in the month it is now), day, and week for what has no day yet. earlier: the days before today, for a button. */
-  function agenda(list, boxes, { ym, today }) {
-    const isNow = weekOf(today).ym === ym, rows = grid(ym), first = rows[0].days[0], end = rows[rows.length - 1].days[6];
-    const last = isNow && addDays(today, AHEAD) > end ? addDays(today, AHEAD) : end, late = isNow ? list.filter(t => isLate(t, today)).sort((a, b) => until(a).localeCompare(until(b))) : [];
-    const lateBox = isNow ? boxes.filter(b => b.due < today) : [], rest = list.filter(t => !late.includes(t)), restBox = boxes.filter(b => !lateBox.includes(b)), out = [], earlier = [];
-    if (late.length || lateBox.length) out.push({ kind: 'late', tasks: late, boxes: lateBox });
-    for (let mon = first; mon <= last; mon = addDays(mon, 7)) {
-      const k = weekOf(mon), loose = rest.filter(t => !dayOf(t) && t.month === k.ym && t.week === k.w), thisWeek = isNow && today >= mon && today <= addDays(mon, 6);
-      const week = loose.length ? [{ kind: 'week', ym: k.ym, w: k.w, tasks: loose, boxes: [] }] : [];
-      if (!thisWeek) (isNow && addDays(mon, 6) < today ? earlier : out).push(...week);
-      for (let i = 0; i < 7; i++) {
-        const d = addDays(mon, i); if (d > last) break;
-        const tasks = rest.filter(t => dayOf(t) === d), due = restBox.filter(b => b.due === d), isToday = isNow && d === today;
-        if (tasks.length || due.length || isToday) (isNow && d < today ? earlier : out).push({ kind: 'day', date: d, tasks, boxes: due });
-        if (isToday) out.push(...week);
-      }
-    }
-    return { list: out, earlier };
+  /* What matters now: late, today, tomorrow, and what is left of this week. list: the tasks a filter lets through, boxes: the assets that are due. */
+  function soon(list, boxes, today) {
+    const { ym, w } = weekOf(today), next = addDays(today, 1), end = addDays(weekStart(ym, w), 6), late = list.filter(t => isLate(t, today)).sort((a, b) => until(a).localeCompare(until(b))), rest = list.filter(t => !late.includes(t));
+    const on = d => ({ tasks: rest.filter(t => dayOf(t) === d), boxes: boxes.filter(b => b.due === d) }), left = t => dayOf(t) ? dayOf(t) > next && dayOf(t) <= end : t.month === ym && t.week === w;
+    return { late: { tasks: late, boxes: boxes.filter(b => b.due < today) }, today: { date: today, ...on(today) }, tomorrow: { date: next, ...on(next) },
+      week: { ym, w, tasks: rest.filter(left).sort((a, b) => (dayOf(a) || '9').localeCompare(dayOf(b) || '9')), boxes: boxes.filter(b => b.due > next && b.due <= end) } };
   }
 
-  return { AHEAD, grid, dayOf, place, planDay, planLoose, isLate, until, agenda };
+  return { grid, rows, isLater, even, dayOf, place, planDay, planLoose, isLate, until, soon };
 });

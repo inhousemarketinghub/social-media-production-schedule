@@ -23,9 +23,9 @@ const infoOf = (t, tpl) => tpl ? { item: t.item, brand: t.brand, cycleRel: t.cyc
 function openTask(id, o = {}) {
   const t = id && state.tasks[id]; if (id && !t) return;
   if (t) { startEditor({ cid: t.cid, cur: t.id, info: infoOf(t), rows: [t, ...siblings(t)] }, o.from); return; }
-  const p = { ...filterPreset(), ...o.preset }, type = typeFor(p), month = p.month || ui.month, stage = p.stage || FIRST_STAGE[type];
-  const row = SR.newRow(stage, { id: uid(), month, week: p.week || (month === NOW.ym ? NOW.w : 1), owner: stage === 'post' ? 'personal' : p.owner || 'personal' });
-  startEditor({ isNew: true, fixed: !!p.stage, info: { item: TYPES.find(x => x[0] === type)[1], brand: firstBrand(p), title: '', cycle: p.cycle || month, date: '' }, rows: [row] }, o.from);
+  const p = { ...filterPreset(), ...o.preset }, type = typeFor(p), at = p.day ? SR.weekOf(p.day) : null, month = at ? at.ym : p.month || ui.month, stage = p.stage || FIRST_STAGE[type];
+  const row = SR.newRow(stage, { id: uid(), month, week: at ? at.w : p.week || (month === NOW.ym ? NOW.w : 1), workDate: p.day && SR.WORK_DAY_STAGES.includes(stage) ? p.day : '', owner: stage === 'post' ? 'personal' : p.owner || 'personal' });
+  startEditor({ isNew: true, fixed: !!p.stage, info: { item: TYPES.find(x => x[0] === type)[1], brand: firstBrand(p), title: '', cycle: p.cycle || month, date: p.day && stage === 'post' ? p.day : '' }, rows: [row] }, o.from);
 }
 function openTplTask(id, o = {}) {
   const all = tplTasks(), t = id && all.find(x => x.id === id); if (id && !t) return;
@@ -111,12 +111,12 @@ function tabsHtml() {
   const can = canWrite && (!ed.tpl || (ed.info.brand && ed.info.brand !== 'all'));
   return `<div class="stabs" data-key="tabs" role="group" aria-label="Stages">${STAGES.map(s => {
     const l = ed.rows.filter(r => r.stage === s.id);
-    return l.map(r => `<button type="button" data-key="tab:${esc(r.id)}" data-row="${esc(r.id)}" class="${r.id === ed.cur ? 'on' : ''}" aria-pressed="${r.id === ed.cur}">${!ed.tpl && SR.stageDone(r) ? ICON.check : ''}${s.short}</button>`).join('') || (can && SR.stagesFor(ed.type).includes(s.id) ? `<button type="button" class="add" data-key="add:${s.id}" data-addst="${s.id}" aria-label="Add ${s.name}">+ ${s.short}</button>` : '');
+    return l.map(r => `<button type="button" data-key="tab:${esc(r.id)}" data-row="${esc(r.id)}" class="${r.id === ed.cur ? 'on' : ''}${!ed.tpl && SR.stageDone(r) ? ' ok' : ''}" aria-pressed="${r.id === ed.cur}"><i>${!ed.tpl && SR.stageDone(r) ? ICON.check : Look.icon(s.id)}</i>${s.short}</button>`).join('') || (can && SR.stagesFor(ed.type).includes(s.id) ? `<button type="button" class="add" data-key="add:${s.id}" data-addst="${s.id}" aria-label="Add ${s.name}" title="Add ${s.name}"><i>+</i>${s.short}</button>` : '');
   }).join('')}</div>`;
 }
 function whoHtml(r) {
   const keys = SR.whoKeys(r, specialist());
-  return (keys.map(k => `<span class="chip${k === specialist() ? ' me' : ''}"><span>${esc(personName(k))}</span><button type="button" data-e="unwho" data-v="${esc(k)}" aria-label="Remove ${esc(personName(k))}">×</button></span>`).join('') || `<span class="chip tbd"><span>${SR.UNASSIGNED}</span></span>`) + '<button type="button" class="addb" data-e="who">+ Add</button>';
+  return (keys.map(k => `<span class="chip${k === specialist() ? ' self' : ''}"><span>${esc(personName(k))}</span><button type="button" data-e="unwho" data-v="${esc(k)}" aria-label="Remove ${esc(personName(k))}">×</button></span>`).join('') || `<span class="chip tbd"><span>${SR.UNASSIGNED}</span></span>`) + '<button type="button" class="addb" data-e="who">+ Add</button>';
 }
 /* Someone without a Notion account: a line for the name, which may stay empty. */
 const othersHtml = r => r.people.map((k, n) => k.startsWith(SR.OTHER) ? line('r:oth' + n, 'Others', `<input class="plain" id="eOth${n}" data-r="oth" data-n="${n}" value="${esc(k.slice(SR.OTHER.length))}" placeholder="Name (optional)" maxlength="${SR.MAX_NAME}" autocomplete="off">`, 'eOth' + n) : '').join('');
