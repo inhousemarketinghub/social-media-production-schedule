@@ -880,8 +880,8 @@ function cardHtml(t,o){
   const cb=o.check?`<input type="checkbox" data-done="${t.id}" ${half} title="${tickTip}" ${t.done?'checked':''} ${canWrite?'':'disabled'} aria-label="${tickTip}">`:'';
   const hcb=!o.check&&!o.tpl&&canWrite?`<label class="htick" draggable="false" title="${tickTip}"><input type="checkbox" data-done="${t.id}" ${half} ${t.done?'checked':''} aria-label="${tickTip}"></label>`:'';
   const F=ui.fields;
-  /* A shoot-together card (still to shoot) stands for every member: their days add up. */
-  const ms=o.members||null;const days=ms?ms.reduce((a,x)=>a+(Number(x.days)||0),0):t.days;
+  /* A shoot-together card (still to shoot) stands for every member of the shoot, also ones a filter hides: their days add up. */
+  const ms=o.members?(o.all||o.members):null;const days=ms?ms.reduce((a,x)=>a+(Number(x.days)||0),0):t.days;
   const tags=(s==='s'?'<span class="tg ap">Shot · asset pending</span>':'')+(o.tpl&&F.mo?relTag(t):'')+(!o.tpl&&F.wd&&t.workDate?`<span class="tg wd">${SR.workDayLabel(t.workDate)}</span>`:'')+(F.days&&t.owner!=='outsource'&&days>0?`<span class="tg d">${days}d</span>`:'')+(!o.tpl&&F.who&&t.owner==='outsource'&&t.assignee?`<span class="tg who">${esc(t.assignee)}</span>`:'');
   const mo=!o.tpl&&F.mo&&t.cycle?' · '+esc(monthShort(t.cycle)):'';
   const hasTitle=F.title&&t.title;
@@ -1124,7 +1124,7 @@ function renderWeekCards(specs,pool,allPool,cap,o){
       const l=list.filter(t=>t.stage===st.id).sort((a,b)=>((a.done|0)-(b.done|0))||wdCmp(a,b)||dateCmp(a,b)||itemSort(a.item,b.item)||a.brand.localeCompare(b.brand));
       if(!l.length)return;any=true;
       const d=l.filter(t=>t.owner==='personal'&&st.id!=='post').reduce((s,t)=>s+(Number(t.days)||0),0);
-      h+=`<div class="st"><h5>${ICON[st.id]}${esc(st.short)}<span class="dd">${d>0?d+'d':st.id==='post'?l.length+' to post':''}</span></h5>${SR.collapse(l).map(e=>cardHtml(e.t,{tpl:!o.real,check:o.real,drag:true,members:e.members})).join('')}</div>`;
+      h+=`<div class="st"><h5>${ICON[st.id]}${esc(st.short)}<span class="dd">${d>0?d+'d':st.id==='post'?l.length+' to post':''}</span></h5>${SR.collapse(l,o.real?allTasks():null).map(e=>cardHtml(e.t,{tpl:!o.real,check:o.real,drag:true,members:e.members,all:e.all})).join('')}</div>`;
     });
     if(!any)h+='<div class="none">Nothing this week</div>';
     h+='</div>';
@@ -1149,7 +1149,7 @@ function renderMatrix(rows,pool,o){
     STAGES.forEach(s=>{
       const list=pool.filter(t=>t.month===r.m&&t.week===r.w&&t.stage===s.id).sort((a,b)=>wdCmp(a,b)||dateCmp(a,b)||itemSort(a.item,b.item)||a.brand.localeCompare(b.brand));
       const d=s.id==='post'?0:list.filter(t=>t.owner==='personal').reduce((x,t)=>x+(Number(t.days)||0),0);
-      h+=`<td class="drop" data-m="${r.m}" data-w="${r.w}" data-s="${s.id}">${canWrite?`<button class="addc" data-add-m="${r.m}" data-add-w="${r.w}" data-add-s="${s.id}" title="Add a task here">+</button>`:''}${d>0?`<div class="dsum"><b>${d}</b> day(s)</div>`:''}<div class="stack">${SR.collapse(list).map(e=>cardHtml(e.t,{tpl:!o.real,drag:true,members:e.members})).join('')}</div></td>`;
+      h+=`<td class="drop" data-m="${r.m}" data-w="${r.w}" data-s="${s.id}">${canWrite?`<button class="addc" data-add-m="${r.m}" data-add-w="${r.w}" data-add-s="${s.id}" title="Add a task here">+</button>`:''}${d>0?`<div class="dsum"><b>${d}</b> day(s)</div>`:''}<div class="stack">${SR.collapse(list,o.real?allTasks():null).map(e=>cardHtml(e.t,{tpl:!o.real,drag:true,members:e.members,all:e.all})).join('')}</div></td>`;
     });
     h+='</tr>';
   });
@@ -1384,12 +1384,15 @@ $('#tCancel').onclick=closeTask;
 /* A posting date never changes the batch month (Posting cycle). On a Posting task it sets the week. */
 function dateToWeek(){const ds=$('#tDate').value;if(tplMode||!ds)return;if($('#tStage').value==='post'){const r=weekOfDate(new Date(ds+'T00:00:00'));$('#tMonth').value=r.ym;fillWeekOptions();$('#tWeek').value=r.w}}
 $('#tDate').onchange=dateToWeek;
-/* More than the weekly capacity of self days means overtime. Ask before saving. */
-async function otCheck(t,pool){
+/* More than the weekly capacity of self days means overtime. Ask before saving.
+   mates: the other shoots of its shoot-together group, which land in the same week. */
+async function otCheck(t,pool,mates=[]){
   if(t.owner!=='personal'||t.stage==='post'||!(t.days>0))return t.days;
-  const cap=capDays();const others=pool.filter(x=>x.id!==t.id&&x.month===t.month&&x.week===t.week&&x.owner==='personal'&&x.stage!=='post').reduce((a,x)=>a+(Number(x.days)||0),0);
-  if(others+t.days<=cap)return t.days;
-  const r=await ask('OMG! Are you willing to OT?😍',`This week already has ${others} self day(s). Adding ${t.days} makes ${others+t.days}, over the ${cap}-day capacity.`,[{label:"No...It's a prank...haha😅",value:'no'},{label:'Yes! I love my job🥲',value:'yes',cls:'ink'}]);
+  const skip=new Set([t.id,...mates.map(m=>m.id)]);
+  const cap=capDays();const others=pool.filter(x=>!skip.has(x.id)&&x.month===t.month&&x.week===t.week&&x.owner==='personal'&&x.stage!=='post').reduce((a,x)=>a+(Number(x.days)||0),0);
+  const add=t.days+mates.reduce((a,m)=>a+(Number(m.days)||0),0);
+  if(others+add<=cap)return t.days;
+  const r=await ask('OMG! Are you willing to OT?😍',`This week already has ${others} self day(s). Adding ${add} makes ${others+add}, over the ${cap}-day capacity.`,[{label:"No...It's a prank...haha😅",value:'no'},{label:'Yes! I love my job🥲',value:'yes',cls:'ink'}]);
   if(r==='yes')return t.days;
   $('#tDays').value=editing.days||'';toast('Est. days put back to '+(editing.days||0));$('#tDays').focus();return null;
 }
@@ -1398,7 +1401,9 @@ async function saveAllBrands(t){
   const brands=state.settings.brands;if(!brands.length){toast('Add a brand in Settings first');return}
   const each=halfRound(t.days/brands.length);const ops=[],writes=[];
   if(state.tasks[t.id])ops.push({kind:'task',id:t.id,prev:clone(state.tasks[t.id])});
-  brands.forEach(b=>{const c={...t,id:uid(),cid:cidOf(),brand:b.id,days:each};ops.push({kind:'task',id:c.id,prev:null});writes.push(c)});
+  /* The per-brand copies are new contents: they join no shoot-together group, and the original leaves its group. */
+  brands.forEach(b=>{const c={...t,id:uid(),cid:cidOf(),brand:b.id,days:each,shootGroup:''};ops.push({kind:'task',id:c.id,prev:null});writes.push(c)});
+  if(state.tasks[t.id])SR.leaveOnDelete([t.id],allTasks()).forEach(x=>{ops.push({kind:'task',id:x.id,prev:clone(state.tasks[x.id])});writes.push(x)});
   pushUndo('add '+t.item+' for all brands',ops);
   if(state.tasks[t.id])removeTask(t.id,{noUndo:true});
   writes.forEach(w=>persistTask(w,{noUndo:true}));
@@ -1427,7 +1432,7 @@ $('#tSave').onclick=async()=>{
   {const s=stState(t);const o=state.tasks[t.id];const from=o&&o.stage===t.stage?{done:!!o.done,shot:!!o.shot,doneAt:o.doneAt||'',shotAt:o.shotAt||''}:NO_STAMPS;
     Object.assign(t,withState({...t,...from},s));if(t.stage!=='shoot'){delete t.shot;delete t.shotAt}}
   if(t.owner==='outsource')t.days=0;
-  t.days=await otCheck(t,allTasks());if(t.days===null)return;
+  t.days=await otCheck(t,allTasks(),t.stage==='shoot'?[...groupSel].map(id=>state.tasks[id]).filter(Boolean):[]);if(t.days===null)return;
   formSnap=formState();$('#taskOv').classList.remove('show');
   if(t.brand==='all'){await saveAllBrands(t);return}
   if(!t.cid)t.cid=cidOf();
@@ -1460,6 +1465,8 @@ $('#tSave').onclick=async()=>{
      A shoot moved to another stage leaves its group; the old version still says which group that was. */
   if(t.stage==='shoot'){const g=SR.applyShotWith(t,[...groupSel],viewOf(writes),'g_'+uid());Object.assign(t,g.self);mergeWrites(writes,ops,g.writes)}
   else if(editing.shootGroup)mergeWrites(writes,ops,SR.leaveOnDelete([t.id],allTasks()));
+  /* A Shoot switched off in the Stages list leaves its group too. */
+  if(dels.length)mergeWrites(writes,ops,SR.leaveOnDelete(dels,allTasks()));
   groupWrites(writes,ops);
   pushUndo((state.tasks[t.id]?'edit ':'add ')+(t.title||t.item),ops);
   writes.forEach(w=>persistTask(w,{noUndo:true}));
@@ -1499,7 +1506,7 @@ $('#tDup').onclick=async()=>{
   /* Copy every stage as a new content, keeping each stage's week. Number moves to the next free one. */
   const newItem=c.item;
   const ncid=cidOf();const ops=[],writes=[];
-  [c,...sib].forEach(x=>{const n={...x,id:uid(),cid:ncid,item:newItem,title:c.title,brand:c.brand,cycle:c.cycle,date:c.date,...NO_STAMPS,shootGroup:''};delete n._copy;delete n._type;ops.push({kind:'task',id:n.id,prev:null});writes.push(n)});
+  [c,...sib].forEach(x=>{const n=SR.normTask({...x,id:uid(),cid:ncid,item:newItem,title:c.title,brand:c.brand,cycle:c.cycle,date:c.date,...NO_STAMPS,shootGroup:''});delete n._copy;delete n._type;ops.push({kind:'task',id:n.id,prev:null});writes.push(n)});
   formSnap=formState();$('#taskOv').classList.remove('show');
   pushUndo('duplicate '+c.item+' (all stages)',ops);
   writes.forEach(w=>persistTask(w,{noUndo:true}));

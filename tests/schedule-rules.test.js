@@ -198,3 +198,14 @@ test('a link to a page opened as a side peek gives the page, not the database', 
 test('a link with a missing character is not a Notion link', () => {
   assert.equal(R.notionId('https://www.notion.so/ws/Cafe-29c7ce8e74e1807198d0fb297f821fc'), '');
 });
+test('a filtered card still counts the whole group in its cell, days included', () => {
+  const A = sh('A', { shootGroup: 'g1', date: '2027-01-05' }), B = sh('B', { shootGroup: 'g1', date: '2027-01-12', days: 1 });
+  const P = sh('P', { shootGroup: 'g1', brand: '2990' }), far = sh('F', { shootGroup: 'g1', week: 4 }), done = sh('D', { shootGroup: 'g1', shot: true });
+  const all = [A, B, P, far, done];
+  const out = R.collapse([A, B], all);
+  assert.equal(out.length, 1); assert.equal(out[0].t.id, 'A');
+  assert.deepEqual(out[0].members.map(m => m.id), ['A', 'B']); assert.deepEqual(out[0].all.map(m => m.id).sort(), ['A', 'B', 'P']);
+  const lone = R.collapse([P], all);
+  assert.equal(lone.length, 1); assert.equal(lone[0].t.id, 'P');
+  assert.deepEqual(lone[0].members.map(m => m.id), ['P']); assert.equal(lone[0].all.length, 3);
+});

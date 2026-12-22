@@ -166,19 +166,23 @@
     return members.slice().sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || nameOf(a).localeCompare(nameOf(b)) || String(a.id).localeCompare(String(b.id)))[0];
   }
 
-  /* One cell's cards: members of a group that are all still to shoot become one entry. */
-  function collapse(list) {
+  /* One cell's cards: members of a group that are all still to shoot become one entry.
+     members: the ones in list (what is shown). all: every still-to-shoot member of the group in the same
+     cell, from tasks, so a filter that hides some members does not change the card's "+N" or days —
+     ticking the card ticks all of them. Without tasks, all = members. */
+  function collapse(list, tasks) {
     const key = t => (t.stage === 'shoot' && t.shootGroup && !isShot(t)) ? t.shootGroup : '';
     const groups = new Map();
     list.forEach(t => { const g = key(t); if (g) groups.set(g, [...(groups.get(g) || []), t]); });
     const out = [], placed = new Set();
     list.forEach(t => {
       const g = key(t), ms = g ? groups.get(g) : null;
-      if (!ms || ms.length < 2) { out.push({ t, members: null }); return; }
+      const all = ms && tasks ? tasks.filter(x => inGroup(x, g) && !isShot(x) && x.month === t.month && x.week === t.week) : ms;
+      if (!ms || all.length < 2) { out.push({ t, members: null }); return; }
       if (placed.has(g)) return;
       placed.add(g);
       const lead = groupLead(ms);
-      out.push({ t: lead, members: [lead, ...ms.filter(x => x !== lead)] });
+      out.push({ t: lead, members: [lead, ...ms.filter(x => x !== lead)], all: [lead, ...all.filter(x => x.id !== lead.id)] });
     });
     return out;
   }
