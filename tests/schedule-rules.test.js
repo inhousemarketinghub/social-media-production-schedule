@@ -76,3 +76,101 @@ test('settings get the Specialist and the two known Notion projects, once', () =
   assert.equal('notion' in s.brands[2], false);
   assert.equal(R.withDefaults({ brands: [], specialist: '  Mei ' }).specialist, 'Mei');
 });
+
+const sh = (id, o) => ({ id, cid: 'c' + id, stage: 'shoot', brand: 'dc', item: 'Reels 1', title: id, month: '2026-12', week: 3,
+  owner: 'personal', assignee: '', workDate: '', days: 0.5, date: '', note: '', done: false, shot: false, doneAt: '', shotAt: '', shootGroup: '', ...o });
+const ids = l => l.map(x => x.id).sort();
+
+test('spread copies week, day and Done by to the other members only', () => {
+  const A = sh('A', { shootGroup: 'g1' }), B = sh('B', { shootGroup: 'g1', days: 1, note: 'n' }), C = sh('C');
+  const out = R.spread({ ...A, week: 4, workDate: '2026-12-29', owner: 'outsource', assignee: 'Ali' }, [A, B, C]);
+  assert.deepEqual(ids(out), ['B']);
+  assert.deepEqual([out[0].week, out[0].workDate, out[0].owner, out[0].assignee, out[0].days, out[0].note], [4, '2026-12-29', 'outsource', 'Ali', 1, 'n']);
+});
+test('shot spreads with the same time; asset passed does not', () => {
+  const A = sh('A', { shootGroup: 'g1' }), B = sh('B', { shootGroup: 'g1' });
+  const [b] = R.spread({ ...A, shot: true, shotAt: 'T1' }, [A, B]);
+  assert.deepEqual([b.shot, b.shotAt, b.done], [true, 'T1', false]);
+  const A2 = sh('A', { shootGroup: 'g1', shot: true, shotAt: 'T1' }), B2 = sh('B', { shootGroup: 'g1', shot: true, shotAt: 'T1' });
+  assert.deepEqual(R.spread({ ...A2, done: true, doneAt: 'T2' }, [A2, B2]), []);
+});
+test('back to to-shoot takes the whole group back, asset passed included', () => {
+  const A = sh('A', { shootGroup: 'g1', shot: true }), B = sh('B', { shootGroup: 'g1', shot: true, shotAt: 'T1', done: true, doneAt: 'T2' });
+  const [b] = R.spread({ ...A, shot: false, shotAt: '' }, [A, B]);
+  assert.deepEqual([b.done, b.shot, b.doneAt, b.shotAt], [false, false, '', '']);
+});
+test('a task with no group spreads nothing', () => {
+  assert.deepEqual(R.spread(sh('A', { week: 4 }), [sh('A'), sh('B')]), []);
+});
+test('ticking two contents makes a new group that takes this shoot\'s week, day and Done by', () => {
+  const S = sh('S', { owner: 'outsource', assignee: 'Ali', workDate: '2026-12-23' }), B = sh('B', { week: 2 }), C = sh('C', { week: 2 });
+  const r = R.applyShotWith(S, ['B', 'C'], [S, B, C], 'gN');
+  assert.equal(r.self.shootGroup, 'gN'); assert.deepEqual(ids(r.writes), ['B', 'C']);
+  r.writes.forEach(w => assert.deepEqual([w.shootGroup, w.week, w.workDate, w.owner, w.assignee], ['gN', 3, '2026-12-23', 'outsource', 'Ali']));
+});
+test('unticking everyone splits the whole group', () => {
+  const S = sh('S', { shootGroup: 'g1' }), B = sh('B', { shootGroup: 'g1' }), C = sh('C', { shootGroup: 'g1' });
+  const r = R.applyShotWith(S, [], [S, B, C], 'gN');
+  assert.equal(r.self.shootGroup, ''); assert.deepEqual(ids(r.writes), ['B', 'C']); r.writes.forEach(w => assert.equal(w.shootGroup, ''));
+});
+test('unticking one keeps the others together', () => {
+  const S = sh('S', { shootGroup: 'g1' }), B = sh('B', { shootGroup: 'g1' }), C = sh('C', { shootGroup: 'g1' });
+  const r = R.applyShotWith(S, ['B'], [S, B, C], 'gN');
+  assert.equal(r.self.shootGroup, 'g1'); assert.deepEqual(ids(r.writes), ['C']); assert.equal(r.writes[0].shootGroup, '');
+});
+test('a content taken from another group leaves it, and a group left with one ends', () => {
+  const S = sh('S'), D = sh('D', { shootGroup: 'g2' }), E = sh('E', { shootGroup: 'g2' });
+  const r = R.applyShotWith(S, ['D'], [S, D, E], 'gN');
+  const byId = Object.fromEntries(r.writes.map(w => [w.id, w]));
+  assert.equal(byId.D.shootGroup, 'gN'); assert.equal(byId.E.shootGroup, '');
+});
+test('joining a shoot that is already shot makes the newcomer shot too', () => {
+  const S = sh('S', { shootGroup: 'g1', shot: true, shotAt: 'T1' }), B = sh('B', { shootGroup: 'g1', shot: true, shotAt: 'T1' }), C = sh('C');
+  const r = R.applyShotWith(S, ['B', 'C'], [S, B, C], 'gN');
+  assert.deepEqual(ids(r.writes), ['C']); assert.deepEqual([r.writes[0].shot, r.writes[0].shotAt], [true, 'T1']);
+});
+test('deleting one of two ends the group; one of three keeps it', () => {
+  const A = sh('A', { shootGroup: 'g1' }), B = sh('B', { shootGroup: 'g1' }), C = sh('C', { shootGroup: 'g1' });
+  assert.deepEqual(R.leaveOnDelete(['A'], [A, B, C]), []);
+  const out = R.leaveOnDelete(['A', 'C'], [A, B, C]);
+  assert.deepEqual(ids(out), ['B']); assert.equal(out[0].shootGroup, '');
+  assert.deepEqual(R.leaveOnDelete(['A', 'B', 'C'], [A, B, C]), []);
+});
+test('the lead is the earliest posting date, undated last, then name, then id', () => {
+  assert.equal(R.groupLead([sh('B', { date: '2027-01-19' }), sh('A', { date: '2027-01-05' })]).id, 'A');
+  assert.equal(R.groupLead([sh('A'), sh('B', { date: '2027-01-19' })]).id, 'B');
+  assert.equal(R.groupLead([sh('Z', { title: 'b' }), sh('Y', { title: 'a' })]).id, 'Y');
+});
+test('unshot members in one cell become one card, at the first one\'s place', () => {
+  const B = sh('B', { shootGroup: 'g1', date: '2027-01-19' }), X = sh('X'), A = sh('A', { shootGroup: 'g1', date: '2027-01-05' });
+  const out = R.collapse([B, X, A]);
+  assert.equal(out.length, 2); assert.equal(out[0].t.id, 'A'); assert.deepEqual(out[0].members.map(m => m.id), ['A', 'B']);
+  assert.equal(out[1].t.id, 'X'); assert.equal(out[1].members, null);
+});
+test('shot members, and a lone member, are drawn one by one', () => {
+  const A = sh('A', { shootGroup: 'g1', shot: true }), B = sh('B', { shootGroup: 'g1', shot: true });
+  assert.deepEqual(R.collapse([A, B]).map(e => e.members), [null, null]);
+  assert.deepEqual(R.collapse([sh('A', { shootGroup: 'g1' })]).map(e => e.members), [null]);
+});
+test('a group whose states disagree still shows every card', () => {
+  const A = sh('A', { shootGroup: 'g1' }), B = sh('B', { shootGroup: 'g1' }), C = sh('C', { shootGroup: 'g1', shot: true });
+  const out = R.collapse([A, B, C]);
+  assert.equal(out.length, 2); assert.deepEqual(out[0].members.map(m => m.id), ['A', 'B']); assert.equal(out[1].t.id, 'C');
+});
+test('Shot with lists unshot shoots of other contents, same brand first, then by posting date', () => {
+  const S = sh('S', { shootGroup: 'g1' }), own = sh('O', { cid: 'cS' });
+  const m = sh('M', { shootGroup: 'g1', shot: true }), late = sh('L', { date: '2027-01-26' }), early = sh('E', { date: '2027-01-05' });
+  const other = sh('P', { brand: '2990', date: '2027-01-01' }), shot = sh('D', { shot: true }), edit = sh('T', { stage: 'edit' });
+  const out = R.candidates(S, [S, own, m, late, early, other, shot, edit], 'dc');
+  assert.deepEqual(out.map(c => c.id), ['E', 'L', 'M', 'P']);
+  assert.deepEqual(out.map(c => c.checked), [false, false, true, false]);
+  assert.equal(out[0].name, 'E'); assert.equal(out[0].date, '2027-01-05');
+});
+test('after the shoot, a member\'s tick only switches asset passed', () => {
+  const A = sh('A', { shootGroup: 'g1', shot: true }), B = sh('B', { shootGroup: 'g1', shot: true });
+  assert.equal(R.groupTick(A, [A, B]), 1);
+  assert.equal(R.groupTick({ ...A, done: true }, [A, B]), 's');
+  assert.equal(R.groupTick(sh('A', { shootGroup: 'g1' }), [A, B]), null);
+  assert.equal(R.groupTick(sh('A', { shot: true }), [A, B]), null);
+  assert.equal(R.groupTick(A, [A]), null);
+});

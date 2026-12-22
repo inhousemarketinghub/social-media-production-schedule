@@ -81,8 +81,113 @@
     return s;
   }
 
+  /* ---------- shoot together ----------
+     Shoots filmed in one session share a shootGroup id. They share week, day, Done by and whether
+     the shoot happened; each content keeps its own Asset passed, days and note. */
+  const UNSHOT = { done: false, shot: false, doneAt: '', shotAt: '' };
+  const isShot = t => !!(t.shot || t.done);
+  const inGroup = (x, g) => !!g && x.stage === 'shoot' && x.shootGroup === g;
+  const nameOf = x => String(x.title || x.item || '');
+  const changed = (a, b) => Object.keys({ ...a, ...b }).some(k => a[k] !== b[k]);
+
+  function groupMembers(t, tasks) {
+    if (!t.shootGroup) return [t];
+    return [t, ...(tasks || []).filter(x => x.id !== t.id && inGroup(x, t.shootGroup))];
+  }
+
+  /* m takes the shared fields and the shot state of lead. */
+  function follow(m, lead) {
+    const o = { ...m };
+    SHARED_GROUP_FIELDS.forEach(k => { if (lead[k] !== undefined) o[k] = lead[k]; });
+    if (!isShot(lead) && isShot(m)) Object.assign(o, UNSHOT);
+    else if (isShot(lead) && !isShot(m)) { o.shot = true; o.shotAt = lead.shotAt || ''; }
+    return o;
+  }
+
+  /* next is a member just changed; returns the other members that must change with it. */
+  function spread(next, tasks) {
+    if (!next.shootGroup) return [];
+    return (tasks || []).filter(x => x.id !== next.id && inGroup(x, next.shootGroup))
+      .map(m => { const u = follow(m, next); return changed(m, u) ? u : null; }).filter(Boolean);
+  }
+
+  /* self: the shoot being saved, its shared fields final. picked: ids ticked in Shot with.
+     Returns self with its group, and every other task that changes. */
+  function applyShotWith(self, picked, tasks, newId) {
+    const all = tasks || [];
+    const byId = new Map(all.map(t => [t.id, t]));
+    const old = self.shootGroup || '';
+    const pick = new Set((picked || []).filter(id => id !== self.id && byId.has(id)));
+    const out = new Map();
+    const put = (orig, u) => { if (changed(orig, u)) out.set(u.id, u); };
+    const others = g => all.filter(x => x.id !== self.id && inGroup(x, g));
+    if (!pick.size) {
+      if (old) others(old).forEach(x => put(x, { ...x, shootGroup: '' }));
+      return { self: { ...self, shootGroup: '' }, writes: [...out.values()] };
+    }
+    const gid = old || newId;
+    const s = { ...self, shootGroup: gid };
+    if (old) others(old).filter(x => !pick.has(x.id)).forEach(x => put(x, { ...x, shootGroup: '' }));
+    const left = new Set();
+    pick.forEach(id => {
+      const x = byId.get(id);
+      if (x.shootGroup && x.shootGroup !== gid) left.add(x.shootGroup);
+      put(x, { ...follow(x, s), shootGroup: gid });
+    });
+    left.forEach(g => { const rest = others(g).filter(x => !pick.has(x.id)); if (rest.length === 1) put(rest[0], { ...rest[0], shootGroup: '' }); });
+    return { self: s, writes: [...out.values()] };
+  }
+
+  /* After deleting ids, a group left with one member ends. */
+  function leaveOnDelete(ids, tasks) {
+    const all = tasks || [];
+    const gone = new Set(ids || []);
+    const groups = new Set(all.filter(t => gone.has(t.id) && t.shootGroup).map(t => t.shootGroup));
+    const out = [];
+    groups.forEach(g => { const rest = all.filter(t => !gone.has(t.id) && inGroup(t, g)); if (rest.length === 1) out.push({ ...rest[0], shootGroup: '' }); });
+    return out;
+  }
+
+  /* The content that names the group: earliest posting date (undated last), then name, then id. */
+  function groupLead(members) {
+    return members.slice().sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || nameOf(a).localeCompare(nameOf(b)) || String(a.id).localeCompare(String(b.id)))[0];
+  }
+
+  /* One cell's cards: members of a group that are all still to shoot become one entry. */
+  function collapse(list) {
+    const key = t => (t.stage === 'shoot' && t.shootGroup && !isShot(t)) ? t.shootGroup : '';
+    const groups = new Map();
+    list.forEach(t => { const g = key(t); if (g) groups.set(g, [...(groups.get(g) || []), t]); });
+    const out = [], placed = new Set();
+    list.forEach(t => {
+      const g = key(t), ms = g ? groups.get(g) : null;
+      if (!ms || ms.length < 2) { out.push({ t, members: null }); return; }
+      if (placed.has(g)) return;
+      placed.add(g);
+      const lead = groupLead(ms);
+      out.push({ t: lead, members: [lead, ...ms.filter(x => x !== lead)] });
+    });
+    return out;
+  }
+
+  /* The Shot with list: shoots of other contents still to shoot, plus this group's members. */
+  function candidates(self, tasks, brand) {
+    const mine = self.shootGroup || '';
+    return (tasks || []).filter(x => x.stage === 'shoot' && x.id !== self.id && x.cid !== self.cid && (!isShot(x) || inGroup(x, mine)))
+      .sort((a, b) => ((a.brand === brand ? 0 : 1) - (b.brand === brand ? 0 : 1)) || (a.date || '9999').localeCompare(b.date || '9999') || nameOf(a).localeCompare(nameOf(b)))
+      .map(x => ({ id: x.id, name: nameOf(x), date: x.date || '', checked: inGroup(x, mine) }));
+  }
+
+  /* After the shoot, a member's tick only switches Asset passed. Anything else: null, use the usual cycle. */
+  function groupTick(t, tasks) {
+    if (t.stage !== 'shoot' || !t.shootGroup || !isShot(t)) return null;
+    if (!(tasks || []).some(x => x.id !== t.id && inGroup(x, t.shootGroup))) return null;
+    return t.done ? 's' : 1;
+  }
+
   return {
     WORK_DAY_STAGES, SHARED_GROUP_FIELDS, DEFAULT_SPECIALIST, DEFAULT_NOTION, MAX_NAME,
     rowToTask, taskToRow, normTask, whoLabel, knownNames, workDayLabel, notionId, withDefaults,
+    isShot, groupMembers, spread, applyShotWith, leaveOnDelete, groupLead, collapse, candidates, groupTick,
   };
 });
