@@ -360,6 +360,29 @@ test('overtime: only a week that grows past the limit asks', () => {
   assert.equal(R.overtime(b, [{ ...b[0], days: 4.5 }], 4), null);
 });
 
+/* ---------- the draft in the editor ---------- */
+test('Reels have no Design stage, every other type can have all stages', () => {
+  assert.deepEqual(R.stagesFor('reels'), ['pre', 'shoot', 'edit', 'post']);
+  ['post', 'plan', 'draft', 'other'].forEach(t => assert.deepEqual(R.stagesFor(t), ['pre', 'shoot', 'edit', 'design', 'post']));
+});
+test('undo in a draft goes back one change at a time, and forward again', () => {
+  const s = R.draftSteps({ rows: ['shoot'] }, { cur: 'shoot' });
+  s.note({ rows: ['shoot', 'design'] }, { cur: 'design' }); s.note({ rows: ['shoot', 'design'], n: 1 }, { cur: 'design' });
+  assert.deepEqual(s.back(), { rows: ['shoot', 'design'], cur: 'design' }); assert.deepEqual(s.back(), { rows: ['shoot'], cur: 'shoot' }); assert.equal(s.back(), null);
+  assert.deepEqual(s.forward(), { rows: ['shoot', 'design'], cur: 'design' }); assert.deepEqual(s.forward(), { rows: ['shoot', 'design'], n: 1, cur: 'design' }); assert.equal(s.forward(), null);
+  s.back(); s.note({ rows: ['edit'] }, { cur: 'edit' }); assert.equal(s.forward(), null);
+});
+test('looking at another stage is no step, and undo stays on the stage that was open', () => {
+  const s = R.draftSteps({ week: 1 }, { cur: 'shoot' });
+  s.note({ week: 1 }, { cur: 'edit' }); s.note({ week: 2 }, { cur: 'edit' });
+  assert.deepEqual(s.back(), { week: 1, cur: 'edit' }); assert.equal(s.back(), null);
+});
+test('typing in one field is one step until a pause or another field', () => {
+  const s = R.draftSteps({ a: '', b: '' }, {});
+  s.note({ a: 'x', b: '' }, {}, 'a', 0); s.note({ a: 'xy', b: '' }, {}, 'a', 500); s.note({ a: 'xyz', b: '' }, {}, 'a', 3000); s.note({ a: 'xyz', b: 'q' }, {}, 'b', 3100);
+  assert.deepEqual([s.back(), s.back(), s.back(), s.back()], [{ a: 'xyz', b: '' }, { a: 'xy', b: '' }, { a: '', b: '' }, null]);
+});
+
 /* ---------- settings and Notion ---------- */
 test('settings get the Specialist, team, assets lead time and the two known Notion projects, once', () => {
   const s = R.withDefaults({ brands: [{ id: 'dc' }, { id: '2990', notion: '' }, { id: 'b1' }], workDays: 5 });

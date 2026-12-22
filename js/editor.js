@@ -1,6 +1,6 @@
 /* The editor: one draft of a whole content with all its stages. Every field changes only the draft and the sheet is
    drawn again from it; Save works out the differences (SR.planSave) and writes them in one go.
-   ed: { tpl, isNew, cid, info, rows, cur, picked, out, shootId, base, first, type, num, infoOpen, crew, crew0 }
+   ed: { tpl, isNew, cid, info, rows, cur, picked, out, shootId, base, first, type, num, infoOpen, crew, crew0, steps, field }
    base: what the schedule held when it opened. first: the draft as it opened, to know whether something changed. */
 let ed = null;
 const sheet = $('#taskSheet');
@@ -12,6 +12,10 @@ const curRow = () => ed.rows.find(r => r.id === ed.cur) || ed.rows[0];
 const byStage = (a, b) => stageIdx(a.stage) - stageIdx(b.stage) || a.id.localeCompare(b.id);
 const isSaved = r => ed.tpl ? (state.template.tasks || []).some(t => t.id === r.id) : !!state.tasks[r.id];
 const isDirty = () => JSON.stringify([ed.info, ed.rows, ed.picked]) !== JSON.stringify([ed.first.info, ed.first.rows, null]);
+const draftOf = () => ({ info: ed.info, rows: ed.rows, picked: ed.picked, out: ed.out, type: ed.type, num: ed.num }), lookOf = () => ({ cur: ed.cur, infoOpen: ed.infoOpen, shootId: ed.shootId, crew: ed.crew, crew0: ed.crew0 });
+const startSteps = () => { ed.steps = SR.draftSteps(draftOf(), lookOf()); };
+/* The type of a new content: what the filters say, unless that type has no such stage. */
+const typeFor = p => { const v = p.type || 'reels'; return p.stage && !SR.stagesFor(v).includes(p.stage) ? 'post' : v; };
 const timed = r => r.owner === 'personal' && r.stage !== 'post';
 
 /* ---------- open and close ---------- */
@@ -19,14 +23,14 @@ const infoOf = (t, tpl) => tpl ? { item: t.item, brand: t.brand, cycleRel: t.cyc
 function openTask(id, o = {}) {
   const t = id && state.tasks[id]; if (id && !t) return;
   if (t) { startEditor({ cid: t.cid, cur: t.id, info: infoOf(t), rows: [t, ...siblings(t)] }, o.from); return; }
-  const p = { ...filterPreset(), ...o.preset }, type = p.type || 'reels', month = p.month || ui.month, stage = p.stage || FIRST_STAGE[type];
+  const p = { ...filterPreset(), ...o.preset }, type = typeFor(p), month = p.month || ui.month, stage = p.stage || FIRST_STAGE[type];
   const row = SR.newRow(stage, { id: uid(), month, week: p.week || (month === NOW.ym ? NOW.w : 1), owner: stage === 'post' ? 'personal' : p.owner || 'personal' });
   startEditor({ isNew: true, fixed: !!p.stage, info: { item: TYPES.find(x => x[0] === type)[1], brand: firstBrand(p), title: '', cycle: p.cycle || month, date: '' }, rows: [row] }, o.from);
 }
 function openTplTask(id, o = {}) {
   const all = tplTasks(), t = id && all.find(x => x.id === id); if (id && !t) return;
   if (t) { startEditor({ tpl: true, cid: t.cid, cur: t.id, info: infoOf(t, true), rows: all.filter(x => x.cid === t.cid) }, o.from); return; }
-  const p = { ...filterPreset(), ...o.preset }, type = p.type || 'reels', stage = p.stage || FIRST_STAGE[type], brand = firstBrand(p);
+  const p = { ...filterPreset(), ...o.preset }, type = typeFor(p), stage = p.stage || FIRST_STAGE[type], brand = firstBrand(p);
   const row = SR.newRow(stage, { id: uid(), month: 'tpl', week: p.week || 1, owner: stage === 'post' ? 'personal' : p.owner || 'personal' });
   startEditor({ tpl: true, isNew: true, fixed: !!p.stage, info: { item: TYPES.find(x => x[0] === type)[1] + ' ' + nextNum(type, brand), brand, cycleRel: 0 }, rows: [row] }, o.from);
 }
@@ -40,7 +44,7 @@ function startEditor(o, from) {
   ed.type = typeOf(ed.info.item); ed.num = ed.tpl && isContent() ? (ed.info.item.match(/\d+/) || [''])[0] : '';
   ed.base = ed.isNew ? { info: {}, rows: [] } : { info: clone(ed.info), rows: clone(rows) };
   ed.first = { info: clone(ed.info), rows: clone(rows) };
-  watchCrew(); drawEditor(false); openOv('#taskOv', from); sheet.querySelector('.sh-b').scrollTop = 0;
+  watchCrew(); startSteps(); drawEditor(false); openOv('#taskOv', from); sheet.querySelector('.sh-b').scrollTop = 0;
   if (ed.isNew && matchMedia('(pointer:fine)').matches) setTimeout(() => { const f = sheet.querySelector('#eTitle,#eItem'); if (f && ed && ed.isNew) { f.focus({ preventScroll: true }); if (ed.copy) f.select(); } }, 60);
 }
 function shutEditor() { ed = null; closeMenu(); closeOv('#taskOv'); }
@@ -105,7 +109,7 @@ function tabsHtml() {
   const can = canWrite && (!ed.tpl || (ed.info.brand && ed.info.brand !== 'all'));
   return `<div class="stabs" data-key="tabs" role="group" aria-label="Stages">${STAGES.map(s => {
     const l = ed.rows.filter(r => r.stage === s.id);
-    return l.map(r => `<button type="button" data-key="tab:${esc(r.id)}" data-row="${esc(r.id)}" class="${r.id === ed.cur ? 'on' : ''}" aria-pressed="${r.id === ed.cur}">${!ed.tpl && SR.stageDone(r) ? ICON.check : ''}${s.short}</button>`).join('') || (can ? `<button type="button" class="add" data-key="add:${s.id}" data-addst="${s.id}" aria-label="Add ${s.name}">+ ${s.short}</button>` : '');
+    return l.map(r => `<button type="button" data-key="tab:${esc(r.id)}" data-row="${esc(r.id)}" class="${r.id === ed.cur ? 'on' : ''}" aria-pressed="${r.id === ed.cur}">${!ed.tpl && SR.stageDone(r) ? ICON.check : ''}${s.short}</button>`).join('') || (can && SR.stagesFor(ed.type).includes(s.id) ? `<button type="button" class="add" data-key="add:${s.id}" data-addst="${s.id}" aria-label="Add ${s.name}">+ ${s.short}</button>` : '');
   }).join('')}</div>`;
 }
 function whoHtml(r) {
@@ -140,6 +144,7 @@ function stageHtml(r) {
   return `<div class="grp">${a}</div>${b ? `<div class="grp">${b}</div>` : ''}${hint ? `<p class="gf">${hint}</p>` : ''}<div class="grp nt"><div class="gr col"><textarea id="eNote" data-r="note" rows="2" placeholder="Note" aria-label="Note" maxlength="5000">${esc(r.note)}</textarea></div></div>`;
 }
 function drawEditor(move = true) {
+  ed.steps.note(draftOf(), lookOf(), ed.field, Date.now()); ed.field = '';
   const r = curRow(), i = ed.info, saved = isSaved(r), name = ed.tpl ? (ed.isNew ? 'New template task' : i.item) : i.title || (ed.isNew ? 'New task' : i.item);
   const meta = ed.tpl ? [brandOf(i.brand).name, 'Monthly template'].join(' · ') : metaLine({ ...i, cid: ed.cid }) + (i.date ? ' · Posting ' + SR.dayLong(i.date) : '');
   Motion.morph(sheet, `<header class="sh-h ed-h">${logoHtml(brandOf(i.brand))}<h3 id="taskTitle">${esc(name)}</h3><button type="button" class="round x" data-close aria-label="Close"></button></header>`
@@ -148,14 +153,25 @@ function drawEditor(move = true) {
     + `<footer class="sh-f">${canWrite && saved ? '<button type="button" class="btn danger" data-e="del">Delete</button>' : canWrite && ed.rows.length > 1 ? '<button type="button" class="btn danger" data-e="del">Remove stage</button>' : ''}${canWrite && !ed.isNew ? '<button type="button" class="btn" data-e="dup">Duplicate</button>' : ''}<span class="sp"></span><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn ink" data-e="save" ${canWrite ? '' : 'disabled'}>Save</button></footer>`, move);
   Motion.thumbs(sheet);
 }
+/* The undo keys while the editor is open: one change of the draft back, or forward again. */
+function stepEditor(fwd) {
+  if (!ed || ed.busy) return true;
+  const s = fwd ? ed.steps.forward() : ed.steps.back(); if (!s) return false;
+  const f = document.activeElement, typing = sheet.contains(f) && f.matches('input,textarea'); if (typing) f.blur();
+  Object.assign(ed, s); drawEditor(); if (typing && f.isConnected) f.focus({ preventScroll: true });
+  return true;
+}
 function showRow(id) { if (id === ed.cur) return; ed.cur = id; ed.swap = true; drawEditor(); ed.swap = false; }
 
 /* ---------- typing and tapping ---------- */
 function setType(v) {
   ed.type = v; const l = TYPES.find(x => x[0] === v)[1];
   ed.num = ed.tpl && isContent() ? String(nextNum(v, ed.info.brand)) : ''; ed.info.item = v === 'other' ? '' : ed.num ? l + ' ' + ed.num : l;
+  /* A stage this type does not have goes, unless it is saved already. */
+  const fits = r => SR.stagesFor(v).includes(r.stage) || isSaved(r), left = ed.rows.filter(fits);
+  if (left.length && left.length < ed.rows.length) { ed.rows = left; if (!left.some(r => r.id === ed.cur)) ed.cur = left[0].id; }
   /* A new content with one stage nobody chose starts at the stage that suits its type. */
-  if (ed.isNew && !ed.fixed && ed.rows.length === 1) { const r = ed.rows[0], s = FIRST_STAGE[v]; if (r.stage !== s) { ed.rows = [SR.newRow(s, { id: r.id, month: r.month, week: r.week, owner: r.owner, people: r.people, note: r.note })]; watchCrew(); } }
+  if (ed.isNew && ed.rows.length === 1 && (!ed.fixed || !fits(ed.rows[0]))) { const r = ed.rows[0], s = FIRST_STAGE[v]; if (r.stage !== s) { ed.rows = [SR.newRow(s, { id: r.id, month: r.month, week: r.week, owner: r.owner, people: r.people, note: r.note })]; watchCrew(); } }
 }
 sheet.addEventListener('input', e => {
   if (!ed) return; const { i, r: f } = e.target.dataset, v = e.target.value, r = curRow();
@@ -170,6 +186,7 @@ sheet.addEventListener('input', e => {
   if (f === 'days') r.days = Math.max(0, SR.halfRound(parseFloat(v) || 0));
   if (f === 'note') r.note = v;
   if (f === 'asset') Object.assign(r, SR.tick(r, 'asset', e.target.checked, new Date().toISOString()));
+  if (e.target.matches('textarea,input:not([type=date],[type=checkbox])')) ed.field = e.target.id;
   if (i || f) drawEditor();
 });
 /* Leaving a field shows what it was understood as. */
@@ -203,9 +220,11 @@ function addStage(stage) {
   showRow(row.id);
 }
 function dropRow(id) {
-  const i = ed.rows.findIndex(r => r.id === id); [ed, ed.base, ed.first].forEach(o => { o.rows = o.rows.filter(r => r.id !== id); });
+  const i = ed.rows.findIndex(r => r.id === id), saved = isSaved(ed.rows[i]); [ed, ed.base, ed.first].forEach(o => { o.rows = o.rows.filter(r => r.id !== id); });
   if (id === ed.shootId) asSaved();
   ed.cur = ''; showRow((ed.rows[i] || ed.rows[i - 1]).id); if (id === ed.shootId) watchCrew();
+  /* What is deleted in the schedule comes back with its own undo, not with the draft's. */
+  if (saved) startSteps();
 }
 
 /* ---------- save, delete, duplicate ---------- */

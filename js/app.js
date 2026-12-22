@@ -888,7 +888,13 @@ addEventListener('scroll', e => { if (menuFor && !menu.contains(e.target) && !(m
 document.addEventListener('keydown', e => {
   if (composing(e)) return;
   const ov = topOv(), tag = (document.activeElement && document.activeElement.tagName) || '', typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) && document.activeElement.type !== 'checkbox', k = e.key.toLowerCase();
-  if ((e.metaKey || e.ctrlKey) && (k === 'z' || k === 'y')) { if (typing || ov) return; e.preventDefault(); if (k === 'y' || e.shiftKey) redo(); else undo(); return; }
+  if ((e.metaKey || e.ctrlKey) && (k === 'z' || k === 'y')) {
+    const fwd = k === 'y' || e.shiftKey, none = fwd ? 'Nothing to redo' : 'Nothing to undo';
+    /* In the editor they step through the draft, also while typing. */
+    if (ov && ov.id === 'taskOv' && !menuFor) { e.preventDefault(); if (canWrite && !stepEditor(fwd)) toast(none); return; }
+    if (typing || ov) return; e.preventDefault();
+    if (canWrite && !(fwd ? redoStack : undoStack).length) toast(none); else if (fwd) redo(); else undo(); return;
+  }
   if (e.key === 'Escape') { if (ov) { e.preventDefault(); dismiss(ov); } else hidePop(); return; }
   if (e.key === 'Enter' && ov && ov.id === 'taskOv' && (tag !== 'TEXTAREA' || e.metaKey || e.ctrlKey) && tag !== 'BUTTON') { e.preventDefault(); saveEditor(); return; }
   if (e.key === 'Tab' && ov) {

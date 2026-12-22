@@ -21,6 +21,8 @@
   const diff = (a, b) => { const p = {}; Object.keys({ ...a, ...b }).forEach(k => { if (!same(a[k], b[k])) p[k] = b[k]; }); return p; };
   const nameOf = t => String(t.title || t.item || '');
   const stageIdx = s => STAGE_ORDER.indexOf(s);
+  /* Reels are shot and edited, never designed. */
+  const stagesFor = type => STAGE_ORDER.filter(s => type !== 'reels' || s !== 'design');
   const byDate = (a, b) => (a.date || '9999').localeCompare(b.date || '9999') || nameOf(a).localeCompare(nameOf(b)) || String(a.id).localeCompare(String(b.id));
 
   /* ---------- days and weeks ----------
@@ -240,6 +242,21 @@
      picked: ids put on the day of shootId here, or null when that was not touched. out: ids taken off it here.
      gone in the result: someone deleted the content meanwhile and nothing was changed here, so it stays deleted. */
   const halfRound = n => Math.round(n * 2) / 2;
+  /* Undo inside a draft that is not saved yet. d: the draft, v: what is being looked at, which is no step of its own.
+     Typing in one field counts as one step until a pause. */
+  function draftSteps(d0, v0) {
+    const pack = (d, v) => ({ d: JSON.stringify(d), v: JSON.stringify(v) }), open = s => ({ ...JSON.parse(s.d), ...JSON.parse(s.v) });
+    let now = pack(d0, v0), past = [], next = [], last = '', at = 0;
+    const go = (from, to) => { if (!from.length) return null; to.push(now); now = from.pop(); last = ''; return open(now); };
+    return {
+      note(d, v, field = '', ms = 0) {
+        const s = pack(d, v); if (s.d === now.d) { now = s; return; }
+        if (!field || field !== last || ms - at > 1200) past.push(now);
+        now = s; last = field; at = ms; next = [];
+      },
+      back: () => go(past, next), forward: () => go(next, past),
+    };
+  }
   const newRow = (stage, o) => ({ id: '', cid: '', stage, owner: 'personal', people: [], workDate: '', days: DEFAULT_DAYS[stage] || 0, note: '', done: false, shot: false, doneAt: '', shotAt: '', ...o });
   function planSave(draft, tasks, o) {
     const live = new Map((tasks || []).map(t => [t.id, t])), base = new Map(draft.base.rows.map(t => [t.id, t]));
@@ -353,7 +370,7 @@
   }
 
   return {
-    STAGE_ORDER, WORK_DAY_STAGES, ASSET_STAGES, DEFAULT_DAYS, DEFAULT_SPECIALIST, DEFAULT_NOTION, TBD, MAX_NAME, MAX_PEOPLE,
+    STAGE_ORDER, stagesFor, draftSteps, WORK_DAY_STAGES, ASSET_STAGES, DEFAULT_DAYS, DEFAULT_SPECIALIST, DEFAULT_NOTION, TBD, MAX_NAME, MAX_PEOPLE,
     rowToTask, taskToRow, normTask, newRow, cleanNames, whoNames, setWho, whoLabel, teamOptions,
     shortTitle, isShot, stageDone, tick, addDays, weekStart, weekOf, inWeek, dayShort, dayLong, moveWeek,
     dayKey, dayMates, dayBoxes, selfDays, settleDays, planMove, planDelete, shotWithOptions,

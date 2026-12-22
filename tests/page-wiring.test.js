@@ -35,3 +35,11 @@ test('every fixed element the scripts look up is on the page', () => {
   const used = [...(app + editor + feedback).matchAll(/\$\('#([A-Za-z]\w*)/g)].map(m => m[1]);
   assert.deepEqual([...new Set(used)].filter(id => !ids.has(id) && !drawn.has(id)), []);
 });
+
+test('the undo keys reach the open editor, and say so when there is nothing to undo', () => {
+  assert.match(app, /ov\.id === 'taskOv'[^\n]*stepEditor\(/); assert.match(app, /Nothing to undo/);
+  assert.match(editor, /function stepEditor\(/);
+});
+test('the editor offers only the stages that suit the type', () => {
+  assert.match(editor, /SR\.stagesFor\(ed\.type\)\.includes\(s\.id\)/);
+});
