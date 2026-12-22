@@ -172,7 +172,7 @@
 
 - [ ] 测试：`postTooEarly` 只看还没完成的环节；两边都有 Day 就比日子，不然比周，同一周不算；`loadAll` 每次拿 1000 行直到拿完（现在的 `select('*')` 超过 1000 行会无声地少拿）。
 - [ ] 先做新的顶部（spec 5.9 第 13 条），`tests/page-wiring.test.js` 加：Settings、Feedback、Dark mode、Sign out、选周、Card fields、Generate a month 都还打得开；Feedback 的未读数字留在头像上。提交。
-- [ ] 照同意了的设计图做：Notion 一组、`Sync now`、`Open in Notion`、停掉的提示（最后成功超过 30 分钟才出现）、红字、`Others`、删除的提问、先看内容再 `Restore`、批量删除的清单、Notion projects 的 link（名字由同步带回来，还没有就写 `Notion page`）。Restore 和"这里也删"走 `commit`，可以 Undo。viewer 看得到状态，没有按钮。
+- [ ] 照同意了的设计图做：Notion 一组、`Sync now`、`Open in Notion`、停掉的提示（最后成功超过 30 分钟才出现）、红字、`Others`、删除的提问、先看内容再 `Restore`、批量删除的清单、Notion projects 的 link（名字由同步带回来，还没有就写 `Notion page`）。改 link 的 ✓ 走 `commitMeta`，只改那个品牌的 link，不带上 Settings 里其他还没存的。Restore 和"这里也删"走 `commit`，可以 Undo。viewer 看得到状态，没有按钮。
 - [ ] 没装同步的时候（表不存在）网页照常用，Notion 一组写 `Not connected yet`。
 - [ ] 预览里用假的同步跑一遍：桌面、375px、键盘、`busy`、失败。提交。
 

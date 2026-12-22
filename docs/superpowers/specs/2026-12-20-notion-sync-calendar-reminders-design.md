@@ -296,6 +296,10 @@
    - `View` 收着 Weeks to show 和 Card fields；Capacity 时是 Rows by stage 或 by week。
    - Template 的 `Generate a month` 在工具条下面那一行的右边。
 14. **Settings 的 Notion projects**：写品牌和 Notion 上的 project 名字，`Open in Notion` 直接打开那一页；要换别的 project 才按铅笔，贴上新的 link。
+   - 旁边有 ✓ 和 ×。✓（或 Enter）马上存好这一条，不用再按底部的 Save，可以 Undo；×（或 Esc）不改，Settings 留着。没改过的话，按别的地方也会关上。
+   - 贴错了写红字 `This is not a link to a Notion page.`，留在那一格。清空再按 ✓ 就是不连，那一行写 `Not linked` 和 `Add link`。
+   - 开着没按 ✓ 就按底部的 Save，也一起存。
+15. **Matrix 的标题行居中**（Week、Pre-production……），Week 那一列的内容也居中。`Last month · Nov 2026` 那种月份行靠左，因为窗口窄的时候表格要左右滑，放中间会看不到。
 
 ### 5.10 几个人同时用
 
