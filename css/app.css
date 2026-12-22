@@ -17,7 +17,7 @@
   --rim-a:1; --rim-b:.4; --sheen:.85; --pool:.55; --tray1:.74; --tray2:.34;
   --pop1:rgba(255,255,255,.80); --pop2:rgba(255,255,255,.60); --glass:rgba(250,252,251,.72);
   --warm:linear-gradient(180deg,rgba(255,232,140,.58),rgba(255,238,170,.40));
-  --scene:radial-gradient(44% 46% at 6% 92%,rgba(134,212,224,.32),transparent),radial-gradient(40% 40% at 52% 80%,rgba(246,170,204,.26),transparent),radial-gradient(40% 46% at 97% 86%,rgba(134,212,224,.32),transparent),radial-gradient(40% 44% at 8% 22%,rgba(246,170,204,.28),transparent),radial-gradient(44% 42% at 54% 8%,rgba(134,212,224,.32),transparent),radial-gradient(38% 44% at 97% 20%,rgba(246,170,204,.28),transparent),#FBFCFA;
+  --scene:radial-gradient(44% 46% at 8% 96%,rgba(134,212,224,.32),transparent),radial-gradient(50% 50% at 56% 80%,rgba(134,212,224,.32),transparent),radial-gradient(40% 46% at 100% 84%,rgba(246,170,204,.28),transparent),radial-gradient(42% 46% at 6% 20%,rgba(246,170,204,.26),transparent),radial-gradient(50% 44% at 56% 6%,rgba(134,212,224,.32),transparent),radial-gradient(42% 48% at 98% 26%,rgba(134,212,224,.32),transparent),#FBFCFA;
   --float:0 0 0 .5px rgb(4 50 47/.14),0 2px 6px rgb(4 50 47/.08),0 24px 44px -18px rgb(4 50 47/.38);
 }
 :root[data-theme="dark"]{
@@ -29,7 +29,7 @@
   --a1:.40; --a2:.26; --milk:rgb(14 35 33/.55); --rim-a:.62; --rim-b:.10; --sheen:.20; --pool:.10; --tray1:.13; --tray2:.05;
   --pop1:rgba(38,66,63,.84); --pop2:rgba(20,44,42,.76); --glass:rgba(17,40,38,.74);
   --warm:rgba(255,184,45,.15);
-  --scene:radial-gradient(46% 46% at 6% 92%,rgba(20,140,165,.24),transparent),radial-gradient(42% 42% at 52% 80%,rgba(190,60,120,.17),transparent),radial-gradient(42% 48% at 97% 86%,rgba(20,140,165,.24),transparent),radial-gradient(42% 46% at 8% 22%,rgba(190,60,120,.18),transparent),radial-gradient(46% 44% at 54% 8%,rgba(20,140,165,.24),transparent),radial-gradient(40% 46% at 97% 20%,rgba(190,60,120,.18),transparent),#0E2321;
+  --scene:radial-gradient(46% 46% at 6% 96%,rgba(20,140,165,.24),transparent),radial-gradient(52% 50% at 58% 78%,rgba(20,140,165,.26),transparent),radial-gradient(40% 48% at 100% 86%,rgba(190,60,120,.18),transparent),radial-gradient(42% 46% at 6% 20%,rgba(190,60,120,.16),transparent),radial-gradient(50% 44% at 56% 6%,rgba(20,140,165,.24),transparent),radial-gradient(42% 48% at 98% 26%,rgba(20,140,165,.24),transparent),#0E2321;
   --float:0 0 0 .5px rgb(255 255 255/.16),0 2px 6px rgb(0 0 0/.3),0 24px 44px -18px rgb(0 0 0/.7);
 }
 
