@@ -44,9 +44,19 @@ const row = (v, t, theme) => { let s = 0; for (let u = 0; u <= 1; u += .125) s +
 test('the whole calendar has water, the top rows as much as the bottom ones', () => {
   ['light', 'dark'].forEach(theme => {
     const at = [.02, .15, .3, .5, .7, .85, .98].map(v => mean(times.map(t => row(v, t, theme)))); assert.ok(Math.min(...at) > .7 * Math.max(...at), theme + ' top to bottom ' + at.map(Math.round));
-    /* At any moment there is colour somewhere in the top quarter and somewhere in the bottom one. */
-    times.forEach(t => [[.02, .1, .17, .25], [.75, .83, .9, .98]].forEach(vs => { const m = Math.max(...vs.map(v => row(v, t, theme))); assert.ok(m > (theme === 'dark' ? 16 : 26), `${theme} ${vs[0]} at ${t}s: ${m}`); }));
+    /* White is one of the three colours, but at any moment there is some blue or red somewhere in the top quarter and somewhere in the bottom one. */
+    times.forEach(t => [[.02, .1, .17, .25], [.75, .83, .9, .98]].forEach(vs => { const m = Math.max(...vs.map(v => row(v, t, theme))); assert.ok(m > (theme === 'dark' ? 12 : 15), `${theme} ${vs[0]} at ${t}s: ${m}`); }));
   });
+});
+test('only blue, red and the plain panel: no green, and no purple where the two meet', () => {
+  ['light', 'dark'].forEach(theme => { const base = theme === 'dark' ? [14, 35, 33] : [251, 252, 250], ends = theme === 'dark' ? [[20, 140, 165], [190, 60, 120]] : [[134, 212, 224], [246, 170, 204]];
+    times.forEach(t => spots.forEach(([u, v]) => {
+      const c = Sea.color(u, v, u, v, t, theme), d = c.map((x, i) => x - base[i]); if (Math.hypot(...d) < 3) return;
+      /* The way from the plain panel to the colour points straight at the blue or straight at the red. */
+      const near = Math.max(...ends.map(e => { const w = e.map((x, i) => x - base[i]); return w.reduce((a, x, i) => a + x * d[i], 0) / Math.hypot(...w) / Math.hypot(...d); }));
+      assert.ok(near > .99, `${theme} ${u},${v} at ${t}s: ${c.map(Math.round)}`);
+    })); });
+  assert.doesNotMatch(css.match(/--scene:([^;]+);/g).join(), /152,221,157|60,150,90/);
 });
 test('the still picture for people who asked for less motion covers the top too', () => {
   const scenes = [...css.matchAll(/--scene:([^;]+);/g)]; assert.equal(scenes.length, 2);
