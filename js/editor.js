@@ -15,16 +15,17 @@ const isDirty = () => JSON.stringify([ed.info, ed.rows, ed.picked]) !== JSON.str
 const timed = r => r.owner === 'personal' && r.stage !== 'post';
 
 /* ---------- open and close ---------- */
+const infoOf = (t, tpl) => tpl ? { item: t.item, brand: t.brand, cycleRel: t.cycleRel } : { item: t.item, brand: t.brand, title: t.title, cycle: t.cycle, date: t.date };
 function openTask(id, o = {}) {
   const t = id && state.tasks[id]; if (id && !t) return;
-  if (t) { startEditor({ cid: t.cid, cur: t.id, info: { item: t.item, brand: t.brand, title: t.title, cycle: t.cycle, date: t.date }, rows: [t, ...siblings(t)] }, o.from); return; }
+  if (t) { startEditor({ cid: t.cid, cur: t.id, info: infoOf(t), rows: [t, ...siblings(t)] }, o.from); return; }
   const p = { ...filterPreset(), ...o.preset }, type = p.type || 'reels', month = p.month || ui.month, stage = p.stage || FIRST_STAGE[type];
   const row = SR.newRow(stage, { id: uid(), month, week: p.week || (month === NOW.ym ? NOW.w : 1), owner: stage === 'post' ? 'personal' : p.owner || 'personal' });
   startEditor({ isNew: true, fixed: !!p.stage, info: { item: TYPES.find(x => x[0] === type)[1], brand: firstBrand(p), title: '', cycle: p.cycle || month, date: '' }, rows: [row] }, o.from);
 }
 function openTplTask(id, o = {}) {
   const all = tplTasks(), t = id && all.find(x => x.id === id); if (id && !t) return;
-  if (t) { startEditor({ tpl: true, cid: t.cid, cur: t.id, info: { item: t.item, brand: t.brand, cycleRel: t.cycleRel }, rows: all.filter(x => x.cid === t.cid) }, o.from); return; }
+  if (t) { startEditor({ tpl: true, cid: t.cid, cur: t.id, info: infoOf(t, true), rows: all.filter(x => x.cid === t.cid) }, o.from); return; }
   const p = { ...filterPreset(), ...o.preset }, type = p.type || 'reels', stage = p.stage || FIRST_STAGE[type], brand = firstBrand(p);
   const row = SR.newRow(stage, { id: uid(), month: 'tpl', week: p.week || 1, owner: stage === 'post' ? 'personal' : p.owner || 'personal' });
   startEditor({ tpl: true, isNew: true, fixed: !!p.stage, info: { item: TYPES.find(x => x[0] === type)[1] + ' ' + nextNum(type, brand), brand, cycleRel: 0 }, rows: [row] }, o.from);
@@ -40,7 +41,7 @@ function startEditor(o, from) {
   ed.base = ed.isNew ? { info: {}, rows: [] } : { info: clone(ed.info), rows: clone(rows) };
   ed.first = { info: clone(ed.info), rows: clone(rows) };
   watchCrew(); drawEditor(false); openOv('#taskOv', from); sheet.querySelector('.sh-b').scrollTop = 0;
-  if (ed.isNew && matchMedia('(pointer:fine)').matches) setTimeout(() => { const f = sheet.querySelector('#eTitle,#eItem'); if (f && ed && ed.isNew) f.focus({ preventScroll: true }); }, 60);
+  if (ed.isNew && matchMedia('(pointer:fine)').matches) setTimeout(() => { const f = sheet.querySelector('#eTitle,#eItem'); if (f && ed && ed.isNew) { f.focus({ preventScroll: true }); if (ed.copy) f.select(); } }, 60);
 }
 function shutEditor() { ed = null; closeMenu(); closeOv('#taskOv'); }
 async function closeEditor() {
@@ -142,7 +143,7 @@ function drawEditor(move = true) {
   const r = curRow(), i = ed.info, saved = isSaved(r), name = ed.tpl ? (ed.isNew ? 'New template task' : i.item) : i.title || (ed.isNew ? 'New task' : i.item);
   const meta = ed.tpl ? [brandOf(i.brand).name, 'Monthly template'].join(' · ') : metaLine({ ...i, cid: ed.cid }) + (i.date ? ' · Posting ' + SR.dayLong(i.date) : '');
   Motion.morph(sheet, `<header class="sh-h ed-h">${logoHtml(brandOf(i.brand))}<h3 id="taskTitle">${esc(name)}</h3><button type="button" class="round x" data-close aria-label="Close"></button></header>`
-    + `<div class="ed-m"><span>${esc(meta)}</span><button type="button" class="link" data-e="info" aria-expanded="${ed.infoOpen}">${ed.infoOpen ? 'Hide info' : 'Edit info'}</button></div>`
+    + `<div class="ed-m"><span>${ed.copy ? '<b>Copy, not saved yet</b> · ' : ''}${esc(meta)}</span><button type="button" class="link" data-e="info" aria-expanded="${ed.infoOpen}">${ed.infoOpen ? 'Hide info' : 'Edit info'}</button></div>`
     + `<div class="sh-b">${ed.infoOpen ? infoHtml() : ''}${tabsHtml()}<div data-key="row:${esc(r.id)}:${r.stage}" class="${ed.swap ? 'fresh' : ''}">${stageHtml(r)}</div></div>`
     + `<footer class="sh-f">${canWrite && saved ? '<button type="button" class="btn danger" data-e="del">Delete</button>' : canWrite && ed.rows.length > 1 ? '<button type="button" class="btn danger" data-e="del">Remove stage</button>' : ''}${canWrite && !ed.isNew ? '<button type="button" class="btn" data-e="dup">Duplicate</button>' : ''}<span class="sp"></span><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn ink" data-e="save" ${canWrite ? '' : 'disabled'}>Save</button></footer>`, move);
   Motion.thumbs(sheet);
@@ -262,13 +263,23 @@ async function deleteEditor() {
   else { const p = SR.planDelete(out, allTasks()); if (!await commit(label, p.writes, p.dels)) return; }
   toast(`Deleted · ${name}${a === 'one' ? ' · ' + stage : ''}`);
 }
-/* The copy opens as a new content and is saved like one. It has no day and nothing ticked. */
 async function duplicateEditor() {
   const n = ed.rows.length, lost = isDirty() ? ' Changes to this one that are not saved are dropped.' : ''; let rows = ed.rows;
   if (n > 1 || lost) {
     const a = await ask(`Duplicate ${ed.tpl ? ed.info.item : nameOf(ed.info)}?`, (n > 1 ? `This content has ${n} stages. You are on ${stageOf(curRow().stage).name}.` : '') + lost, [...(n > 1 ? [{ label: 'Only this stage', value: 'one' }] : []), { label: n > 1 ? `All ${n} stages` : 'Duplicate', value: 'all', cls: 'ink' }, { label: 'Cancel', value: null }]);
     if (!a || !ed) return; if (a === 'one') rows = [curRow()];
   }
-  const info = clone(ed.info); if (ed.tpl && isContent()) info.item = TYPES.find(x => x[0] === ed.type)[1] + ' ' + nextNum(ed.type, info.brand);
-  startEditor({ tpl: ed.tpl, isNew: true, fixed: true, info, rows: rows.map(r => ({ ...r, id: uid(), workDate: '', done: false, shot: false, doneAt: '', shotAt: '' })) });
+  startCopy(ed.tpl, ed.info, rows, curRow().id);
+}
+/* From the right-click menu: the content as it is saved now. */
+function duplicateTask(id, tpl, one, from) {
+  const all = tpl ? tplTasks() : allTasks(), t = all.find(x => x.id === id); if (!t || !canWrite) return;
+  startCopy(tpl, infoOf(t, tpl), one ? [t] : all.filter(x => x.cid === t.cid), id, from);
+}
+/* A copy is a draft: nothing is written before Save. It has no dates and nothing ticked. */
+function startCopy(tpl, of, list, cur, from) {
+  const info = clone(of), type = typeOf(info.item), rows = clone(list).map(r => ({ ...r, was: r.id, id: uid(), workDate: '', done: false, shot: false, doneAt: '', shotAt: '' }));
+  if (tpl) { if (type === 'reels' || type === 'post') info.item = TYPES.find(x => x[0] === type)[1] + ' ' + nextNum(type, info.brand); } else info.date = '';
+  const at = (rows.find(r => r.was === cur) || rows[0]).id; rows.forEach(r => { delete r.was; });
+  startEditor({ tpl, isNew: true, copy: true, fixed: true, cur: at, info, rows }, from);
 }

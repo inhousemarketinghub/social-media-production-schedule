@@ -438,7 +438,7 @@ function scheduleView() {
     return v;
   }
   const pool = allTasks().filter(t => visible(t)), specs = toSpecs(ui.sub === 'week' ? ui.weeksWeek : ui.weeksMatrix);
-  v.hint = ui.sub === 'week' ? 'What gets done each week. Tick a task when it is finished.' : matchMedia('(hover:none)').matches ? 'Week by stage. Tap a card to open it.' : 'Week by stage. Drag a card to another week to move it. Point at a card to see the whole content.';
+  v.hint = ui.sub === 'week' ? 'What gets done each week. Tick a task when it is finished.' : matchMedia('(hover:none)').matches ? 'Week by stage. Tap a card to open it, hold it to drag.' : 'Week by stage. Drag a card to another week to move it. Point at a card to see the whole content.';
   v.html = !specs.length ? NO_WEEKS() : ui.sub === 'week' ? weeksHtml(specs, pool, allTasks(), cap, {}) : matrixHtml(specs, pool, {});
   return v;
 }
@@ -507,12 +507,14 @@ function capacityHtml(tasks, cap, tpl) {
 }
 
 /* ================= preview ================= */
-const pop = $('#pop'), PW = 334, PR = 24;
+const pop = $('#pop'), PW = 352, PR = 24;
 let popFrom = null, popAt = null, tShow = 0, tHide = 0, dragging = false, quiet = false;
 const findTask = (id, tpl) => tpl ? tplTasks().find(t => t.id === id) : state.tasks[id];
 const metaLine = t => [brandOf(t.brand).name, typeLabel(t.item) + (rankMap[t.cid] ? ' ' + rankMap[t.cid] : ''), t.cycle ? monthShort(t.cycle) + ' batch' : ''].filter(Boolean).join(' · ');
 /* When the assets of a shoot are due, also after it was ticked, so the row stays in the preview. */
 const assetInfo = (shoot, sibs) => SR.assetPlan({ ...shoot, done: false }, sibs.map(x => ({ ...x, done: false })), assetOpt());
+/* When a stage was finished, or else its day, or the days of its week. Posting always shows its posting date. */
+const whenText = x => (x.stage === 'post' ? x.date && SR.dayLong(x.date) : stampText(SR.stageDone(x) ? x.stage === 'shoot' ? x.shotAt : x.doneAt : '') || (x.workDate && SR.dayLong(x.workDate))) || weekRange(x.month, x.week);
 function popHtml(t, k, tpl) {
   if (tpl) {
     const all = tplTasks().filter(x => x.cid === t.cid).sort((a, b) => stageIdx(a.stage) - stageIdx(b.stage)), r = tplRel(t);
@@ -521,11 +523,11 @@ function popHtml(t, k, tpl) {
   }
   const all = [t, ...siblings(t)].sort((a, b) => stageIdx(a.stage) - stageIdx(b.stage) || a.id.localeCompare(b.id)), tk = (what, on, l) => tickHtml(what, on, l);
   const rows = all.map(x => {
-    const st = stageOf(x.stage), done = SR.stageDone(x), d = x.stage === 'post' ? x.date : x.workDate, mates = SR.dayMates(x, allTasks());
-    let h = `<div class="prow${doneCls(done)}${x.id === t.id && k !== 'asset' ? ' cur' : ''}" data-id="${esc(x.id)}" data-k="${x.stage}" data-open="${esc(x.id)}">${tk('stage', done, x.stage === 'shoot' ? 'Shot' : st.short + ' done')}<span class="nm">${st.short}</span><span class="wh">${d ? SR.dayLong(d) : weekName(x.month, x.week)}</span><span class="who">${esc(SR.whoLabel(x, specialist()))}</span>${mates.length ? `<span class="with">${ICON.link}<span>Shot with ${esc(mates.slice(0, 3).map(tinyName).join(', '))}${mates.length > 3 ? ' +' + (mates.length - 3) : ''}</span></span>` : ''}</div>`;
+    const st = stageOf(x.stage), done = SR.stageDone(x), mates = SR.dayMates(x, allTasks());
+    let h = `<div class="prow${doneCls(done)}${x.id === t.id && k !== 'asset' ? ' cur' : ''}" data-id="${esc(x.id)}" data-k="${x.stage}" data-open="${esc(x.id)}">${tk('stage', done, x.stage === 'shoot' ? 'Shot' : st.short + ' done')}<span class="nm">${st.short}</span><span class="wh">${whenText(x)}</span><span class="who">${esc(SR.whoLabel(x, specialist()))}</span>${mates.length ? `<span class="with">${ICON.link}<span>Shot with ${esc(mates.slice(0, 3).map(tinyName).join(', '))}${mates.length > 3 ? ' +' + (mates.length - 3) : ''}</span></span>` : ''}</div>`;
     if (x.stage === 'shoot') {
       const p = assetInfo(x, all);
-      if (p) h += `<div class="prow asset${doneCls(x.done)}${x.id === t.id && k === 'asset' ? ' cur' : ''}" data-id="${esc(x.id)}" data-k="asset" data-open="${esc(x.id)}">${tk('asset', x.done, 'Assets handed over')}<span class="nm">Assets</span><span class="wh">${x.done ? (x.doneAt ? SR.dayLong(ymd(new Date(x.doneAt))) : 'Handed over') : today() > p.due ? `<span class="late">Was due ${SR.dayLong(p.due)}</span>` : 'By ' + SR.dayLong(p.due)}</span><span class="who">For ${stageOf(p.use.stage).short.toLowerCase()}</span></div>`;
+      if (p) h += `<div class="prow asset${doneCls(x.done)}${x.id === t.id && k === 'asset' ? ' cur' : ''}" data-id="${esc(x.id)}" data-k="asset" data-open="${esc(x.id)}">${tk('asset', x.done, 'Assets handed over')}<span class="nm">Assets</span><span class="wh">${x.done ? stampText(x.doneAt) || 'Handed over' : today() > p.due ? `<span class="late">Was due ${SR.dayLong(p.due)}</span>` : 'By ' + SR.dayLong(p.due)}</span><span class="who">For ${stageOf(p.use.stage).short.toLowerCase()}</span></div>`;
     }
     return h;
   }).join('');
@@ -573,9 +575,9 @@ function light(el) {
   const at = LIGHT.indexOf(el.dataset.k);
   document.querySelectorAll('#viewRoot [data-c]').forEach(e => { const on = e.dataset.c === el.dataset.c; if (on) e.style.setProperty('--i', Math.abs(LIGHT.indexOf(e.dataset.k) - at)); e.classList.toggle('kin', on); });
 }
-const root = $('#viewRoot'), mouse = e => e.pointerType !== 'touch';
+const root = $('#viewRoot'), bar = document.querySelector('.bar'), mouse = e => e.pointerType !== 'touch';
 root.addEventListener('pointerover', e => {
-  const el = e.target.closest('[data-id]'); if (!el || !mouse(e) || dragging || quiet || el.contains(e.relatedTarget)) return;
+  const el = e.target.closest('[data-id]'); if (!el || !mouse(e) || dragging || quiet || menuFor || el.contains(e.relatedTarget)) return;
   clearTimeout(tHide); clearTimeout(tShow); light(el); tShow = setTimeout(() => showPop(el), 150);
 });
 root.addEventListener('pointerout', e => { const el = e.target.closest('[data-id]'); if (!el || !mouse(e) || el.contains(e.relatedTarget)) return; clearTimeout(tShow); clearTimeout(tHide); tHide = setTimeout(hidePop, 350); });
@@ -613,48 +615,68 @@ root.addEventListener('click', e => {
 root.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-id]')) { e.preventDefault(); e.stopPropagation(); openCard(e.target.dataset.id, e.target.dataset.tpl, e.target); } });
 pop.addEventListener('click', e => { if (e.target.closest('.tick')) return; const r = e.target.closest('[data-open]'); if (r) openCard(r.dataset.open, popAt.tpl, popFrom); });
 
+/* ================= right-click ================= */
+/* On a phone: hold a card and let go without moving it. */
+function cardMenu(el, x, y) {
+  const { id } = el.dataset, tpl = !!el.dataset.tpl, t = findTask(id, tpl); if (!t || !canWrite) return;
+  const n = (tpl ? tplTasks() : allTasks()).filter(o => o.cid === t.cid).length; hidePop(true);
+  openMenu(el, n > 1 ? [{ v: 'all', l: `Duplicate all ${n} stages` }, { v: 'one', l: `Duplicate only ${stageOf(t.stage).short}` }] : [{ v: 'all', l: 'Duplicate' }], { at: { x, y }, pick: v => duplicateTask(id, tpl, v === 'one', el) });
+}
+[root, pop].forEach(n => n.addEventListener('contextmenu', e => {
+  const el = e.target.closest('[data-id]'); if (!el || !canWrite) return; e.preventDefault();
+  if (dragging || e.pointerType === 'touch') return;
+  const b = el.getBoundingClientRect(); cardMenu(el, e.clientX || b.left + 20, e.clientY || b.top + 20);
+}));
+
 /* ================= pick up and let go ================= */
 /* A logo is a picture, and the browser would drag that instead of the card. */
 root.addEventListener('dragstart', e => e.preventDefault());
-/* The card lifts, leans into the movement, and lands where it now belongs, or springs home. */
+/* While a card is held the page must not scroll under it. */
+root.addEventListener('touchmove', e => { if (dragging && e.cancelable) e.preventDefault(); }, { passive: false });
+/* The card lifts, leans into the movement, and lands where it now belongs, or springs home.
+   With a mouse it lifts as soon as it is moved, with a finger once it is held: a swipe still scrolls. */
 root.addEventListener('pointerdown', e => {
-  if (e.button || !mouse(e) || !canWrite || dragging || e.target.closest('.tick,button')) return;
+  if (e.button || e.ctrlKey || !e.isPrimary || !canWrite || dragging || e.target.closest('.tick,button')) return;
   const head = e.target.closest('.day .hd'), el = e.target.closest('.ditem,.tk') || (head && head.closest('.day')); if (!el) return;
   const tpl = !!el.dataset.tpl, ids = head ? dayTasks(head.dataset.day).map(t => t.id) : [el.dataset.id], src = findTask(ids[0], tpl); if (!src) return;
-  const x0 = e.clientX, y0 = e.clientY; let fly = null, sp, home, x = x0, y = y0, lean = 0, still = 0, hot = null, pan = 0;
-  const spot = () => { const at = document.elementFromPoint(x, y), d = at && at.closest('.drop'); return d && root.contains(d) ? d : null; };
+  const touch = !mouse(e); let x0 = e.clientX, y0 = e.clientY, fly = null, moved = false, hold = 0, sp, home, x = x0, y = y0, lean = 0, still = 0, hot = null, pan = 0;
+  /* What lies under the pointer. A message at the bottom does not get in the way, the bar at the top does. */
+  const spot = () => { const all = document.elementsFromPoint(x, y); return all.some(n => n.closest('.bar')) ? null : all.find(n => n.matches('.drop') && root.contains(n)) || null; };
   const fits = d => !d.dataset.s || d.dataset.s === src.stage;
   const aim = () => { const d = spot(), ok = d && fits(d) && !(d.dataset.m === src.month && Number(d.dataset.w) === src.week) && !(tpl && Number(d.dataset.w) === src.week) ? d : null; if (ok !== hot) { if (hot) hot.classList.remove('hot'); if (ok) ok.classList.add('hot'); hot = ok; } };
-  /* Near an edge the page, or the wide table, scrolls along. */
+  /* Near an edge the page, or the wide table, scrolls along. The top edge is where the bar ends. */
   const roll = () => {
-    const push = (v, max) => v < 70 ? (v - 70) / 6 : v > max - 70 ? (v - max + 70) / 6 : 0, w = root.querySelector('.mx-wrap'), dy = push(y, innerHeight);
-    if (dy) scrollBy(0, dy); if (w) { const r = w.getBoundingClientRect(), dx = push(x - r.left, r.width); if (dx) w.scrollLeft += dx; }
+    const push = (v, max) => v < 70 ? (v - 70) / 6 : v > max - 70 ? (v - max + 70) / 6 : 0, w = root.querySelector('.mx-wrap'), top = Math.min(bar.getBoundingClientRect().bottom, bar.offsetHeight + 20) + 40, dy = y < top ? Math.max(-16, (y - top) / 6) : Math.max(0, push(y, innerHeight));
+    if (moved && dy) scrollBy(0, dy); if (moved && w) { const r = w.getBoundingClientRect(), dx = push(x - r.left, r.width); if (dx) w.scrollLeft += dx; }
     aim(); pan = requestAnimationFrame(roll);
   };
+  const lift = () => {
+    dragging = true; hidePop(true); document.body.classList.add('drag'); getSelection().removeAllRanges();
+    home = el.getBoundingClientRect(); fly = document.createElement('div'); fly.className = 'fly'; fly.style.width = home.width + 'px';
+    const copy = el.cloneNode(true); copy.classList.remove('kin'); fly.append(copy); document.body.append(fly);
+    fly.style.transformOrigin = `${x0 - home.left}px ${y0 - home.top}px`; el.classList.add('lifted');
+    sp = Motion.spring(p => { fly.style.transform = `translate(${p.x}px,${p.y}px) rotate(${p.a}deg) scale(${p.s})`; }); sp.jump({ x: home.left, y: home.top, a: 0, s: 1 }); pan = requestAnimationFrame(roll);
+  };
   const move = ev => {
-    const dx = ev.clientX - x0, dy = ev.clientY - y0;
-    if (!fly) {
-      if (Math.hypot(dx, dy) < 6) return;
-      dragging = true; hidePop(true); document.body.classList.add('drag'); getSelection().removeAllRanges();
-      home = el.getBoundingClientRect(); fly = document.createElement('div'); fly.className = 'fly'; fly.style.width = home.width + 'px';
-      const copy = el.cloneNode(true); copy.classList.remove('kin'); fly.append(copy); document.body.append(fly);
-      fly.style.transformOrigin = `${x0 - home.left}px ${y0 - home.top}px`; el.classList.add('lifted');
-      sp = Motion.spring(p => { fly.style.transform = `translate(${p.x}px,${p.y}px) rotate(${p.a}deg) scale(${p.s})`; }); sp.jump({ x: home.left, y: home.top, a: 0, s: 1 }); pan = requestAnimationFrame(roll);
-    }
+    if (ev.pointerId !== e.pointerId) return;
+    const dx = ev.clientX - x0, dy = ev.clientY - y0, far = Math.hypot(dx, dy);
+    if (!fly) { if (touch) { x = ev.clientX; y = ev.clientY; if (far > 10) stop(); return; } if (far < 6) return; lift(); }
+    if (far >= 6) moved = true;
     lean = lean * .8 + Math.max(-7, Math.min(7, (ev.clientX - x) * .7)) * .2; x = ev.clientX; y = ev.clientY;
     sp.to({ x: home.left + dx, y: home.top + dy, a: lean * .9, s: 1.05 }, .16, .1);
     clearTimeout(still); still = setTimeout(() => { lean = 0; sp.to({ a: 0 }, .35, .25); }, 70);
   };
   const stop = ev => {
-    removeEventListener('pointermove', move); removeEventListener('pointerup', stop); removeEventListener('pointercancel', stop); removeEventListener('keydown', key, true); clearTimeout(still); cancelAnimationFrame(pan);
+    if (ev && ev.pointerId !== e.pointerId) return;
+    removeEventListener('pointermove', move); removeEventListener('pointerup', stop); removeEventListener('pointercancel', stop); removeEventListener('keydown', key, true); clearTimeout(hold); clearTimeout(still); cancelAnimationFrame(pan);
     if (!fly) return;
-    const eat = c => { c.stopPropagation(); c.preventDefault(); }; addEventListener('click', eat, true); setTimeout(() => removeEventListener('click', eat, true), 30);
+    const eat = c => { c.stopPropagation(); c.preventDefault(); }; addEventListener('click', eat, true); setTimeout(() => removeEventListener('click', eat, true), touch ? 350 : 30);
     /* No preview for the card that just landed under the pointer: only once the pointer moves again. */
     dragging = false; quiet = true; addEventListener('pointermove', () => { quiet = false; }, { once: true });
     document.body.classList.remove('drag');
     const d = ev && ev.type === 'pointerup' ? spot() : null, to = hot; if (hot) hot.classList.remove('hot');
     if (d && !fits(d)) toast('Cards move between weeks, not between stages');
-    let land = el;
+    let land = el; if (touch && !moved && ev && ev.type === 'pointerup' && el.dataset.id) cardMenu(el, x, y);
     if (d && to) {
       if (tpl) moveTpl(src.id, Number(to.dataset.w)); else moveCards(ids, to.dataset.m, Number(to.dataset.w), !!head);
       const at = liveEl(ids); if (at) { land = head ? at.closest('.day') || at : at; land.classList.add('lifted'); }
@@ -666,6 +688,7 @@ root.addEventListener('pointerdown', e => {
     sp.to({ x: r.left, y: r.top, a: 0, s: 1 }, .42, .26, done); if (land.classList.contains('lifted')) pan = requestAnimationFrame(chase);
   };
   const key = ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); stop(); } };
+  if (touch) hold = setTimeout(() => { if (!el.isConnected) { stop(); return; } x0 = x; y0 = y; lift(); sp.to({ s: 1.05 }, .3, .3); if (navigator.vibrate) navigator.vibrate(8); }, 350);
   addEventListener('pointermove', move); addEventListener('pointerup', stop); addEventListener('pointercancel', stop); addEventListener('keydown', key, true);
 });
 /* The element that stays, not one that is folding away or sits in a box that is. */
@@ -827,13 +850,14 @@ $('#copyBtn').onclick = async () => {
 };
 
 /* ================= menu ================= */
-/* A small list that grows from its button. items: [{v, l, hint}]. opt: {pick(v), input: placeholder for typing a new one, none}. */
+/* A small list that grows from its button. items: [{v, l, hint}].
+   opt: {pick(v), input: placeholder for typing a new one, none, at: {x, y} to grow from that point instead}. */
 const menu = $('#menu'); let menuFor = null, menuOpt = null;
 function openMenu(btn, items, opt) {
-  if (menuFor === btn) { closeMenu(); return; }
+  if (menuFor === btn && !opt.at) { closeMenu(); return; }
   menuFor = btn; menuOpt = opt;
   menu.innerHTML = (items.length ? items.map(i => `<button type="button" role="option" data-pick="${esc(i.v)}"><span>${esc(i.l)}</span>${i.hint ? `<small>${esc(i.hint)}</small>` : ''}</button>`).join('') : opt.input ? '' : `<div class="none">${esc(opt.none || 'Nothing to add')}</div>`) + (opt.input ? `<input placeholder="${esc(opt.input)}" maxlength="${SR.MAX_NAME}" aria-label="${esc(opt.input)}">` : '');
-  const r = btn.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight, up = r.bottom + 6 + h > innerHeight - 10 && r.top - 6 - h > 10, x = Math.max(12, Math.min(r.right - w, innerWidth - w - 12));
+  const at = opt.at, r = at ? { left: at.x, right: at.x + menu.offsetWidth, top: at.y, bottom: at.y, width: 0 } : btn.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight, up = r.bottom + 6 + h > innerHeight - 10 && r.top - 6 - h > 10, x = Math.max(12, Math.min(r.right - w, innerWidth - w - 12));
   Object.assign(menu.style, { left: x + 'px', top: (up ? r.top - 6 - h : Math.min(r.bottom + 6, Math.max(10, innerHeight - h - 10))) + 'px', transformOrigin: `${r.left + r.width / 2 - x}px ${up ? '100%' : '0'}` });
   menu.classList.add('show'); setTimeout(() => { const f = menu.querySelector('button,input'); if (f && menuFor === btn) f.focus({ preventScroll: true }); }, 30);
 }
@@ -849,6 +873,12 @@ menu.addEventListener('keydown', e => {
   if (e.key === 'Enter') e.stopPropagation();
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const l = [...menu.querySelectorAll('button,input')], i = l.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1); (l[i] || l[i < 0 ? l.length - 1 : 0]).focus(); }
 });
+/* A press beside a right-click menu only closes it. */
+document.addEventListener('pointerdown', e => {
+  if (!menuFor || !menuOpt.at || menu.contains(e.target)) return;
+  closeMenu(); e.stopPropagation(); if (e.button) return;
+  const eat = c => { c.stopPropagation(); c.preventDefault(); }; addEventListener('click', eat, true); addEventListener('pointerup', () => setTimeout(() => removeEventListener('click', eat, true), 30), { once: true, capture: true });
+}, true);
 document.addEventListener('pointerdown', e => { if (menuFor && !e.target.closest('#menu') && !menuFor.contains(e.target)) closeMenu(); });
 /* On a phone the keyboard itself scrolls the page, so a name being typed keeps the menu open. */
 addEventListener('scroll', e => { if (menuFor && !menu.contains(e.target) && !(matchMedia('(pointer:coarse)').matches && menu.contains(document.activeElement) && document.activeElement.matches('input'))) closeMenu(); }, { passive: true, capture: true });
