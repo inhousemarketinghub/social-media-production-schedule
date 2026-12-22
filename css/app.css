@@ -542,11 +542,12 @@ select.fbst{padding-right:22px;background-position:right 8px center}
   .round,.round.x,.brow .round,.chip button,.fbchip button{width:44px;height:44px}
   .step button{width:44px;height:44px}
   .ditem,.aitem,.prow,.pick{min-height:44px;align-items:center}
-  .day .hd{min-height:44px}
+  .day .hd,.tk,.gr select,.gr input:not([type=checkbox]),.gr textarea,.brow .logo-btn{min-height:44px}
   .tick::after{inset:-13px}
   input,select,textarea{font-size:16px}
-  .link,.userpill button,.gate-box summary{padding-block:12px}
+  .link,.userpill button,.gate-box summary{padding-block:13px}
   .addc{opacity:1;transform:none}
+  .addc::after{inset:-10px}
 }
 
 /* ---------- what the system asks for ---------- */

@@ -17,6 +17,8 @@
 
   const same = (a, b) => JSON.stringify(a ?? '') === JSON.stringify(b ?? '');
   const changed = (a, b) => Object.keys({ ...a, ...b }).some(k => !same(a[k], b[k]));
+  /* What b holds that a does not. */
+  const diff = (a, b) => { const p = {}; Object.keys({ ...a, ...b }).forEach(k => { if (!same(a[k], b[k])) p[k] = b[k]; }); return p; };
   const nameOf = t => String(t.title || t.item || '');
   const stageIdx = s => STAGE_ORDER.indexOf(s);
   const byDate = (a, b) => (a.date || '9999').localeCompare(b.date || '9999') || nameOf(a).localeCompare(nameOf(b)) || String(a.id).localeCompare(String(b.id));
@@ -47,10 +49,16 @@
     });
     return out.slice(0, MAX_PEOPLE);
   }
+  /* The live channel cuts a list of names at every comma and leaves the database's quotes in. */
+  function namesIn(v) {
+    if (Array.isArray(v) && !v.some(x => /^\s*"/.test(x))) return v;
+    const text = Array.isArray(v) ? v.join(',') : String(v || '').replace(/^\{|\}$/g, '');
+    return [...text.matchAll(/"((?:[^"\\]|\\.)*)"|[^,"]+/g)].map(m => m[1] === undefined ? m[0] : m[1].replace(/\\(.)/g, '$1'));
+  }
   function rowToTask(r) {
     const t = {
       id: r.id, cid: r.content_id || ('c_' + r.id), month: r.month, week: Number(r.week), stage: r.stage, brand: r.brand || '',
-      item: r.item, title: r.title || '', owner: r.owner, people: cleanNames(r.people), days: Number(r.days) || 0, cycle: r.cycle || r.month,
+      item: r.item, title: r.title || '', owner: r.owner, people: cleanNames(namesIn(r.people)), days: Number(r.days) || 0, cycle: r.cycle || r.month,
       date: r.post_date || '', note: r.note || '', done: !!r.done, shot: r.stage === 'shoot' && (!!r.shot || !!r.done),
       doneAt: r.done_at || '', shotAt: r.shot_at || '', workDate: r.work_date || '',
     };
@@ -67,6 +75,8 @@
       shot: !!t.shot, shot_at: t.shotAt || null, work_date: t.workDate || null, people: t.people || [], updated_at: now || new Date().toISOString(),
     };
   }
+  /* Only the columns that changed, so saving never writes over what someone else changed on the same card. */
+  const rowPatch = (was, now) => diff(taskToRow(was, '-'), taskToRow(now, '-'));
   /* The rules every saved task keeps. Returns a copy. A day decides the week. */
   function normTask(t) {
     const o = { ...t, people: cleanNames(t.people), days: Number(t.days) || 0, workDate: WORK_DAY_STAGES.includes(t.stage) ? (t.workDate || '') : '' };
@@ -153,6 +163,7 @@
   const mateIds = (t, tasks) => [t.id, ...dayMates(t, tasks).map(x => x.id)].sort().join(',');
   /* After writes and dels: a day whose people changed loses its total, because nobody has said what it is now.
      A total typed on typedId goes to its whole day. A day that is all shot keeps its total: it happened.
+     A shoot taken out of such a day has none of its own yet, or the total would count twice.
      Returns writes plus every other shoot that changes. */
   function settleDays(writes, dels, tasks, typedId) {
     const gone = new Set(dels || []), before = new Map((tasks || []).map(t => [t.id, t]));
@@ -165,7 +176,7 @@
       const was = before.get(t.id); if (!was || mateIds(was, tasks) === mateIds(t, after)) return;
       const mates = [t, ...dayMates(t, after)];
       if (!mates.every(isShot)) { put(t, 0); return; }
-      const kept = mates.find(m => before.get(m.id) && dayKey(before.get(m.id)) === dayKey(t) && Number(m.days) > 0); if (kept) put(t, Number(kept.days));
+      const kept = mates.find(m => before.get(m.id) && dayKey(before.get(m.id)) === dayKey(t) && Number(m.days) > 0); put(t, kept ? Number(kept.days) : 0);
     });
     return [...out.values()];
   }
@@ -226,10 +237,10 @@
   /* ---------- saving the editor ----------
      draft: { cid, info, rows, picked, shootId, base: { info, rows } }. base is what the editor opened with:
      only the differences are written, on top of what the schedule holds now, so a change made elsewhere meanwhile stays.
-     picked: ids shot with shootId, or null when that was not touched. */
+     picked: ids put on the day of shootId here, or null when that was not touched. out: ids taken off it here.
+     gone in the result: someone deleted the content meanwhile and nothing was changed here, so it stays deleted. */
   const halfRound = n => Math.round(n * 2) / 2;
   const newRow = (stage, o) => ({ id: '', cid: '', stage, owner: 'personal', people: [], workDate: '', days: DEFAULT_DAYS[stage] || 0, note: '', done: false, shot: false, doneAt: '', shotAt: '', ...o });
-  const diff = (a, b) => { const p = {}; Object.keys({ ...a, ...b }).forEach(k => { if (!same(a[k], b[k])) p[k] = b[k]; }); return p; };
   function planSave(draft, tasks, o) {
     const live = new Map((tasks || []).map(t => [t.id, t])), base = new Map(draft.base.rows.map(t => [t.id, t]));
     const { info } = draft;
@@ -238,33 +249,74 @@
       const old = [...base.keys()].filter(id => live.has(id));
       return { writes: settleDays(writes, old, tasks), dels: old };
     }
-    const infoPatch = diff(draft.base.info, info), gone = draft.rows.some(r => base.has(r.id)) && !draft.rows.some(r => live.has(r.id));
-    const writes = new Map();
+    const all = [...live.values()], infoPatch = diff(draft.base.info, info), others = all.filter(t => t.cid === draft.cid && !base.has(t.id));
+    const gone = base.size > 0 && !others.length && ![...base.keys()].some(id => live.has(id));
+    if (gone && !Object.keys(infoPatch).length && !draft.picked && draft.rows.every(r => base.has(r.id) && !changed(base.get(r.id), r))) return { writes: [], dels: [], gone };
+    const writes = new Map(), put = (now, patch) => { const next = normTask({ ...now, ...patch, ...infoPatch }); if (changed(now, next)) writes.set(now.id, next); };
     draft.rows.forEach(r => {
-      const b = base.get(r.id), now = live.get(r.id);
-      if (!b) { writes.set(r.id, normTask({ ...r, ...info, cid: draft.cid })); return; }
-      const patch = diff(b, r);
-      if (!now) { if (gone || Object.keys(patch).length) writes.set(r.id, normTask({ ...r, ...info, cid: draft.cid })); return; }
-      const next = normTask({ ...now, ...patch, ...infoPatch }); if (changed(now, next)) writes.set(r.id, next);
+      const b = base.get(r.id), now = live.get(r.id), patch = b ? diff(b, r) : {};
+      if (b && now) put(now, patch);
+      else if (!b || gone || Object.keys(patch).length) writes.set(r.id, normTask({ ...r, ...info, cid: draft.cid }));
     });
+    /* Stages someone else added meanwhile belong to the same content. */
+    if (Object.keys(infoPatch).length) others.forEach(t => put(t, {}));
     /* A posting date decides the week of the Posting card, and a new one makes sure there is a card. */
-    if (info.date) {
-      const wk = weekOf(info.date), p = draft.rows.find(r => r.stage === 'post');
-      if (!p) { if ('date' in infoPatch) { const c = normTask(newRow('post', { ...info, id: o.uid(), cid: draft.cid, month: wk.ym, week: wk.w })); writes.set(c.id, c); } }
-      else {
-        const t = writes.get(p.id) || live.get(p.id);
-        if (t && ('date' in infoPatch || writes.has(p.id)) && (t.month !== wk.ym || t.week !== wk.w)) writes.set(p.id, { ...t, month: wk.ym, week: wk.w });
-      }
+    const p = draft.rows.find(r => r.stage === 'post' && (writes.has(r.id) || live.has(r.id))) || others.find(t => t.stage === 'post');
+    if (p) {
+      const t = writes.get(p.id) || live.get(p.id), wk = t.date && weekOf(t.date);
+      if (wk && writes.has(p.id) && (t.month !== wk.ym || t.week !== wk.w)) writes.set(p.id, { ...t, month: wk.ym, week: wk.w });
+    } else if (info.date && 'date' in infoPatch) {
+      const wk = weekOf(info.date), c = normTask(newRow('post', { ...info, id: o.uid(), cid: draft.cid, month: wk.ym, week: wk.w })); writes.set(c.id, c);
     }
     const S = draft.shootId && (writes.get(draft.shootId) || live.get(draft.shootId));
     if (S && S.stage === 'shoot' && draft.picked) {
-      const pick = new Set(draft.picked), key = dayKey(S);
+      const pick = new Set(draft.picked), out = new Set(draft.out), key = dayKey(S);
       (tasks || []).filter(x => x.stage === 'shoot' && x.cid !== S.cid).forEach(x => {
         if (S.workDate && pick.has(x.id)) { const n = normTask({ ...x, workDate: S.workDate, owner: S.owner, people: S.people }); if (dayKey(x) !== key && changed(x, n)) writes.set(x.id, n); }
-        else if (key && dayKey(x) === key) writes.set(x.id, { ...x, workDate: '' });
+        else if (key && dayKey(x) === key && out.has(x.id)) writes.set(x.id, { ...x, workDate: '' });
       });
     }
     return { writes: settleDays([...writes.values()], [], tasks, S && S.stage === 'shoot' ? S.id : ''), dels: [] };
+  }
+
+  /* The same for the monthly template. Returns its new list, or null when there is nothing to write. */
+  const tplRow = (r, info) => ({
+    id: r.id, item: info.item, brand: info.brand, stage: r.stage, owner: r.stage === 'post' ? 'personal' : r.owner,
+    days: r.stage !== 'post' && r.owner === 'personal' ? Number(r.days) || 0 : 0, week: Number(r.week), cycleRel: Number(info.cycleRel) || 0, note: String(r.note || '').trim(),
+  });
+  function planTpl(draft, tasks) {
+    const list = tasks || [], live = new Set(list.map(t => t.id)), base = new Map(draft.base.rows.map(r => [r.id, r]));
+    const steps = draft.rows.map(r => { const b = base.get(r.id), to = tplRow(r, draft.info); return { to, isNew: !b, own: b ? diff(tplRow(b, draft.info), to) : {}, patch: b ? diff(tplRow(b, draft.base.info), to) : {} }; });
+    const gone = base.size > 0 && ![...base.keys()].some(id => live.has(id)), touched = steps.some(x => x.isNew || Object.keys(x.patch).length);
+    const patches = new Map(steps.map(x => [x.to.id, x.patch]));
+    const out = list.map(t => { const p = patches.get(t.id); if (!p || !Object.keys(p).length) return t; const n = { ...t, ...p }; if ('cycleRel' in p) delete n.cycleNext; return n; });
+    steps.forEach(x => { if (!live.has(x.to.id) && (x.isNew || Object.keys(x.own).length || (gone && touched))) out.push(x.to); });
+    return changed(list, out) ? out : null;
+  }
+
+  /* ---------- undo ----------
+     A step remembers each thing before (was) and after (now). Undo puts back only what the step changed, and only where
+     nobody changed it again since. What belongs together goes back together or not at all. */
+  const TICKS = ['done', 'doneAt', 'shot', 'shotAt'], WHO = ['owner', 'people'], WHEN = ['month', 'week', 'workDate'];
+  /* The database writes the same moment differently than the page does. */
+  const alike = (k, a, b) => same(a, b) || (/At$/.test(k) && Date.parse(a) === Date.parse(b));
+  function revertFields(step, cur, together) {
+    const { was, now } = step, out = { ...cur };
+    Object.keys({ ...was, ...now }).filter(k => !alike(k, was[k], now[k])).forEach(k => { if (((together || []).find(g => g.includes(k)) || [k]).every(x => alike(x, cur[x], now[x]))) out[k] = was[k]; });
+    return out;
+  }
+  /* The task to write, null to delete it, undefined when there is nothing to put back. */
+  function revert(step, cur) {
+    if (!step.was) return cur ? null : undefined;
+    if (!step.now) return cur ? undefined : step.was;
+    if (!cur) return undefined;
+    const out = normTask(revertFields(step, cur, [TICKS, WHO, cur.stage === 'post' ? [...WHEN, 'date'] : WHEN]));
+    return changed(cur, out) ? out : undefined;
+  }
+  function revertList(was, now, cur) {
+    const W = new Map(was.map(t => [t.id, t])), N = new Map(now.map(t => [t.id, t])), here = new Set(cur.map(t => t.id));
+    const kept = cur.filter(t => W.has(t.id) || !N.has(t.id)).map(t => W.has(t.id) && N.has(t.id) ? revertFields({ was: W.get(t.id), now: N.get(t.id) }, t) : t);
+    return [...kept, ...was.filter(t => !N.has(t.id) && !here.has(t.id))];
   }
 
   /* The first week that grows past the limit, or null. */
@@ -305,6 +357,6 @@
     rowToTask, taskToRow, normTask, newRow, cleanNames, whoNames, setWho, whoLabel, teamOptions,
     shortTitle, isShot, stageDone, tick, addDays, weekStart, weekOf, inWeek, dayShort, dayLong, moveWeek,
     dayKey, dayMates, dayBoxes, selfDays, settleDays, planMove, planDelete, shotWithOptions,
-    assetPlan, assetBoxes, planSave, overtime, halfRound, notionId, withDefaults,
+    assetPlan, assetBoxes, planSave, planTpl, rowPatch, revert, revertFields, revertList, overtime, halfRound, notionId, withDefaults,
   };
 });

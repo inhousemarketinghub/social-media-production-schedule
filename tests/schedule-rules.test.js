@@ -155,6 +155,10 @@ test('a day that is all shot keeps its days when one leaves', () => {
   const g = G({ shot: true }); const out = by(R.settleDays([], ['A'], g)); assert.deepEqual(out, {});
   const h = [g[0], { ...g[1], shot: false }, g[2]]; assert.deepEqual(R.settleDays([], ['A'], h).map(x => x.days), [0, 0]);
 });
+test('a day that is all shot is counted once when one is taken out: the rest keep the total, the one that left has none yet', () => {
+  const g = G({ shot: true, days: 2 }), out = by(R.settleDays([{ ...g[0], week: 4, workDate: '2026-12-31' }], [], g));
+  assert.deepEqual([out.A.days, out.B, out.C], [0, undefined, undefined]);
+});
 test('giving a lone shoot its first day keeps its days', () => {
   const A = T('A', { days: 0.5 }); assert.equal(R.settleDays([{ ...A, workDate: THU }], [], [A])[0].days, 0.5);
 });
@@ -261,10 +265,31 @@ test('a Posting card deleted on purpose does not come back when something else i
 test('Shot with: added contents take this day, week and Done by; taken-out ones lose the day and stay in their week', () => {
   const c = content().map((x, i) => i ? x : { ...x, workDate: THU, people: ['Robin'], days: 2 });
   const M = T('M', { workDate: THU, days: 2 }), N = T('N', { week: 2, owner: 'outsource' }), all = [...c, M, N];
-  const r = by(R.planSave(draft(c, { picked: ['N'] }), all, { uid }).writes);
+  const r = by(R.planSave(draft(c, { picked: ['N'], out: ['M'] }), all, { uid }).writes);
   assert.deepEqual([r.N.week, r.N.workDate, r.N.owner, r.N.people], [3, THU, 'personal', ['Robin']]);
   assert.deepEqual([r.M.workDate, r.M.week, r.M.days], ['', 3, 0]);
   assert.deepEqual([r.N.days, r.S], [2, undefined]);
+});
+test('Shot with: a shoot someone else put on this day meanwhile is left alone', () => {
+  const c = content().map((x, i) => i ? x : { ...x, workDate: THU, days: 2 }), N = T('N', { week: 2 }), late = T('L', { workDate: THU, days: 2 });
+  const r = by(R.planSave(draft(c, { picked: ['N'], out: [] }), [...c, N, late], { uid }).writes);
+  assert.deepEqual([r.N.workDate, r.L], [THU, undefined]);
+});
+test('a Posting card moved elsewhere meanwhile stays there when only the name changes', () => {
+  const i = info({ date: '2026-12-22' }), P = T('P', { cid: 'x', title: 'Ep', stage: 'post', days: 0, date: '2026-12-22' }), c = [T('S', { cid: 'x', title: 'Ep', date: '2026-12-22' }), P];
+  const d = { ...draft(c), info: { ...i, title: 'New' }, base: { info: i, rows: c } };
+  const undated = c.map(x => ({ ...x, date: '', ...(x.id === 'P' && { month: '2027-01', week: 2 }) })), a = by(R.planSave(d, undated, { uid }).writes);
+  assert.deepEqual([a.P.title, a.P.month, a.P.week, a.P.date], ['New', '2027-01', 2, '']);
+  const dated = c.map(x => ({ ...x, date: '2027-01-12', ...(x.id === 'P' && { month: '2027-01', week: 2 }) })), b = by(R.planSave(d, dated, { uid }).writes);
+  assert.deepEqual([b.P.month, b.P.week, b.P.date], ['2027-01', 2, '2027-01-12']);
+});
+test('a stage added elsewhere meanwhile gets the new name too, and a new posting date uses the card that is there', () => {
+  const c = content(), P = T('P', { cid: 'x', title: 'Ep', stage: 'post', days: 0 });
+  const r = R.planSave(draft(c, { info: info({ title: 'New', date: '2027-01-05' }) }), [...c, P], { uid }).writes, m = by(r);
+  assert.deepEqual([m.P.title, m.P.date, m.P.month, m.P.week, r.filter(x => x.stage === 'post').length], ['New', '2027-01-05', '2027-01', 1, 1]);
+});
+test('a content deleted elsewhere stays deleted when nothing was changed here', () => {
+  const c = content(); assert.deepEqual(R.planSave(draft(c), [], { uid }), { writes: [], dels: [], gone: true });
 });
 test('changing the day alone leaves the others on the old day', () => {
   const c = content().map((x, i) => i ? x : { ...x, workDate: THU, days: 1 }), M = T('M', { workDate: THU, days: 1 });
@@ -276,6 +301,55 @@ test('All brands becomes one content per brand, days split', () => {
   assert.deepEqual([r.writes.map(x => [x.brand, x.days]), r.dels], [[['dc', 1.5], ['2990', 1.5]], ['A']]);
   assert.notEqual(r.writes[0].cid, r.writes[1].cid);
 });
+test('template: only what was changed is written; a stage deleted elsewhere stays deleted', () => {
+  const t = [{ id: 'a', item: 'Reels 1', brand: 'dc', stage: 'shoot', owner: 'personal', days: 1, week: 1, cycleRel: 0, note: '' }, { id: 'b', item: 'Reels 1', brand: 'dc', stage: 'edit', owner: 'personal', days: 1, week: 2, cycleRel: 0, note: '' }, { id: 'z', item: 'Reels 2', brand: 'dc', stage: 'edit', owner: 'personal', days: 1, week: 2, cycleNext: true }];
+  const i = { item: 'Reels 1', brand: 'dc', cycleRel: 0 }, rows = t.slice(0, 2), d = o => ({ info: i, rows, base: { info: i, rows }, ...o });
+  assert.equal(R.planTpl(d(), t), null);
+  assert.equal(R.planTpl(d(), [t[0], t[2]]), null);
+  const live = [{ ...t[0], week: 4 }, t[2]], one = R.planTpl(d({ rows: [{ ...rows[0], note: ' n ' }, rows[1]] }), live);
+  assert.deepEqual(one, [{ ...t[0], week: 4, note: 'n' }, t[2]]);
+  const more = R.planTpl(d({ info: { ...i, item: 'Reels 5', cycleRel: 1 }, rows: [...rows, { id: 'p', stage: 'post', owner: 'personal', days: 3, week: 3, note: '' }] }), t);
+  assert.deepEqual(more.map(x => [x.id, x.item, x.cycleRel, x.days]), [['a', 'Reels 5', 1, 1], ['b', 'Reels 5', 1, 1], ['z', 'Reels 2', undefined, 1], ['p', 'Reels 5', 1, 0]]);
+  assert.deepEqual(R.planTpl(d({ rows: [{ ...rows[0], week: 3 }, rows[1]] }), [t[2]]).map(x => x.id), ['z', 'a', 'b']);
+});
+
+/* ---------- saving and undoing only what changed ---------- */
+test('a row sends only the columns that changed', () => {
+  const a = T('A', { workDate: THU, people: ['Robin'] });
+  assert.deepEqual(R.rowPatch(a, { ...a, shot: true, shotAt: 'X' }), { shot: true, shot_at: 'X' });
+  assert.deepEqual(R.rowPatch(a, { ...a, workDate: '', people: ['Robin'] }), { work_date: null });
+  assert.deepEqual(R.rowPatch(a, { ...a }), {});
+});
+test('undo puts back only what the step changed', () => {
+  const was = T('A'), now = { ...was, shot: true, shotAt: 'X' };
+  assert.deepEqual(R.revert({ was, now }, { ...now, note: 'theirs' }), { ...was, note: 'theirs' });
+  assert.equal(R.revert({ was, now }, undefined), undefined);
+  assert.equal(R.revert({ was, now }, { ...was }), undefined);
+});
+test('undo knows a time again when the database writes it differently', () => {
+  const was = T('A'), now = { ...was, shot: true, shotAt: '2026-12-22T01:00:00.000Z' };
+  assert.deepEqual(R.revert({ was, now }, { ...now, shotAt: '2026-12-22T01:00:00+00:00' }), was);
+});
+test('undo in the template and in Settings leaves what someone else changed since', () => {
+  const a = { id: 'a', week: 1, note: '' }, b = { id: 'b', week: 2, note: '' }, c = { id: 'c', week: 3, note: '' }, d = { id: 'd', week: 4, note: '' };
+  assert.deepEqual(R.revertList([a, b], [{ ...a, week: 4 }, c], [{ ...a, week: 4, note: 'theirs' }, c, d]), [{ ...a, note: 'theirs' }, d, b]);
+  assert.deepEqual(R.revertFields({ was: { workDays: 5, team: ['A'] }, now: { workDays: 4, team: ['A', 'B'] } }, { workDays: 4, team: ['A', 'B', 'C'] }), { workDays: 5, team: ['A', 'B', 'C'] });
+});
+test('undo of adding deletes, undo of deleting brings back, once', () => {
+  const t = T('A'); assert.equal(R.revert({ was: null, now: t }, t), null); assert.equal(R.revert({ was: null, now: t }, undefined), undefined);
+  assert.deepEqual(R.revert({ was: t, now: null }, undefined), t); assert.equal(R.revert({ was: t, now: null }, t), undefined);
+});
+test('undo leaves a week alone that someone else changed since, whole', () => {
+  const was = T('A', { week: 4 }), now = { ...was, month: '2027-01', week: 1, note: 'n' };
+  assert.deepEqual(R.revert({ was, now }, { ...now, week: 2 }), { ...now, week: 2, note: '' });
+  const p = T('P', { stage: 'post', days: 0, date: '2026-12-22' }), q = { ...p, week: 4, date: '' };
+  assert.equal(R.revert({ was: p, now: q }, { ...q, date: '2026-12-30' }), undefined);
+});
+test('names that come through the live channel with quotes are read right', () => {
+  const p = people => R.rowToTask({ ...row, people }).people;
+  assert.deepEqual([p(['Robin', '"Ali Jr"']), p(['Robin', '"Tan', ' Ali"']), p('{Robin,"Ali Jr"}'), p('{}'), p(['Ali Jr'])], [['Robin', 'Ali Jr'], ['Robin', 'Tan, Ali'], ['Robin', 'Ali Jr'], [], ['Ali Jr']]);
+});
+
 test('deleting a shoot clears the days of the rest of its day', () => {
   const g = G(); assert.deepEqual(R.planDelete(['A'], g), { writes: [{ ...g[1], days: 0 }, { ...g[2], days: 0 }], dels: ['A'] });
 });

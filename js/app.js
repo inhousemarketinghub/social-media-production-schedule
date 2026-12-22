@@ -134,64 +134,101 @@ function visible(t, anyStatus) {
 }
 
 /* ================= saving ================= */
-/* Undo steps: {label, ops: [{kind: 'task', id, prev} | {kind: 'template' | 'settings', prev}]} */
+/* Undo steps: {label, ops: [{kind: 'task', id, was, now} | {kind: 'template' | 'settings', was, now}]}. */
 const undoStack = [], redoStack = [];
 let undoBusy = false;
 function pushUndo(label, ops) { const e = { label, ops }; undoStack.push(e); if (undoStack.length > 60) undoStack.shift(); redoStack.length = 0; updateUndoBtn(); return e; }
+function dropStep(stack, e) { const i = stack.indexOf(e); if (i >= 0) stack.splice(i, 1); updateUndoBtn(); }
 function updateUndoBtn() {
   [['#undoBtn', undoStack, 'Undo'], ['#redoBtn', redoStack, 'Redo']].forEach(([id, st, w]) => { const b = $(id); b.disabled = !st.length || !canWrite; b.title = st.length ? `${w}: ${st[st.length - 1].label}` : `Nothing to ${w.toLowerCase()}`; });
 }
-const inverse = ops => ops.map(op => op.kind === 'task' ? { kind: 'task', id: op.id, prev: clone(state.tasks[op.id]) || null } : op.kind === 'template' ? { kind: 'template', prev: clone(state.template.tasks) } : { kind: 'settings', prev: clone(state.settings) });
+/* Puts back only what that step changed: what someone else changed or deleted since stays as it is. */
 async function step(from, to, word) {
   if (undoBusy || !from.length || !canWrite) return;
-  const e = from.pop(); undoBusy = true;
-  try {
-    to.push({ label: e.label, ops: inverse(e.ops) });
-    const t = e.ops.filter(o => o.kind === 'task'), jobs = [];
-    if (t.length) jobs.push(write(t.filter(o => o.prev).map(o => o.prev), t.filter(o => !o.prev).map(o => o.id)));
-    e.ops.forEach(o => { if (o.kind === 'template') { state.template = { tasks: o.prev }; jobs.push(persistMeta('template')); } if (o.kind === 'settings') { state.settings = o.prev; jobs.push(persistMeta('settings')); } });
-    toast(`${word}: ${e.label}`); await Promise.all(jobs);
-  } finally { undoBusy = false; updateUndoBtn(); }
+  const e = from.pop(), writes = [], dels = [], ops = [], jobs = [];
+  e.ops.forEach(o => {
+    if (o.kind !== 'task') {
+      const cur = metaVal(o.kind), next = o.kind === 'template' ? SR.revertList(o.was, o.now, cur) : SR.revertFields(o, cur);
+      ops.push({ kind: o.kind, was: clone(cur), now: clone(next) }); jobs.push(() => saveMeta(o.kind, next)); return;
+    }
+    const cur = state.tasks[o.id], next = SR.revert(o, cur); if (next === undefined) return;
+    if (next) writes.push(next); else dels.push(o.id);
+    ops.push({ kind: 'task', id: o.id, was: cur ? clone(cur) : null, now: clone(next) });
+  });
+  if (!ops.length) { updateUndoBtn(); toast('Someone else changed this since, so it was left as it is.', 3500); return; }
+  if (writes.length || dels.length) jobs.push(() => write(writes, dels));
+  const back = { label: e.label, ops }; to.push(back); undoBusy = true; toast(`${word}: ${e.label}`);
+  try { if (!(await Promise.all(jobs.map(j => j()))).every(Boolean)) { dropStep(to, back); from.push(e); } } finally { undoBusy = false; updateUndoBtn(); }
 }
 const undo = () => step(undoStack, redoStack, 'Undone'), redo = () => step(redoStack, undoStack, 'Redone');
 
 /* One change of any size: shown at once, saved in one go, one undo step. Not saved means it is taken back on screen too. */
 async function commit(label, writes, dels = [], held) {
   if (!canWrite || (!writes.length && !dels.length)) return false;
-  const ops = [...writes.map(w => w.id), ...dels].map(id => ({ kind: 'task', id, prev: clone(state.tasks[id]) || null }));
-  const entry = pushUndo(label, ops), ok = await write(writes, dels, held);
-  if (!ok) { const i = undoStack.indexOf(entry); if (i >= 0) undoStack.splice(i, 1); updateUndoBtn(); }
+  const was = id => clone(state.tasks[id]) || null, e = pushUndo(label, [...writes.map(w => ({ kind: 'task', id: w.id, was: was(w.id), now: clone(w) })), ...dels.map(id => ({ kind: 'task', id, was: was(id), now: null }))]);
+  const ok = await write(writes, dels, held); if (!ok) dropStep(undoStack, e);
   return ok;
 }
-/* My own earlier saves come back through the live channel; an echo older than my latest save must not undo it on screen. */
+/* The template and the settings are one value each. */
+const META = ['settings', 'template'], metaVal = key => key === 'template' ? state.template.tasks : state.settings;
+function setMeta(key, value) { if (key === 'template') state.template = { tasks: value }; else state.settings = value; }
+async function commitMeta(label, key, value) {
+  if (!canWrite) return false;
+  const e = pushUndo(label, [{ kind: key, was: clone(metaVal(key)), now: clone(value) }]), ok = await saveMeta(key, value); if (!ok) dropStep(undoStack, e);
+  return ok;
+}
+const saveTemplate = (tasks, label) => commitMeta(label, 'template', tasks);
+
+/* onServer is what the database holds, as far as this page knows: tasks by id, plus settings and template.
+   The screen runs ahead of it while a save is on its way and shows it again once none is, so the two always end up the same. */
+const onServer = new Map(), inFlight = new Map(), heardAt = new Map();
+let saveQueue = Promise.resolve(), heard = 0;
+function hear(id, value) { if (value) onServer.set(id, value); else onServer.delete(id); heardAt.set(id, ++heard); }
+function showServer(id) {
+  if (inFlight.has(id)) return; const v = onServer.get(id);
+  if (META.includes(id)) { if (v) setMeta(id, v); } else if (v) state.tasks[id] = v; else delete state.tasks[id];
+}
+/* Saves go out one after another, so the last one made is the last one stored. */
+async function send(ids, job) {
+  ids.forEach(id => inFlight.set(id, (inFlight.get(id) || 0) + 1));
+  let error = null; const run = saveQueue.then(job).catch(e => { error = e || {}; }); saveQueue = run; await run;
+  ids.forEach(id => { const n = inFlight.get(id) - 1; if (n) inFlight.set(id, n); else inFlight.delete(id); showServer(id); });
+  renderSoon(); if (error) handleErr(error);
+  return !error;
+}
+/* My own saves come back through the live channel. One that is older than my latest must not undo it on screen. */
 const mine = new Map();
+function mark(id, at) { const m = mine.get(id) || { old: new Set(), last: 0 }; if (m.last) m.old.add(m.last); m.last = at; mine.set(id, m); }
 async function write(writes, dels, held) {
-  const prev = new Map([...writes.map(w => w.id), ...dels].map(id => [id, state.tasks[id]])), now = new Date().toISOString();
+  const was = new Map(writes.map(w => [w.id, state.tasks[w.id]]));
   writes.forEach(w => { state.tasks[w.id] = w; }); dels.forEach(id => { delete state.tasks[id]; });
   render(true, held);
   if (!sb) { saveLocal(); return true; }
-  writes.forEach(w => { const m = mine.get(w.id) || { old: new Set(), last: 0 }; if (m.last) m.old.add(m.last); m.last = Date.parse(now); mine.set(w.id, m); });
-  let error = null;
-  try {
-    if (writes.length) ({ error } = await sb.from('sm_tasks').upsert(writes.map(w => SR.taskToRow(w, now))));
-    if (!error && dels.length) ({ error } = await sb.from('sm_tasks').delete().in('id', dels));
-  } catch (e) { error = e; }
-  if (!error) return true;
-  writes.forEach(w => { if (state.tasks[w.id] === w) { if (prev.get(w.id)) state.tasks[w.id] = prev.get(w.id); else delete state.tasks[w.id]; } });
-  dels.forEach(id => { if (!state.tasks[id] && prev.get(id)) state.tasks[id] = prev.get(id); });
-  render(true); handleErr(error); return false;
+  return send([...was.keys(), ...dels], () => store(writes, dels, was));
 }
-async function persistMeta(key) {
-  render(true);
-  if (!sb) { saveLocal(); return; }
-  const value = key === 'settings' ? state.settings : { tasks: state.template.tasks };
-  const { error } = await sb.from('sm_meta').upsert({ key, value, updated_at: new Date().toISOString() });
-  if (error) handleErr(error);
+/* New tasks go in whole. Of the ones there already only the changed columns are sent, those with the same change together. */
+async function store(writes, dels, was) {
+  const now = new Date().toISOString(), db = () => sb.from('sm_tasks'), fresh = writes.filter(w => !was.get(w.id)), groups = new Map();
+  writes.filter(w => was.get(w.id)).forEach(w => { const patch = SR.rowPatch(was.get(w.id), w), k = JSON.stringify(patch); if (k === '{}') return; if (!groups.has(k)) groups.set(k, { patch, ids: [] }); groups.get(k).ids.push(w.id); });
+  const take = ({ data, error }) => { if (error) throw error; data.forEach(x => { mark(x.id, Date.parse(x.updated_at)); hear(x.id, SR.rowToTask(x)); }); return data.length; };
+  let lost = false;
+  if (fresh.length) take(await db().upsert(fresh.map(w => SR.taskToRow(w, now))).select());
+  for (const { patch, ids } of groups.values()) if (take(await db().update({ ...patch, updated_at: now }).in('id', ids).select()) < ids.length) lost = true;
+  if (dels.length) { const { error } = await db().delete().in('id', dels); if (error) throw error; dels.forEach(id => { mark(id, 0); hear(id); }); }
+  if (lost) { await reload(); throw { lost }; }
 }
-function saveTemplate(tasks, label) { pushUndo(label, [{ kind: 'template', prev: clone(state.template.tasks) }]); state.template = { tasks }; return persistMeta('template'); }
+async function saveMeta(key, value) {
+  setMeta(key, value); render(true);
+  if (!sb) { saveLocal(); return true; }
+  return send([key], async () => {
+    const { error } = await sb.from('sm_meta').upsert({ key, value: key === 'template' ? { tasks: value } : value, updated_at: new Date().toISOString() });
+    if (error) throw error; hear(key, value);
+  });
+}
 function handleErr(e) {
   const m = (e && (e.message || e.code)) || '';
   if (/row-level security|permission|42501/i.test(m)) { canWrite = false; setSync(); toast('You have view-only access. Changes were not saved.', 3500); }
+  else if (e && e.lost) toast('Not saved. Someone else deleted this meanwhile.', 4500);
   else toast('Could not save, so the change was taken back. ' + (m ? m.slice(0, 80) : 'Try again.'), 4500);
 }
 function loadLocal() {
@@ -224,7 +261,28 @@ async function initDb() {
   await loadAll();
   sb.auth.onAuthStateChange((ev, s1) => { session = s1; if (!s1) showGate(true); });
 }
-const takeMeta = m => { if (m.key === 'settings') state.settings = SR.withDefaults({ ...DEFAULT_SETTINGS, ...m.value }); if (m.key === 'template') state.template = { tasks: (m.value && m.value.tasks) || [] }; };
+const metaIn = m => m.key === 'settings' ? SR.withDefaults({ ...DEFAULT_SETTINGS, ...m.value }) : (m.value && m.value.tasks) || [];
+/* Everything there is now. What was heard or saved while the answer was on its way is newer than the answer. */
+let loadedAt = 0;
+async function reload() {
+  const from = heard, newer = id => (heardAt.get(id) || 0) > from;
+  let rows, meta;
+  try {
+    const [a, b] = await Promise.all([sb.from('sm_tasks').select('*'), sb.from('sm_meta').select('key,value')]); if (a.error || b.error) return false;
+    rows = a.data || []; meta = (b.data || []).filter(m => META.includes(m.key));
+  } catch (e) { return false; }
+  /* Signed out meanwhile: the database then answers with nothing at all. */
+  if (!rows.length && Object.keys(state.tasks).length) return false;
+  const there = new Set(rows.map(x => x.id));
+  [...onServer.keys()].forEach(id => { if (!META.includes(id) && !there.has(id) && !newer(id)) onServer.delete(id); });
+  rows.forEach(x => { if (!newer(x.id)) onServer.set(x.id, SR.rowToTask(x)); });
+  meta.forEach(m => { if (!newer(m.key)) onServer.set(m.key, metaIn(m)); });
+  META.forEach(k => { if (!onServer.has(k)) onServer.set(k, metaVal(k)); });
+  new Set([...Object.keys(state.tasks), ...onServer.keys()]).forEach(showServer);
+  loadedAt = Date.now(); return true;
+}
+/* The live channel sleeps when the laptop does, or the network is gone: catch up as soon as it is back. */
+async function catchUp() { if (mode === 'live' && session && await reload()) renderSoon(); }
 async function loadAll() {
   const email = (session && session.user && session.user.email) || '';
   $('#userPill').innerHTML = `${esc(email)} <button id="signOut">Sign out</button>`;
@@ -233,19 +291,16 @@ async function loadAll() {
   if (e0 || !me) { showGate(true); gateMsg('This email is not on the access list. Ask Josiah to add you.', 'err'); await sb.auth.signOut(); return; }
   canWrite = me.role !== 'viewer'; mode = 'live'; setSync();
   if (window.Feedback) { try { Feedback.start({ role: me.role, email, uid: session.user.id }); } catch (e) { /* the schedule works without it */ } }
-  const [{ data: rows, error: e1 }, { data: meta, error: e2 }] = await Promise.all([sb.from('sm_tasks').select('*'), sb.from('sm_meta').select('key,value')]);
-  if (e1 || e2) { toast('Could not load data. Reload the page.', 5000); return; }
-  state.tasks = Object.fromEntries((rows || []).map(r => [r.id, SR.rowToTask(r)]));
-  (meta || []).forEach(takeMeta);
+  if (!await reload()) { toast('Could not load data. Reload the page.', 5000); return; }
   render();
   sb.channel('sm-live')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'sm_tasks' }, p => {
-      if (p.eventType === 'DELETE') delete state.tasks[p.old.id];
-      else { const m = mine.get(p.new.id); if (m && m.old.has(Date.parse(p.new.updated_at))) return; state.tasks[p.new.id] = SR.rowToTask(p.new); }
-      renderSoon();
+      const gone = p.eventType === 'DELETE', id = (gone ? p.old : p.new).id, m = mine.get(id);
+      if (!gone && m && m.old.has(Date.parse(p.new.updated_at))) return;
+      hear(id, gone ? null : SR.rowToTask(p.new)); showServer(id); renderSoon();
     })
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'sm_meta' }, p => { if (p.new && p.new.key) { takeMeta(p.new); renderSoon(); } })
-    .subscribe(s => { if (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT') toast('Live sync lost. Reload the page.', 5000); });
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'sm_meta' }, p => { if (p.new && META.includes(p.new.key)) { hear(p.new.key, metaIn(p.new)); showServer(p.new.key); renderSoon(); } })
+    .subscribe(s => { if (s === 'SUBSCRIBED') catchUp(); if (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT') toast('Live sync lost. Trying again. If this keeps showing, reload the page.', 5000); });
 }
 $('#gGoogle').onclick = async () => {
   gateMsg('Opening Google…');
@@ -559,6 +614,8 @@ root.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ')
 pop.addEventListener('click', e => { if (e.target.closest('.tick')) return; const r = e.target.closest('[data-open]'); if (r) openCard(r.dataset.open, popAt.tpl, popFrom); });
 
 /* ================= pick up and let go ================= */
+/* A logo is a picture, and the browser would drag that instead of the card. */
+root.addEventListener('dragstart', e => e.preventDefault());
 /* The card lifts, leans into the movement, and lands where it now belongs, or springs home. */
 root.addEventListener('pointerdown', e => {
   if (e.button || !mouse(e) || !canWrite || dragging || e.target.closest('.tick,button')) return;
@@ -704,7 +761,8 @@ $('#mApply').onclick = () => { ui.months = [...$('#monthsGrid').querySelectorAll
 /* ---------- template: build and generate ---------- */
 function buildTemplate() {
   const src = allTasks().filter(t => t.month === ui.month); if (!src.length) { toast('No tasks in ' + monthLabel(ui.month) + ' to build from'); return; }
-  saveTemplate(src.map(t => ({ id: uid(), item: t.item, brand: t.brand, stage: t.stage, owner: t.owner, days: t.days, week: Math.min(4, t.week), cycleRel: monthDiff(t.month, t.cycle || t.month), note: t.note || '' })), 'Build template');
+  const seen = new Set(), days = t => { const k = SR.dayKey(t), again = k && seen.has(k); seen.add(k); return again ? 0 : t.days; };
+  saveTemplate(src.map(t => ({ id: uid(), item: t.item, brand: t.brand, stage: t.stage, owner: t.owner, days: days(t), week: Math.min(4, t.week), cycleRel: monthDiff(t.month, t.cycle || t.month), note: t.note || '' })), 'Build template');
   toast('Template built from ' + monthLabel(ui.month));
 }
 const onTop = async (to, msg) => !allTasks().some(t => t.month === to) || await ask(monthLabel(to) + ' already has tasks', msg, [{ label: 'Cancel', value: null }, { label: 'Add on top', value: 'go', cls: 'ink' }]) === 'go';
@@ -749,13 +807,14 @@ logoInput.onchange = () => {
   img.onerror = () => { toast('Could not read that image'); URL.revokeObjectURL(url); };
   img.src = url;
 };
-$('#sSave').onclick = () => {
+$('#sSave').onclick = async () => {
   const brands = sBrands.filter(b => b.name.trim()).map(b => ({ ...b, name: b.name.trim(), short: b.short.trim() || b.name.trim().slice(0, 4) }));
   for (const b of brands) { const raw = String(b.notion || '').trim(); if (!('notion' in b)) continue; const id = raw ? SR.notionId(raw) : ''; if (raw && !id) { toast('Not a Notion link: ' + b.name, 3200); return; } b.notion = id; }
   const days = parseFloat($('#sDays').value);
-  pushUndo('Settings', [{ kind: 'settings', prev: clone(state.settings) }]);
-  state.settings = SR.withDefaults({ ...state.settings, brands, team: sTeam, specialist: $('#sSpec').value, assetLead: Number($('#sLead').value), workDays: days > 0 ? Math.min(7, days) : 5, subtitle: $('#sSub').value.trim() });
-  closeOv('#setOv'); persistMeta('settings'); toast('Settings saved');
+  const next = SR.withDefaults({ ...state.settings, brands, team: sTeam, specialist: $('#sSpec').value, assetLead: Number($('#sLead').value), workDays: days > 0 ? Math.min(7, days) : 5, subtitle: $('#sSub').value.trim() });
+  /* It stays open until it is saved, so nothing typed is lost. */
+  $('#sSave').disabled = true; const ok = await commitMeta('Settings', 'settings', next); $('#sSave').disabled = !canWrite;
+  if (ok) { closeOv('#setOv'); toast('Settings saved'); }
 };
 $('#settingsBtn').onclick = openSettings;
 $('#copyBtn').onclick = async () => {
@@ -781,17 +840,22 @@ function openMenu(btn, items, opt) {
 function closeMenu(back) { if (!menuFor) return; const b = menuFor; menuFor = null; menu.classList.remove('show'); if (back && b.isConnected) b.focus({ preventScroll: true }); }
 const pickMenu = v => { const p = menuOpt.pick; closeMenu(); p(v); };
 menu.addEventListener('click', e => { const b = e.target.closest('[data-pick]'); if (b) pickMenu(b.dataset.pick); });
+/* Enter while choosing Chinese characters only confirms them. */
+const composing = e => e.isComposing || e.keyCode === 229;
 menu.addEventListener('keydown', e => {
+  if (composing(e)) return;
   if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); closeMenu(true); return; }
   if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); e.stopPropagation(); if (e.target.value.trim()) pickMenu(e.target.value.trim()); return; }
   if (e.key === 'Enter') e.stopPropagation();
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const l = [...menu.querySelectorAll('button,input')], i = l.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1); (l[i] || l[i < 0 ? l.length - 1 : 0]).focus(); }
 });
 document.addEventListener('pointerdown', e => { if (menuFor && !e.target.closest('#menu') && !menuFor.contains(e.target)) closeMenu(); });
-addEventListener('scroll', e => { if (menuFor && !menu.contains(e.target)) closeMenu(); }, { passive: true, capture: true });
+/* On a phone the keyboard itself scrolls the page, so a name being typed keeps the menu open. */
+addEventListener('scroll', e => { if (menuFor && !menu.contains(e.target) && !(matchMedia('(pointer:coarse)').matches && menu.contains(document.activeElement) && document.activeElement.matches('input'))) closeMenu(); }, { passive: true, capture: true });
 
 /* ================= keyboard ================= */
 document.addEventListener('keydown', e => {
+  if (composing(e)) return;
   const ov = topOv(), tag = (document.activeElement && document.activeElement.tagName) || '', typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) && document.activeElement.type !== 'checkbox', k = e.key.toLowerCase();
   if ((e.metaKey || e.ctrlKey) && (k === 'z' || k === 'y')) { if (typing || ov) return; e.preventDefault(); if (k === 'y' || e.shiftKey) redo(); else undo(); return; }
   if (e.key === 'Escape') { if (ov) { e.preventDefault(); dismiss(ov); } else hidePop(); return; }
@@ -801,8 +865,9 @@ document.addEventListener('keydown', e => {
     if (!ov.contains(a) || (e.shiftKey && (a === l[0] || a === ov.firstElementChild)) || (!e.shiftKey && a === l[l.length - 1])) { e.preventDefault(); l[e.shiftKey ? l.length - 1 : 0].focus(); }
   }
 });
-/* A page left open overnight wakes up on the right day. */
-document.addEventListener('visibilitychange', () => { const n = nowWeek(); if (!document.hidden && today() !== seenDay) { if (ui.month === NOW.ym) ui.month = n.ym; seenDay = today(); render(); } });
+/* A page left open overnight wakes up on the right day, with what the others changed. */
+addEventListener('online', catchUp);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - loadedAt > 30000) catchUp(); const n = nowWeek(); if (!document.hidden && today() !== seenDay) { if (ui.month === NOW.ym) ui.month = n.ym; seenDay = today(); render(); } });
 let seenDay = today();
 
 /* ================= start ================= */

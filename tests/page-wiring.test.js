@@ -22,8 +22,10 @@ test('a Feedback error cannot stop the schedule from loading', () => {
 });
 
 test('settings always go through withDefaults', () => {
-  const sets = app.match(/state\.settings = (?!o\.prev)[^;]+/g);
-  assert.ok(sets.length >= 3); sets.forEach(s => assert.match(s, /^state\.settings = SR\.withDefaults\(/));
+  const sets = app.match(/state\.settings = (?!value\b)[^;]+/g);
+  assert.ok(sets.length >= 1); sets.forEach(x => assert.match(x, /^state\.settings = SR\.withDefaults\(/));
+  /* What comes from the database, and what the dialog saves. */
+  assert.match(app, /m\.key === 'settings' \? SR\.withDefaults\(/); assert.match(app, /const next = SR\.withDefaults\([^;]+;\s*(?:\/\*[^*]*\*\/\s*)?[^\n]*commitMeta\('Settings', 'settings', next\)/);
 });
 
 test('every fixed element the scripts look up is on the page', () => {

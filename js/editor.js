@@ -1,6 +1,6 @@
 /* The editor: one draft of a whole content with all its stages. Every field changes only the draft and the sheet is
    drawn again from it; Save works out the differences (SR.planSave) and writes them in one go.
-   ed: { tpl, isNew, cid, info, rows, cur, picked, shootId, base, first, type, num, infoOpen, crew, crew0 }
+   ed: { tpl, isNew, cid, info, rows, cur, picked, out, shootId, base, first, type, num, infoOpen, crew, crew0 }
    base: what the schedule held when it opened. first: the draft as it opened, to know whether something changed. */
 let ed = null;
 const sheet = $('#taskSheet');
@@ -35,7 +35,7 @@ const nextNum = (type, brand) => Math.max(0, ...tplTasks().filter(t => t.brand =
 
 function startEditor(o, from) {
   const rows = clone(o.rows).sort(byStage);
-  ed = { tpl: false, isNew: false, cid: cidOf(), cur: rows[0].id, picked: null, infoOpen: !!o.isNew, ...o, rows };
+  ed = { tpl: false, isNew: false, cid: cidOf(), cur: rows[0].id, picked: null, out: [], infoOpen: !!o.isNew, ...o, rows };
   ed.type = typeOf(ed.info.item); ed.num = ed.tpl && isContent() ? (ed.info.item.match(/\d+/) || [''])[0] : '';
   ed.base = ed.isNew ? { info: {}, rows: [] } : { info: clone(ed.info), rows: clone(rows) };
   ed.first = { info: clone(ed.info), rows: clone(rows) };
@@ -50,31 +50,33 @@ async function closeEditor() {
 }
 
 /* ---------- the shoot day ----------
-   The others filmed on this day: what was picked, or whoever the schedule has on the same day. */
-const crewOf = r => ed.tpl || r.stage !== 'shoot' || ed.info.brand === 'all' ? [] : ed.picked && r.id === ed.shootId ? ed.picked.map(id => state.tasks[id]).filter(Boolean) : SR.dayMates(r, allTasks());
+   The others filmed on this day: whoever the schedule has on the same day, plus picked, without out. */
+const crewNow = r => { const on = SR.dayMates(r, allTasks()); if (!ed.picked || r.id !== ed.shootId) return on; const add = ed.picked.filter(id => !on.some(x => x.id === id)).map(id => state.tasks[id]).filter(Boolean); return [...on.filter(x => !ed.out.includes(x.id)), ...add]; };
+const crewOf = r => ed.tpl || r.stage !== 'shoot' || ed.info.brand === 'all' ? [] : crewNow(r);
 const crewKey = r => crewOf(r).map(x => x.id).sort().join(',');
 function watchCrew() { const s = curRow().stage === 'shoot' ? curRow() : ed.rows.find(r => r.stage === 'shoot'); ed.shootId = s ? s.id : ''; ed.crew = s ? crewKey(s) : ''; ed.crew0 = { key: ed.crew, days: s ? s.days : 0 }; }
+const asSaved = () => { ed.picked = null; ed.out = []; };
 /* Other people on the day: its total is not known any more. The same people again: the old total is back. All shot: it happened. */
 function recount(r) {
   if (r.stage !== 'shoot') return; ed.shootId = r.id;
   const key = crewKey(r); if (key === ed.crew) return; ed.crew = key;
   if (key === ed.crew0.key) r.days = ed.crew0.days; else if (![r, ...crewOf(r)].every(SR.isShot)) r.days = 0;
 }
-function setDay(r, ds) { r.workDate = ds; if (ds) { const w = SR.weekOf(ds); r.month = w.ym; r.week = w.w; } if (r.stage === 'shoot') { ed.picked = null; recount(r); } }
+function setDay(r, ds) { r.workDate = ds; if (ds) { const w = SR.weekOf(ds); r.month = w.ym; r.week = w.w; } if (r.stage === 'shoot') { asSaved(); recount(r); } }
 function setWho(r, names) {
   const was = r.owner; Object.assign(r, SR.setWho(names, specialist()));
-  if (r.owner !== was) { if (r.stage === 'shoot') { ed.picked = null; recount(r); } if (r.owner === 'personal' && !r.days && !crewOf(r).length) r.days = SR.DEFAULT_DAYS[r.stage]; }
+  if (r.owner !== was) { if (r.stage === 'shoot') { asSaved(); recount(r); } if (r.owner === 'personal' && !r.days && !crewOf(r).length) r.days = SR.DEFAULT_DAYS[r.stage]; }
 }
 function joinShoot(r, id) {
   const x = state.tasks[id]; if (!x) return;
   /* No day here yet: this shoot joins the other one, with its day and its people. */
   if (!r.workDate) { r.owner = x.owner; r.people = x.people.slice(); setDay(r, x.workDate); }
-  else { ed.picked = [...crewOf(r).map(m => m.id), id]; recount(r); }
+  else { ed.picked = [...(ed.picked || []), id]; ed.out = ed.out.filter(o => o !== id); recount(r); }
 }
 function setPostDate(ds) { ed.info.date = ds; const p = ed.rows.find(r => r.stage === 'post'); if (p && ds) { const w = SR.weekOf(ds); p.month = w.ym; p.week = w.w; } }
 function setWeek(r, ym, w) {
   Object.assign(r, SR.moveWeek(r, ym, w));
-  if (r.stage === 'shoot') { ed.picked = null; recount(r); }
+  if (r.stage === 'shoot') { asSaved(); recount(r); }
   if (r.stage === 'post' && ed.info.date && !SR.inWeek(ed.info.date, ym, w)) { ed.info.date = ''; toast('Posting date cleared, set it again'); }
 }
 
@@ -161,7 +163,7 @@ sheet.addEventListener('input', e => {
   if (i === 'type') setType(v);
   else if (i === 'num') { ed.num = v.replace(/\D/g, '').replace(/^0+/, ''); ed.info.item = TYPES.find(x => x[0] === ed.type)[1] + (ed.num ? ' ' + ed.num : ''); }
   else if (i === 'date') setPostDate(v);
-  else if (i) { ed.info[i] = v; if (i === 'brand' && v === 'all') { ed.picked = null; ed.rows.forEach(x => { x.workDate = ''; }); } }
+  else if (i) ed.info[i] = v;
   if (f === 'week') { const [ym, w] = v.split('|'); setWeek(r, ym, Number(w)); }
   if (f === 'day') setDay(r, v);
   if (f === 'days') r.days = Math.max(0, SR.halfRound(parseFloat(v) || 0));
@@ -183,7 +185,7 @@ sheet.addEventListener('click', e => {
   if (what === 'nodate') { if (v === 'eDay') setDay(r, ''); else setPostDate(''); drawEditor(); const f = $('#' + v); if (f) { f.value = ''; f.focus(); } }
   if (what === 'unwho') { setWho(r, SR.whoNames(r, specialist()).filter(n => n !== v)); drawEditor(); }
   if (what === 'who') { const now = SR.whoNames(r, specialist()).filter(n => n !== SR.TBD); openMenu(b, SR.teamOptions(state.settings, allTasks()).filter(n => !now.includes(n)).map(n => ({ v: n, l: n })), { input: 'Someone else', pick: n => { setWho(r, [...now, n]); drawEditor(); } }); }
-  if (what === 'uncrew') { ed.picked = crewOf(r).map(x => x.id).filter(id => id !== v); recount(r); drawEditor(); }
+  if (what === 'uncrew') { ed.picked = (ed.picked || []).filter(id => id !== v); ed.out = [...ed.out, v]; recount(r); drawEditor(); }
   if (what === 'crew') {
     const now = crewOf(r).map(x => x.id), list = SR.shotWithOptions({ ...r, cid: ed.cid, brand: ed.info.brand }, allTasks()).filter(x => !now.includes(x.id));
     openMenu(b, list.map(x => ({ v: x.id, l: nameOf(x), hint: `${brandOf(x.brand).short || brandOf(x.brand).name} · ${x.workDate ? SR.dayShort(x.workDate) : weekName(x.month, x.week)}` })), { none: r.workDate ? 'No other shoot left to add' : 'Set a Day first. No other shoot has one yet.', pick: id => { joinShoot(r, id); drawEditor(); } });
@@ -201,7 +203,7 @@ function addStage(stage) {
 }
 function dropRow(id) {
   const i = ed.rows.findIndex(r => r.id === id); [ed, ed.base, ed.first].forEach(o => { o.rows = o.rows.filter(r => r.id !== id); });
-  if (id === ed.shootId) { ed.picked = null; }
+  if (id === ed.shootId) asSaved();
   ed.cur = ''; showRow((ed.rows[i] || ed.rows[i - 1]).id); if (id === ed.shootId) watchCrew();
 }
 
@@ -229,27 +231,27 @@ async function saveEditor() {
   try {
     ed.info.item = ed.info.item.trim(); if (!ed.tpl) ed.info.title = ed.info.title.trim();
     const name = ed.tpl ? ed.info.item : SR.shortTitle(ed.info.title) || ed.info.item;
-    if (ed.tpl) {
-      const tasks = clone(state.template.tasks || []);
-      ed.rows.forEach(r => {
-        const k = timed(r), t = { id: r.id, item: ed.info.item, brand: ed.info.brand, stage: r.stage, owner: r.stage === 'post' ? 'personal' : r.owner, days: k ? r.days : 0, week: r.week, cycleRel: ed.info.cycleRel, note: r.note.trim() }, i = tasks.findIndex(x => x.id === r.id);
-        if (i < 0) tasks.push(t); else { tasks[i] = { ...tasks[i], ...t }; delete tasks[i].cycleNext; }
-      });
-      const month = l => l.map(t => ({ ...t, days: Number(t.days) || 0, month: 'tpl' }));
-      if (!await willOvertime(month(state.template.tasks || []), month(tasks))) return;
-      const label = (ed.isNew ? 'Add ' : 'Edit ') + name + ' in the template'; shutEditor(); saveTemplate(tasks, label); return;
+    const { tpl, isNew } = ed, word = isNew ? 'Add ' : 'Edit ', there = isNew || ed.base.rows.some(isSaved);
+    const leave = () => { shutEditor(); if (!there) toast('Someone else deleted this meanwhile. Nothing was saved.', 3500); };
+    /* Not saved: the editor comes back with everything still in it. */
+    const again = () => { if (canWrite && !ed) { ed = mine; drawEditor(false); openOv('#taskOv'); } };
+    if (tpl) {
+      const make = () => SR.planTpl(ed, state.template.tasks), month = l => (l || []).map(t => ({ ...t, days: Number(t.days) || 0, month: 'tpl' })), plan = make(); if (!plan) { leave(); return; }
+      if (!await willOvertime(month(state.template.tasks), month(plan))) return;
+      const tasks = make(); shutEditor(); if (tasks && !await saveTemplate(tasks, word + name + ' in the template')) again(); return;
     }
-    const plan = SR.planSave(ed, allTasks(), { uid, brands: state.settings.brands.map(b => b.id) });
-    if (!plan.writes.length && !plan.dels.length) { shutEditor(); return; }
-    const gone = new Set([...plan.dels, ...plan.writes.map(w => w.id)]);
-    if (!await willOvertime(allTasks(), [...allTasks().filter(t => !gone.has(t.id)), ...plan.writes])) return;
-    const isNew = ed.isNew; shutEditor();
-    if (await commit((isNew ? 'Add ' : 'Edit ') + name, plan.writes, plan.dels)) toast(`${isNew ? 'Added' : 'Saved'} · ${name}`);
-    else if (canWrite && !ed) { ed = mine; drawEditor(false); openOv('#taskOv'); }
+    const make = () => SR.planSave(ed, allTasks(), { uid, brands: state.settings.brands.map(b => b.id) }), empty = p => !p.writes.length && !p.dels.length, first = make(); if (empty(first)) { leave(); return; }
+    const changed = new Set([...first.dels, ...first.writes.map(w => w.id)]);
+    if (!await willOvertime(allTasks(), [...allTasks().filter(t => !changed.has(t.id)), ...first.writes])) return;
+    /* Someone else may have changed something while the question was open. */
+    const plan = make(); if (empty(plan)) { leave(); return; }
+    shutEditor();
+    if (await commit(word + name, plan.writes, plan.dels)) toast(`${isNew ? 'Added' : 'Saved'} · ${name}`); else again();
   } finally { mine.busy = false; }
 }
 async function deleteEditor() {
-  const r = curRow(); if (!isSaved(r)) { dropRow(r.id); return; }
+  const r = curRow();
+  if (!isSaved(r)) { if (ed.rows.length > 1) dropRow(r.id); else { shutEditor(); toast('Someone else deleted this already.', 3000); } return; }
   const ids = ed.rows.filter(isSaved).map(x => x.id), n = ids.length, name = ed.tpl ? ed.info.item : nameOf(ed.info), stage = stageOf(r.stage).name;
   const a = await ask(`Delete ${name}?`, n > 1 ? `This content has ${n} stages. You are on ${stage}.` : 'Undo brings it back.', n > 1 ? [{ label: `Only ${stage}`, value: 'one', cls: 'danger' }, { label: `All ${n} stages`, value: 'all', cls: 'danger' }, { label: 'Cancel', value: null }] : [{ label: 'Cancel', value: null }, { label: 'Delete', value: 'all', cls: 'danger' }]);
   if (!a || !ed) return;
