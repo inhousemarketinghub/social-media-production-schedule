@@ -1,0 +1,39 @@
+/* The database files, run on a small Postgres inside this folder (PGlite). Nothing here talks to the live project.
+   First time only: npm install --prefix tests --ignore-scripts */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const read = f => fs.readFileSync(fileURLToPath(new URL('../supabase/' + f, import.meta.url)), 'utf8');
+const PGlite = await import('@electric-sql/pglite').then(m => m.PGlite, () => null), skip = PGlite ? false : 'PGlite is not installed: npm install --prefix tests --ignore-scripts';
+const passes = (db, f) => assert.rejects(db.exec(read('tests/' + f)), e => { assert.equal(e.message, 'ALL PASS'); return true; });
+let db;
+
+test('the database files run in order on top of the live tables, and the open ones can run again', { skip }, async () => {
+  db = await PGlite.create(); await db.exec(read('tests/base.sql'));
+  const tasks = async () => (await db.query('select id, content_id, month, week, stage, brand, item, title, owner, days, post_date, updated_at from public.sm_tasks order by id')).rows, before = await tasks();
+  await db.exec(read('migrations/20261221_sm_feedback.sql'));
+  for (const f of ['20261222_sm_tasks_foundation.sql', '20261223_sm_notion.sql']) { await db.exec(read('migrations/' + f)); await db.exec(read('migrations/' + f)); }
+  assert.equal(before.length, 2); assert.deepEqual(await tasks(), before);
+  assert.deepEqual((await db.query('select id, enabled, running_since from public.sm_notion_state')).rows, [{ id: 1, enabled: false, running_since: null }]);
+});
+for (const f of ['sm_feedback_rls.sql', 'sm_tasks_foundation.sql', 'sm_notion.sql']) test('access rules: ' + f, { skip }, () => passes(db, f));
+
+test('open pages hear when a sync ends', { skip }, async () => {
+  const { rows } = await db.query("select tablename from pg_publication_tables where pubname = 'supabase_realtime' and tablename like 'sm_notion%'"); assert.deepEqual(rows.map(r => r.tablename), ['sm_notion_state']);
+});
+test('the timer makes its own key, sends it along only while the sync is on, and the key is accepted', { skip }, async () => {
+  const sql = read('ops/notion-cron.sql'); assert.doesNotMatch(sql, /eyJ|ntn_|secret_/);
+  await db.exec(`create schema cron; create table cron.job(jobid serial, jobname text unique, schedule text, command text);
+    create function cron.schedule(n text, s text, c text) returns bigint language sql as $f$ insert into cron.job(jobname, schedule, command) values (n, s, c) on conflict (jobname) do update set schedule = s, command = c returning jobid $f$;
+    create schema net; create table net.sent(url text, headers jsonb, body jsonb);
+    create function net.http_post(url text, body jsonb, headers jsonb, timeout_milliseconds int) returns bigint language sql as $f$ insert into net.sent values (url, headers, body); select 1::bigint $f$;`);
+  const run = sql.replace(/^create extension.*$/gm, ''); await db.exec(run); await db.exec(run);
+  const jobs = (await db.query('select * from cron.job')).rows, keys = (await db.query('select * from vault.secrets')).rows; assert.equal(jobs.length, 1); assert.equal(keys.length, 1);
+  assert.equal(jobs[0].schedule, '*/5 * * * *'); assert.ok(keys[0].secret.length >= 48); assert.ok(!jobs[0].command.includes(keys[0].secret), 'the key itself is not in the job');
+  await db.exec(jobs[0].command); assert.equal((await db.query('select * from net.sent')).rows.length, 0);
+  await db.exec('update public.sm_notion_state set enabled = true'); await db.exec(jobs[0].command);
+  const [sent] = (await db.query('select * from net.sent')).rows; assert.match(sent.url, /^https:\/\/annzpzubmtrzmejgbqjk\.supabase\.co\/functions\/v1\/notion-sync$/); assert.deepEqual(sent.body, { action: 'run' });
+  const ok = async k => (await db.query('select public.sm_notion_cron_ok($1) as ok', [k])).rows[0].ok; assert.equal(await ok(sent.headers['x-cron-key']), true); assert.equal(await ok(keys[0].secret + 'x'), false); assert.equal(await ok(''), false);
+});

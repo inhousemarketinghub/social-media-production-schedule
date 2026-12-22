@@ -1,0 +1,6 @@
+{
+  "name": "schedule-tests",
+  "private": true,
+  "description": "Only for tests/sql.test.mjs. The website itself needs no packages.",
+  "devDependencies": { "@electric-sql/pglite": "0.6.4" }
+}
