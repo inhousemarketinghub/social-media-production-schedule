@@ -120,7 +120,12 @@
 
 "两边都能改"都是以最后改的为准。
 
-**现有的 18 个栏位不改名、不删。** 原本要把 Production Date 改名成 Shoot Date，2026-12-22 收回：39 条 Post 里有 25 条填了它，那些是设计日，改名会变成错的拍摄日。Production Date 留着旧资料，同步不碰。
+**现有的 18 个栏位不改名。** 原本要把 Production Date 改名成 Shoot Date，2026-12-22 收回：39 条 Post 里有 25 条填了它，那些看起来是设计日，改名会变成错的拍摄日。
+
+**Production Date 和 Production Team 退役（你定的）**，新的三个日期和三个 "by" 取代它们，同步不读也不写：
+1. 上线那天在视图和 page 上藏起来，"All Content" 的卡片改成显示新栏位。
+2. 用了两周没问题，你点头才删。删之前把旧的值存一份到你的电脑：144 页里 75 页有日期、92 页有人，其中 46 页是 9 月以前、不在 Schedule 里的。
+3. 删之前先检查模板里的按钮（Assign to Production、Posted、Done Design）有没有用到这两个栏位。接口读不到按钮的设定，要你打开看一眼。
 
 **新建 page 时的默认值**
 - 套用现成模板："Mth - Reels - Topic" 或 "Mth - Post - Topic"。
@@ -149,7 +154,7 @@
   - **在 Notion 删掉 page** → Schedule 那条内容的全部环节也删掉。打开着的 Schedule 会提示是哪一条，旁边有 `Restore`；Settings 的 Notion 那一组保留 30 天的清单。按 Restore，两边一起回来；在 Notion 的垃圾桶按 Restore，Schedule 也会回来。
   - 只有确认那一页真的在 Notion 垃圾桶里，才当成删除。读不到、没权限、被搬到别的数据库，都不算，只在 Settings 写明。
   - 一次有超过 5 条在 Notion 被删，先停下来问，点了才删。
-  - **在 Schedule 删掉整条内容** → Notion 那一页丢进垃圾桶，30 天内可以拿回来；删除的提问里会写明。按 Undo，那一页也回来。（**等你定**：另一个做法是 page 留在日历上，只多一个 Removed from schedule 的勾。）
+  - **在 Schedule 删掉整条内容** → Notion 那一页丢进垃圾桶，30 天内可以拿回来；删除的提问里会写明。按 Undo，那一页也回来（你定的）。
   - 只删一个环节，page 留着，只清空那个环节的日期和人。
 - **在 Notion 复制 page**：副本会带着同一个 Schedule ID，同步只认原来那一页，不碰副本。
 - **Shoot / Edit / Design Date（你定的：两边都能改）**：

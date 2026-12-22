@@ -17,7 +17,7 @@
 
 - 不上线、不 push、不部署、不动正式数据库、不动正式的 Content Calendar，直到用户说可以。
 - Notion 的钥匙只由用户自己放；不出现在仓库、网页、日志、对话里。仓库是公开的。
-- 绝不永久删除 Notion page，只丢垃圾桶（spec 5.3 的"等你定"定了才做这个方向）；绝不写 page 的正文。现有的 18 个栏位不改名、不删。永远不写的字段：Content Pillar、Hook Pattern、Objective / Content、Remark...、referen、Task List、Event & Campaign Management、Project Management、Production Team、Production Date、Campaign、Format、Done Design。
+- 绝不永久删除 Notion page，只丢垃圾桶；绝不写 page 的正文。现有的 18 个栏位不改名、不删。永远不写的字段：Content Pillar、Hook Pattern、Objective / Content、Remark...、referen、Task List、Event & Campaign Management、Project Management、Production Team、Production Date、Campaign、Format、Done Design。
 - 数据库只加不删。Notion 的人只存编号和名字，不存 email。
 - 新画面先给可以点的设计图，用户同意才做。界面英文照 spec 5.9 第 9 条的大小写。
 - 每个测试脚本一分钟内跑完，互不相关的同时跑。测试命令 `node --test`。
@@ -190,6 +190,8 @@
 
 - [ ] 在测试副本新增 9 个栏位：Shoot Date、Edit Date、Design Date、Shoot by、Edit by、Design by、Others、Batch、Schedule ID。现有的不动。先列清单，用户说可以才做。
 - [ ] 本地函数加 PGlite 加测试副本，跑：新建 16 条、套模板、访客写进 by 栏位、改名、两边改四种日期、把整周的长条拖到别天、改人、Others、Posted、两边各删一条再拿回来、复制 page、模板套用期间改栏位、连跑两次没有多余写入。
+- [ ] 看清楚：同步写进人员栏位时，Notion 会不会给每个人发"被指派"的通知。会的话，上线那天第一次写入前先请用户在三个 by 栏位关掉通知，写完再开。
+- [ ] 请用户打开模板里的 Assign to Production 按钮，看它用到哪些栏位；用到旧栏位就一起改成新的。
 - [ ] 跟假的 Notion 行为不同的地方，先补测试再修。
 
 ### Task 10: 总检查
@@ -205,5 +207,6 @@
 4. 用最新资料做配对清单，用户逐条确认。
 5. 部署函数，先跑 `dry`，把"会建几页、会改什么"列给用户看；同意后才真的跑。
 6. 打开定时器，看两次自动同步都没有问题，再推网页。
+7. 用户同意后，把 Production Date 和 Production Team 从视图和 page 上藏起来。两周后没问题、用户点头，先存一份旧的值，再删。
 
 **退回去的办法：** 把 `enabled` 改成 false，同步马上停，两边的资料都留在原地。
