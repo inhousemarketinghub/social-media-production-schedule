@@ -151,9 +151,9 @@
   - 在 Schedule 取消勾：Status 退回到勾数对应的那一格，最低退到 Done Planning。只有 Status 还是同步写上去的那个值时才退，你自己改过的不动。
 - **合拍的内容**：每一条内容的 Notion page 都写上这场拍摄的 Shoot Date 和 Shoot by。
 - **删除是联动的（你定的），而且都能拿回来**：
-  - **在 Notion 删掉 page** → Schedule 那条内容的全部环节也删掉。打开着的 Schedule 会提示是哪一条，旁边有 `Restore`；Settings 的 Notion 那一组保留 30 天的清单。按 Restore，两边一起回来；在 Notion 的垃圾桶按 Restore，Schedule 也会回来。
+  - **在 Notion 删掉 page** → Schedule 那条内容的全部环节也删掉。打开着的 Schedule 会提示是哪一条，旁边有 `Restore`；Settings 的 `Recently deleted` 保留 30 天的清单，两边删的都在里面。按 Restore，两边一起回来；在 Notion 的垃圾桶按 Restore，Schedule 也会回来。
   - 只有确认那一页真的在 Notion 垃圾桶里，才当成删除。读不到、没权限、被搬到别的数据库，都不算，只在 Settings 写明。
-  - 一次有超过 5 条在 Notion 被删，先停下来问，点了才删。
+  - 一次有超过 5 条在 Notion 被删，先不删，顶部出现一条提示；点 `Review` 选"这里也删""放回 Notion"或"晚点再说"。
   - **在 Schedule 删掉整条内容** → Notion 那一页丢进垃圾桶，30 天内可以拿回来；删除的提问里会写明。按 Undo，那一页也回来（你定的）。
   - 只删一个环节，page 留着，只清空那个环节的日期和人。
 - **在 Notion 复制 page**：副本会带着同一个 Schedule ID，同步只认原来那一页，不碰副本。
@@ -269,7 +269,7 @@
 9. **大小写**：
    - 默认只有第一个字母大写，"·"后面算新的一段；
    - 单位和句子中间全小写（`1d`、`5 day(s)`）；
-   - 全大写只留给缩写（`W3`、`TBD`）；
+   - 全大写只留给缩写（`W3`、`EP`）；
    - 人名、品牌、月份、星期和内容名字照原来的写法。
 10. **手机**：
    - 筛选收在 `Filters` 按钮后面，选了几项就写 `Filters · 2`；Undo 和 Redo 只留图标。打开就看到日程。

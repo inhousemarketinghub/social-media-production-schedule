@@ -39,7 +39,7 @@
 
 - [ ] 画出六处新画面，用真实的内容名字和人名，照现在的 Apple 样子：
   1. Done by 菜单：Specialist 在最上，常用的人排前面，最下面是 `Others`，选了以后出现一格 `Name (optional)`；空的时候显示 `Not assigned`。
-  2. Settings：Specialist 改成从名单选；Team 那一组拿掉；新增 **Notion** 一组：`Last synced 8:05 pm`、`Sync now`、有问题时的清单、`Deleted in Notion` 清单（`Restore`，保留 30 天）。
+  2. Settings：Specialist 改成从名单选；Team 那一组拿掉；新增 **Notion** 一组：`Last synced 8:05 pm`、`Sync now`、有问题时的清单（`Not synced`）、`Recently deleted` 清单（两边删的都在，`Restore`，保留 30 天）。
   3. `Open in Notion`：在悬停预览、编辑框和右键菜单。
   4. 同步停掉时顶部的提示：`Notion sync stopped · Last synced 3 h ago`。
   5. Posting 早过前面环节时的红字：`Posting is before Editing`。
@@ -119,7 +119,7 @@
 | 只删掉其中一个环节（包括 posting） | page 留着，清空那个环节的栏位 |
 | page 不见了，单独去问是 `in_trash: true` | 任务存进 `saved_rows` 后删掉，照 `planDelete` 重算合拍 |
 | page 不见了，单独去问是 404，或上层换了数据库 | link 变 `lost`，写明原因，不动 Schedule，不重建 |
-| 一次超过 5 条在 Notion 被删 | 全部先不删，等有人点确认 |
+| 一次超过 5 条在 Notion 被删 | 全部先不删，等有人选：删（`confirm-deletes`）、放回 Notion（`restore`）、晚点再说（不变） |
 | 从 Notion 垃圾桶拿回来，或按 Restore | `saved_rows` 放回去，page 也拿回来 |
 | Notion 丢垃圾桶的同时，Schedule 刚改过那一条 | 照样删，Restore 拿回来的是改过的版本 |
 | 两页有同一个 Schedule ID | 只认 link 里的 page_id |
@@ -168,7 +168,7 @@
 
 **Interfaces:** Consumes Task 2、3、6。Produces `SR.postTooEarly(rows) -> stage | ''`、`loadAll(table)`。
 
-- [ ] 测试：`postTooEarly` 只看还没完成的环节，同一周不算；`loadAll` 每次拿 1000 行直到拿完（现在的 `select('*')` 超过 1000 行会无声地少拿）。
+- [ ] 测试：`postTooEarly` 只看还没完成的环节；两边都有 Day 就比日子，不然比周，同一周不算；`loadAll` 每次拿 1000 行直到拿完（现在的 `select('*')` 超过 1000 行会无声地少拿）。
 - [ ] 照同意了的设计图做：Notion 一组、`Sync now`、`Open in Notion`、停掉的提示（最后成功超过 30 分钟才出现）、红字、`Others`、删除的提问、`Restore`、批量删除的提问。viewer 看得到状态，没有按钮。
 - [ ] 没装同步的时候（表不存在）网页照常用，Notion 一组写 `Not connected yet`。
 - [ ] 预览里用假的同步跑一遍：桌面、375px、键盘、`busy`、失败。提交。
