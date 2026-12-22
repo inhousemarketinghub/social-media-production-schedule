@@ -1,14 +1,12 @@
 -- Foundation for Notion sync, calendar and reminders (plan 2 of 5).
--- Adds three columns to sm_tasks and changes nothing else. Safe to run again.
---   work_date   the optional day a Design / Shoot / Edit task gets done
---   assignee    who does an outsourced task ('' = not decided yet)
---   shoot_group shoot tasks filmed in one session share this id
+-- Adds two columns to sm_tasks and changes nothing else. Safe to run again.
+--   work_date  the optional day a Shoot / Edit / Design task gets done; shoots on the same day are filmed together
+--   people     who does it besides the Specialist (owner still says whether the Specialist takes part)
 alter table public.sm_tasks add column if not exists work_date date;
-alter table public.sm_tasks add column if not exists assignee text not null default '';
-alter table public.sm_tasks add column if not exists shoot_group text;
+alter table public.sm_tasks add column if not exists people text[] not null default '{}';
 do $$ begin
-  if not exists (select 1 from pg_constraint where conname = 'sm_tasks_assignee_len') then
-    alter table public.sm_tasks add constraint sm_tasks_assignee_len check (char_length(assignee) <= 100);
+  if not exists (select 1 from pg_constraint where conname = 'sm_tasks_people_size') then
+    alter table public.sm_tasks add constraint sm_tasks_people_size
+      check (cardinality(people) <= 20 and char_length(array_to_string(people, '')) <= 1000);
   end if;
 end $$;
-create index if not exists sm_tasks_shoot_group on public.sm_tasks (shoot_group) where shoot_group is not null;

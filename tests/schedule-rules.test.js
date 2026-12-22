@@ -2,210 +2,308 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const R = require('../js/schedule-rules.js');
 
+/* 2026-12-21 is a Monday: Dec W3 is 21 to 27 Dec, W4 is 28 Dec to 3 Jan, Jan W1 is 4 to 10 Jan. */
 const row = { id: 't1', content_id: 'c1', month: '2026-12', week: 3, stage: 'shoot', brand: 'dc', item: 'Reels 1', title: 'Ep 1',
-  owner: 'outsource', days: 0, cycle: '2026-12', post_date: '2027-01-05', note: '', done: false, shot: true,
-  shot_at: '2026-12-22T01:00:00Z', done_at: null, work_date: '2026-12-23', assignee: 'Ali', shoot_group: 'g1' };
-const task = o => ({ ...R.rowToTask(row), ...o });
+  owner: 'personal', days: 1, cycle: '2026-12', post_date: '2027-01-05', note: '', done: false, shot: true,
+  shot_at: '2026-12-22T01:00:00Z', done_at: null, work_date: '2026-12-24', people: ['Robin'] };
+const T = (id, o) => ({ id, cid: 'c' + id, stage: 'shoot', brand: 'dc', item: 'Reels', title: id, month: '2026-12', week: 3, cycle: '2026-12',
+  owner: 'personal', people: [], workDate: '', days: 0.5, date: '', note: '', done: false, shot: false, doneAt: '', shotAt: '', ...o });
+const ids = l => l.map(x => x.id).sort();
+const by = l => Object.fromEntries(l.map(x => [x.id, x]));
+const THU = '2026-12-24', FRI = '2026-12-25';
 
-test('a row becomes a task with its day, name and shoot group', () => {
+/* ---------- rows ---------- */
+test('a row becomes a task with its day and people', () => {
   const t = R.rowToTask(row);
-  assert.equal(t.workDate, '2026-12-23'); assert.equal(t.assignee, 'Ali'); assert.equal(t.shootGroup, 'g1');
-  assert.equal(t.cid, 'c1'); assert.equal(t.date, '2027-01-05'); assert.equal(t.shot, true); assert.equal(t.shotAt, '2026-12-22T01:00:00Z');
+  assert.deepEqual([t.workDate, t.people, t.cid, t.date, t.shot, t.shotAt], [THU, ['Robin'], 'c1', '2027-01-05', true, '2026-12-22T01:00:00Z']);
 });
 test('a row from before the new columns reads them as empty', () => {
-  const t = R.rowToTask({ ...row, work_date: null, assignee: undefined, shoot_group: null });
-  assert.equal(t.workDate, ''); assert.equal(t.assignee, ''); assert.equal(t.shootGroup, '');
+  const t = R.rowToTask({ ...row, work_date: undefined, people: undefined });
+  assert.deepEqual([t.workDate, t.people], ['', []]);
 });
-test('a task becomes a row with the new columns; empty ones are null', () => {
+test('a day that is not in the row\'s week is dropped: the week was moved by a page that does not know days', () => {
+  assert.equal(R.rowToTask({ ...row, week: 4 }).workDate, '');
+});
+test('a task becomes a row with the new columns; an empty day is null', () => {
   const r = R.taskToRow(R.rowToTask(row), { shotCols: true, now: 'N' });
-  assert.equal(r.work_date, '2026-12-23'); assert.equal(r.assignee, 'Ali'); assert.equal(r.shoot_group, 'g1');
-  assert.equal(r.updated_at, 'N'); assert.equal(r.shot_at, '2026-12-22T01:00:00Z'); assert.equal(r.post_date, '2027-01-05');
-  const e = R.taskToRow(task({ workDate: '', assignee: '', shootGroup: '' }), { shotCols: false, now: 'N' });
-  assert.equal(e.work_date, null); assert.equal(e.assignee, ''); assert.equal(e.shoot_group, null); assert.equal('shot' in e, false);
+  assert.deepEqual([r.work_date, r.people, r.updated_at, r.shot_at, r.post_date], [THU, ['Robin'], 'N', '2026-12-22T01:00:00Z', '2027-01-05']);
+  const e = R.taskToRow(T('A'), { shotCols: false, now: 'N' });
+  assert.deepEqual([e.work_date, e.people, 'shot' in e], [null, [], false]);
 });
-test('Posting is always Self, with no day and no name', () => {
-  const t = R.normTask(task({ stage: 'post', owner: 'outsource', assignee: 'Ali', workDate: '2026-12-23', shootGroup: 'g1' }));
-  assert.deepEqual([t.owner, t.assignee, t.workDate, t.shootGroup], ['personal', '', '', '']);
+test('Posting is always the Specialist, with no day and no days', () => {
+  const t = R.normTask(T('A', { stage: 'post', owner: 'outsource', people: ['Ali'], workDate: THU, days: 2 }));
+  assert.deepEqual([t.owner, t.people, t.workDate, t.days], ['personal', [], '', 0]);
 });
-test('only Design, Shoot and Edit keep a day', () => {
-  for (const s of ['design', 'shoot', 'edit']) assert.equal(R.normTask(task({ stage: s })).workDate, '2026-12-23');
-  assert.equal(R.normTask(task({ stage: 'pre' })).workDate, '');
+test('only Shooting, Editing and Designing keep a day', () => {
+  assert.deepEqual(R.WORK_DAY_STAGES, ['shoot', 'edit', 'design']);
+  for (const s of R.WORK_DAY_STAGES) assert.equal(R.normTask(T('A', { stage: s, workDate: THU })).workDate, THU);
+  assert.equal(R.normTask(T('A', { stage: 'pre', workDate: THU })).workDate, '');
 });
-test('a name is kept only when outsourced, trimmed and cut to 100 characters', () => {
-  assert.equal(R.normTask(task({ assignee: '  Ali  ' })).assignee, 'Ali');
-  assert.equal(R.normTask(task({ owner: 'personal' })).assignee, '');
-  assert.equal(R.normTask(task({ assignee: 'x'.repeat(130) })).assignee.length, 100);
+test('outsourced work has no days; people are trimmed, once each, at most 20 of 50 characters', () => {
+  assert.equal(R.normTask(T('A', { owner: 'outsource', days: 2 })).days, 0);
+  assert.deepEqual(R.normTask(T('A', { people: [' Ali ', 'ali', '', 'Ben'] })).people, ['Ali', 'Ben']);
+  const many = R.normTask(T('A', { people: Array.from({ length: 30 }, (_, i) => i + 'x'.repeat(80)) })).people;
+  assert.equal(many.length, 20); assert.ok(many.every(n => n.length === 50));
 });
-test('only Shooting keeps a shoot group', () => {
-  assert.equal(R.normTask(task({})).shootGroup, 'g1');
-  assert.equal(R.normTask(task({ stage: 'edit' })).shootGroup, '');
+test('normTask does not change the task it is given, and only Shooting keeps a shot state', () => {
+  const t = T('A', { stage: 'post', owner: 'outsource' }); R.normTask(t); assert.equal(t.owner, 'outsource');
+  assert.equal(R.normTask(T('A', { stage: 'edit', shot: true, shotAt: 'x' })).shot, false);
 });
-test('normTask does not change the task it is given', () => {
-  const t = task({ stage: 'post' }); R.normTask(t); assert.equal(t.owner, 'outsource');
+
+/* ---------- who ---------- */
+test('the Specialist in the list makes it self work; without the Specialist it is outsourced', () => {
+  assert.deepEqual(R.setWho(['Robin', 'Yiwen'], 'Yiwen'), { owner: 'personal', people: ['Robin'] });
+  assert.deepEqual(R.setWho(['Robin'], 'Yiwen'), { owner: 'outsource', people: ['Robin'] });
+  assert.deepEqual(R.setWho([], 'Yiwen'), { owner: 'outsource', people: [] });
+  assert.deepEqual(R.setWho([R.TBD], 'Yiwen'), { owner: 'outsource', people: [] });
 });
-test('who does it: the Specialist, the outsourced name, or Outsource; Posting shows nothing', () => {
-  assert.equal(R.whoLabel(task({ owner: 'personal' }), 'Mei'), 'Mei');
-  assert.equal(R.whoLabel(task({ owner: 'personal' }), ''), 'Yiwen');
-  assert.equal(R.whoLabel(task({}), 'Mei'), 'Ali');
-  assert.equal(R.whoLabel(task({ assignee: '' }), 'Mei'), 'Outsource');
-  assert.equal(R.whoLabel(task({ stage: 'post' }), 'Mei'), '');
+test('the names of a task: Specialist first, then the others; nobody yet is Outsource (TBD)', () => {
+  assert.deepEqual(R.whoNames(T('A', { people: ['Robin'] }), 'Mei'), ['Mei', 'Robin']);
+  assert.deepEqual(R.whoNames(T('A', { owner: 'outsource', people: ['Ali', 'Ben'] }), 'Mei'), ['Ali', 'Ben']);
+  assert.deepEqual(R.whoNames(T('A', { owner: 'outsource' }), 'Mei'), ['Outsource (TBD)']);
 });
-test('known names are the outsourced names already used, once each, A to Z', () => {
-  const ts = [task({ assignee: 'ben' }), task({ assignee: 'Ali' }), task({ assignee: ' Ali ' }), task({ assignee: '' })];
-  assert.deepEqual(R.knownNames(ts), ['Ali', 'ben']);
+test('the label stays empty when only the Specialist does it', () => {
+  assert.equal(R.whoLabel(T('A'), 'Mei'), '');
+  assert.equal(R.whoLabel(T('A', { people: ['Robin'] }), ''), 'Yiwen + Robin');
+  assert.equal(R.whoLabel(T('A', { owner: 'outsource', people: ['Ali', 'Ben'] }), 'Mei'), 'Ali + Ben');
+  assert.equal(R.whoLabel(T('A', { owner: 'outsource' }), 'Mei'), 'Outsource (TBD)');
+  assert.equal(R.whoLabel(T('A', { stage: 'post' }), 'Mei'), '');
 });
-test('a work day reads as weekday, day and month', () => {
-  assert.equal(R.workDayLabel('2026-12-16'), 'Wed 16 Dec');
-  assert.equal(R.workDayLabel('2027-01-01'), 'Fri 1 Jan');
-  assert.equal(R.workDayLabel(''), '');
+test('names to pick from: the Specialist, the team, then names already used', () => {
+  const s = { specialist: 'Yiwen', team: ['Robin', 'Ben'] };
+  assert.deepEqual(R.teamOptions(s, [T('A', { people: ['zed', 'ben', 'Ali'] })]), ['Yiwen', 'Robin', 'Ben', 'Ali', 'zed']);
+});
+
+/* ---------- names, ticks ---------- */
+test('a short name leaves out the batch month and type at the start', () => {
+  const same = [['October- Reels - Ep 2: Sofa Process (Cutting)', 'Ep 2: Sofa Process (Cutting)'], ['📷 Nov - Reels - Ingredient / Result / Process', 'Ingredient / Result / Process'],
+    ['Campaign - Reels -  Truck', 'Truck'], ['Nov | Site Visit', 'Site Visit'], ['September- Reels - Interview： Somebody at Home', 'Interview： Somebody at Home'],
+    ['October - Post - October Diary: Site Visit', 'October Diary: Site Visit'], ['Christmas Campaign', 'Christmas Campaign'], ['Shooting - Sofa Process EP 1-4', 'Shooting - Sofa Process EP 1-4'],
+    ['Marching - on', 'Marching - on'], ['Nov - Reels - ', 'Nov - Reels -'], ['📷 Kaia', '📷 Kaia'], ['', '']];
+  same.forEach(([a, b]) => assert.equal(R.shortTitle(a), b));
+});
+test('a shoot is finished when it is shot; handing over assets is separate', () => {
+  assert.equal(R.stageDone(T('A', { shot: true })), true); assert.equal(R.stageDone(T('A', { done: true })), true);
+  assert.equal(R.stageDone(T('A')), false); assert.equal(R.stageDone(T('A', { stage: 'edit', shot: true })), false);
+});
+test('ticks: assets handed over means it was shot; back to to do takes the assets back too', () => {
+  const shot = R.tick(T('A'), 'stage', true, 'T1');
+  assert.deepEqual([shot.shot, shot.shotAt, shot.done], [true, 'T1', false]);
+  const both = R.tick(T('A'), 'asset', true, 'T2');
+  assert.deepEqual([both.shot, both.shotAt, both.done, both.doneAt], [true, 'T2', true, 'T2']);
+  const late = R.tick(shot, 'asset', true, 'T3'); assert.deepEqual([late.shotAt, late.doneAt], ['T1', 'T3']);
+  const back = R.tick(late, 'stage', false, 'T4'); assert.deepEqual([back.shot, back.shotAt, back.done, back.doneAt], [false, '', false, '']);
+  const keep = R.tick(late, 'asset', false, 'T4'); assert.deepEqual([keep.shot, keep.shotAt, keep.done, keep.doneAt], [true, 'T1', false, '']);
+  const e = R.tick(T('E', { stage: 'edit' }), 'stage', true, 'T1'); assert.deepEqual([e.done, e.doneAt], [true, 'T1']);
+  assert.equal(R.tick(e, 'stage', true, 'T9').doneAt, 'T1');
+});
+
+/* ---------- weeks ---------- */
+test('weeks start on Monday and belong to the month of that Monday', () => {
+  assert.equal(R.weekStart('2026-12', 3), '2026-12-21'); assert.equal(R.weekStart('2026-12', 5), '');
+  assert.deepEqual(R.weekOf('2027-01-03'), { ym: '2026-12', w: 4 }); assert.deepEqual(R.weekOf('2027-01-04'), { ym: '2027-01', w: 1 });
+  assert.equal(R.addDays('2026-12-31', 1), '2027-01-01');
+});
+test('moving a card to another week keeps the same weekday', () => {
+  const t = R.moveWeek(T('A', { workDate: THU }), '2026-12', 4);
+  assert.deepEqual([t.month, t.week, t.workDate], ['2026-12', 4, '2026-12-31']);
+  assert.equal(R.moveWeek(T('A'), '2027-01', 1).workDate, '');
+});
+test('days read as weekday, day and month', () => {
+  assert.equal(R.dayLong(THU), 'Thu 24 Dec'); assert.equal(R.dayShort(THU), 'Thu 24'); assert.equal(R.dayLong(''), '');
+});
+
+/* ---------- same day, one shoot ---------- */
+test('shoots on the same day are one box; a lone shoot and other stages stay cards', () => {
+  const A = T('A', { workDate: THU, date: '2027-01-12' }), B = T('B', { workDate: THU, date: '2027-01-05' }), C = T('C', { workDate: FRI }), E = T('E', { stage: 'edit', workDate: THU }), N = T('N');
+  const out = R.dayBoxes([A, N, B, C, E], [A, N, B, C, E]);
+  assert.equal(out.length, 4); assert.equal(out[0].date, THU); assert.deepEqual(out[0].members.map(x => x.id), ['B', 'A']);
+  assert.deepEqual(out.slice(1).map(e => e.t.id), ['N', 'C', 'E']);
+});
+test('self and outsourced shoots on the same day are two boxes', () => {
+  const l = [T('A', { workDate: THU }), T('B', { workDate: THU }), T('C', { workDate: THU, owner: 'outsource' }), T('D', { workDate: THU, owner: 'outsource', people: ['Ali'] })];
+  assert.deepEqual(R.dayBoxes(l, l).map(b => ids(b.members)), [['A', 'B'], ['C', 'D']]);
+});
+test('a box a filter cuts down to one line is still a box, and knows everyone in it', () => {
+  const A = T('A', { workDate: THU }), P = T('P', { workDate: THU, brand: '2990' });
+  const [b] = R.dayBoxes([A], [A, P]);
+  assert.deepEqual([ids(b.members), ids(b.all)], [['A'], ['A', 'P']]);
+});
+test('the whole day counts once in the self days', () => {
+  const l = [T('A', { workDate: THU, days: 1 }), T('B', { workDate: THU, days: 1 }), T('C', { days: 0.5 }), T('D', { workDate: THU, owner: 'outsource', days: 3 }), T('E', { stage: 'edit', days: 2 }), T('P', { stage: 'post', days: 4 })];
+  assert.equal(R.selfDays(l), 3.5);
+});
+test('shoots without a day count one by one, like before', () => {
+  assert.equal(R.selfDays([T('A'), T('B'), T('C', { days: 1 })]), 2);
+});
+
+const G = o => ['A', 'B', 'C'].map(id => T(id, { workDate: THU, days: 1, ...o }));
+test('someone leaving the day clears the days of the day and of the one who left', () => {
+  const g = G(); const out = by(R.settleDays([{ ...g[0], workDate: FRI }], [], g));
+  assert.deepEqual([out.A.days, out.B.days, out.C.days], [0, 0, 0]);
+});
+test('someone joining clears the days, unless a total was typed', () => {
+  const g = G(), N = T('N', { days: 0.5 }), join = { ...N, workDate: THU };
+  assert.deepEqual(R.settleDays([join], [], [...g, N]).map(x => x.days), [0, 0, 0, 0]);
+  assert.deepEqual(R.settleDays([{ ...join, days: 2 }], [], [...g, N], 'N').map(x => x.days), [2, 2, 2, 2]);
+});
+test('the whole day moving together keeps its days', () => {
+  const g = G(); const out = R.settleDays(g.map(x => ({ ...x, workDate: FRI })), [], g);
+  assert.deepEqual(out.map(x => x.days), [1, 1, 1]);
+});
+test('a day that is all shot keeps its days when one leaves', () => {
+  const g = G({ shot: true }); const out = by(R.settleDays([], ['A'], g)); assert.deepEqual(out, {});
+  const h = [g[0], { ...g[1], shot: false }, g[2]]; assert.deepEqual(R.settleDays([], ['A'], h).map(x => x.days), [0, 0]);
+});
+test('giving a lone shoot its first day keeps its days', () => {
+  const A = T('A', { days: 0.5 }); assert.equal(R.settleDays([{ ...A, workDate: THU }], [], [A])[0].days, 0.5);
+});
+test('typing the total on one line sets it for the whole day', () => {
+  const g = G(); assert.deepEqual(R.settleDays([{ ...g[0], days: 1.5 }], [], g, 'A').map(x => x.days), [1.5, 1.5, 1.5]);
+});
+
+test('dragging the title moves the whole day; dragging one line moves only that one', () => {
+  const g = G(); const all = R.planMove(['A', 'B', 'C'], '2026-12', 4, g);
+  assert.deepEqual(all.writes.map(x => [x.week, x.workDate, x.days]), [[4, '2026-12-31', 1], [4, '2026-12-31', 1], [4, '2026-12-31', 1]]);
+  assert.equal(all.daysCleared, false);
+  const one = R.planMove(['A'], '2026-12', 4, g);
+  assert.deepEqual([by(one.writes).A.week, by(one.writes).B.week, by(one.writes).B.days, one.daysCleared], [4, 3, 0, true]);
+});
+test('dropping a card on its own week changes nothing', () => {
+  assert.deepEqual(R.planMove(['A'], '2026-12', 3, G()).writes, []);
+});
+test('a Posting card moved to another week clears the posting date on every stage', () => {
+  const P = T('P', { cid: 'x', stage: 'post', date: THU }), E = T('E', { cid: 'x', stage: 'edit', date: THU });
+  const r = R.planMove(['P'], '2026-12', 4, [P, E]);
+  assert.deepEqual([r.dateCleared, by(r.writes).P.date, by(r.writes).E.date, by(r.writes).E.week], [true, '', '', 3]);
+});
+
+test('Shot with offers shoots still to shoot, same brand first; without a day only those that have one', () => {
+  const S = T('S', { workDate: THU }), own = T('O', { cid: 'cS' }), late = T('L', { date: '2027-01-26' }), early = T('E', { date: '2027-01-05' }), other = T('P', { brand: '2990', workDate: FRI }), shot = T('D', { shot: true }), edit = T('X', { stage: 'edit' });
+  const all = [S, own, late, early, other, shot, edit];
+  assert.deepEqual(R.shotWithOptions(S, all).map(x => x.id), ['E', 'L', 'P']);
+  assert.deepEqual(R.shotWithOptions({ ...S, workDate: '' }, all).map(x => x.id), ['P']);
+});
+
+/* ---------- assets ---------- */
+const O = { lead: 1, workDays: 5, today: '2026-12-22' };
+const shoot = o => T('S', { cid: 'x', ...o }), use = o => T('U', { cid: 'x', stage: 'edit', week: 4, ...o });
+test('assets are due the week before the edit, on its last working day', () => {
+  const p = R.assetPlan(shoot({ week: 2 }), [use()], O);
+  assert.deepEqual([p.ym, p.w, p.due, p.late, p.missing, p.use.id], ['2026-12', 3, FRI, false, false, 'U']);
+  assert.equal(R.assetPlan(shoot({ week: 2 }), [use()], { ...O, workDays: 6 }).due, '2026-12-26');
+});
+test('never before the shoot week, and the lead time is a setting', () => {
+  assert.equal(R.assetPlan(shoot({ week: 4 }), [use()], O).w, 4);
+  assert.equal(R.assetPlan(shoot({ week: 1 }), [use()], { ...O, lead: 2 }).w, 2);
+  assert.equal(R.assetPlan(shoot({ week: 1 }), [use()], { ...O, lead: 0 }).w, 4);
+});
+test('the first stage after the shoot that uses assets counts; design before the shoot does not', () => {
+  const before = T('D', { cid: 'x', stage: 'design', week: 1 }), after = T('D2', { cid: 'x', stage: 'design', week: 3 });
+  assert.equal(R.assetPlan(shoot({ week: 2 }), [use(), before], O).use.id, 'U');
+  assert.equal(R.assetPlan(shoot({ week: 2 }), [use(), after], O).use.id, 'D2');
+  assert.equal(R.assetPlan(shoot({ week: 2 }), [before, T('P', { stage: 'post' })], O), null);
+});
+test('no reminder once the stage that uses them is done; a design finished before the shoot is skipped', () => {
+  assert.equal(R.assetPlan(shoot({ week: 2, shot: true }), [use({ done: true })], O), null);
+  const board = T('D', { cid: 'x', stage: 'design', week: 2, done: true });
+  assert.equal(R.assetPlan(shoot({ week: 2 }), [board, use()], O).use.id, 'U');
+});
+test('late after the due day; the edit card says so from its own week on', () => {
+  const at = today => { const p = R.assetPlan(shoot({ week: 2 }), [use()], { ...O, today }); return [p.late, p.missing]; };
+  assert.deepEqual(at(FRI), [false, false]); assert.deepEqual(at('2026-12-26'), [true, false]); assert.deepEqual(at('2026-12-28'), [true, true]);
+  const p = R.assetPlan(shoot({ week: 2, shot: true, done: true }), [use()], { ...O, today: '2026-12-28' }); assert.deepEqual([p.late, p.missing], [false, false]);
+});
+test('due no later than the day it is used, and not before the shoot itself', () => {
+  assert.equal(R.assetPlan(shoot({ week: 3 }), [use({ week: 3, workDate: '2026-12-23' })], { ...O, lead: 0 }).due, '2026-12-23');
+  assert.equal(R.assetPlan(shoot({ workDate: '2026-12-26' }), [use()], O).due, '2026-12-26');
+});
+test('one box per week with only what is not handed over yet', () => {
+  const l = [shoot({ week: 2 }), use(), T('S2', { cid: 'y', week: 2, date: '2026-12-30' }), use({ id: 'U2', cid: 'y' }), T('S3', { cid: 'z', week: 2, shot: true, done: true }), use({ id: 'U3', cid: 'z' })];
+  const b = R.assetBoxes(l, O);
+  assert.equal(b.length, 1); assert.deepEqual([b[0].ym, b[0].w, b[0].due, b[0].items.map(x => x.shoot.id)], ['2026-12', 3, FRI, ['S2', 'S']]);
+});
+
+/* ---------- saving the editor ---------- */
+let n = 0; const uid = () => 'new' + (++n);
+const info = o => ({ item: 'Reels', brand: 'dc', title: 'Ep', cycle: '2026-12', date: '', ...o });
+const content = () => [T('S', { cid: 'x', title: 'Ep' }), T('E', { cid: 'x', title: 'Ep', stage: 'edit', week: 4, days: 1 })];
+const draft = (rows, o) => ({ cid: 'x', info: info(), base: { info: info(), rows }, rows, removed: [], picked: null, shootId: 'S', ...o });
+
+test('saving without changes writes nothing', () => {
+  const c = content(); assert.deepEqual(R.planSave(draft(c), c, { uid }), { writes: [], dels: [] });
+});
+test('info changes go to every stage; a stage change only to that stage', () => {
+  const c = content(); const r = by(R.planSave(draft(c, { info: info({ title: 'New' }), rows: [c[0], { ...c[1], note: 'n' }] }), c, { uid }).writes);
+  assert.deepEqual([r.S.title, r.E.title, r.S.note, r.E.note], ['New', 'New', '', 'n']);
+});
+test('only what was changed here is written over what changed elsewhere meanwhile', () => {
+  const c = content(); const live = [{ ...c[0], shot: true, shotAt: 'T' }, { ...c[1], week: 3 }];
+  const r = by(R.planSave(draft(c, { rows: [{ ...c[0], note: 'n' }, c[1]] }), live, { uid }).writes);
+  assert.deepEqual([r.S.shot, r.S.note, r.E], [true, 'n', undefined]);
+});
+test('a content deleted elsewhere while open comes back with every stage', () => {
+  const c = content(); const r = R.planSave(draft(c, { rows: [{ ...c[0], note: 'n' }, c[1]] }), [], { uid });
+  assert.deepEqual(ids(r.writes), ['E', 'S']);
+  const part = R.planSave(draft(c, { rows: [{ ...c[0], note: 'n' }, c[1]] }), [c[0]], { uid }); assert.deepEqual(ids(part.writes), ['S']);
+});
+test('a new posting date adds a Posting card in that week, and moves the one there is', () => {
+  const c = content(); const r = R.planSave(draft(c, { info: info({ date: '2027-01-05' }) }), c, { uid });
+  const p = r.writes.find(x => x.stage === 'post'); assert.deepEqual([p.month, p.week, p.date, p.cid, p.owner, p.days], ['2027-01', 1, '2027-01-05', 'x', 'personal', 0]);
+  const P = T('P', { cid: 'x', title: 'Ep', stage: 'post', days: 0 }), c2 = [...c, P];
+  const m = by(R.planSave(draft(c2, { info: info({ date: '2027-01-05' }) }), c2, { uid }).writes); assert.deepEqual([m.P.month, m.P.week], ['2027-01', 1]);
+});
+test('a Posting card deleted on purpose does not come back when something else is saved', () => {
+  const c = content().map(x => ({ ...x, date: '2027-01-05' })), i = info({ date: '2027-01-05' });
+  const r = R.planSave({ ...draft(c), info: i, base: { info: i, rows: c }, rows: [{ ...c[0], note: 'n' }, c[1]] }, c, { uid });
+  assert.deepEqual(ids(r.writes), ['S']);
+});
+test('removed stages are deleted', () => {
+  const c = content(); assert.deepEqual(R.planSave(draft(c, { rows: [c[0]], removed: ['E'] }), c, { uid }).dels, ['E']);
+});
+test('Shot with: added contents take this day, week and Done by; taken-out ones lose the day and stay in their week', () => {
+  const c = content().map((x, i) => i ? x : { ...x, workDate: THU, people: ['Robin'], days: 2 });
+  const M = T('M', { workDate: THU, days: 2 }), N = T('N', { week: 2, owner: 'outsource' }), all = [...c, M, N];
+  const r = by(R.planSave(draft(c, { picked: ['N'] }), all, { uid }).writes);
+  assert.deepEqual([r.N.week, r.N.workDate, r.N.owner, r.N.people], [3, THU, 'personal', ['Robin']]);
+  assert.deepEqual([r.M.workDate, r.M.week, r.M.days], ['', 3, 0]);
+  assert.deepEqual([r.N.days, r.S], [2, undefined]);
+});
+test('changing the day alone leaves the others on the old day', () => {
+  const c = content().map((x, i) => i ? x : { ...x, workDate: THU, days: 1 }), M = T('M', { workDate: THU, days: 1 });
+  const r = by(R.planSave(draft(c, { rows: [{ ...c[0], workDate: FRI, days: 1.5 }, c[1]] }), [...c, M], { uid }).writes);
+  assert.deepEqual([r.S.workDate, r.S.days, r.M.workDate, r.M.days], [FRI, 1.5, THU, 0]);
+});
+test('All brands becomes one content per brand, days split', () => {
+  const c = [T('A', { cid: 'x', stage: 'pre', brand: '', days: 3 })]; const r = R.planSave({ ...draft(c, { info: info({ brand: 'all' }) }), shootId: null }, c, { uid, brands: ['dc', '2990'] });
+  assert.deepEqual([r.writes.map(x => [x.brand, x.days]), r.dels], [[['dc', 1.5], ['2990', 1.5]], ['A']]);
+  assert.notEqual(r.writes[0].cid, r.writes[1].cid);
+});
+test('deleting a shoot clears the days of the rest of its day', () => {
+  const g = G(); assert.deepEqual(R.planDelete(['A'], g), { writes: [{ ...g[1], days: 0 }, { ...g[2], days: 0 }], dels: ['A'] });
+});
+test('overtime: only a week that grows past the limit asks', () => {
+  const b = [T('A', { stage: 'edit', days: 5 })];
+  assert.deepEqual(R.overtime(b, [...b, T('B', { days: 1 })], 5), { ym: '2026-12', w: 3, from: 5, to: 6 });
+  assert.equal(R.overtime(b, [{ ...b[0], note: 'n' }], 4), null);
+  assert.equal(R.overtime(b, [{ ...b[0], days: 4.5 }], 4), null);
+});
+
+/* ---------- settings and Notion ---------- */
+test('settings get the Specialist, team, assets lead time and the two known Notion projects, once', () => {
+  const s = R.withDefaults({ brands: [{ id: 'dc' }, { id: '2990', notion: '' }, { id: 'b1' }], workDays: 5 });
+  assert.deepEqual([s.specialist, s.workDays, s.team, s.assetLead], ['Yiwen', 5, [], 1]);
+  assert.equal(s.brands[0].notion, '16a7ce8e74e18000b10ecfddbe7e1655'); assert.equal(s.brands[1].notion, ''); assert.equal('notion' in s.brands[2], false);
+  const t = R.withDefaults({ specialist: '  Mei ', assetLead: 0, team: [' Ali ', 'ali', 'Mei', ''] });
+  assert.deepEqual([t.specialist, t.assetLead, t.team], ['Mei', 0, ['Ali']]);
+  assert.equal(R.withDefaults({ assetLead: 9 }).assetLead, 1);
 });
 test('the Notion page id comes out of links and ids, never the view id', () => {
   const id = '29c7ce8e74e1807198d0fb297f821fcd';
   assert.equal(R.notionId('https://www.notion.so/ws/2990-s-29c7ce8e74e1807198d0fb297f821fcd?pvs=4'), id);
-  assert.equal(R.notionId('29c7ce8e-74e1-8071-98d0-fb297f821fcd'), id);
-  assert.equal(R.notionId('29C7CE8E74E1807198D0FB297F821FCD'), id);
+  assert.equal(R.notionId('29c7ce8e-74e1-8071-98d0-fb297f821fcd'), id); assert.equal(R.notionId('29C7CE8E74E1807198D0FB297F821FCD'), id);
   assert.equal(R.notionId('https://app.notion.com/p/2737ce8e74e1808d975ae0f002a8adf5?v=3f47ce8e74e1803886a5000c3369eca2'), '2737ce8e74e1808d975ae0f002a8adf5');
   assert.equal(R.notionId('https://www.notion.so/ws/Cafe-29c7ce8e74e1807198d0fb297f821fcd'), id);
-  assert.equal(R.notionId('hello'), ''); assert.equal(R.notionId(''), '');
-});
-test('settings get the Specialist and the two known Notion projects, once', () => {
-  const s = R.withDefaults({ brands: [{ id: 'dc' }, { id: '2990', notion: '' }, { id: 'b1' }], workDays: 5 });
-  assert.equal(s.specialist, 'Yiwen'); assert.equal(s.workDays, 5);
-  assert.equal(s.brands[0].notion, '16a7ce8e74e18000b10ecfddbe7e1655');
-  assert.equal(s.brands[1].notion, '');
-  assert.equal('notion' in s.brands[2], false);
-  assert.equal(R.withDefaults({ brands: [], specialist: '  Mei ' }).specialist, 'Mei');
-});
-
-const sh = (id, o) => ({ id, cid: 'c' + id, stage: 'shoot', brand: 'dc', item: 'Reels 1', title: id, month: '2026-12', week: 3,
-  owner: 'personal', assignee: '', workDate: '', days: 0.5, date: '', note: '', done: false, shot: false, doneAt: '', shotAt: '', shootGroup: '', ...o });
-const ids = l => l.map(x => x.id).sort();
-
-test('spread copies week, day and Done by to the other members only', () => {
-  const A = sh('A', { shootGroup: 'g1' }), B = sh('B', { shootGroup: 'g1', days: 1, note: 'n' }), C = sh('C');
-  const out = R.spread({ ...A, week: 4, workDate: '2026-12-29', owner: 'outsource', assignee: 'Ali' }, [A, B, C]);
-  assert.deepEqual(ids(out), ['B']);
-  assert.deepEqual([out[0].week, out[0].workDate, out[0].owner, out[0].assignee, out[0].days, out[0].note], [4, '2026-12-29', 'outsource', 'Ali', 1, 'n']);
-});
-test('shot spreads with the same time; asset passed does not', () => {
-  const A = sh('A', { shootGroup: 'g1' }), B = sh('B', { shootGroup: 'g1' });
-  const [b] = R.spread({ ...A, shot: true, shotAt: 'T1' }, [A, B]);
-  assert.deepEqual([b.shot, b.shotAt, b.done], [true, 'T1', false]);
-  const A2 = sh('A', { shootGroup: 'g1', shot: true, shotAt: 'T1' }), B2 = sh('B', { shootGroup: 'g1', shot: true, shotAt: 'T1' });
-  assert.deepEqual(R.spread({ ...A2, done: true, doneAt: 'T2' }, [A2, B2]), []);
-});
-test('back to to-shoot takes the whole group back, asset passed included', () => {
-  const A = sh('A', { shootGroup: 'g1', shot: true }), B = sh('B', { shootGroup: 'g1', shot: true, shotAt: 'T1', done: true, doneAt: 'T2' });
-  const [b] = R.spread({ ...A, shot: false, shotAt: '' }, [A, B]);
-  assert.deepEqual([b.done, b.shot, b.doneAt, b.shotAt], [false, false, '', '']);
-});
-test('a task with no group spreads nothing', () => {
-  assert.deepEqual(R.spread(sh('A', { week: 4 }), [sh('A'), sh('B')]), []);
-});
-test('ticking two contents makes a new group that takes this shoot\'s week, day and Done by', () => {
-  const S = sh('S', { owner: 'outsource', assignee: 'Ali', workDate: '2026-12-23' }), B = sh('B', { week: 2 }), C = sh('C', { week: 2 });
-  const r = R.applyShotWith(S, ['B', 'C'], [S, B, C], 'gN');
-  assert.equal(r.self.shootGroup, 'gN'); assert.deepEqual(ids(r.writes), ['B', 'C']);
-  r.writes.forEach(w => assert.deepEqual([w.shootGroup, w.week, w.workDate, w.owner, w.assignee], ['gN', 3, '2026-12-23', 'outsource', 'Ali']));
-});
-test('unticking everyone splits the whole group', () => {
-  const S = sh('S', { shootGroup: 'g1' }), B = sh('B', { shootGroup: 'g1' }), C = sh('C', { shootGroup: 'g1' });
-  const r = R.applyShotWith(S, [], [S, B, C], 'gN');
-  assert.equal(r.self.shootGroup, ''); assert.deepEqual(ids(r.writes), ['B', 'C']); r.writes.forEach(w => assert.equal(w.shootGroup, ''));
-});
-test('unticking one keeps the others together', () => {
-  const S = sh('S', { shootGroup: 'g1' }), B = sh('B', { shootGroup: 'g1' }), C = sh('C', { shootGroup: 'g1' });
-  const r = R.applyShotWith(S, ['B'], [S, B, C], 'gN');
-  assert.equal(r.self.shootGroup, 'g1'); assert.deepEqual(ids(r.writes), ['C']); assert.equal(r.writes[0].shootGroup, '');
-});
-test('a content taken from another group leaves it, and a group left with one ends', () => {
-  const S = sh('S'), D = sh('D', { shootGroup: 'g2' }), E = sh('E', { shootGroup: 'g2' });
-  const r = R.applyShotWith(S, ['D'], [S, D, E], 'gN');
-  const byId = Object.fromEntries(r.writes.map(w => [w.id, w]));
-  assert.equal(byId.D.shootGroup, 'gN'); assert.equal(byId.E.shootGroup, '');
-});
-test('joining a shoot that is already shot makes the newcomer shot too', () => {
-  const S = sh('S', { shootGroup: 'g1', shot: true, shotAt: 'T1' }), B = sh('B', { shootGroup: 'g1', shot: true, shotAt: 'T1' }), C = sh('C');
-  const r = R.applyShotWith(S, ['B', 'C'], [S, B, C], 'gN');
-  assert.deepEqual(ids(r.writes), ['C']); assert.deepEqual([r.writes[0].shot, r.writes[0].shotAt], [true, 'T1']);
-});
-test('deleting one of two ends the group; one of three keeps it', () => {
-  const A = sh('A', { shootGroup: 'g1' }), B = sh('B', { shootGroup: 'g1' }), C = sh('C', { shootGroup: 'g1' });
-  assert.deepEqual(R.leaveOnDelete(['A'], [A, B, C]), []);
-  const out = R.leaveOnDelete(['A', 'C'], [A, B, C]);
-  assert.deepEqual(ids(out), ['B']); assert.equal(out[0].shootGroup, '');
-  assert.deepEqual(R.leaveOnDelete(['A', 'B', 'C'], [A, B, C]), []);
-});
-test('the lead is the earliest posting date, undated last, then name, then id', () => {
-  assert.equal(R.groupLead([sh('B', { date: '2027-01-19' }), sh('A', { date: '2027-01-05' })]).id, 'A');
-  assert.equal(R.groupLead([sh('A'), sh('B', { date: '2027-01-19' })]).id, 'B');
-  assert.equal(R.groupLead([sh('Z', { title: 'b' }), sh('Y', { title: 'a' })]).id, 'Y');
-});
-test('unshot members in one cell become one card, at the first one\'s place', () => {
-  const B = sh('B', { shootGroup: 'g1', date: '2027-01-19' }), X = sh('X'), A = sh('A', { shootGroup: 'g1', date: '2027-01-05' });
-  const out = R.collapse([B, X, A]);
-  assert.equal(out.length, 2); assert.equal(out[0].t.id, 'A'); assert.deepEqual(out[0].members.map(m => m.id), ['A', 'B']);
-  assert.equal(out[1].t.id, 'X'); assert.equal(out[1].members, null);
-});
-test('shot members, and a lone member, are drawn one by one', () => {
-  const A = sh('A', { shootGroup: 'g1', shot: true }), B = sh('B', { shootGroup: 'g1', shot: true });
-  assert.deepEqual(R.collapse([A, B]).map(e => e.members), [null, null]);
-  assert.deepEqual(R.collapse([sh('A', { shootGroup: 'g1' })]).map(e => e.members), [null]);
-});
-test('a group whose states disagree still shows every card', () => {
-  const A = sh('A', { shootGroup: 'g1' }), B = sh('B', { shootGroup: 'g1' }), C = sh('C', { shootGroup: 'g1', shot: true });
-  const out = R.collapse([A, B, C]);
-  assert.equal(out.length, 2); assert.deepEqual(out[0].members.map(m => m.id), ['A', 'B']); assert.equal(out[1].t.id, 'C');
-});
-test('Shot with lists unshot shoots of other contents, same brand first, then by posting date', () => {
-  const S = sh('S', { shootGroup: 'g1' }), own = sh('O', { cid: 'cS' });
-  const m = sh('M', { shootGroup: 'g1', shot: true }), late = sh('L', { date: '2027-01-26' }), early = sh('E', { date: '2027-01-05' });
-  const other = sh('P', { brand: '2990', date: '2027-01-01' }), shot = sh('D', { shot: true }), edit = sh('T', { stage: 'edit' });
-  const out = R.candidates(S, [S, own, m, late, early, other, shot, edit], 'dc');
-  assert.deepEqual(out.map(c => c.id), ['E', 'L', 'M', 'P']);
-  assert.deepEqual(out.map(c => c.checked), [false, false, true, false]);
-  assert.equal(out[0].name, 'E'); assert.equal(out[0].date, '2027-01-05');
-});
-test('after the shoot, a member\'s tick only switches asset passed', () => {
-  const A = sh('A', { shootGroup: 'g1', shot: true }), B = sh('B', { shootGroup: 'g1', shot: true });
-  assert.equal(R.groupTick(A, [A, B]), 1);
-  assert.equal(R.groupTick({ ...A, done: true }, [A, B]), 's');
-  assert.equal(R.groupTick(sh('A', { shootGroup: 'g1' }), [A, B]), null);
-  assert.equal(R.groupTick(sh('A', { shot: true }), [A, B]), null);
-  assert.equal(R.groupTick(A, [A]), null);
-});
-
-test('an unrelated change does not touch another member\'s shot or asset passed', () => {
-  const A = sh('A', { shootGroup: 'g1' }), B = sh('B', { shootGroup: 'g1', shot: true, shotAt: 'T1', done: true, doneAt: 'T2' });
-  const out = R.spread({ ...A, week: 4 }, [A, B], A);
-  assert.equal(out.length, 1);
-  assert.deepEqual([out[0].week, out[0].done, out[0].shot, out[0].shotAt, out[0].doneAt], [4, true, true, 'T1', 'T2']);
-  const A2 = sh('A', { shootGroup: 'g1', shot: true, shotAt: 'T1' }), C = sh('C', { shootGroup: 'g1' });
-  assert.deepEqual(R.spread({ ...A2, note: 'x' }, [A2, C], A2), []);
-});
-test('a change of shot state still spreads when the previous version is given', () => {
-  const A = sh('A', { shootGroup: 'g1' }), B = sh('B', { shootGroup: 'g1' });
-  const [b] = R.spread({ ...A, shot: true, shotAt: 'T1' }, [A, B], A);
-  assert.deepEqual([b.shot, b.shotAt], [true, 'T1']);
-});
-test('saving with the same ticks leaves a member\'s asset passed alone; only newcomers take the shot state', () => {
-  const S = sh('S', { shootGroup: 'g1' }), B = sh('B', { shootGroup: 'g1', shot: true, shotAt: 'T1', done: true, doneAt: 'T2' });
-  assert.deepEqual(R.applyShotWith(S, ['B'], [S, B], 'gN').writes, []);
-});
-test('a link to a page opened as a side peek gives the page, not the database', () => {
-  assert.equal(R.notionId('https://www.notion.so/ws/2737ce8e74e1808d975ae0f002a8adf5?v=3f47ce8e74e1803886a5000c3369eca2&p=29c7ce8e74e1807198d0fb297f821fcd&pm=s'), '29c7ce8e74e1807198d0fb297f821fcd');
-});
-test('a link with a missing character is not a Notion link', () => {
-  assert.equal(R.notionId('https://www.notion.so/ws/Cafe-29c7ce8e74e1807198d0fb297f821fc'), '');
-});
-test('a filtered card still counts the whole group in its cell, days included', () => {
-  const A = sh('A', { shootGroup: 'g1', date: '2027-01-05' }), B = sh('B', { shootGroup: 'g1', date: '2027-01-12', days: 1 });
-  const P = sh('P', { shootGroup: 'g1', brand: '2990' }), far = sh('F', { shootGroup: 'g1', week: 4 }), done = sh('D', { shootGroup: 'g1', shot: true });
-  const all = [A, B, P, far, done];
-  const out = R.collapse([A, B], all);
-  assert.equal(out.length, 1); assert.equal(out[0].t.id, 'A');
-  assert.deepEqual(out[0].members.map(m => m.id), ['A', 'B']); assert.deepEqual(out[0].all.map(m => m.id).sort(), ['A', 'B', 'P']);
-  const lone = R.collapse([P], all);
-  assert.equal(lone.length, 1); assert.equal(lone[0].t.id, 'P');
-  assert.deepEqual(lone[0].members.map(m => m.id), ['P']); assert.equal(lone[0].all.length, 3);
+  assert.equal(R.notionId('https://www.notion.so/ws/2737ce8e74e1808d975ae0f002a8adf5?v=3f47ce8e74e1803886a5000c3369eca2&p=29c7ce8e74e1807198d0fb297f821fcd&pm=s'), id);
+  assert.equal(R.notionId('https://www.notion.so/ws/Cafe-29c7ce8e74e1807198d0fb297f821fc'), ''); assert.equal(R.notionId('hello'), ''); assert.equal(R.notionId(''), '');
 });

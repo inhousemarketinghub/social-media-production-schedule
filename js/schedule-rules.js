@@ -1,71 +1,284 @@
-/* Schedule rules: how a database row becomes a task and back, who does a task,
-   the optional work day, Notion ids and settings defaults.
+/* Schedule rules: rows and tasks, who does what, weeks and days, same-day shoots,
+   when assets are due, and what saving, moving or deleting has to write.
    Pure functions, no page or network access, so Node can test them.
-   In the page this is window.ScheduleRules (SR in the main script). */
+   In the page this is window.ScheduleRules (SR in js/app.js). */
 (function (root, make) { const m = make(); if (typeof module === 'object' && module.exports) module.exports = m; else root.ScheduleRules = m; })(this, function () {
+  const STAGE_ORDER = ['pre', 'shoot', 'edit', 'design', 'post'];
   /* Stages that can be given a day. Pre-production has none; Posting uses its posting date. */
-  const WORK_DAY_STAGES = ['design', 'shoot', 'edit'];
-  /* What every shoot in one shoot-together group shares. Asset passed, days and note stay per content. */
-  const SHARED_GROUP_FIELDS = ['month', 'week', 'workDate', 'owner', 'assignee'];
+  const WORK_DAY_STAGES = ['shoot', 'edit', 'design'];
+  /* Stages that are made from what was shot. */
+  const ASSET_STAGES = ['edit', 'design'];
+  const DEFAULT_DAYS = { pre: 0.5, shoot: 0.5, edit: 1, design: 0.5, post: 0 };
   const DEFAULT_SPECIALIST = 'Yiwen';
   const DEFAULT_NOTION = { dc: '16a7ce8e74e18000b10ecfddbe7e1655', '2990': '29c7ce8e74e1807198d0fb297f821fcd' };
-  const MAX_NAME = 100;
+  const TBD = 'Outsource (TBD)';
+  const MAX_NAME = 50, MAX_PEOPLE = 20;
+  const INFO = ['item', 'brand', 'title', 'cycle', 'date'];
 
-  function rowToTask(r) {
-    return {
-      id: r.id, cid: r.content_id || ('c_' + r.id), month: r.month, week: Number(r.week), stage: r.stage, brand: r.brand || '',
-      item: r.item, title: r.title || '', owner: r.owner, days: Number(r.days) || 0, cycle: r.cycle || r.month,
-      date: r.post_date || '', note: r.note || '', done: !!r.done, shot: !!r.shot || (r.stage === 'shoot' && !!r.done),
-      doneAt: r.done_at || '', shotAt: r.shot_at || '',
-      workDate: r.work_date || '', assignee: r.assignee || '', shootGroup: r.shoot_group || '',
-    };
+  const same = (a, b) => JSON.stringify(a ?? '') === JSON.stringify(b ?? '');
+  const changed = (a, b) => Object.keys({ ...a, ...b }).some(k => !same(a[k], b[k]));
+  const nameOf = t => String(t.title || t.item || '');
+  const stageIdx = s => STAGE_ORDER.indexOf(s);
+  const byDate = (a, b) => (a.date || '9999').localeCompare(b.date || '9999') || nameOf(a).localeCompare(nameOf(b)) || String(a.id).localeCompare(String(b.id));
+
+  /* ---------- days and weeks ----------
+     Days are 'YYYY-MM-DD' text. A week runs Monday to Sunday and belongs to the month its Monday is in. */
+  const parse = ds => { const [y, m, d] = String(ds).split('-').map(Number); return new Date(y, m - 1, d); };
+  const pad = n => String(n).padStart(2, '0');
+  const text = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  function addDays(ds, n) { const d = parse(ds); d.setDate(d.getDate() + n); return text(d); }
+  const weekday = ds => (parse(ds).getDay() + 6) % 7;
+  function weekStart(ym, w) {
+    const [y, m] = String(ym).split('-').map(Number); if (!y || !m || !(w > 0)) return '';
+    const first = text(new Date(y, m - 1, 1)), ds = addDays(first, (7 - weekday(first)) % 7 + 7 * (w - 1));
+    return ds.slice(0, 7) === ym ? ds : '';
   }
+  function weekOf(ds) { const mon = addDays(ds, -weekday(ds)); return { ym: mon.slice(0, 7), w: Math.ceil(Number(mon.slice(8)) / 7) }; }
+  const inWeek = (ds, ym, w) => { const r = weekOf(ds); return r.ym === ym && r.w === Number(w); };
+  const dayShort = ds => ds ? parse(ds).toLocaleString('en', { weekday: 'short' }) + ' ' + parse(ds).getDate() : '';
+  const dayLong = ds => ds ? dayShort(ds) + ' ' + parse(ds).toLocaleString('en', { month: 'short' }) : '';
 
-  /* shotCols: the database has the shot / shot_at / done_at columns. */
+  /* ---------- rows ---------- */
+  function cleanNames(list, not) {
+    const seen = new Set((not || []).map(n => String(n).toLowerCase())), out = [];
+    (Array.isArray(list) ? list : []).forEach(x => {
+      const n = Array.from(String(x ?? '').trim()).slice(0, MAX_NAME).join('').trim(), k = n.toLowerCase();
+      if (n && !seen.has(k)) { seen.add(k); out.push(n); }
+    });
+    return out.slice(0, MAX_PEOPLE);
+  }
+  function rowToTask(r) {
+    const t = {
+      id: r.id, cid: r.content_id || ('c_' + r.id), month: r.month, week: Number(r.week), stage: r.stage, brand: r.brand || '',
+      item: r.item, title: r.title || '', owner: r.owner, people: cleanNames(r.people), days: Number(r.days) || 0, cycle: r.cycle || r.month,
+      date: r.post_date || '', note: r.note || '', done: !!r.done, shot: r.stage === 'shoot' && (!!r.shot || !!r.done),
+      doneAt: r.done_at || '', shotAt: r.shot_at || '', workDate: r.work_date || '',
+    };
+    /* The week was moved by a page that does not know days: the week wins. */
+    if (t.workDate && !inWeek(t.workDate, t.month, t.week)) t.workDate = '';
+    return t;
+  }
+  /* shotCols: the database has the shot / shot_at / done_at columns. On a shoot, done means the assets were handed over. */
   function taskToRow(t, o) {
     const opt = o || {};
     const r = {
       id: t.id, content_id: t.cid || ('c_' + t.id), month: t.month, week: Number(t.week), stage: t.stage, brand: t.brand || '',
       item: t.item, title: t.title || '', owner: t.owner, days: Number(t.days) || 0, cycle: t.cycle || t.month,
       post_date: t.date || null, note: t.note || '', done: !!t.done, updated_at: opt.now || new Date().toISOString(),
-      work_date: t.workDate || null, assignee: t.assignee || '', shoot_group: t.shootGroup || null,
+      work_date: t.workDate || null, people: t.people || [],
     };
     if (opt.shotCols) { r.shot = !!t.shot; r.shot_at = t.shotAt || null; r.done_at = t.doneAt || null; }
     return r;
   }
-
-  /* Posting is always Self. Only Design / Shoot / Edit keep a day, only outsourced work keeps a name,
-     only Shooting keeps a shoot group. Returns a copy. */
+  /* The rules every saved task keeps. Returns a copy. A day decides the week. */
   function normTask(t) {
-    const o = { ...t };
-    if (o.stage === 'post') o.owner = 'personal';
-    if (!WORK_DAY_STAGES.includes(o.stage)) o.workDate = '';
-    o.assignee = o.owner === 'outsource' ? Array.from(String(o.assignee || '').trim()).slice(0, MAX_NAME).join('') : '';
-    if (o.stage !== 'shoot') o.shootGroup = '';
+    const o = { ...t, people: cleanNames(t.people), days: Number(t.days) || 0, workDate: WORK_DAY_STAGES.includes(t.stage) ? (t.workDate || '') : '' };
+    if (o.stage === 'post') { o.owner = 'personal'; o.people = []; o.days = 0; }
+    if (o.owner === 'outsource') o.days = 0;
+    if (o.stage !== 'shoot') { o.shot = false; o.shotAt = ''; }
+    if (o.workDate) { const r = weekOf(o.workDate); o.month = r.ym; o.week = r.w; }
     return o;
   }
 
+  /* ---------- who ----------
+     owner 'personal' means the Specialist takes part; people holds everyone else. */
+  const specialistOf = s => String(s || '').trim() || DEFAULT_SPECIALIST;
+  function whoNames(t, specialist) {
+    if (t.stage === 'post') return [specialistOf(specialist)];
+    const p = t.people || [];
+    if (t.owner === 'personal') return [specialistOf(specialist), ...p];
+    return p.length ? p.slice() : [TBD];
+  }
+  function setWho(names, specialist) {
+    const sp = specialistOf(specialist).toLowerCase(), list = cleanNames(names);
+    return { owner: list.some(n => n.toLowerCase() === sp) ? 'personal' : 'outsource', people: list.filter(n => n.toLowerCase() !== sp && n !== TBD) };
+  }
+  /* Empty when only the Specialist does it: that is the usual case and needs no words. */
   function whoLabel(t, specialist) {
-    if (t.stage === 'post') return '';
-    if (t.owner === 'outsource') return t.assignee || 'Outsource';
-    return String(specialist || '').trim() || DEFAULT_SPECIALIST;
+    if (t.stage === 'post' || (t.owner === 'personal' && !(t.people || []).length)) return '';
+    return whoNames(t, specialist).join(' + ');
+  }
+  function teamOptions(settings, tasks) {
+    const sp = specialistOf(settings && settings.specialist), team = cleanNames(settings && settings.team, [sp]);
+    const used = cleanNamesAll((tasks || []).flatMap(t => t.people || []), [sp, ...team]).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+    return [sp, ...team, ...used];
+  }
+  function cleanNamesAll(list, not) { const seen = new Set(not.map(n => n.toLowerCase())); return list.filter(n => { const k = n.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }); }
+
+  /* ---------- names and ticks ---------- */
+  const MONTHS = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
+  const PREFIX = new RegExp('^[^\\p{L}\\p{N}]*(?:(?:' + MONTHS + '|campaign)\\s*[-–—|]\\s*(?:(?:reels?|posts?)\\s*[-–—|]\\s*)?|(?:reels?|posts?)\\s*[-–—|]\\s*)', 'iu');
+  /* "October- Reels - Ep 2: Sofa" -> "Ep 2: Sofa". The month and type are shown elsewhere. */
+  function shortTitle(title) { const s = String(title || '').trim(); return s.replace(PREFIX, '').trim() || s; }
+
+  const isShot = t => !!(t.shot || t.done);
+  const stageDone = t => t.stage === 'shoot' ? isShot(t) : !!t.done;
+  /* what: 'stage' (done, or shot for a shoot) or 'asset' (assets handed over, on a shoot).
+     A tick that was already on keeps its time. Handing over assets means it was shot; not shot means no assets. */
+  function tick(t, what, on, now) {
+    const o = { ...t };
+    if (t.stage !== 'shoot') { o.done = !!on; o.doneAt = on ? (t.done ? (t.doneAt || '') : now) : ''; return o; }
+    if (on || what === 'asset') { o.shot = isShot(t) || !!on; o.shotAt = isShot(t) ? (t.shotAt || '') : on ? now : ''; }
+    else { o.shot = false; o.shotAt = ''; o.done = false; o.doneAt = ''; }
+    if (what === 'asset') { o.done = !!on; o.doneAt = on ? (t.done ? (t.doneAt || '') : now) : ''; }
+    return o;
   }
 
-  /* Outsourced names already used, once each, A to Z, for the name suggestions. */
-  function knownNames(tasks) {
-    const seen = new Map();
-    (tasks || []).forEach(t => { const n = String(t.assignee || '').trim(); if (n && !seen.has(n.toLowerCase())) seen.set(n.toLowerCase(), n); });
-    return [...seen.values()].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+  /* ---------- same day, one shoot ----------
+     Shoots on the same day are filmed together. The Specialist's and fully outsourced ones are two shoots.
+     days on each of them holds the total for that day, so it counts once. */
+  const dayKey = t => t.stage === 'shoot' && t.workDate ? t.workDate + '|' + t.owner : '';
+  function dayMates(t, tasks) { const k = dayKey(t); return k ? (tasks || []).filter(x => x.id !== t.id && dayKey(x) === k) : []; }
+
+  /* One cell's cards. list is what a filter lets through, all is everything: a box keeps acting for the whole day. */
+  function dayBoxes(list, all) {
+    const out = [], placed = new Set();
+    list.forEach(t => {
+      const k = dayKey(t);
+      if (k && placed.has(k)) return;
+      const whole = k ? (all || list).filter(x => dayKey(x) === k) : [];
+      if (whole.length < 2) { out.push({ t }); return; }
+      placed.add(k);
+      out.push({ key: k, date: t.workDate, members: list.filter(x => dayKey(x) === k).sort(byDate), all: whole.sort(byDate) });
+    });
+    return out;
+  }
+  function selfDays(list) {
+    const seen = new Set();
+    return (list || []).reduce((s, t) => {
+      if (t.owner !== 'personal' || t.stage === 'post') return s;
+      const k = dayKey(t); if (k) { if (seen.has(k)) return s; seen.add(k); }
+      return s + (Number(t.days) || 0);
+    }, 0);
   }
 
-  /* '2026-12-16' -> 'Wed 16 Dec' */
-  function workDayLabel(ds) {
-    if (!ds) return '';
-    const [y, m, d] = String(ds).split('-').map(Number);
-    const x = new Date(y, m - 1, d);
-    return x.toLocaleString('en', { weekday: 'short' }) + ' ' + d + ' ' + x.toLocaleString('en', { month: 'short' });
+  const overlay = (writes, dels, tasks) => { const m = new Map((tasks || []).map(t => [t.id, t])); writes.forEach(w => m.set(w.id, w)); dels.forEach(id => m.delete(id)); return [...m.values()]; };
+  const mateIds = (t, tasks) => [t.id, ...dayMates(t, tasks).map(x => x.id)].sort().join(',');
+  /* After writes and dels: a day whose people changed loses its total, because nobody has said what it is now.
+     A total typed on typedId goes to its whole day. A day that is all shot keeps its total: it happened.
+     Returns writes plus every other shoot that changes. */
+  function settleDays(writes, dels, tasks, typedId) {
+    const gone = new Set(dels || []), before = new Map((tasks || []).map(t => [t.id, t]));
+    const after = overlay(writes, [...gone], tasks), out = new Map(writes.map(w => [w.id, w]));
+    const put = (t, days) => { if ((Number(t.days) || 0) !== days) out.set(t.id, { ...t, days }); };
+    const typed = after.find(t => t.id === typedId && t.stage === 'shoot'), typedKey = typed ? dayKey(typed) : '';
+    after.filter(t => t.stage === 'shoot' && t.owner === 'personal').forEach(t => {
+      if (typed && t.id === typed.id) return;
+      if (typedKey && dayKey(t) === typedKey) { put(t, Number(typed.days) || 0); return; }
+      const was = before.get(t.id); if (!was || mateIds(was, tasks) === mateIds(t, after)) return;
+      const mates = [t, ...dayMates(t, after)];
+      if (!mates.every(isShot)) { put(t, 0); return; }
+      const kept = mates.find(m => before.get(m.id) && dayKey(before.get(m.id)) === dayKey(t) && Number(m.days) > 0); if (kept) put(t, Number(kept.days));
+    });
+    return [...out.values()];
   }
 
+  /* Another week, same weekday. */
+  function moveWeek(t, ym, w) { return { ...t, month: ym, week: Number(w), workDate: t.workDate ? addDays(weekStart(ym, w), weekday(t.workDate)) : '' }; }
+  /* A Posting card in another week no longer matches its posting date, so the date is cleared on every stage. */
+  function planMove(ids, ym, w, tasks) {
+    const moving = tasks.filter(t => ids.includes(t.id) && !(t.month === ym && t.week === Number(w))), writes = new Map();
+    let dateCleared = false;
+    moving.forEach(t => {
+      const m = moveWeek(t, ym, w); writes.set(t.id, m);
+      if (t.stage === 'post' && t.date && !inWeek(t.date, ym, w)) { dateCleared = true; m.date = ''; tasks.filter(x => x.cid === t.cid && x.id !== t.id).forEach(x => writes.set(x.id, { ...(writes.get(x.id) || x), date: '' })); }
+    });
+    const out = settleDays([...writes.values()], [], tasks), old = new Map(tasks.map(t => [t.id, t]));
+    return { writes: out, dateCleared, daysCleared: out.some(x => Number(old.get(x.id).days) > 0 && !(Number(x.days) > 0)) };
+  }
+  function planDelete(ids, tasks) { return { writes: settleDays([], ids, tasks), dels: ids.slice() }; }
+
+  /* Shoots that can join this one: other contents, not shot yet, same brand first. Without a day of its own,
+     only shoots that already have one, because joining means taking a day. */
+  function shotWithOptions(self, tasks) {
+    return (tasks || []).filter(x => x.stage === 'shoot' && x.id !== self.id && x.cid !== self.cid && !isShot(x) && (self.workDate || x.workDate))
+      .sort((a, b) => ((a.brand === self.brand ? 0 : 1) - (b.brand === self.brand ? 0 : 1)) || byDate(a, b));
+  }
+
+  /* ---------- assets ----------
+     What was shot is handed over before the first edit or design that comes after the shoot.
+     opt: lead (weeks before), workDays, today. null: nothing uses the assets, or it is finished already. */
+  function assetPlan(shoot, sibs, opt) {
+    const s0 = weekStart(shoot.month, shoot.week); if (!s0) return null;
+    let uses = (sibs || []).filter(u => ASSET_STAGES.includes(u.stage) && weekStart(u.month, u.week) >= s0 && !(u.workDate && shoot.workDate && u.workDate < shoot.workDate));
+    /* A stage finished before the shoot cannot have used it (a storyboard, say). */
+    if (isShot(shoot)) { if (uses.some(u => u.done)) return null; } else uses = uses.filter(u => !u.done);
+    uses.sort((a, b) => weekStart(a.month, a.week).localeCompare(weekStart(b.month, b.week)) || (a.workDate || '9').localeCompare(b.workDate || '9') || stageIdx(a.stage) - stageIdx(b.stage));
+    const u = uses[0]; if (!u) return null;
+    const u0 = weekStart(u.month, u.week), early = addDays(u0, -7 * opt.lead), start = early > s0 ? early : s0;
+    let due = addDays(start, Math.min(7, Math.max(1, Math.ceil(Number(opt.workDays) || 5))) - 1);
+    if (u.workDate && u.workDate < due) due = u.workDate;
+    if (shoot.workDate && shoot.workDate > due) due = shoot.workDate;
+    const late = !shoot.done && opt.today > due, wk = weekOf(start);
+    return { ym: wk.ym, w: wk.w, due, late, missing: late && opt.today >= u0, use: u };
+  }
+  /* One box per week and due day, with only what is not handed over yet. */
+  function assetBoxes(tasks, opt) {
+    const kin = new Map(), out = new Map();
+    (tasks || []).forEach(t => { if (!kin.has(t.cid)) kin.set(t.cid, []); kin.get(t.cid).push(t); });
+    (tasks || []).filter(t => t.stage === 'shoot' && !t.done).forEach(shoot => {
+      const plan = assetPlan(shoot, kin.get(shoot.cid), opt); if (!plan) return;
+      const k = plan.ym + '|' + plan.w + '|' + plan.due;
+      if (!out.has(k)) out.set(k, { key: k, ym: plan.ym, w: plan.w, due: plan.due, late: plan.late, items: [] });
+      out.get(k).items.push({ shoot, plan });
+    });
+    const boxes = [...out.values()].sort((a, b) => a.due.localeCompare(b.due)); boxes.forEach(b => b.items.sort((a, c) => byDate(a.shoot, c.shoot)));
+    return boxes;
+  }
+
+  /* ---------- saving the editor ----------
+     draft: { cid, info, rows, removed, picked, shootId, base: { info, rows } }. base is what the editor opened with:
+     only the differences are written, on top of what the schedule holds now, so a change made elsewhere meanwhile stays.
+     picked: ids shot with shootId, or null when that was not touched. */
+  const halfRound = n => Math.round(n * 2) / 2;
+  const newRow = (stage, o) => ({ id: '', cid: '', stage, owner: 'personal', people: [], workDate: '', days: DEFAULT_DAYS[stage] || 0, note: '', done: false, shot: false, doneAt: '', shotAt: '', ...o });
+  const diff = (a, b) => { const p = {}; Object.keys({ ...a, ...b }).forEach(k => { if (!same(a[k], b[k])) p[k] = b[k]; }); return p; };
+  function planSave(draft, tasks, o) {
+    const live = new Map((tasks || []).map(t => [t.id, t])), base = new Map(draft.base.rows.map(t => [t.id, t]));
+    const { info } = draft, dels = new Set((draft.removed || []).filter(id => live.has(id)));
+    if (info.brand === 'all') {
+      const each = (o.brands || []), writes = each.flatMap(b => { const cid = 'c_' + o.uid(); return draft.rows.map(r => normTask({ ...r, ...info, workDate: '', brand: b, id: o.uid(), cid, days: halfRound((Number(r.days) || 0) / each.length) })); });
+      const old = [...base.keys()].filter(id => live.has(id));
+      return { writes: settleDays(writes, old, tasks), dels: old };
+    }
+    const infoPatch = diff(draft.base.info, info), gone = draft.rows.some(r => base.has(r.id)) && !draft.rows.some(r => live.has(r.id));
+    const writes = new Map();
+    draft.rows.forEach(r => {
+      const b = base.get(r.id), now = live.get(r.id);
+      if (!b) { writes.set(r.id, normTask({ ...r, ...info, cid: draft.cid })); return; }
+      const patch = diff(b, r);
+      if (!now) { if (gone || Object.keys(patch).length) writes.set(r.id, normTask({ ...r, ...info, cid: draft.cid })); return; }
+      const next = normTask({ ...now, ...patch, ...infoPatch }); if (changed(now, next)) writes.set(r.id, next);
+    });
+    /* A posting date decides the week of the Posting card, and a new one makes sure there is a card. */
+    if (info.date) {
+      const wk = weekOf(info.date), p = draft.rows.find(r => r.stage === 'post');
+      if (!p) { if ('date' in infoPatch) { const c = normTask(newRow('post', { ...info, id: o.uid(), cid: draft.cid, month: wk.ym, week: wk.w })); writes.set(c.id, c); } }
+      else {
+        const t = writes.get(p.id) || live.get(p.id);
+        if (t && ('date' in infoPatch || writes.has(p.id)) && (t.month !== wk.ym || t.week !== wk.w)) writes.set(p.id, { ...t, month: wk.ym, week: wk.w });
+      }
+    }
+    const S = draft.shootId && (writes.get(draft.shootId) || live.get(draft.shootId));
+    if (S && S.stage === 'shoot' && draft.picked) {
+      const pick = new Set(draft.picked), key = dayKey(S);
+      (tasks || []).filter(x => x.stage === 'shoot' && x.cid !== S.cid).forEach(x => {
+        if (S.workDate && pick.has(x.id)) { const n = normTask({ ...x, workDate: S.workDate, owner: S.owner, people: S.people }); if (dayKey(x) !== key && changed(x, n)) writes.set(x.id, n); }
+        else if (key && dayKey(x) === key) writes.set(x.id, { ...x, workDate: '' });
+      });
+    }
+    return { writes: settleDays([...writes.values()], [...dels], tasks, S && S.stage === 'shoot' ? S.id : ''), dels: [...dels] };
+  }
+
+  /* The first week that grows past the limit, or null. */
+  function overtime(before, after, cap) {
+    const week = l => { const m = new Map(); l.forEach(t => { const k = t.month + '|' + t.week; if (!m.has(k)) m.set(k, []); m.get(k).push(t); }); return m; };
+    const a = week(before), b = week(after);
+    for (const [k, list] of b) { const to = selfDays(list), from = selfDays(a.get(k) || []); if (to > cap && to > from) { const [ym, w] = k.split('|'); return { ym, w: Number(w), from, to }; } }
+    return null;
+  }
+
+  /* ---------- Notion and settings ---------- */
   /* The Notion page id in a link, or a bare id.
      A page opened as a side peek carries it in p=; otherwise it ends the link's last part, either as
      32 hex characters or dashed, after the page name and a '-'. A name can hold hex letters too, so the
@@ -80,131 +293,21 @@
     const m = seg.match(/(?:^|-)([0-9a-f]{32})$/i);
     return m ? m[1].toLowerCase() : '';
   }
-
   /* A brand's Notion project is filled in only when the key is missing: '' means it was cleared on purpose. */
   function withDefaults(settings) {
     const s = { ...(settings || {}) };
-    s.specialist = String(s.specialist || '').trim() || DEFAULT_SPECIALIST;
+    s.specialist = specialistOf(s.specialist);
+    s.team = cleanNames(s.team, [s.specialist]);
+    s.assetLead = [0, 1, 2].includes(s.assetLead) ? s.assetLead : 1;
     s.brands = (s.brands || []).map(b => (!('notion' in b) && DEFAULT_NOTION[b.id]) ? { ...b, notion: DEFAULT_NOTION[b.id] } : b);
     return s;
   }
 
-  /* ---------- shoot together ----------
-     Shoots filmed in one session share a shootGroup id. They share week, day, Done by and whether
-     the shoot happened; each content keeps its own Asset passed, days and note. */
-  const UNSHOT = { done: false, shot: false, doneAt: '', shotAt: '' };
-  const isShot = t => !!(t.shot || t.done);
-  const inGroup = (x, g) => !!g && x.stage === 'shoot' && x.shootGroup === g;
-  const nameOf = x => String(x.title || x.item || '');
-  const changed = (a, b) => Object.keys({ ...a, ...b }).some(k => a[k] !== b[k]);
-
-  function groupMembers(t, tasks) {
-    if (!t.shootGroup) return [t];
-    return [t, ...(tasks || []).filter(x => x.id !== t.id && inGroup(x, t.shootGroup))];
-  }
-
-  /* m takes the shared fields of lead, and its shot state too when withShot. */
-  function follow(m, lead, withShot) {
-    const o = { ...m };
-    SHARED_GROUP_FIELDS.forEach(k => { if (lead[k] !== undefined) o[k] = lead[k]; });
-    if (withShot === false) return o;
-    if (!isShot(lead) && isShot(m)) Object.assign(o, UNSHOT);
-    else if (isShot(lead) && !isShot(m)) { o.shot = true; o.shotAt = lead.shotAt || ''; }
-    return o;
-  }
-
-  /* next is a member just changed, prev its version before. Returns the other members that must change with it.
-     Shot / not shot spreads only when next's own shot state changed, so a move or an edit never wipes
-     another member's Asset passed, even when the group's states already disagree. */
-  function spread(next, tasks, prev) {
-    if (!next.shootGroup) return [];
-    const withShot = !prev || isShot(prev) !== isShot(next);
-    return (tasks || []).filter(x => x.id !== next.id && inGroup(x, next.shootGroup))
-      .map(m => { const u = follow(m, next, withShot); return changed(m, u) ? u : null; }).filter(Boolean);
-  }
-
-  /* self: the shoot being saved, its shared fields final. picked: ids ticked in Shot with.
-     Returns self with its group, and every other task that changes. */
-  function applyShotWith(self, picked, tasks, newId) {
-    const all = tasks || [];
-    const byId = new Map(all.map(t => [t.id, t]));
-    const old = self.shootGroup || '';
-    const pick = new Set((picked || []).filter(id => id !== self.id && byId.has(id)));
-    const out = new Map();
-    const put = (orig, u) => { if (changed(orig, u)) out.set(u.id, u); };
-    const others = g => all.filter(x => x.id !== self.id && inGroup(x, g));
-    if (!pick.size) {
-      if (old) others(old).forEach(x => put(x, { ...x, shootGroup: '' }));
-      return { self: { ...self, shootGroup: '' }, writes: [...out.values()] };
-    }
-    const gid = old || newId;
-    const s = { ...self, shootGroup: gid };
-    if (old) others(old).filter(x => !pick.has(x.id)).forEach(x => put(x, { ...x, shootGroup: '' }));
-    const left = new Set();
-    pick.forEach(id => {
-      const x = byId.get(id);
-      if (x.shootGroup && x.shootGroup !== gid) left.add(x.shootGroup);
-      /* Only a newcomer takes the shoot's shot state; members already in the group keep theirs. */
-      put(x, { ...follow(x, s, x.shootGroup !== gid), shootGroup: gid });
-    });
-    left.forEach(g => { const rest = others(g).filter(x => !pick.has(x.id)); if (rest.length === 1) put(rest[0], { ...rest[0], shootGroup: '' }); });
-    return { self: s, writes: [...out.values()] };
-  }
-
-  /* After deleting ids, a group left with one member ends. */
-  function leaveOnDelete(ids, tasks) {
-    const all = tasks || [];
-    const gone = new Set(ids || []);
-    const groups = new Set(all.filter(t => gone.has(t.id) && t.shootGroup).map(t => t.shootGroup));
-    const out = [];
-    groups.forEach(g => { const rest = all.filter(t => !gone.has(t.id) && inGroup(t, g)); if (rest.length === 1) out.push({ ...rest[0], shootGroup: '' }); });
-    return out;
-  }
-
-  /* The content that names the group: earliest posting date (undated last), then name, then id. */
-  function groupLead(members) {
-    return members.slice().sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || nameOf(a).localeCompare(nameOf(b)) || String(a.id).localeCompare(String(b.id)))[0];
-  }
-
-  /* One cell's cards: members of a group that are all still to shoot become one entry.
-     members: the ones in list (what is shown). all: every still-to-shoot member of the group in the same
-     cell, from tasks, so a filter that hides some members does not change the card's "+N" or days —
-     ticking the card ticks all of them. Without tasks, all = members. */
-  function collapse(list, tasks) {
-    const key = t => (t.stage === 'shoot' && t.shootGroup && !isShot(t)) ? t.shootGroup : '';
-    const groups = new Map();
-    list.forEach(t => { const g = key(t); if (g) groups.set(g, [...(groups.get(g) || []), t]); });
-    const out = [], placed = new Set();
-    list.forEach(t => {
-      const g = key(t), ms = g ? groups.get(g) : null;
-      const all = ms && tasks ? tasks.filter(x => inGroup(x, g) && !isShot(x) && x.month === t.month && x.week === t.week) : ms;
-      if (!ms || all.length < 2) { out.push({ t, members: null }); return; }
-      if (placed.has(g)) return;
-      placed.add(g);
-      const lead = groupLead(ms);
-      out.push({ t: lead, members: [lead, ...ms.filter(x => x !== lead)], all: [lead, ...all.filter(x => x.id !== lead.id)] });
-    });
-    return out;
-  }
-
-  /* The Shot with list: shoots of other contents still to shoot, plus this group's members. */
-  function candidates(self, tasks, brand) {
-    const mine = self.shootGroup || '';
-    return (tasks || []).filter(x => x.stage === 'shoot' && x.id !== self.id && x.cid !== self.cid && (!isShot(x) || inGroup(x, mine)))
-      .sort((a, b) => ((a.brand === brand ? 0 : 1) - (b.brand === brand ? 0 : 1)) || (a.date || '9999').localeCompare(b.date || '9999') || nameOf(a).localeCompare(nameOf(b)))
-      .map(x => ({ id: x.id, name: nameOf(x), date: x.date || '', checked: inGroup(x, mine) }));
-  }
-
-  /* After the shoot, a member's tick only switches Asset passed. Anything else: null, use the usual cycle. */
-  function groupTick(t, tasks) {
-    if (t.stage !== 'shoot' || !t.shootGroup || !isShot(t)) return null;
-    if (!(tasks || []).some(x => x.id !== t.id && inGroup(x, t.shootGroup))) return null;
-    return t.done ? 's' : 1;
-  }
-
   return {
-    WORK_DAY_STAGES, SHARED_GROUP_FIELDS, DEFAULT_SPECIALIST, DEFAULT_NOTION, MAX_NAME,
-    rowToTask, taskToRow, normTask, whoLabel, knownNames, workDayLabel, notionId, withDefaults,
-    isShot, groupMembers, spread, applyShotWith, leaveOnDelete, groupLead, collapse, candidates, groupTick,
+    STAGE_ORDER, WORK_DAY_STAGES, ASSET_STAGES, DEFAULT_DAYS, DEFAULT_SPECIALIST, DEFAULT_NOTION, TBD, MAX_NAME, MAX_PEOPLE,
+    rowToTask, taskToRow, normTask, newRow, cleanNames, whoNames, setWho, whoLabel, teamOptions,
+    shortTitle, isShot, stageDone, tick, addDays, weekStart, weekOf, inWeek, dayShort, dayLong, moveWeek,
+    dayKey, dayMates, dayBoxes, selfDays, settleDays, planMove, planDelete, shotWithOptions,
+    assetPlan, assetBoxes, planSave, overtime, halfRound, notionId, withDefaults,
   };
 });
