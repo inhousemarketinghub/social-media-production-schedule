@@ -23,8 +23,8 @@
     /* U V: the same spot, swaying, so the edge of a pool is never a straight line.
        side: 1 all blue, -1 all red, 0 halfway, which is left plain so the two never mix into purple. */
     const U = u + .07 * Math.sin(5.2 * y + .5 * t) + .03 * Math.sin(11 * y - .7 * t), V = v + .06 * Math.sin(4.6 * x - .45 * t) + .03 * Math.sin(9 * x + .6 * t);
-    let side = 0, all = 0; for (const [s, px, py] of pools) { const k = Math.exp(-18 * ((U - px) ** 2 + (V - py) ** 2)); side += s * k; all += k; }
-    side /= all; const o = side > 0 ? w.blue : w.red, pure = Math.abs(side), k = o.a * pure * (2 - pure) * (.11 + .89 * lift);
+    let side = 0, all = 0; for (const [s, px, py] of pools) { const k = Math.exp(-22 * ((U - px) ** 2 + (V - py) ** 2)); side += s * k; all += k; }
+    side /= all; const o = side > 0 ? w.blue : w.red, pure = Math.abs(side), k = o.a * pure * pure * (3 - 2 * pure) * (.11 + .89 * lift);
     return w.base.map((x, i) => x + (o.c[i] - x) * k);
   }
 

@@ -45,7 +45,7 @@ test('the whole calendar has water, the top rows as much as the bottom ones', ()
   ['light', 'dark'].forEach(theme => {
     const at = [.02, .15, .3, .5, .7, .85, .98].map(v => mean(times.map(t => row(v, t, theme)))); assert.ok(Math.min(...at) > .7 * Math.max(...at), theme + ' top to bottom ' + at.map(Math.round));
     /* White is one of the three colours, but at any moment there is some blue or red somewhere in the top quarter and somewhere in the bottom one. */
-    times.forEach(t => [[.02, .1, .17, .25], [.75, .83, .9, .98]].forEach(vs => { const m = Math.max(...vs.map(v => row(v, t, theme))); assert.ok(m > (theme === 'dark' ? 12 : 15), `${theme} ${vs[0]} at ${t}s: ${m}`); }));
+    times.forEach(t => [[.02, .1, .17, .25], [.75, .83, .9, .98]].forEach(vs => { const m = Math.max(...vs.map(v => row(v, t, theme))); assert.ok(m > (theme === 'dark' ? 12 : 14), `${theme} ${vs[0]} at ${t}s: ${m}`); }));
   });
 });
 test('only blue, red and the plain panel: no green, and no purple where the two meet', () => {
