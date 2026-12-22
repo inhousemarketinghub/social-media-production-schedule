@@ -29,6 +29,7 @@
 </div>
 
 <div class="page" id="page">
+  <div class="nbar" id="nBar" role="status" hidden></div>
   <header class="top">
     <div class="ttl"><h1>Social Media Production Schedule</h1><p class="sub-t" id="subtitle"></p></div>
     <div class="seg" id="viewSeg" role="group" aria-label="View"></div>
@@ -81,8 +82,13 @@
       <div class="gr"><label for="sSub">Subtitle</label><div class="gv"><input class="plain" id="sSub" placeholder="1 Social Media Specialist"></div></div>
     </div>
     <p class="gf">Days count only when the Specialist takes part.</p>
-    <h4 class="gh">Notion</h4>
-    <div class="grp" id="notionRows"></div>
+    <h4 class="gh" id="nHead">Notion</h4>
+    <div class="grp" id="nState"></div>
+    <p class="gf">Both sides are compared every 5 minutes. The names in Done by come from Notion.</p>
+    <div id="nIssues"></div>
+    <div id="nTrash"></div>
+    <h4 class="gh">Notion projects</h4>
+    <div class="grp" id="projRows"></div>
     <h4 class="gh">Copy a month</h4>
     <div class="grp">
       <div class="gr"><label for="cFrom">From</label><div class="gv"><select id="cFrom"></select></div></div>
@@ -140,6 +146,12 @@
   </div>
 </div></div>
 
+<div class="ov" id="revOv"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="revTitle" tabindex="-1">
+  <header class="sh-h"><h3 id="revTitle"></h3><button class="round x" data-close aria-label="Close"></button></header>
+  <div class="sh-b"><p class="gf first">Nothing is deleted here yet. Press one to see what is in it.</p><div class="grp" id="revRows"></div><p class="gf">Whatever you delete here can be restored for 30 days.</p></div>
+  <footer class="sh-f" id="revFoot"><button class="btn danger" data-n="revdel">Delete here</button><span class="sp"></span><button class="btn ink" data-n="revback">Put back in Notion</button></footer>
+</div></div>
+
 <div class="ov top-ov" id="askOv"><div class="alert" role="alertdialog" aria-modal="true" aria-labelledby="askTitle" aria-describedby="askMsg" tabindex="-1">
   <h3 id="askTitle"></h3><p id="askMsg"></p><div class="alert-b" id="askBtns"></div>
 </div></div>
@@ -156,6 +168,7 @@
 <script src="js/app.js?v=1"></script>
 <script src="js/top.js?v=1"></script>
 <script src="js/editor.js?v=1"></script>
+<script src="js/notion.js?v=1"></script>
 <script>boot()</script>
 </body>
 </html>

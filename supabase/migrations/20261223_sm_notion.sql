@@ -29,7 +29,7 @@ create table if not exists public.sm_notion_state (
   enabled boolean not null default false,
   data_source_id text,
   props jsonb,
-  templates jsonb,
+  projects jsonb,                                       -- the names of the brands' projects, for Settings
   running_since timestamptz,
   last_ok_at timestamptz,
   last_error text,

@@ -421,3 +421,30 @@ test('the Notion page id comes out of links and ids, never the view id', () => {
   assert.equal(R.notionId('https://www.notion.so/ws/2737ce8e74e1808d975ae0f002a8adf5?v=3f47ce8e74e1803886a5000c3369eca2&p=29c7ce8e74e1807198d0fb297f821fcd&pm=s'), id);
   assert.equal(R.notionId('https://www.notion.so/ws/Cafe-29c7ce8e74e1807198d0fb297f821fc'), ''); assert.equal(R.notionId('hello'), ''); assert.equal(R.notionId(''), '');
 });
+
+/* ---------- posting before the work is done ---------- */
+{
+  const r = (stage, o = {}) => ({ id: stage, stage, month: '2026-12', week: 3, workDate: '', date: '', done: false, shot: false, ...o }), early = (...l) => R.postTooEarly(l);
+  test('posting before a stage that is not finished says which one', () => {
+    assert.equal(early(r('edit', { week: 4 }), r('post')), 'edit'); assert.equal(early(r('shoot', { week: 4 }), r('edit', { month: '2027-01', week: 1 }), r('post')), 'edit', 'the last one that is too late');
+    assert.equal(early(r('edit', { week: 2 }), r('post')), ''); assert.equal(early(r('edit'), r('post')), '', 'the same week is fine'); assert.equal(early(r('edit', { month: '2027-01', week: 1 }), r('post', { week: 5, month: '2026-11' })), 'edit', 'over the end of a year');
+  });
+  test('two days are compared by day, otherwise the weeks count', () => {
+    assert.equal(early(r('edit', { workDate: '2026-12-24' }), r('post', { date: '2026-12-23' })), 'edit'); assert.equal(early(r('edit', { workDate: '2026-12-24' }), r('post', { date: '2026-12-24' })), ''); assert.equal(early(r('edit', { workDate: '2026-12-24' }), r('post')), '');
+  });
+  test('finished work, a posted content and planning do not count', () => {
+    assert.equal(early(r('edit', { week: 4, done: true }), r('post')), ''); assert.equal(early(r('shoot', { week: 4, shot: true }), r('post')), ''); assert.equal(early(r('edit', { week: 4 }), r('post', { done: true })), ''); assert.equal(early(r('pre', { week: 4 }), r('post')), ''); assert.equal(early(r('edit', { week: 4 })), ''); assert.equal(early(), '');
+  });
+}
+
+/* ---------- reading a whole table ---------- */
+test('a table is read to its end, however many rows one answer holds', async () => {
+  const rows = Array.from({ length: 2345 }, (_, i) => ({ id: 't' + String(i).padStart(5, '0') })), asked = [], ask = cap => async last => { asked.push(last); const l = rows.filter(r => last === null || r.id > last); return { data: l.slice(0, cap), count: l.length, error: null }; };
+  assert.deepEqual(await R.readAll(ask(1000)), rows); assert.deepEqual(asked, [null, 't00999', 't01999'], 'one question for each part, none too many'); assert.equal((await R.readAll(ask(400))).length, 2345); asked.length = 0; rows.length = 3; assert.equal((await R.readAll(ask(1000))).length, 3); assert.equal(asked.length, 1);
+  assert.deepEqual(await R.readAll(async () => ({ data: [], count: 0, error: null })), []);
+});
+test('one part that cannot be read is an error, not a short list', async () => {
+  let n = 0; await assert.rejects(R.readAll(async () => n++ ? { data: null, error: { message: 'gone' } } : { data: [{ id: 'a' }], count: 2, error: null }), { message: 'gone' });
+  await assert.rejects(R.readAll(async () => ({ data: [], count: 5, error: null })), /broke off/);
+  assert.deepEqual(await R.readAll(async l => ({ data: l ? [] : [{ k: 'x' }], count: null, error: null }), 'k'), [{ k: 'x' }], 'without a total it asks until nothing comes');
+});

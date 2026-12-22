@@ -152,14 +152,15 @@ function stageHtml(r) {
     if (shoot && !T && !all) b += `<div class="gr" data-key="r:crew"><span class="gl">Shot with</span><div class="gv chips">${crew.map(x => `<span class="chip"><span>${esc(nameOf(x))}</span><button type="button" data-e="uncrew" data-v="${esc(x.id)}" aria-label="Remove ${esc(nameOf(x))}">×</button></span>`).join('')}<button type="button" class="addb" data-e="crew">+ Add</button></div></div>` + assetLine(r);
   }
   const hint = post ? '' : r.owner === 'personal' ? `${esc(specialistName())} takes part · Solid card, days count` : 'Outsourced · Dashed card, no days';
-  return `<div class="grp">${a}</div>${b ? `<div class="grp">${b}</div>` : ''}${hint ? `<p class="gf">${hint}</p>` : ''}<div class="grp nt"><div class="gr col"><textarea id="eNote" data-r="note" rows="2" placeholder="Note" aria-label="Note" maxlength="5000">${esc(r.note)}</textarea></div></div>`;
+  const soon = post && !ed.tpl ? SR.postTooEarly(ed.rows.map(x => x.stage === 'post' ? { ...x, date: ed.info.date } : x)) : '';
+  return `<div class="grp">${a}</div>${b ? `<div class="grp">${b}</div>` : ''}${soon ? `<p class="gf late">${earlyText(soon)}</p>` : ''}${hint ? `<p class="gf">${hint}</p>` : ''}<div class="grp nt"><div class="gr col"><textarea id="eNote" data-r="note" rows="2" placeholder="Note" aria-label="Note" maxlength="5000">${esc(r.note)}</textarea></div></div>`;
 }
 function drawEditor(move = true) {
   ed.steps.note(draftOf(), lookOf(), ed.field, Date.now()); ed.field = '';
   const r = curRow(), i = ed.info, saved = isSaved(r), name = ed.tpl ? (ed.isNew ? 'New template task' : i.item) : i.title || (ed.isNew ? 'New task' : i.item);
   const meta = ed.tpl ? [brandOf(i.brand).name, 'Monthly template'].join(' · ') : metaLine({ ...i, cid: ed.cid }) + (i.date ? ' · Posting ' + SR.dayLong(i.date) : '');
   Motion.morph(sheet, `<header class="sh-h ed-h">${logoHtml(brandOf(i.brand))}<h3 id="taskTitle">${esc(name)}</h3><button type="button" class="round x" data-close aria-label="Close"></button></header>`
-    + `<div class="ed-m"><span>${ed.copy ? '<b>Copy, not saved yet</b> · ' : ''}${esc(meta)}</span><button type="button" class="link" data-e="info" aria-expanded="${ed.infoOpen}">${ed.infoOpen ? 'Hide info' : 'Edit info'}</button></div>`
+    + `<div class="ed-m"><span>${ed.copy ? '<b>Copy, not saved yet</b> · ' : ''}${esc(meta)}</span>${!ed.tpl && !ed.isNew ? Notion.link(ed.cid) : ''}<button type="button" class="link" data-e="info" aria-expanded="${ed.infoOpen}">${ed.infoOpen ? 'Hide info' : 'Edit info'}</button></div>`
     + `<div class="sh-b">${ed.infoOpen ? infoHtml() : ''}${tabsHtml()}<div data-key="row:${esc(r.id)}:${r.stage}" class="${ed.swap ? 'fresh' : ''}">${stageHtml(r)}</div></div>`
     + `<footer class="sh-f">${canWrite && saved ? '<button type="button" class="btn danger" data-e="del">Delete</button>' : canWrite && ed.rows.length > 1 ? '<button type="button" class="btn danger" data-e="del">Remove stage</button>' : ''}${canWrite && !ed.isNew ? '<button type="button" class="btn" data-e="dup">Duplicate</button>' : ''}<span class="sp"></span><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn ink" data-e="save" ${canWrite ? '' : 'disabled'}>Save</button></footer>`, move);
   Motion.thumbs(sheet);
@@ -285,7 +286,7 @@ async function deleteEditor() {
   const r = curRow();
   if (!isSaved(r)) { if (ed.rows.length > 1) dropRow(r.id); else { shutEditor(); toast('Someone else deleted this already.', 3000); } return; }
   const ids = ed.rows.filter(isSaved).map(x => x.id), n = ids.length, name = ed.tpl ? ed.info.item : nameOf(ed.info), stage = stageOf(r.stage).name;
-  const a = await askDelete(name, n, stage, `You are on ${stage}.`);
+  const a = await askDelete(name, n, stage, `You are on ${stage}.`, !ed.tpl && Notion.has(ed.cid));
   if (!a || !ed) return;
   const out = a === 'all' ? ids : [r.id], tpl = ed.tpl;
   /* One stage gone: the editor stays open on the others, with whatever was changed there. */
@@ -296,12 +297,13 @@ async function deleteEditor() {
 async function deleteTask(id, tpl, asset) {
   const list = () => tpl ? tplTasks() : allTasks(), t = list().find(x => x.id === id); if (!t || !canWrite) return;
   const same = () => list().filter(x => x.cid === t.cid).map(x => x.id), name = tpl ? t.item : nameOf(t), stage = stageOf(t.stage).name;
-  const a = await askDelete(name, same().length, stage, asset ? `These assets belong to ${stage}.` : `This card is ${stage}.`); if (!a) return;
+  const a = await askDelete(name, same().length, stage, asset ? `These assets belong to ${stage}.` : `This card is ${stage}.`, !tpl && Notion.has(t.cid)); if (!a) return;
   /* Someone else may have deleted it while the question was open. */
   const out = a === 'all' ? same() : same().filter(x => x === id); if (!out.length) { toast('Someone else deleted this already.', 3000); return; }
   await removeTasks(out, tpl, name + (a === 'one' ? ' · ' + stage : ''));
 }
-const askDelete = (name, n, stage, here) => ask(`Delete ${name}?`, n > 1 ? `This content has ${n} stages. ${here}` : 'Undo brings it back.', n > 1 ? [{ label: `Only ${stage}`, value: 'one', cls: 'danger' }, { label: `All ${n} stages`, value: 'all', cls: 'danger' }, { label: 'Cancel', value: null }] : [{ label: 'Cancel', value: null }, { label: 'Delete', value: 'all', cls: 'danger' }]);
+/* page: it has a page in Notion, which goes along when nothing of it is left. */
+const askDelete = (name, n, stage, here, page) => ask(`Delete ${name}?`, n > 1 ? `This content has ${n} stages. ${here}${page ? ` Deleting all ${n} also moves its Notion page to Trash. You can restore it for 30 days.` : ''}` : page ? 'Also moves its Notion page to Trash. You can restore it for 30 days.' : 'Undo brings it back.', n > 1 ? [{ label: `Only ${stage}`, value: 'one', cls: 'danger' }, { label: `All ${n} stages`, value: 'all', cls: 'danger' }, { label: 'Cancel', value: null }] : [{ label: 'Cancel', value: null }, { label: 'Delete', value: 'all', cls: 'danger' }]);
 async function removeTasks(ids, tpl, what) {
   if (tpl) saveTemplate((state.template.tasks || []).filter(t => !ids.includes(t.id)), `Delete ${what}`);
   else { const p = SR.planDelete(ids, allTasks()); if (!await commit(`Delete ${what}`, p.writes, p.dels)) return; }

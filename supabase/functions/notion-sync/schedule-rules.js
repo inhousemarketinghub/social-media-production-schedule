@@ -131,6 +131,14 @@
     return [one(specialist), ...known, ...take((tasks || []).flatMap(t => t.people || []).filter(k => k !== OTHER && !isId(k)).map(one)).sort(byName)];
   }
 
+  /* The unfinished stage that comes after the posting, '' when none does. rows: the tasks of one content.
+     Days are compared when both have one, otherwise weeks. */
+  function postTooEarly(rows) {
+    const p = (rows || []).find(r => r.stage === 'post'); if (!p || p.done) return '';
+    const wk = r => weekStart(r.month, r.week) || '', late = rows.filter(r => WORK_DAY_STAGES.includes(r.stage) && !stageDone(r) && (r.workDate && p.date ? r.workDate > p.date : wk(r) > wk(p)));
+    return late.map(r => r.stage).sort((a, b) => stageIdx(b) - stageIdx(a))[0] || '';
+  }
+
   /* ---------- names and ticks ---------- */
   const MONTHS = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
   const PREFIX = new RegExp('^[^\\p{L}\\p{N}]*(?:(?:' + MONTHS + '|campaign)\\s*[-–—|]\\s*(?:(?:reels?|posts?)\\s*[-–—|]\\s*)?|(?:reels?|posts?)\\s*[-–—|]\\s*)', 'iu');
@@ -376,6 +384,17 @@
     const m = seg.match(/(?:^|-)([0-9a-f]{32})$/i);
     return m ? m[1].toLowerCase() : '';
   }
+  /* A whole table, however many rows the database gives at once. ask(last key or null) -> { data, count, error };
+     count is how many there are after that key. Parts start after the last key, so rows deleted meanwhile hide nobody. */
+  async function readAll(ask, key = 'id') {
+    const out = [];
+    for (let last = null; ;) {
+      const { data, count, error } = await ask(last); if (error) throw error;
+      out.push(...data); if (count != null && data.length >= count) return out;
+      if (!data.length) { if (count) throw new Error('The list broke off'); return out; }
+      last = data[data.length - 1][key];
+    }
+  }
   /* A brand's Notion project is filled in only when the key is missing: '' means it was cleared on purpose. */
   function withDefaults(settings) {
     const s = { ...(settings || {}) };
@@ -388,7 +407,7 @@
 
   return {
     STAGE_ORDER, stagesFor, draftSteps, WORK_DAY_STAGES, ASSET_STAGES, DEFAULT_DAYS, DEFAULT_SPECIALIST, DEFAULT_NOTION, UNASSIGNED, OTHER, MAX_NAME, MAX_PEOPLE,
-    rowToTask, taskToRow, normTask, newRow, cleanPeople, personName, specialistKey, whoKeys, applyWho, whoLabel, teamOptions,
+    rowToTask, taskToRow, normTask, newRow, cleanPeople, personName, specialistKey, whoKeys, applyWho, whoLabel, teamOptions, postTooEarly, readAll,
     shortTitle, isShot, stageDone, tick, addDays, weekStart, weekOf, inWeek, dayShort, dayLong, moveWeek,
     dayKey, dayMates, dayBoxes, selfDays, settleDays, planMove, planDelete, shotWithOptions,
     assetPlan, assetBoxes, planSave, planTpl, rowPatch, revert, revertFields, revertList, overtime, halfRound, notionId, withDefaults,

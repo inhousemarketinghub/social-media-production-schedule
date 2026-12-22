@@ -79,7 +79,13 @@ function logoHtml(b, lg) {
   const c = BRAND_COLOR[COLOR_MIGRATE[b.color] || b.color] || BRAND_COLOR.stone;
   return `<span class="logo ini${lg ? ' lg' : ''}" style="background:${c}" title="${esc(b.name)}">${esc((b.short || b.name).replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase())}</span>`;
 }
-function toast(msg, ms = 2400) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms); }
+/* act: { label, run }, a button beside the words. */
+function toast(msg, ms = 2400, act) {
+  const t = $('#toast'); t.textContent = msg; t.classList.toggle('act', !!act);
+  if (act) { t.innerHTML = '<span></span><button type="button"></button>'; t.firstChild.textContent = msg; t.lastChild.textContent = act.label; t.lastChild.onclick = () => { t.classList.remove('show'); act.run(); }; }
+  t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms);
+}
 
 /* A segmented control. items: [{v, l, logo}]. set: the ui key it changes. */
 function segHtml(items, cur, set) {
@@ -268,8 +274,8 @@ async function reload() {
   const from = heard, newer = id => (heardAt.get(id) || 0) > from;
   let rows, meta;
   try {
-    const [a, b] = await Promise.all([sb.from('sm_tasks').select('*'), sb.from('sm_meta').select('key,value')]); if (a.error || b.error) return false;
-    rows = a.data || []; meta = (b.data || []).filter(m => META.includes(m.key));
+    const [a, b] = await Promise.all([SR.readAll(last => { const q = sb.from('sm_tasks').select('*', { count: 'exact' }).order('id').limit(1000); return last === null ? q : q.gt('id', last); }), sb.from('sm_meta').select('key,value')]); if (b.error) return false;
+    rows = a; meta = (b.data || []).filter(m => META.includes(m.key));
   } catch (e) { return false; }
   /* Signed out meanwhile: the database then answers with nothing at all. */
   if (!rows.length && Object.keys(state.tasks).length) return false;
@@ -282,7 +288,7 @@ async function reload() {
   loadedAt = Date.now(); return true;
 }
 /* The live channel sleeps when the laptop does, or the network is gone: catch up as soon as it is back. */
-async function catchUp() { if (mode === 'live' && session && await reload()) renderSoon(); }
+async function catchUp() { if (mode === 'live' && session && await reload()) { renderSoon(); Notion.load(); } }
 async function signOut() { await sb.auth.signOut(); location.reload(); }
 async function loadAll() {
   const email = (session && session.user && session.user.email) || '';
@@ -291,7 +297,7 @@ async function loadAll() {
   canWrite = me.role !== 'viewer'; mode = 'live'; setSync();
   if (window.Feedback) { try { Feedback.start({ role: me.role, email, uid: session.user.id }); } catch (e) { /* the schedule works without it */ } }
   if (!await reload()) { toast('Could not load data. Reload the page.', 5000); return; }
-  render();
+  render(); Notion.use(Notion.cloud(sb));
   sb.channel('sm-live')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'sm_tasks' }, p => {
       const gone = p.eventType === 'DELETE', id = (gone ? p.old : p.new).id, m = mine.get(id);
@@ -320,7 +326,7 @@ $('#gEmail').addEventListener('keydown', e => { if (e.key === 'Enter') $('#gSend
 
 /* ================= cards ================= */
 /* Everything a render looks up more than once. */
-let rankMap = {}, assets = { boxes: [], missing: new Set() }, NOW = nowWeek();
+let rankMap = {}, assets = { boxes: [], missing: new Set() }, early = new Map(), NOW = nowWeek();
 /* Place of each content among the same brand, type and batch, by posting date (undated last). */
 function buildRanks() {
   rankMap = {}; const g = {};
@@ -336,6 +342,12 @@ function buildAssets() {
   const list = allTasks(), shown = list.map(t => t.stage === 'shoot' && t.done && linger.has(t.id) ? { ...t, done: false } : t);
   assets = { boxes: SR.assetBoxes(shown, assetOpt()), missing: new Set(SR.assetBoxes(list, assetOpt()).flatMap(b => b.items.filter(i => i.plan.missing).map(i => i.plan.use.id))) };
 }
+/* Contents that are posted before one of their stages is planned: content id -> that stage. */
+function buildEarly() {
+  const by = new Map(); allTasks().forEach(t => { if (by.has(t.cid)) by.get(t.cid).push(t); else by.set(t.cid, [t]); });
+  early = new Map([...by].map(([cid, rows]) => [cid, SR.postTooEarly(rows)]).filter(([, stage]) => stage));
+}
+const earlyText = stage => `⚠️ Posting is before ${stageOf(stage).name}`;
 const doneCls = on => on ? ' done' : '';
 const tickHtml = (what, on, label) => `<input type="checkbox" class="tick" data-tick="${what}" ${on ? 'checked' : ''} ${canWrite ? '' : 'disabled'} aria-label="${label}" title="${label}">`;
 const daysTag = t => t.owner !== 'personal' || t.stage === 'post' ? '' : t.days > 0 ? (ui.card.days ? `<span class="tg">${t.days}d</span>` : '') : '<span class="tg ask" title="Nobody has said how many days this takes">Days?</span>';
@@ -345,6 +357,7 @@ function metaTags(t, o) {
   if (o.tpl) { const r = tplRel(t); if (r) out.push(`<span class="tg">${r < 0 ? 'Last month' : 'Next month'}</span>`); if (t.owner === 'personal' && t.stage !== 'post' && t.days > 0) out.push(`<span class="tg">${t.days}d</span>`); return out.join(''); }
   if (assets.missing.has(t.id)) out.push('<span class="tg late">No assets yet</span>');
   const d = t.stage === 'post' ? t.date : t.workDate; if (F.day && d) out.push(`<span>${SR.dayShort(d)}</span>`);
+  if (t.stage === 'post' && early.has(t.cid)) out.push(`<span class="tg late">⚠️ Before ${stageOf(early.get(t.cid)).name}</span>`);
   out.push(daysTag(t), whoTag(t));
   if (F.date && t.date && t.stage !== 'post') out.push(`<span>Posts ${dayMonth(t.date)}</span>`);
   if (F.mo && t.cycle) out.push(`<span class="tg">${monthShort(t.cycle)}</span>`);
@@ -377,7 +390,7 @@ let soon = 0;
 function renderSoon() { cancelAnimationFrame(soon); soon = requestAnimationFrame(() => render(true)); }
 /* move: the same view with new data, so things may fold, glide and grow. held: see Motion.morph. */
 function render(move, held) {
-  NOW = nowWeek(); buildRanks(); buildAssets();
+  NOW = nowWeek(); buildRanks(); buildAssets(); buildEarly();
   const tpl = ui.view === 'template';
   $('#subtitle').textContent = state.settings.subtitle || '';
   Motion.morph($('#viewSeg'), segHtml([{ v: 'schedule', l: 'Schedule' }, { v: 'template', l: 'Template' }], ui.view, 'view'));
@@ -388,7 +401,7 @@ function render(move, held) {
   Motion.morph($('#navExtra'), v.extra); Motion.morph($('#batchSum'), tpl ? `<button class="btn sm ink" id="applyBtn" ${canWrite ? '' : 'disabled'}>Generate a month</button>` : batchSum());
   Motion.morph($('#viewRoot'), v.html, move, held);
   Motion.morph($('#legend'), legendHtml());
-  Motion.thumbs(); refreshPop(); Sea.wake();
+  Motion.thumbs(); refreshPop(); Sea.wake(); Notion.draw();
 }
 const availMonths = () => [...new Set(allTasks().map(t => t.cycle || t.month))].filter(Boolean).sort();
 function renderFilters() {
@@ -525,14 +538,14 @@ function popHtml(t, k, tpl) {
   const all = [t, ...siblings(t)].sort((a, b) => stageIdx(a.stage) - stageIdx(b.stage) || a.id.localeCompare(b.id)), tk = (what, on, l) => tickHtml(what, on, l);
   const rows = all.map(x => {
     const st = stageOf(x.stage), done = SR.stageDone(x), mates = SR.dayMates(x, allTasks());
-    let h = `<div class="prow${doneCls(done)}${x.id === t.id && k !== 'asset' ? ' cur' : ''}" data-id="${esc(x.id)}" data-k="${x.stage}" data-open="${esc(x.id)}">${tk('stage', done, x.stage === 'shoot' ? 'Shot' : st.short + ' done')}<span class="nm">${st.short}</span><span class="wh">${whenText(x)}</span><span class="who">${esc(SR.whoLabel(x, specialist(), personName))}</span>${mates.length ? `<span class="with">${ICON.link}<span>Shot with ${esc(mates.slice(0, 3).map(tinyName).join(', '))}${mates.length > 3 ? ' +' + (mates.length - 3) : ''}</span></span>` : ''}</div>`;
+    let h = `<div class="prow${doneCls(done)}${x.id === t.id && k !== 'asset' ? ' cur' : ''}" data-id="${esc(x.id)}" data-k="${x.stage}" data-open="${esc(x.id)}">${tk('stage', done, x.stage === 'shoot' ? 'Shot' : st.short + ' done')}<span class="nm">${st.short}</span><span class="wh">${whenText(x)}</span><span class="who">${esc(SR.whoLabel(x, specialist(), personName))}</span>${mates.length ? `<span class="with">${ICON.link}<span>Shot with ${esc(mates.slice(0, 3).map(tinyName).join(', '))}${mates.length > 3 ? ' +' + (mates.length - 3) : ''}</span></span>` : ''}${x.stage === 'post' && early.has(x.cid) ? `<span class="with"><span class="late">${earlyText(early.get(x.cid))}</span></span>` : ''}</div>`;
     if (x.stage === 'shoot') {
       const p = assetInfo(x, all);
       if (p) h += `<div class="prow asset${doneCls(x.done)}${x.id === t.id && k === 'asset' ? ' cur' : ''}" data-id="${esc(x.id)}" data-k="asset" data-open="${esc(x.id)}">${tk('asset', x.done, 'Assets handed over')}<span class="nm">Assets</span><span class="wh">${x.done ? stampText(x.doneAt) || 'Handed over' : today() > p.due ? `<span class="late">Was due ${SR.dayLong(p.due)}</span>` : 'By ' + SR.dayLong(p.due)}</span><span class="who">For ${stageOf(p.use.stage).short.toLowerCase()}</span></div>`;
     }
     return h;
   }).join('');
-  return `<div class="pop-h"><h4>${esc(t.title || t.item)}</h4><button class="link" data-open="${esc(t.id)}">Open ›</button></div><div class="sub">${esc(metaLine(t))}${t.note ? '<br>' + esc(t.note) : ''}</div>${rows}`;
+  return `<div class="pop-h"><h4>${esc(t.title || t.item)}</h4><button class="link" data-open="${esc(t.id)}">Open ›</button></div><div class="sub">${esc(metaLine(t))}${t.note ? '<br>' + esc(t.note) : ''}</div>${rows}${Notion.has(t.cid) ? `<div class="pop-f">${Notion.link(t.cid)}</div>` : ''}`;
 }
 /* The preview grows out of the card and goes back into it. Moving to another card, it flows there. */
 const popSpring = Motion.spring(p => {
@@ -622,7 +635,7 @@ function cardMenu(el, x, y) {
   const { id } = el.dataset, tpl = !!el.dataset.tpl, t = findTask(id, tpl); if (!t || !canWrite) return;
   const n = (tpl ? tplTasks() : allTasks()).filter(o => o.cid === t.cid).length; hidePop(true);
   const copy = n > 1 ? [{ v: 'all', l: `Duplicate all ${n} stages` }, { v: 'one', l: `Duplicate only ${stageOf(t.stage).short}` }] : [{ v: 'all', l: 'Duplicate' }];
-  openMenu(el, [...copy, { v: 'del', l: 'Delete…', cls: 'del' }], { at: { x, y }, pick: v => v === 'del' ? deleteTask(id, tpl, el.dataset.k === 'asset') : duplicateTask(id, tpl, v === 'one', el) });
+  openMenu(el, [...(!tpl && Notion.has(t.cid) ? [{ v: 'notion', l: 'Open in Notion' }] : []), ...copy, { v: 'del', l: 'Delete…', cls: 'del' }], { at: { x, y }, pick: v => v === 'notion' ? Notion.go(t.cid) : v === 'del' ? deleteTask(id, tpl, el.dataset.k === 'asset') : duplicateTask(id, tpl, v === 'one', el) });
 }
 [root, pop].forEach(n => n.addEventListener('contextmenu', e => {
   const el = e.target.closest('[data-id]'); if (!el || !canWrite) return; e.preventDefault();
@@ -798,15 +811,15 @@ $('#aGo').onclick = async () => {
 /* ---------- settings ---------- */
 let sBrands = [];
 function openSettings(from) {
-  sBrands = clone(state.settings.brands);
+  sBrands = clone(state.settings.brands); Notion.forget();
   $('#sDays').value = state.settings.workDays; $('#sLead').value = state.settings.assetLead; $('#sSub').value = state.settings.subtitle || '';
   $('#sSpec').innerHTML = SR.teamOptions(state.people, [], specialist()).map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
   fillMonths($('#cFrom'), ui.month); fillMonths($('#cTo'), addMonths(ui.month, 1));
-  brandRows(); $('#sSave').disabled = $('#copyBtn').disabled = !canWrite; openOv('#setOv', from);
+  brandRows(); $('#sSave').disabled = $('#copyBtn').disabled = !canWrite; openOv('#setOv', from); Notion.settings();
 }
 function brandRows() {
   $('#brandRows').innerHTML = sBrands.map((b, i) => `<div class="gr brow"><button class="logo-btn" data-logo="${i}" title="Upload a logo">${b.logo ? `<img src="${esc(b.logo)}" alt="Logo">` : 'Add logo'}</button><input class="plain" data-i="${i}" data-k="name" value="${esc(b.name)}" placeholder="Brand name" aria-label="Brand name"><input class="plain short" data-i="${i}" data-k="short" value="${esc(b.short)}" placeholder="Short" maxlength="8" aria-label="Short name">${b.logo ? `<button class="link rm-logo" data-rmlogo="${i}">Remove logo</button>` : ''}<button class="round x" data-rm="${i}" aria-label="Remove brand" title="Remove brand"></button></div>`).join('') + '<button class="gr act" id="addBrand">Add brand</button>';
-  $('#notionRows').innerHTML = sBrands.map((b, i) => `<div class="gr"><label for="n_${i}">${esc(b.name || 'New brand')}</label><div class="gv"><input class="plain" id="n_${i}" data-i="${i}" data-k="notion" value="${esc(b.notion || '')}" placeholder="Notion project link"></div></div>`).join('');
+  Notion.projects(sBrands);
 }
 $('#setOv').addEventListener('input', e => { const { i, k } = e.target.dataset; if (k) sBrands[i][k] = e.target.value; });
 $('#setOv').addEventListener('click', e => {
@@ -814,7 +827,7 @@ $('#setOv').addEventListener('click', e => {
   if (b.id === 'addBrand') { sBrands.push({ id: 'b' + Date.now().toString(36), name: '', short: '', color: Object.keys(BRAND_COLOR)[sBrands.length % 6] }); brandRows(); $('#brandRows').querySelectorAll('.brow input[data-k=name]')[sBrands.length - 1].focus(); }
   if (d.logo) { logoTarget = Number(d.logo); logoInput.value = ''; logoInput.click(); }
   if (d.rmlogo) { delete sBrands[d.rmlogo].logo; brandRows(); }
-  if (d.rm) { if (allTasks().some(t => t.brand === sBrands[d.rm].id)) toast('This brand still has tasks. Delete or move them first.', 3200); else { sBrands.splice(d.rm, 1); brandRows(); } }
+  if (d.rm) { if (allTasks().some(t => t.brand === sBrands[d.rm].id)) toast('This brand still has tasks. Delete or move them first.', 3200); else { sBrands.splice(d.rm, 1); Notion.forget(); brandRows(); } }
 });
 const logoInput = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', hidden: true }); document.body.append(logoInput);
 let logoTarget = null;
@@ -826,8 +839,8 @@ logoInput.onchange = () => {
   img.src = url;
 };
 $('#sSave').onclick = async () => {
+  if (!Notion.take()) return;
   const brands = sBrands.filter(b => b.name.trim()).map(b => ({ ...b, name: b.name.trim(), short: b.short.trim() || b.name.trim().slice(0, 4) }));
-  for (const b of brands) { const raw = String(b.notion || '').trim(); if (!('notion' in b)) continue; const id = raw ? SR.notionId(raw) : ''; if (raw && !id) { toast('Not a Notion link: ' + b.name, 3200); return; } b.notion = id; }
   const days = parseFloat($('#sDays').value);
   const next = SR.withDefaults({ ...state.settings, brands, specialistId: $('#sSpec').value === SR.DEFAULT_SPECIALIST ? '' : $('#sSpec').value, assetLead: Number($('#sLead').value), workDays: days > 0 ? Math.min(7, days) : 5, subtitle: $('#sSub').value.trim() });
   /* It stays open until it is saved, so nothing typed is lost. */

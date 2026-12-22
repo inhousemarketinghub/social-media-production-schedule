@@ -113,6 +113,11 @@ test('the sync may see no page at all any more: nothing is deleted, and it says 
 test('dry: the list of what would happen, and nothing written', async () => {
   const x = world({ rows: many(2) }), before = JSON.stringify(x.d.state), r = await x.go({ action: 'dry' }); assert.deepEqual(r.plan.map(i => [i.kind, i.title]), [['create', 'Title c1'], ['create', 'Title c2']]); assert.equal(x.d.writes, 0); assert.equal(x.w.pages.size, 0); assert.equal(JSON.stringify(x.d.state), before);
 });
+test('the names of the brands\' projects come along, once a day, and a project that cannot be seen does no harm', async () => {
+  const x = world(), P = DC, asked = () => x.w.count('GET', new RegExp(DC.replace(/-/g, '-?'))); x.w.make({ Topic: title('Dream Crafter HQ') }, { id: P, data: nid(500) }); await x.go(); assert.deepEqual(Object.values(x.d.state.projects).map(p => p.name), ['Dream Crafter HQ']); assert.deepEqual(Object.keys(x.d.state.projects), [DC.replace(/-/g, '')]);
+  x.w.calls.length = 0; x.later(5); await x.go(); assert.equal(asked(), 0); x.later(25 * 60); await x.go(); assert.equal(asked(), 1);
+  const y = world(), r = await y.go(); assert.equal(r.ok, true); assert.deepEqual(Object.values(y.d.state.projects).map(p => p.name), ['']);
+});
 test('people: names from the pages and the members, never an email address', async () => {
   const x = world(); x.w.make({ Topic: title('old'), 'Production Team': { people: [{ id: BOON }] } }); x.w.users[0].person = { email: 'someone@example.com' }; await x.go(); assert.deepEqual(x.d.people.map(p => [p.name, p.uses]).sort(), [['Boon', 1], ['yiwen', 1]]); assert.ok(!JSON.stringify(x.d).includes('@')); assert.deepEqual(Object.keys(x.d.people[0]).sort(), ['id', 'name', 'uses']);
 });

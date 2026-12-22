@@ -3,13 +3,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
-const html = read('index.html'), app = read('js/app.js'), editor = read('js/editor.js'), feedback = read('js/feedback.js'), top = read('js/top.js');
+const html = read('index.html'), app = read('js/app.js'), editor = read('js/editor.js'), feedback = read('js/feedback.js'), top = read('js/top.js'), notion = read('js/notion.js');
 const local = [...html.matchAll(/(?:src|href)="((?:js|css)\/[^"?]+)(?:\?v=(\w+))?"/g)];
 
 test('scripts load in the order they need each other, and the app starts last', () => {
   const order = local.map(m => m[1]).filter(f => f.endsWith('.js'));
-  assert.deepEqual(order, ['js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/sea.js', 'js/app.js', 'js/top.js', 'js/editor.js']);
-  assert.ok(html.indexOf('<script>boot()</script>') > html.indexOf('js/editor.js'));
+  assert.deepEqual(order, ['js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/sea.js', 'js/app.js', 'js/top.js', 'js/editor.js', 'js/notion.js']);
+  assert.ok(html.indexOf('<script>boot()</script>') > html.indexOf('js/notion.js'));
 });
 
 test('every local file exists and carries the same version, so nobody runs a mix of old and new', () => {
@@ -31,8 +31,8 @@ test('settings always go through withDefaults', () => {
 test('every fixed element the scripts look up is on the page', () => {
   const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
   /* Drawn by the scripts themselves. */
-  const drawn = new Set([...(app + editor).matchAll(/\bid="([A-Za-z]\w*)"/g)].map(m => m[1]));
-  const used = [...(app + editor + feedback + top).matchAll(/\$\('#([A-Za-z]\w*)/g)].map(m => m[1]);
+  const drawn = new Set([...(app + editor + notion).matchAll(/\bid="([A-Za-z]\w*)"/g)].map(m => m[1]));
+  const used = [...(app + editor + feedback + top + notion).matchAll(/(?:\$\('#|\$id\(')([A-Za-z]\w*)/g)].map(m => m[1]);
   assert.deepEqual([...new Set(used)].filter(id => !ids.has(id) && !drawn.has(id)), []);
 });
 
@@ -69,4 +69,18 @@ test('people are picked from Notion, never typed into a list of our own', () => 
 test('the page uses the new kind of public key: the old kind is switched off at the end of 2026', () => {
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../js/app.js'), 'utf8');
   assert.match(src, /const SB_KEY = 'sb_publishable_[\w-]+';/); assert.doesNotMatch(src, /eyJ[\w-]{10,}\./); assert.doesNotMatch(src, /sb_secret_/);
+});
+
+test('no way to write to Notion from the page, and no key to it: only the sync has both', () => {
+  const all = html + app + editor + top + notion + feedback; assert.doesNotMatch(all, /ntn_|secret_[A-Za-z0-9]|api\.notion\.com|service_role/);
+  assert.match(notion, /functions\.invoke\('notion-sync'/); assert.doesNotMatch(notion, /\.from\([^;]*\)\.(?:insert|upsert|update|delete)\(/);
+});
+test('Notion on the page: status, what was deleted, the choice when many were deleted, and the projects', () => {
+  const set = html.match(/id="setOv"[\s\S]*?id="weeksOv"/)[0], page = html.match(/<div class="page" id="page">[\s\S]*?<header class="top">/)[0];
+  ['nHead', 'nState', 'nIssues', 'nTrash', 'projRows'].forEach(id => assert.ok(set.includes(`id="${id}"`), id)); assert.match(page, /id="nBar"[^>]*role="status"[^>]*hidden/); assert.doesNotMatch(html + app, /notionRows/);
+  const rev = html.match(/id="revOv"[\s\S]*?<\/footer>/)[0]; assert.match(rev, /data-n="revdel"/); assert.match(rev, /data-n="revback"/);
+  const acts = notion.match(/const act = \{[\s\S]*?\n  \};/)[0], used = new Set([...(html + notion).matchAll(/data-n="(\w+)"/g)].map(m => m[1])); used.forEach(a => assert.match(acts, new RegExp(`\\b${a}:`), a));
+});
+test('every task and every link is read, not only the first thousand', () => {
+  assert.match(app, /SR\.readAll\(last => \{ const q = sb\.from\('sm_tasks'\)/); assert.doesNotMatch(app, /from\('sm_tasks'\)\.select\('\*'\)[,;)]/); assert.match(notion, /SR\.readAll\(/);
 });

@@ -39,7 +39,7 @@ export function fakeNotion({ start = '2026-12-22T10:00:00.000Z', size = 100, tem
     if (method === 'GET' && path === '/v1/users') return { object: 'list', results: w.users, has_more: false, next_cursor: null };
     if (method === 'POST' && path === '/v1/pages') { const p = w.make(body.properties); if (body.template) w.late.push({ page: p.id, template: body.template.template_id, at: clock + templateDelay }); return show(p); }
     if ((m = path.match(/^\/v1\/pages\/([0-9a-f-]+)$/))) {
-      const t = w.templates.find(x => x.id === m[1]), p = w.pages.get(m[1]) || (t && t.page); if (!p || p.unseen) throw { status: 404, code: 'object_not_found', message: 'Could not find page with ID: ' + m[1] };
+      const id = m[1].replace(/-/g, '').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5'), t = w.templates.find(x => x.id === id), p = w.pages.get(id) || (t && t.page); if (!p || p.unseen) throw { status: 404, code: 'object_not_found', message: 'Could not find page with ID: ' + m[1] };
       if (method === 'PATCH') { if ('in_trash' in body) p.in_trash = body.in_trash; write(p, body.properties); }
       return show(p);
     }

@@ -1,0 +1,163 @@
+/* Notion on the page: who can be picked in Done by, which content has which page, how the sync is doing, what was deleted
+   lately, and the links to the projects. It reads the tables the sync keeps (supabase/functions/notion-sync) and can ask
+   the sync to run; it never talks to Notion itself. Loaded after app.js. */
+window.Notion = (function () {
+  const MIN = 60000, STOPPED = 30 * MIN, KEEP = 30;
+  /* src: where all of this comes from, see cloud(). st: how the last run went. Without a source nothing is connected. */
+  let src = null, st = null, links = new Map(), known = null, busy = false, fixing = -1, typed = '', later = 0;
+  const shown = new Set(), $id = i => document.getElementById(i);
+  const ARROW = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11l6-6M6 5h5v5"/></svg>', CHEV = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>';
+  const CROSS = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>', PEN = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13l.7-3L10.8 2.9a1.3 1.3 0 011.8 0l.5.5a1.3 1.3 0 010 1.8L6 12.3z"/></svg>';
+  const rowsOf = cid => allTasks().filter(t => t.cid === cid).sort((a, b) => stageIdx(a.stage) - stageIdx(b.stage)), alive = cid => allTasks().some(t => t.cid === cid);
+  const many = n => n === 1 ? '1 content' : n + ' contents';
+
+  /* ---------- where it comes from ---------- */
+  /* read() is null when the database has no sync yet. The saved tasks are only fetched for what was deleted. */
+  const cloud = sb => {
+    const all = (table, cols, key, more = q => q) => SR.readAll(last => { const q = more(sb.from(table).select(cols, { count: 'exact' }).order(key).limit(1000)); return last === null ? q : q.gt(key, last); }, key);
+    return {
+      async read() {
+        const { data, error } = await sb.from('sm_notion_state').select('enabled,last_ok_at,last_error,summary,projects').eq('id', 1).maybeSingle();
+        if (error) { if (/42P01|PGRST205/.test(error.code)) return null; throw error; } if (!data) return null;
+        const [people, list, bin] = await Promise.all([all('sm_notion_people', 'id,name,uses', 'id'), all('sm_notion_links', 'content_id,page_id,state,trashed_by,trashed_at,error', 'content_id'), all('sm_notion_links', 'content_id,saved_rows', 'content_id', q => q.eq('state', 'trashed'))]);
+        const saved = new Map(bin.map(l => [l.content_id, l.saved_rows])); return { state: data, people, links: list.map(l => ({ ...l, saved_rows: saved.get(l.content_id) || null })) };
+      },
+      async run(action, contentIds) {
+        const { data, error } = await sb.functions.invoke('notion-sync', { body: { action, contentIds } }); if (!error) return data;
+        const said = error.context && error.context.json ? await error.context.json().catch(() => null) : null; return { ok: false, error: (said && said.error) || 'The sync did not answer' };
+      },
+      watch(hear) { sb.channel('sm-notion').on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'sm_notion_state' }, p => hear(p.new)).subscribe(); },
+    };
+  };
+  async function use(source) { src = source; if (await load() && src.watch) src.watch(hear); }
+  async function load() {
+    if (!src) return false; let r; try { r = await src.read(); } catch (e) { return false; } /* What was known stays. */
+    if (!r) { st = null; draw(); return false; }
+    st = r.state; links = new Map(r.links.map(l => [l.content_id, l])); if (r.people.length) state.people = r.people;
+    const now = new Set(r.links.filter(l => l.state === 'trashed').map(l => l.content_id)), fresh = known ? r.links.filter(l => l.state === 'trashed' && l.trashed_by === 'notion' && !known.has(l.content_id)) : []; known = now;
+    renderSoon(); draw(); if (fresh.length) told(fresh); return true;
+  }
+  /* The sync writes its state at the start and at the end; only the end brings something new. */
+  const mark = s => s ? JSON.stringify([s.enabled, s.last_ok_at, s.last_error]) : '';
+  function hear(s) { if (mark(s) !== mark(st)) load(); }
+
+  /* ---------- asking the sync ---------- */
+  async function run(action, ids) {
+    if (!src || busy) return { ok: true, busy: true }; busy = true; draw();
+    let r; try { r = await src.run(action, ids); } catch (e) { r = null; } busy = false;
+    await load(); draw(); if (r && r.ok && !r.busy && (r.pulled || r.deleted || r.restored)) catchUp();
+    return r || { ok: false, error: 'The sync did not answer' };
+  }
+  const say = (r, ok) => toast(!r.ok ? 'Not synced. ' + r.error : r.off ? 'The sync is switched off' : r.busy ? 'A sync is running already' : ok, r.ok ? 2400 : 4500);
+  async function syncNow() { const r = await run('run'), n = (r.problems || []).length; say(r, n ? `Synced, except ${many(n)}` : 'Synced with Notion'); }
+  /* After something was deleted or brought back here, Notion follows within seconds instead of minutes. */
+  function soon() { clearTimeout(later); if (on() && canWrite) later = setTimeout(() => run('run'), 8000); }
+
+  /* ---------- one content ---------- */
+  const on = () => !!st && st.enabled, pageOf = cid => { const l = links.get(cid); return l && l.state !== 'lost' ? SR.notionId(l.page_id) : ''; };
+  const has = cid => !!pageOf(cid), hrefOf = id => 'https://www.notion.so/' + id;
+  const openLink = id => `<a class="nlink" href="${hrefOf(id)}" target="_blank" rel="noopener">Open in Notion${ARROW}</a>`, link = cid => has(cid) ? openLink(pageOf(cid)) : '';
+  const go = cid => window.open(hrefOf(pageOf(cid)), '_blank', 'noopener');
+
+  /* ---------- how it is doing ---------- */
+  const okAt = () => Date.parse((st && st.last_ok_at) || '') || 0, stopped = () => on() && (okAt() ? Date.now() - okAt() > STOPPED : !!st.last_error);
+  const held = () => ((on() && st.summary && st.summary.held) || []).filter(alive);
+  const clock = ms => { const d = new Date(ms); return ymd(d) === today() ? d.toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' }).toLowerCase() : stampText(d.toISOString()); };
+  const ago = ms => { const m = Math.max(1, Math.round((Date.now() - ms) / MIN)); return m < 60 ? m + ' min ago' : m < 48 * 60 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
+  /* Only what is different is drawn again, so a pressed button keeps its place. */
+  function put(id, html) { const e = $id(id); if (e._html === html) return; e._html = html; e.innerHTML = html; e.querySelectorAll('.trow').forEach(r => flip(r, shown.has(r.dataset.c))); }
+  function flip(row, open) { row.classList.toggle('open', open); row.querySelector('.tg0').setAttribute('aria-expanded', open); }
+
+  function bar() {
+    const b = $id('nBar'), h = held().length, s = stopped(), me = $('#meBtn'); b.hidden = !s && !h; me.classList.toggle('stop', s); me.title = s ? 'Notion sync stopped' : 'Account and settings';
+    put('nBar', s ? `<p><b>Notion sync stopped</b><small>${okAt() ? 'Last synced ' + ago(okAt()) : 'Never synced'}${st.last_error ? ' · ' + esc(st.last_error) : ''}</small></p><button class="btn sm" data-n="details">Details</button>`
+      : h ? `<p><b>${many(h)} ${h === 1 ? 'was' : 'were'} deleted in Notion</b><small>Nothing is deleted here yet</small></p><button class="btn sm" data-n="review">Review</button>` : '');
+  }
+  function settings() {
+    const s = stopped(), when = okAt() ? 'Last synced ' + clock(okAt()) : 'Never synced', row = (dot, a, b) => `<div class="gr"><span class="dot${dot}"></span><span class="two">${a}${b ? `<small>${b}</small>` : ''}</span>${on() && canWrite ? `<button class="btn sm" data-n="sync"${busy ? ' disabled' : ''}>${busy ? 'Syncing' : 'Sync now'}</button>` : ''}</div>`;
+    put('nState', !st || (!on() && !okAt()) ? row(' none', 'Not connected yet') : !on() ? row(' none', 'Switched off', when) : row(s ? ' off' : '', s ? 'Stopped' : 'Working', when) + (st.last_error ? `<div class="gr"><span class="two late">${esc(st.last_error)}<small>${s ? 'Nothing was changed on either side since.' : 'It is tried again every 5 minutes.'}</small></span></div>` : ''));
+    const bad = on() ? [...links.values()].filter(l => l.error && alive(l.content_id)) : [];
+    put('nIssues', bad.length ? `<h4 class="gh">Not synced</h4><div class="grp">${bad.map(l => `<div class="gr"><span class="two"><span>${esc(nameOf(rowsOf(l.content_id)[0]))}</span><small>${esc(l.error)}</small></span>${link(l.content_id)}</div>`).join('')}</div>` : '');
+    const l = recent();
+    put('nTrash', l.length ? `<h4 class="gh">Recently deleted</h4><div class="grp">${l.map(x => trow(x.cid, x.rows, `${x.by === 'notion' ? 'Deleted in Notion' : 'Deleted here'} · ${dayMonth(ymd(new Date(x.at)))} · ${x.left === 1 ? '1 day' : x.left + ' days'} left`, canWrite ? `<button class="btn sm" data-n="restore" data-c="${esc(x.cid)}">Restore</button>` : '')).join('')}</div><p class="gf">Press one to see what is in it.${canWrite ? ' Restore brings back the tasks here and the page in Notion.' : ''}</p>` : '');
+  }
+  const seen = sel => $(sel).classList.contains('show');
+  function draw() { bar(); if (seen('#setOv')) settings(); if (seen('#revOv')) reviewRows(); }
+
+  /* ---------- what was deleted ---------- */
+  const recent = () => [...links.values()].filter(l => l.state === 'trashed' && (l.saved_rows || []).length && !alive(l.content_id)).map(l => { const at = Date.parse(l.trashed_at) || Date.now(); return { cid: l.content_id, by: l.trashed_by, at, left: Math.min(KEEP, Math.max(1, KEEP - Math.floor((Date.now() - at) / 864e5))), rows: l.saved_rows.map(SR.rowToTask) }; }).sort((a, b) => b.at - a.at);
+  /* Everything about a content, to decide whether it should come back. */
+  function detail(cid, rows) {
+    const l = rows.slice().sort((a, b) => stageIdx(a.stage) - stageIdx(b.stage)), t = l[0], notes = [...new Set(l.map(x => x.note).filter(Boolean))];
+    return `<div class="tdin"><p class="full">${esc(t.title || t.item)}</p><p>${esc([brandOf(t.brand).name, typeLabel(t.item), t.cycle ? monthShort(t.cycle) + ' batch' : ''].filter(Boolean).join(' · '))}</p>`
+      + l.map(x => { const done = SR.stageDone(x); return `<div class="srow"><i class="${done ? 'on' : ''}"${done ? ' title="Done"' : ''}>${done ? ICON.check : ''}</i><b>${stageOf(x.stage).short}</b><span>${whenText(x)}</span><span>${x.stage === 'post' ? '' : esc([SR.whoLabel(x, specialist(), personName), x.days ? x.days + 'd' : ''].filter(Boolean).join(' · '))}</span></div>`; }).join('')
+      + (notes.length ? `<p class="note">${notes.map(esc).join('<br>')}</p>` : '') + link(cid) + '</div>';
+  }
+  const trow = (cid, rows, sub, btn) => `<div class="gr trow" data-c="${esc(cid)}"><div class="tl"><button type="button" class="tg0" data-n="peek" data-c="${esc(cid)}" aria-expanded="false">${CHEV}<span class="two"><span>${esc(nameOf(rows[0]))}</span><small>${sub}</small></span></button>${btn}</div><div class="tdet"><div>${detail(cid, rows)}</div></div></div>`;
+  /* Bringing back and deleting here are steps of your own, so they can be undone. The page in Notion follows with the next sync. */
+  async function restore(cid) {
+    const x = recent().find(l => l.cid === cid); if (!x) return; const name = nameOf(x.rows[0]); shown.delete(cid);
+    if (await commit('Restore ' + name, SR.settleDays(x.rows, [], allTasks()))) { draw(); toast('Restored · ' + name); soon(); }
+  }
+  function told(list) {
+    const rows = list.map(l => (l.saved_rows || []).map(SR.rowToTask)).filter(l => l.length); if (!rows.length) return;
+    toast('Deleted in Notion · ' + (rows.length === 1 ? nameOf(rows[0][0]) : many(rows.length)), 9000, { label: 'View', run: () => { shown.clear(); rows.forEach(r => shown.add(r[0].cid)); $id('nTrash')._html = null; toSettings('nTrash'); } });
+  }
+  function toSettings(id) { openSettings($('#meBtn')); setTimeout(() => $id(id).scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }), 260); }
+
+  /* ---------- many deleted at once: somebody has to say so ---------- */
+  function reviewRows() {
+    const l = held().map(rowsOf); if (!l.length) { closeOv('#revOv'); return; } $id('revTitle').textContent = `${many(l.length)} ${l.length === 1 ? 'was' : 'were'} deleted in Notion`; $id('revFoot').hidden = !canWrite;
+    put('revRows', l.map(r => { const p = r.find(x => x.stage === 'post'); return trow(r[0].cid, r, `${esc(typeLabel(r[0].item))} · ${p ? 'Posting ' + whenText(p) : r.length + ' stages'}`, ''); }).join(''));
+  }
+  async function decide(what, btn) {
+    const ids = held(), n = ids.length; if (!n) return;
+    if (what === 'back') { btn.disabled = true; const r = await run('restore', ids); btn.disabled = false; if (r.ok && !r.busy) closeOv('#revOv'); say(r, `Back in Notion · ${many(n)}`); return; }
+    const p = SR.planDelete(allTasks().filter(t => ids.includes(t.cid)).map(t => t.id), allTasks()); closeOv('#revOv');
+    if (await commit(`Delete ${many(n)}`, p.writes, p.dels)) { draw(); toast(`Deleted · ${many(n)}`); soon(); }
+  }
+
+  /* ---------- the projects of the brands ---------- */
+  const idOf = i => SR.notionId(sBrands[i].notion || ''), idNow = () => typed.trim() ? SR.notionId(typed) || null : '', touched = () => idNow() !== idOf(fixing);
+  /* The name comes from Notion, once a day. The pencil shows the link itself. */
+  function projects(list) {
+    const names = (st && st.projects) || {}, ed = (i, label) => canWrite ? label(i) : '';
+    $id('projRows').innerHTML = list.map((b, i) => {
+      const id = SR.notionId(b.notion || ''), name = esc(b.name || 'New brand');
+      if (fixing === i) return `<div class="gr fix"><label for="nLink">${name}</label><input class="field" id="nLink" value="${esc(typed)}" placeholder="Paste the Notion link" aria-describedby="nErr" autocomplete="off" spellcheck="false"><button type="button" class="round" data-n="projno" aria-label="Cancel" title="Cancel">${CROSS}</button><button type="button" class="round ok" data-n="projok" aria-label="Save the link" title="Save the link">${ICON.check}</button><small class="nerr" id="nErr" role="alert" hidden>This is not a link to a Notion page. Copy the link in Notion and paste it here.</small></div>`;
+      if (!id) return `<div class="gr">${logoHtml(b)}<span class="projn"><b>${name}</b><small>Not linked</small></span>${ed(i, n => `<button type="button" class="btn sm" data-n="proj" data-i="${n}">Add link</button>`)}</div>`;
+      return `<div class="gr">${logoHtml(b)}<span class="projn"><b>${name}</b><small>${esc((names[id] && names[id].name) || 'Notion page')}</small></span>${openLink(id)}${ed(i, n => `<button type="button" class="round x0" data-n="proj" data-i="${n}" aria-label="Change the link" title="Change the link">${PEN}</button>`)}</div>`;
+    }).join('');
+  }
+  function shut(focus) { const i = fixing; fixing = -1; typed = ''; projects(sBrands); const b = focus && document.querySelector(`#projRows [data-n=proj][data-i="${i}"]`); if (b) b.focus(); }
+  function wrong() { const f = $id('nLink'); f.setAttribute('aria-invalid', 'true'); $id('nErr').hidden = false; f.focus(); return false; }
+  /* The tick saves only this link: whatever else is typed in Settings waits for Save. */
+  async function keep(focus) {
+    const i = fixing, b = sBrands[i], id = idNow(); if (id === null) return wrong(); if (id === idOf(i)) { shut(focus); return true; }
+    const there = state.settings.brands.some(x => x.id === b.id);
+    if (there && !await commitMeta('Notion link of ' + b.name, 'settings', { ...state.settings, brands: state.settings.brands.map(x => x.id === b.id ? { ...x, notion: id } : x) })) return false;
+    b.notion = id; shut(focus); if (there) toast((id ? 'Link saved · ' : 'Link removed · ') + b.name); return true;
+  }
+  /* Save at the bottom of Settings takes an open field along. False when it holds something that is no link. */
+  function take() { if (fixing < 0) return true; const id = idNow(); if (id === null) return wrong(); sBrands[fixing].notion = id; shut(false); return true; }
+  const forget = () => { fixing = -1; typed = ''; };
+
+  /* ---------- buttons ---------- */
+  const act = {
+    details: () => toSettings('nHead'), sync: syncNow, restore: b => restore(b.dataset.c), review: b => { shown.clear(); reviewRows(); openOv('#revOv', b); }, revdel: b => decide('del', b), revback: b => decide('back', b),
+    peek: b => { const c = b.dataset.c, open = !shown.has(c); shown[open ? 'add' : 'delete'](c); flip(b.closest('.trow'), open); },
+    proj: async b => { const i = Number(b.dataset.i); if (fixing >= 0 && touched() && !await keep(false)) return; fixing = i; const id = idOf(i); typed = id ? hrefOf(id) : ''; projects(sBrands); const f = $id('nLink'); f.focus(); f.select(); },
+    projok: () => keep(true), projno: () => shut(true),
+  };
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-n]'); if (b) { act[b.dataset.n](b); return; }
+    /* Pressing anywhere else closes the field when nothing was changed. */
+    if (fixing >= 0 && seen('#setOv') && !e.target.closest('.gr.fix') && !touched()) shut(false);
+  });
+  $id('projRows').addEventListener('input', e => { if (e.target.id !== 'nLink') return; typed = e.target.value; e.target.removeAttribute('aria-invalid'); $id('nErr').hidden = true; });
+  $id('projRows').addEventListener('keydown', e => { if (e.target.id !== 'nLink' || composing(e) || !['Enter', 'Escape'].includes(e.key)) return; e.preventDefault(); e.stopPropagation(); if (e.key === 'Enter') keep(true); else shut(true); });
+  /* "Stopped" and "3 h ago" are about the time that passes. */
+  setInterval(draw, MIN);
+
+  return { cloud, use, load, draw, settings, projects, take, forget, has, link, go };
+})();

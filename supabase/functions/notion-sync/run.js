@@ -5,6 +5,7 @@ import { SyncStop, planRun, resolveProps, peopleOf, missing, toNotion } from './
 import { OutOfTime } from './notion.js';
 const SR = globalThis.ScheduleRules || shared.default;
 
+const DAY = 864e5, titleOf = page => { const p = Object.values(page.properties || {}).find(x => x.type === 'title'); return p ? p.title.map(t => t.plain_text).join('').trim().slice(0, 200) : ''; };
 const newId = () => 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const nameOf = (cid, rows, link) => { const r = rows.find(x => (x.content_id || 'c_' + x.id) === cid) || ((link && link.saved_rows) || (link && link.base && link.base.rows) || [])[0]; return r ? r.title || r.item : ''; };
 
@@ -80,7 +81,17 @@ export async function runSync({ db, notion, now = Date.now, sleep = ms => new Pr
         await db.saveLink({ content_id: i.content_id, error }).catch(() => {});
       }
     }
+    if (first) await nameProjects(settings, state.projects || {});
     return made;
+  }
+  /* The page shows the name of each brand's project. Nice to have: nothing stops when it cannot be read. */
+  async function nameProjects(settings, known) {
+    const ids = [...new Set(SR.withDefaults(settings).brands.map(b => SR.notionId(b.notion || '')).filter(Boolean))], out = {}; let asked = false;
+    for (const id of ids) {
+      if (known[id] && now() - Date.parse(known[id].at) < DAY) { out[id] = known[id]; continue; } if (late()) return;
+      try { out[id] = { name: titleOf(await notion.getPage(id)), at: iso() }; } catch (e) { if (e.status !== 404) return; out[id] = { name: '', at: iso() }; } asked = true;
+    }
+    if (asked || Object.keys(known).length !== ids.length) await db.saveState({ projects: out });
   }
 
   try {
