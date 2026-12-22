@@ -242,7 +242,7 @@ function saveLocal() { try { localStorage.setItem(LS_KEY, JSON.stringify(state))
 
 /* ================= sign in and live data ================= */
 const SB_URL = 'https://annzpzubmtrzmejgbqjk.supabase.co';
-const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFubnpwenVibXRyem1lamdicWprIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE1MDYzMjEsImV4cCI6MjEwNzA4MjMyMX0.tAlDGS_Cpf3_RH_EQ4raG9KyZLY1ADyujq3mkLaOzyk';
+const SB_KEY = 'sb_publishable_eYKsYf_uCsvXG7nGvzTfkg_YgOXS-pV';
 function setSync() {
   updateUndoBtn();
   /* All well: only the green dot on the account button. Words appear when something is different. */

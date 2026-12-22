@@ -66,3 +66,7 @@ test('people are picked from Notion, never typed into a list of our own', () => 
   assert.match(html, /<select id="sSpec">/); assert.doesNotMatch(html + app + editor, /sTeam|addName|input: 'Someone else'/);
   assert.match(editor, /SR\.applyWho\(/); assert.match(editor, /placeholder="Name \(optional\)"/); assert.match(editor, /SR\.teamOptions\(state\.people, allTasks\(\), specialist\(\)\)/);
 });
+test('the page uses the new kind of public key: the old kind is switched off at the end of 2026', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../js/app.js'), 'utf8');
+  assert.match(src, /const SB_KEY = 'sb_publishable_[\w-]+';/); assert.doesNotMatch(src, /eyJ[\w-]{10,}\./); assert.doesNotMatch(src, /sb_secret_/);
+});
