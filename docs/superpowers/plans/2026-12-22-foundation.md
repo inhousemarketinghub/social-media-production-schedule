@@ -1,5 +1,7 @@
 # 地基施工计划（共 5 份计划中的第 2 份）
 
+> **2026-12-22 更新：** 合拍组（`shoot_group`）和单一外包名字（`assignee`）已经被 `2026-12-22-redesign.md` 取代。这份只剩 Task 6 的上线步骤还有用。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 给 Schedule 打好后面 Notion 同步、日历和提醒要用的地基：
