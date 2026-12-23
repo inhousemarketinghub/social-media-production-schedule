@@ -37,7 +37,7 @@ export function makeDoor({ env, fetch, sleep = ms => new Promise(r => setTimeout
     return out;
   }
   /* Someone taken off the access list hears nothing more. */
-  async function phonesFor(roles) { const [phones, users] = await Promise.all([all(PHONES, 'id'), all('sm_allowed_users', 'email')]), may = new Set(users.filter(u => !roles || roles.includes(u.role)).map(u => u.email.toLowerCase())); return phones.filter(p => may.has(p.email)); }
+  async function phonesFor(roles) { const [phones, users] = await Promise.all([all(PHONES, 'id'), all('sm_allowed_users', 'email')]), may = new Set(users.filter(u => roles ? roles.includes(u.role) : u.role !== 'off').map(u => u.email.toLowerCase())); return phones.filter(p => may.has(p.email)); }
 
   const PERSON = {
     key: async () => ({ key: (await keys()).publicKey }),

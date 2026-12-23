@@ -11,6 +11,10 @@ const LIMIT = 120000; /* The function is ended after 150 seconds. */
 
 export function makeDoor({ env, fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now }) {
   const db = makeDb({ url: env.SUPABASE_URL, key: databaseKey(env), fetch }), key = String(env.NOTION_KEY || '').trim();
+  /* Who in Notion is this? The Notion account they linked says it for sure; its number first, then its address, in case another workspace gives another number. */
+  async function whoLinked(notion, linked) {
+    const plain = v => String(v).replace(/-/g, '').toLowerCase(), one = linked.id && (await db.people()).find(p => plain(p.id) === plain(linked.id)); return one ? one.id : whoIs(notion, linked.email);
+  }
   /* Who in Notion signs in with this address? First the members; guests are not on that list, so each one the calendar names is asked for. */
   async function whoIs(notion, email) {
     const members = await notion.members(), here = new Set(members.map(m => String(m.id).replace(/-/g, '').toLowerCase())), found = memberOf(members, email); if (found) return found;
@@ -18,11 +22,11 @@ export function makeDoor({ env, fetch, sleep = ms => new Promise(r => setTimeout
     return '';
   }
   async function ask(req) {
-    const word = req.headers.get('x-cron-key'), timer = word !== null; let role = '', email = '';
+    const word = req.headers.get('x-cron-key'), timer = word !== null; let role = '', email = '', linked = null;
     if (timer) { if (!word || !(await db.cronOk(word))) return [401, { ok: false, error: 'Not allowed' }]; }
     else {
       const who = await db.who(tokenOf(req)); if (!who) return [401, { ok: false, error: 'Sign in first' }];
-      ({ role, email } = who); if (!role) return [403, { ok: false, error: 'Not allowed' }];
+      ({ role, email, notion: linked } = who); if (!role) return [403, { ok: false, error: 'Not allowed' }];
     }
     const b = await req.json().catch(() => null), action = b && b.action, ids = b && b.contentIds;
     const unknown = [400, { ok: false, error: 'Not a request the sync knows' }]; if (!MAY.has(action)) return unknown;
@@ -34,8 +38,8 @@ export function makeDoor({ env, fetch, sleep = ms => new Promise(r => setTimeout
     const lacks = !key ? 'The Notion key is not in Supabase yet' : !state.data_source_id ? 'The sync does not know which Notion calendar to use yet' : '';
     if (lacks) { if (state.enabled) await db.saveState({ last_error: lacks }); return [200, { ok: false, error: lacks }]; }
     const notion = makeNotion({ key, dataSource: state.data_source_id, quiet: b.quiet === true, fetch, sleep, now, until: now() + LIMIT, api: env.NOTION_API || undefined });
-    /* Somebody who signs in with the address Notion knows does not have to say who they are. The addresses stay here. */
-    if (action === 'me') return [200, { ok: true, person: await whoIs(notion, email) }];
+    /* Somebody who signs in with the address Notion knows does not have to link anything. The addresses stay here. */
+    if (action === 'me') return [200, { ok: true, person: linked ? await whoLinked(notion, linked) : await whoIs(notion, email), linked: !!linked }];
     return [200, await runSync({ db, notion, sleep, now, action, contentIds: CHOOSES.includes(action) ? ids : [] })];
   }
   return doorway(ask);

@@ -5,6 +5,9 @@ const ours = o => o === 'https://inhousemarketinghub.github.io' || /^http:\/\/(l
 /* New keys come as a list by name; the old kind is a plain one, and goes away at the end of 2026. */
 export function databaseKey(env) { try { const k = JSON.parse(env.SUPABASE_SECRET_KEYS || '{}'); if (k.default) return k.default; } catch { /* not a list */ } return env.SUPABASE_SERVICE_ROLE_KEY || ''; }
 
+/* What a sign-in says about itself. Only to be believed once the login service has accepted it. */
+export const claimsOf = token => { try { return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))) || {}; } catch { return {}; } };
+
 export function makeRest({ url, key, fetch }) {
   /* The new kind of key is not a sign-in token and must not be sent as one. */
   const mine = { apikey: key, ...(key.startsWith('sb_') ? {} : { Authorization: 'Bearer ' + key }) };
@@ -21,12 +24,14 @@ export function makeRest({ url, key, fetch }) {
   }
   return {
     ask, all, mine, rpc: (name, args = {}) => ask('POST', 'rpc/' + name, null, args),
-    /* Who is this? Their email and their place on the access list, '' when they are not on it. null when this is no sign-in. */
+    /* Who is this? Their email and their place on the access list, '' when they are not on it. null when this is no sign-in.
+       notion: the Notion account they linked, or null. One that Claude holds for somebody (client_id) opens nothing here: Claude has a door of its own. */
     async who(token) {
       if (!token) return null;
       const res = await fetch(`${url}/auth/v1/user`, { headers: { apikey: key, Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(10000) }); if (res.status >= 500) throw new Error('Could not check who is asking'); if (!res.ok) return null;
-      const email = String((await res.json()).email || '').toLowerCase(); if (!email) return null;
-      const [u] = await ask('GET', 'sm_allowed_users', { select: 'role', email: 'eq.' + email }); return { email, role: u ? u.role : '' };
+      const user = await res.json(), email = String(user.email || '').toLowerCase(); if (!email) return null;
+      const linked = (user.identities || []).find(i => i.provider === 'notion'), d = linked && linked.identity_data, notion = d ? { id: String(d.sub || ''), email: String(d.email || '') } : null;
+      const [u] = await ask('GET', 'sm_allowed_users', { select: 'role', email: 'eq.' + email }); return { email, role: u && u.role !== 'off' && !claimsOf(token).client_id ? u.role : '', notion };
     },
   };
 }

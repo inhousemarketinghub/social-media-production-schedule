@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { createServer } from 'node:http';
 import { spawn, spawnSync } from 'node:child_process';
 import { makeDoor } from '../supabase/functions/reminders/door.js';
-import { server } from './fake-rest.mjs';
+import { server, claudeToken } from './fake-rest.mjs';
 
 const SITE = 'https://inhousemarketinghub.github.io', T8 = Date.parse('2026-12-24T00:00:00Z');
 const SUB = n => ({ endpoint: 'https://web.push.apple.com/' + n, keys: { p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', auth: 'BTBZMqHH6r4Tts7J_aSIgg' } });
@@ -30,6 +30,10 @@ test('no sign-in is 401; signed in but not on the access list is 403; nothing is
 test('a person cannot start the round for everyone, and the timer cannot do what a person does', async () => {
   const x = world({ phones: [phone(1, 'admin@x.test')] }); for (const a of ['daily', 'feedback']) assert.equal((await x.ask('admin', { action: a })).status, 403, a); for (const a of ['key', 'phones', 'save', 'remove', 'code', 'test']) assert.equal((await x.timer({ action: a })).status, 403, a);
   for (const k of ['wrong', '']) assert.equal((await x.timer({ action: 'daily' }, k)).status, 401); assert.deepEqual([x.pushed, x.codes], [[], []]);
+});
+test('a sign-in that Claude holds gets no code and no phone, and somebody taken off the list hears nothing more', async () => {
+  const x = world({ phones: [phone(1, 'editor@x.test')] }), t = claudeToken('admin'); x.s.users[t] = 'admin@x.test'; for (const action of ['key', 'phones', 'code']) assert.equal((await x.ask(t, { action })).status, 403, action);
+  x.s.tables.sm_allowed_users.find(u => u.role === 'editor').role = 'off'; assert.equal((await x.ask('editor', { action: 'code' })).status, 403); await x.timer({ action: 'daily' }); assert.deepEqual(x.pushed, []);
 });
 test('nonsense is refused', async () => { const x = world(); for (const b of ['', 'x', '[]', 'null', {}, { action: 'constructor' }, { action: 'remove' }, { action: 'remove', id: 'x' }, { action: 'test', id: 5 }, { action: 'save' }, { action: 'save', label: 'iPhone', subscription: { ...SUB(1), endpoint: 'https://evil.example/x' } }, { action: 'save', label: 'iPhone', subscription: { endpoint: SUB(1).endpoint } }, { action: 'save', label: '', subscription: SUB(1) }, { action: 'save', label: 'x'.repeat(41), subscription: SUB(1) }]) assert.equal((await x.ask('admin', b)).status, 400, JSON.stringify(b).slice(0, 80)); assert.equal(x.s.tables.sm_push_phones.length, 0); });
 test('only our own page may ask from a browser', async () => { const x = world(); assert.equal((await x.ask('admin', { action: 'phones' }, { Origin: SITE })).headers.get('access-control-allow-origin'), SITE); assert.equal((await x.ask('admin', { action: 'phones' }, { Origin: 'https://evil.example' })).status, 403); });

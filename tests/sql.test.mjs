@@ -14,14 +14,14 @@ test('the database files run in order on top of the live tables, and the open on
   db = await PGlite.create(); await db.exec(read('tests/base.sql'));
   const tasks = async () => (await db.query('select id, content_id, month, week, stage, brand, item, title, owner, days, post_date, updated_at from public.sm_tasks order by id')).rows, before = await tasks();
   await db.exec(read('migrations/20261221_sm_feedback.sql'));
-  for (const f of ['20261222_sm_tasks_foundation.sql', '20261223_sm_notion.sql', '20261224_sm_reminders.sql', '20261225_sm_user_settings.sql']) { await db.exec(read('migrations/' + f)); await db.exec(read('migrations/' + f)); }
+  for (const f of ['20261222_sm_tasks_foundation.sql', '20261223_sm_notion.sql', '20261224_sm_reminders.sql', '20261225_sm_user_settings.sql', '20261226_sm_people.sql']) { await db.exec(read('migrations/' + f)); await db.exec(read('migrations/' + f)); }
   assert.equal(before.length, 2); assert.deepEqual(await tasks(), before);
   assert.deepEqual((await db.query('select id, enabled, running_since from public.sm_notion_state')).rows, [{ id: 1, enabled: false, running_since: null }]);
 });
-for (const f of ['sm_feedback_rls.sql', 'sm_tasks_foundation.sql', 'sm_notion.sql', 'sm_reminders.sql', 'sm_user_settings.sql']) test('access rules: ' + f, { skip }, () => passes(db, f));
+for (const f of ['sm_feedback_rls.sql', 'sm_tasks_foundation.sql', 'sm_notion.sql', 'sm_reminders.sql', 'sm_user_settings.sql', 'sm_people.sql']) test('access rules: ' + f, { skip }, () => passes(db, f));
 
-test('open pages hear when a sync ends', { skip }, async () => {
-  const { rows } = await db.query("select tablename from pg_publication_tables where pubname = 'supabase_realtime' and tablename like 'sm_notion%'"); assert.deepEqual(rows.map(r => r.tablename), ['sm_notion_state']);
+test('open pages hear when a sync ends, and when somebody asks to link Claude', { skip }, async () => {
+  const { rows } = await db.query("select tablename from pg_publication_tables where pubname = 'supabase_realtime' and (tablename like 'sm_notion%' or tablename like 'sm_claude%' or tablename = 'sm_allowed_users') order by 1"); assert.deepEqual(rows.map(r => r.tablename), ['sm_claude_access', 'sm_notion_state']);
 });
 test('the timer makes its own key, sends it along only while the sync is on, and the key is accepted', { skip }, async () => {
   const sql = read('ops/notion-cron.sql'); assert.doesNotMatch(sql, /eyJ|ntn_|secret_/);

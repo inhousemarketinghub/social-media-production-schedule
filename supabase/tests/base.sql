@@ -10,6 +10,7 @@ create publication supabase_realtime;
 
 create schema auth; grant usage on schema auth to anon, authenticated, service_role;
 create function auth.jwt() returns jsonb language sql stable as $$ select nullif(current_setting('request.jwt.claims', true), '')::jsonb $$;
+create table auth.users (id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb, last_sign_in_at timestamptz);
 create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt()->>'sub')::uuid $$;
 
 create schema storage; grant usage on schema storage to anon, authenticated, service_role;
@@ -29,6 +30,7 @@ create table public.sm_tasks (id text primary key, month text not null, week int
   owner text not null default 'personal', days numeric not null default 0, cycle text, note text not null default '', done boolean not null default false, updated_at timestamptz not null default now(),
   post_date date, content_id text, shot boolean not null default false, shot_at timestamptz, done_at timestamptz);
 create function public.sm_current_role() returns text language sql stable security definer set search_path to 'public' as $$ select role from public.sm_allowed_users where email = lower(coalesce(auth.jwt()->>'email', '')) $$;
+create function public.sm_can_login(p_email text) returns boolean language sql stable security definer set search_path to 'public' as $$ select exists(select 1 from public.sm_allowed_users where email = lower(p_email)) $$;
 alter table public.sm_allowed_users enable row level security; alter table public.sm_meta enable row level security; alter table public.sm_tasks enable row level security;
 create policy sm_users_admin on public.sm_allowed_users for all to authenticated using (public.sm_current_role() = 'admin') with check (public.sm_current_role() = 'admin');
 create policy sm_users_read_self on public.sm_allowed_users for select to authenticated using (email = lower(coalesce(auth.jwt()->>'email', '')));
