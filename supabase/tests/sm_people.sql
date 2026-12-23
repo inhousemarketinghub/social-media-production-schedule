@@ -9,7 +9,7 @@ declare
 begin
   insert into public.sm_allowed_users(email, role) values (ad, 'admin'), (ed, 'editor'), (vw, 'viewer'), (off, 'off');
   insert into public.sm_tasks(id, content_id, month, week, stage, item) values ('pt-1', 'pt-c', '2026-12', 1, 'edit', 'Reels 1');
-  insert into public.sm_meta(key, value) values ('pt', '{}'); insert into auth.sessions(id, created_at) values (s1::uuid, now() + interval '1 minute');
+  insert into public.sm_meta(key, value) values ('pt', '{}'); insert into auth.users(id, email) values (me::uuid, 'pt-sign-in@example.test'); insert into auth.sessions(id, user_id, created_at) values (s1::uuid, me::uuid, now() + interval '1 minute');
 
   -- T1: off means not on the list, for the page, the email link and Claude; the row and what hangs on it stay
   insert into public.sm_user_settings(email, value) values (off, '{"weeks": 2}'); insert into public.sm_claude_access(email, access) values (off, 'edit');
@@ -23,7 +23,7 @@ begin
   select count(*) into n from public.sm_user_settings where email = off; if n <> 1 then raise exception 'FAIL T1: their view is gone'; end if;
 
   -- T2: the admin adds, changes and takes off others, and sees everybody. Not their own row: nobody locks themselves out
-  insert into auth.users(email, raw_user_meta_data, last_sign_in_at) values (ed, '{"full_name": "Ed Itor"}', now()), (vw, '{"name": "Vi"}', null);
+  insert into auth.users(id, email, raw_user_meta_data, last_sign_in_at) values (gen_random_uuid(), ed, '{"full_name": "Ed Itor"}', now()), (gen_random_uuid(), vw, '{"name": "Vi"}', null);
   perform set_config('request.jwt.claims', json_build_object('email', ad, 'role', 'authenticated')::text, true); execute 'set local role authenticated';
   insert into public.sm_allowed_users(email, role) values ('pt-new@example.test', 'viewer') on conflict (email) do update set role = excluded.role;
   update public.sm_allowed_users set role = 'editor' where email = 'pt-new@example.test'; get diagnostics n = row_count; if n <> 1 then raise exception 'FAIL T2: change'; end if;
@@ -100,7 +100,7 @@ begin
   delete from public.sm_allowed_users where email = ed; select count(*) into n from public.sm_claude_access where email = ed; if n <> 0 then raise exception 'FAIL T8: the row stayed'; end if;
 
   -- T10: a connection from before somebody unlinked stays dead, also after they are approved again; a new one works
-  insert into public.sm_allowed_users(email, role) values (ed, 'editor'); insert into public.sm_claude_access(email, access, asked_at) values (ed, 'edit', now() - interval '2 days'); insert into auth.sessions(id, created_at) values (s2::uuid, now() - interval '1 day');
+  insert into public.sm_allowed_users(email, role) values (ed, 'editor'); insert into public.sm_claude_access(email, access, asked_at) values (ed, 'edit', now() - interval '2 days'); insert into auth.sessions(id, user_id, created_at) values (s2::uuid, me::uuid, now() - interval '1 day');
   perform set_config('request.jwt.claims', json_build_object('email', ed, 'role', 'authenticated', 'client_id', 'claude-1', 'session_id', s2)::text, true); if public.sm_current_role() is distinct from 'editor' then raise exception 'FAIL T10: before'; end if;
   perform set_config('request.jwt.claims', json_build_object('email', ed, 'role', 'authenticated')::text, true); execute 'set local role authenticated'; perform public.sm_claude_leave(); perform public.sm_claude_ask(); execute 'reset role'; update public.sm_claude_access set access = 'edit' where email = ed;
   foreach q in array array[s2, '', 'nonsense', '00000000-0000-4000-8000-0000000000f9'] loop
