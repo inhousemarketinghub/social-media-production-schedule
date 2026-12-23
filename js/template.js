@@ -140,7 +140,8 @@ window.Template = (function () {
     $('#aGo').textContent = has ? 'Add on top' : 'Generate'; $('#aGo').disabled = !s || !canWrite;
     $('#aSay').innerHTML = s ? `<div class="grp">${line('n', 'Contents', [[s.reels, 'Reels'], [s.post, 'Post'], [s.general, 'other']].filter(x => x[0]).map(x => x.join(' ')).join(', '))}${line('from', 'First work', `${week(s.from)}, from ${day(s.from)}`)}${line('to', 'Last week', `${week(s.to)}, until ${day(s.to)}`)}${s.posts ? line('dated', 'Posting day filled in', `${s.dated} of ${s.posts}`) : ''}</div>${has ? `<p class="gf warn">${monthLabel(to)} already has ${has} content${has > 1 ? 's' : ''}. These would come on top.</p>` : ''}` : '<p class="gf">The template has nothing for your brands yet.</p>';
   }
-  function askMonth(from) { if (!list().length) { toast('The template is empty'); return; } fillMonths($('#aMonth'), TR.nextFree(allTasks(), nowWeek().ym)); preview(); openOv('#applyOv', from); }
+  /* month: the one to fill, else the next that is still free. */
+  function askMonth(from, month) { if (!list().length) { toast('The template is empty'); return; } fillMonths($('#aMonth'), month || TR.nextFree(allTasks(), nowWeek().ym)); preview(); openOv('#applyOv', from); }
   async function generate() {
     const to = $('#aMonth').value, out = TR.make(list(), to, brandIds(), newIds), n = new Set(out.map(t => t.cid)).size; if (!n || !canWrite) return;
     closeOv('#applyOv'); Object.assign(ui, { view: 'schedule', sub: 'matrix', month: to }); if (await commit('Generate ' + monthLabel(to), out)) toast(`${n} contents made for ${monthLabel(to)}`);

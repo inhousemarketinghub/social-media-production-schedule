@@ -76,6 +76,30 @@ test('in Chinese', () => {
   const P = { cid: 'c1', date: '2026-12-24' }, m = say([T('post', 'A', P), T('edit', 'A', P), T('design', 'B', { workDate: '2026-12-22' }), T('post', 'Z', { date: '2026-12-23' })], '2026-12-23', { lang: 'zh' });
   assert.equal(m.title, '今天 1 件 · 注意 1 件 · 迟了 1 件'); assert.deepEqual(lines(m), [`⚠️ 注意${G}A 明天发，剪辑没好`, `📤 发布${G}Z`, `🔴 迟了${G}B · 设计`]);
 });
+const plan = (tasks, today, o = {}) => say(tasks, today, { settings: { specialistId: ME, brands: [{ id: 'dc', name: 'Dream Crafter' }, { id: '2990', name: "2990's" }], assetLead: 1, workDays: 5, ...o.settings }, lang: o.lang || 'en' });
+test('planning: on the Monday of the second-to-last week and a week later, even when there is nothing else', () => {
+  assert.deepEqual(plan([], '2026-12-21'), { title: 'Time to plan January', body: `💡 Plan${G}January content`, open: '?open=plan' }); assert.deepEqual(plan([], '2026-12-28'), plan([], '2026-12-21'));
+  for (const d of ['2026-12-14', '2026-12-20', '2026-12-22', '2026-12-24', '2026-12-29', '2027-01-04']) assert.equal(plan([], d), null, d);
+});
+test('planning: one project left is named, and nothing is said once all are planned', () => {
+  const p = l => ({ settings: { planned: { '2027-01': l } } }); assert.deepEqual(lines(plan([], '2026-12-28', p(['dc']))), [`💡 Plan${G}January, 2990's`]); assert.equal(plan([], '2026-12-28', p(['dc', '2990'])), null);
+});
+test('planning has its line among the four, below what is late, and does not change the title', () => {
+  const D = { workDate: '2026-12-21' }, m = plan([T('pre', 'x', { week: 2 }), T('post', 'P', { date: '2026-12-21' }), T('edit', 'E', D), T('design', 'D', D), T('shoot', 'S', D), T('design', 'W')], '2026-12-21');
+  assert.equal(m.title, '4 today · 1 late · 1 this week'); assert.deepEqual(lines(m), [`📤 Post${G}P`, `🔴 Late${G}x · Plan`, `💡 Plan${G}January content`, `🗓️ Week${G}W`]);
+});
+test('something about to go wrong, today, late, this week and planning on one day: planning still has its line', () => {
+  const D = { workDate: '2026-12-21' }, m = plan([T('post', 'R', { cid: 'r', date: '2026-12-22' }), T('edit', 'R', { cid: 'r' }), T('edit', 'E', D), T('pre', 'x', { week: 2 }), T('design', 'W')], '2026-12-21');
+  assert.equal(lines(m).length, 4); assert.ok(lines(m).some(l => l.startsWith('💡'))); assert.ok(lines(m)[0].startsWith('⚠️'));
+});
+test('planning in Chinese', () => {
+  assert.deepEqual(plan([], '2026-12-21', { lang: 'zh' }), { title: '该计划 1 月了', body: `💡 计划${G}1 月的内容`, open: '?open=plan' }); assert.deepEqual(lines(plan([], '2026-12-21', { lang: 'zh', settings: { planned: { '2027-01': ['dc'] } } })), [`💡 计划${G}1 月，2990's`]);
+});
 test('new feedback', () => { assert.deepEqual(feedbackNote({ kind: 'bug', message: 'The card\n\njumps back' }, 'en'), { title: 'New feedback: Bug', body: 'The card jumps back' }); assert.equal(feedbackNote({ kind: 'idea', message: 'x'.repeat(5000) }, 'en').body.length, 160); });
 test('today is the day in Kuala Lumpur, wherever the server stands', () => { assert.equal(todayIn(Date.parse('2026-12-23T00:00:00Z')), '2026-12-23'); assert.equal(todayIn(Date.parse('2026-12-22T15:59:00Z')), '2026-12-22'); assert.equal(todayIn(Date.parse('2026-12-22T16:00:00Z')), '2026-12-23'); });
-test('the cloud works with the same rules as the page', () => { for (const f of ['schedule-rules.js', 'calendar-rules.js']) assert.equal(readFileSync(new URL('../supabase/functions/reminders/' + f, import.meta.url), 'utf8'), readFileSync(new URL('../js/' + f, import.meta.url), 'utf8')); });
+test('the cloud works with the same rules as the page', () => { for (const f of ['schedule-rules.js', 'calendar-rules.js', 'dash-rules.js']) assert.equal(readFileSync(new URL('../supabase/functions/reminders/' + f, import.meta.url), 'utf8'), readFileSync(new URL('../js/' + f, import.meta.url), 'utf8')); });
+test('planning is said once: not again as work of this week, nor as late a week after', () => {
+  const card = w => T('pre', '', { item: 'Content Planning', brand: 'dc', month: '2026-12', week: w }); assert.deepEqual(plan([card(3)], '2026-12-21'), plan([], '2026-12-21')); assert.deepEqual(plan([card(3)], '2026-12-28'), plan([], '2026-12-28'));
+  const one = plan([card(3)], '2026-12-28', { settings: { planned: { '2027-01': ['dc'] } } }); assert.match(one.body, /🔴/, 'planned, but its own card is still open: that is late work');
+});
+test('only a message about nothing but planning leads to the ticks', () => { assert.equal(plan([T('design', 'D', { workDate: '2026-12-21' })], '2026-12-21').open, undefined); });

@@ -8,7 +8,7 @@ const local = [...html.matchAll(/(?:src|href)="((?:js|css)\/[^"?]+)(?:\?v=(\w+))
 
 test('scripts load in the order they need each other, and the app starts last', () => {
   const order = local.map(m => m[1]).filter(f => f.endsWith('.js'));
-  assert.deepEqual(order, ['js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/sea.js', 'js/buddy-rules.js', 'js/look-rules.js', 'js/look.js', 'js/dust.js', 'js/app.js', 'js/top.js', 'js/editor.js', 'js/notion.js', 'js/calendar-rules.js', 'js/calendar.js', 'js/template-rules.js', 'js/template.js', 'js/reminders.js', 'js/buddy-lines.js', 'js/buddy-bodies.js', 'js/buddy.js']);
+  assert.deepEqual(order, ['js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/sea.js', 'js/buddy-rules.js', 'js/look-rules.js', 'js/look.js', 'js/dust.js', 'js/app.js', 'js/top.js', 'js/editor.js', 'js/notion.js', 'js/calendar-rules.js', 'js/calendar.js', 'js/template-rules.js', 'js/template.js', 'js/reminders.js', 'js/dash-rules.js', 'js/dash.js', 'js/buddy-lines.js', 'js/buddy-bodies.js', 'js/buddy.js']);
   assert.ok(html.indexOf('<script>boot()</script>') > html.indexOf('js/buddy.js'));
 });
 
@@ -163,4 +163,25 @@ test('what somebody types as a name is only ever text', () => {
   const lines = buddy.split('\n').filter(l => /innerHTML|return `/.test(l)); assert.ok(lines.length >= 3);
   /* Shown: through esc. Otherwise it only decides something. */
   const uses = lines.flatMap(l => [...l.matchAll(/(.{0,12})(?:set\.names\[k\]|called\()(.{0,6})/g)]); assert.ok(uses.length >= 3); uses.forEach(m => assert.ok(/(esc\(|Content = )$/.test(m[1]) || /^ \? ''/.test(m[2]), m[0]));
+});
+
+test('the dashboard stands above the toolbar, on the schedule only, and listens like the schedule does', () => {
+  assert.ok(html.indexOf('id="dash"') > html.indexOf('</header>')); assert.ok(html.indexOf('id="dash"') < html.indexOf('<nav class="bar"')); assert.match(app, /Motion\.morph\(\$\('#dash'\), tpl \? '' : dashHtml\(\), move, held\)/);
+  for (const k of ['pointerover', 'pointerout', 'change', 'click', 'keydown']) assert.match(app, new RegExp(`both\\('${k}'`), k); assert.match(app, /:is\(#viewRoot,#dash\) \[data-c\]/);
+});
+test('a week that is over and shows nothing takes one thin line; this week and later ones never do', () => {
+  const tr = between('function matrixHtml(', '\n/* Capacity'), draw = (now, tasks, boxes = '') => new Function('NOW', 'pool', `const STAGES = [{ id: 'edit', name: 'Editing' }], Sea = { html: () => '' }, monthLabel = String, weekRange = (m, w) => m + ' ' + w, assetsIn = () => ${JSON.stringify(boxes)}, cardSort = () => 0, SR = { selfDays: () => 0 }, addHtml = () => '', cardsHtml = l => l.map(t => t.id).join(); ${tr} return matrixHtml([{ m: '2026-11', w: 5, grp: 'last' }, { m: '2026-12', w: 1, grp: 'this' }, { m: '2026-12', w: 2, grp: 'this' }, { m: '2026-12', w: 3, grp: 'this' }], pool)`)(now, tasks);
+  const thin = h => [...h.matchAll(/<tr class="([^"]*)" data-key="r:([^"]+)"/g)].filter(m => /\bgone\b/.test(m[1])).map(m => m[2]);
+  assert.deepEqual(thin(draw({ ym: '2026-12', w: 2 }, [])), ['2026-11:5', '2026-12:1']); assert.deepEqual(thin(draw({ ym: '2026-12', w: 2 }, [{ id: 'a', month: '2026-11', week: 5, stage: 'edit' }])), ['2026-12:1']); assert.deepEqual(thin(draw({ ym: '2026-12', w: 2 }, [], 'box')), []);
+});
+const SR = require('../js/schedule-rules.js');
+test('without the dashboard the schedule still works', () => {
+  const line = app.match(/^const dashHtml = .*$/m)[0], run = Dash => new Function('Dash', 'console', `${line} return dashHtml();`)(Dash, { error() {} }); assert.equal(run(undefined), ''); assert.equal(run({ html() { throw new Error('rules missing'); } }), ''); assert.equal(run({ html: () => 'x' }), 'x');
+});
+test('right click works on the dashboard as it does below', () => { assert.match(app, /\[root, \$\('#dash'\), pop\]\.forEach\(n => n\.addEventListener\('contextmenu'/); });
+test('an undo that would change nothing says so instead of "Undone"', async () => {
+  const src = app.match(/async function step\([\s\S]*?\n\}/)[0], said = [], cur = { planned: { '2027-01': ['dc', '2990'] } }, saved = [];
+  const run = o => new Function('SR', 'state', 'metaVal', 'clone', 'saveMeta', 'write', 'toast', 'buddy', 'updateUndoBtn', 'dropStep', 'from', `let undoBusy = false; const canWrite = true; ${src} return step(from, [], 'Undone');`)(SR, { tasks: {} }, () => cur, x => structuredClone(x), async (k, v) => { saved.push(v); return true; }, async () => true, t => said.push(t), () => {}, () => {}, () => {}, [{ label: 'Planned January', ops: [o] }]);
+  await run({ kind: 'settings', was: {}, now: { planned: { '2027-01': ['dc'] } } }); assert.match(said[0], /Someone else changed this/); assert.equal(saved.length, 0);
+  await run({ kind: 'settings', was: {}, now: structuredClone(cur) }); assert.match(said[1], /Undone/); assert.equal(saved.length, 1);
 });

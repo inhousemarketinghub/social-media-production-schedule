@@ -1,0 +1,76 @@
+/* The dashboard above the toolbar: how far this month is, the reminder to plan the next one, and what needs a hand.
+   Always this month and all projects: it stands above the toolbar, so neither the arrows nor the filters change it.
+   The rules are in js/dash-rules.js. In the page this is window.Dash; js/app.js draws it on every render(). */
+window.Dash = (function () {
+  const DR = window.DashRules, CR = window.CalendarRules, WORD = { none: 'Not started', going: 'In progress', ready: 'Ready to post', posted: 'Posted' }, FOLD = 'sm-dash-fold', FEW = 3;
+  /* more: all lines of Needs attention, edit: the ticks are open although every project is planned, shut: Needs attention is folded. */
+  let more = false, edit = false, shut = matchMedia('(max-width:700px)').matches;
+  try { const f = localStorage.getItem(FOLD); if (f) shut = f === '1'; } catch (e) { /* private mode: it starts as the screen suggests */ }
+  const month = ym => new Date(ym + '-15').toLocaleString('en', { month: 'long' }), given = () => ({ tasks: allTasks(), settings: state.settings, today: today() });
+  const attrs = (t, k = t.stage) => `data-id="${esc(t.id)}" data-k="${k}" data-c="${esc(t.cid)}" role="button" tabindex="0"`;
+
+  function progress(ym, behind) {
+    const cs = DR.contents(allTasks(), ym), n = s => cs.filter(c => c.state === s).length, left = cs.length - n('posted'), late = cs.filter(c => CR.isLate(c.post, today())).length;
+    if (!cs.length) return `<section class="oc op" data-key="o:p"><div class="ot"><p class="oh"><b>0</b><span>to post in ${month(ym)}</span></p><p class="os">Nothing has a posting week in this month yet.</p></div></section>`;
+    const known = new Set(state.settings.brands.map(b => b.id)), rows = [...state.settings.brands.map(b => ({ b, l: cs.filter(c => c.post.brand === b.id) })), { b: { id: '', name: 'All projects' }, l: cs.filter(c => !known.has(c.post.brand)) }].filter(r => r.l.length);
+    const block = c => `<div class="ob s-${c.state}" data-key="ob:${esc(c.cid)}" ${attrs(c.post)} aria-label="${esc(nameOf(c.post))}, ${WORD[c.state]}"><span>${esc(nameOf(c.post))}</span></div>`;
+    return `<section class="oc op" data-key="o:p"><div class="ot"><p class="oh"><b>${n('posted')}</b><span>of ${cs.length} posted in ${month(ym)}</span></p><p class="os">${left ? `${left} to go until ${SR.dayLong(DR.lastDay(ym))}.` : 'Everything is out.'}${late ? `<em class="bad">${late} late</em>` : left && !behind ? '<em class="good">Nothing late</em>' : ''}</p>`
+      + `<p class="ol">${DR.STATES.map(s => `<span><i class="s-${s}"></i>${WORD[s]} <b>${n(s)}</b></span>`).join('')}</p></div>`
+      + rows.map(r => `<div class="or" data-key="or:${esc(r.b.id)}"><div class="onm">${r.b.id ? logoHtml(r.b) : ''}<b>${esc(r.b.name)}</b><small>${n2(r.l)}</small></div><div class="obs" style="--n:${Math.max(6, ...rows.map(x => x.l.length))}">${r.l.map(block).join('')}</div></div>`).join('') + '</section>';
+  }
+  const n2 = l => `${l.filter(c => c.state === 'posted').length} of ${l.length}`;
+
+  /* From the second-to-last week on, one tick per project; all ticked, it becomes one line. */
+  function plan() {
+    const all = given(), p = DR.planning(all.today), left = DR.toPlan(all); if (!left) return ''; const name = month(p.month), there = DR.contents(all.tasks, p.month);
+    if (!left.length && !edit) return `<section class="oc on-ok" data-key="o:n"><h3><span class="okd" aria-hidden="true">✓</span>${name} is planned</h3><button type="button" class="btn sm" data-o="edit">Change</button></section>`;
+    const row = b => {
+      const n = there.filter(c => c.post.brand === b.id).length, on = !left.includes(b.id);
+      return `<label class="ow${on ? ' done' : ''}" data-key="on:${esc(b.id)}"><input type="checkbox" class="tick" data-plan="${esc(b.id)}" ${on ? 'checked' : ''} ${canWrite ? '' : 'disabled'} aria-label="${esc(b.name)} is planned">${logoHtml(b)}<span class="ox"><b>${esc(b.name)}</b><small>${on ? 'Planned' : n ? `${n} already in ${name}` : `Nothing in ${name} yet`}</small></span></label>`;
+    };
+    return `<section class="oc on-ask" data-key="o:n"><div><h3>Plan ${name}</h3><p class="os">Starts ${SR.dayLong(SR.weekStart(p.month, 1))}. Tick a project once its contents are decided.</p></div><div class="ows">${state.settings.brands.map(row).join('')}</div>`
+      + `<div class="onb">${left.length ? '' : '<button type="button" class="btn" data-o="edit">Done</button>'}<button type="button" class="btn ink" data-o="gen" ${canWrite ? '' : 'disabled'}>Generate ${name}</button></div></section>`;
+  }
+
+  function why(x) {
+    if (x.asset) return `Assets were due ${SR.dayLong(x.due)}`; const s = stageOf(x.t.stage).name, d = CR.dayOf(x.t), out = x.post && CR.dayOf(x.post);
+    return x.kind === 'late' ? `${s} was due ${d ? SR.dayLong(d) : 'in ' + weekName(x.t.month, x.t.week)}` : `Posts ${out ? out === today() ? 'today' : SR.dayLong(out) : 'this week'}, ${s.toLowerCase()} is not done`;
+  }
+  function attention(l) {
+    const show = more ? l : l.slice(0, FEW);
+    if (!l.length) return '<section class="oc oa none" data-key="o:a"><h3>Needs attention</h3><p class="os">Nothing is late and nothing is in a hurry.</p></section>';
+    const line = x => `<div class="ow" data-key="da:${esc(x.t.id)}${x.asset ? ':a' : ''}" data-leave ${attrs(x.t, x.asset ? 'asset' : x.t.stage)}>${x.asset ? tickHtml('asset', x.t.done, 'Assets handed over') : tickHtml('stage', SR.stageDone(x.t), x.t.stage === 'shoot' ? 'Shot' : 'Done')}${logoHtml(brandOf(x.t.brand))}<span class="ox"><b>${esc(nameOf(x.t))}</b><small class="${x.kind}">${why(x)}</small></span></div>`;
+    return `<section class="oc oa${shut ? ' shut' : ''}" data-key="o:a"><h3><button type="button" class="ofold" data-o="fold" aria-expanded="${!shut}" aria-controls="oList">Needs attention<small class="${l.some(x => x.kind === 'late') ? 'bad' : ''}">${l.length}</small><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></button></h3>`
+      + `<div class="ofb" id="oList"${shut ? ' inert' : ''}><div><div class="ows">${show.map(line).join('')}</div>${l.length > FEW ? `<button type="button" class="btn sm" data-o="more">${more ? 'Show less' : `Show ${l.length - FEW} more`}</button>` : ''}</div></div></section>`;
+  }
+  /* Nothing in the schedule yet: nothing to say about it. */
+  function html() {
+    if (!allTasks().length) return ''; const l = DR.attention(allTasks(), today(), assetOpt());
+    return `<div class="agl dsh" data-key="v:dash">${Sea.html(56, 56)}${progress(nowWeek().ym, l.some(x => x.kind === 'late'))}${plan()}${attention(l)}</div>`;
+  }
+
+  const box = document.querySelector('#dash');
+  /* What was pressed may be gone once it has done its work. The keyboard then goes on with what is there instead, not at the top of the page. */
+  const gone = n => { for (; n && n !== box; n = n.parentElement) if (n._leaving) return true; return false; };
+  const land = (...to) => setTimeout(() => { const a = document.activeElement; if (a && a !== document.body && !gone(a)) return; const n = to.map(s => typeof s === 'string' ? box.querySelector(s) : s()).find(Boolean); if (n) n.focus({ preventScroll: true }); }, 0);
+  const ticks = () => [...box.querySelectorAll('.oa .tick')].filter(n => !gone(n));
+  box.addEventListener('change', async e => {
+    if (e.target.closest('.oa')) { const at = ticks().indexOf(e.target); land(() => ticks()[at] || ticks().at(-1), '.ofold', '.oa .ow'); return; }
+    const id = e.target.dataset.plan, on = e.target.checked, w = id === undefined ? null : DR.tickPlan(id, on, given()); if (!w) return; edit = false;
+    if (w.tasks) { setTick(w.tasks, 'stage', on); land('[data-o="edit"]'); }
+    if (!w.planned) return; const name = state.settings.brands.find(b => b.id === id).name, next = SR.withDefaults({ ...state.settings, planned: w.planned });
+    if (!await commitMeta(`${on ? 'Planned' : 'Not planned'} ${month(DR.planning(today()).month)} · ${name}`, 'settings', next)) render(true); land('[data-o="edit"]');
+  });
+  box.addEventListener('click', e => {
+    const b = e.target.closest('[data-o]'), o = b && b.dataset.o; if (!o) return;
+    if (o === 'gen') { Template.askMonth(b, DR.planning(today()).month); return; }
+    if (o === 'more') more = !more; if (o === 'edit') edit = !edit;
+    if (o === 'fold') { shut = !shut; try { localStorage.setItem(FOLD, shut ? '1' : '0'); } catch (err) { /* private mode: until the page closes */ } }
+    render(true); if (o === 'edit') land(edit ? '[data-plan]' : '[data-o="edit"]');
+  });
+  /* Safari does not hold the page still when something above the screen changes height, so what you were about to tap would move away. */
+  if (window.ResizeObserver && window.CSS && !CSS.supports('overflow-anchor', 'auto')) {
+    let h = 0; new ResizeObserver(() => { const now = box.offsetHeight, d = now - h; h = now; if (d && box.getBoundingClientRect().bottom - d <= 0) scrollBy(0, d); }).observe(box);
+  }
+  return { html };
+})();

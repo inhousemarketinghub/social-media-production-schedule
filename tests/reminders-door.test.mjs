@@ -96,3 +96,7 @@ test('it runs in Deno', { skip: !deno && 'Deno is not installed', timeout: 40000
   const go = body => fetch(`http://127.0.0.1:${port}`, { method: 'POST', headers: { Authorization: 'Bearer admin' }, body: JSON.stringify(body) }).then(r => r.json()); let r = null; for (let i = 0; i < 100 && !r; i++) { r = await go({ action: 'key' }).catch(() => null); if (!r) await new Promise(r => setTimeout(r, 100)); }
   assert.ok(r && r.ok && Buffer.from(r.key, 'base64url').length === 65, out); assert.deepEqual((await go({ action: 'phones' })).phones, []);
 });
+test('a message that knows where a tap should lead is not sent to the list of today', async () => {
+  const src = fs.readFileSync(new URL('../supabase/functions/reminders/door.js', import.meta.url), 'utf8'), page = fs.readFileSync(new URL('../js/reminders.js', import.meta.url), 'utf8');
+  assert.match(src, /open: SITE \+ \(note\.open \|\| open\)/); assert.match(page, /if \(where === 'plan'\) \{[^\n]*scrollIntoView/);
+});

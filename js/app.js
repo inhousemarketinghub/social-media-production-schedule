@@ -82,6 +82,8 @@ function toast(msg, ms = 2400, act) {
 }
 
 /* The buddies hear what was done. They are company: a mistake of theirs never reaches the schedule. */
+/* The schedule must be there even when the dashboard above it cannot be drawn. */
+const dashHtml = () => { try { return Dash.html(); } catch (e) { console.error(e); return ''; } };
 const buddy = (f, ...a) => { try { if (window.Buddy) Buddy[f](...a); } catch (e) { /* the schedule works without them */ } };
 
 /* A segmented control. items: [{v, l, logo}]. set: the ui key it changes. */
@@ -147,7 +149,7 @@ async function step(from, to, word) {
   const e = from.pop(), writes = [], dels = [], ops = [], jobs = [];
   e.ops.forEach(o => {
     if (o.kind !== 'task') {
-      const cur = metaVal(o.kind), next = o.kind === 'template' ? SR.revertList(o.was, o.now, cur) : SR.revertFields(o, cur);
+      const cur = metaVal(o.kind), next = o.kind === 'template' ? SR.revertList(o.was, o.now, cur) : SR.revertFields(o, cur); if (JSON.stringify(next) === JSON.stringify(cur)) return;
       ops.push({ kind: o.kind, was: clone(cur), now: clone(next) }); jobs.push(() => saveMeta(o.kind, next)); return;
     }
     const cur = state.tasks[o.id], next = SR.revert(o, cur); if (next === undefined) return;
@@ -411,7 +413,7 @@ function render(move, held) {
   const v = tpl ? Template.view() : scheduleView();
   $('#navTitle').textContent = v.title; $('#navHint').textContent = v.hint;
   Motion.morph($('#navExtra'), v.extra); Motion.morph($('#batchSum'), tpl ? `<button class="btn sm ink" id="applyBtn" ${canWrite ? '' : 'disabled'}>Generate a month</button>` : batchSum());
-  Motion.morph($('#viewRoot'), v.html, move, held);
+  Motion.morph($('#dash'), tpl ? '' : dashHtml(), move, held); Motion.morph($('#viewRoot'), v.html, move, held);
   Motion.morph($('#legend'), legendHtml());
   Motion.thumbs(); refreshPop(); Sea.wake(); Dust.wake(); Notion.draw();
 }
@@ -489,7 +491,9 @@ function matrixHtml(rows, pool) {
   return `<div class="mx-box" data-key="v:matrix">${Sea.html(48, 96)}<div class="mx-wrap"><table class="mx"><thead><tr><th>Week</th>${cols.map(s => `<th>${s.name}</th>`).join('')}</tr></thead><tbody>` + rows.map(r => {
     let h = ''; const now = r.m === NOW.ym && r.w === NOW.w;
     if (r.grp !== grp) { grp = r.grp; h = `<tr class="mgrp ${grp}" data-key="g:${r.m}"><td colspan="${cols.length + 1}">${grp === 'last' ? 'Last month' : grp === 'next' ? 'Next month' : 'This month'} · ${monthLabel(r.m)}</td></tr>`; }
-    return h + `<tr class="${now ? 'now' : ''}${r.grp !== 'this' ? ' other' : ''}" data-key="r:${r.m}:${r.w}"><td>W${r.w}<span class="r">${weekRange(r.m, r.w)}</span></td>` + cols.map(s => {
+    /* A week that is over and shows nothing takes one thin line, so the weeks that matter stand higher. */
+    const gone = r.m + r.w < NOW.ym + NOW.w && !pool.some(t => t.month === r.m && t.week === r.w) && !assetsIn(r.m, r.w);
+    return h + `<tr class="${now ? 'now' : ''}${r.grp !== 'this' ? ' other' : ''}${gone ? ' gone' : ''}" data-key="r:${r.m}:${r.w}"><td>W${r.w}<span class="r">${weekRange(r.m, r.w)}</span></td>` + cols.map(s => {
       if (s.id === 'asset') return `<td class="as"><div class="dsum"></div><div class="stack">${assetsIn(r.m, r.w)}</div></td>`;
       const l = pool.filter(t => t.month === r.m && t.week === r.w && t.stage === s.id).sort(cardSort), d = SR.selfDays(l);
       return `<td class="drop" data-m="${r.m}" data-w="${r.w}" data-s="${s.id}">${addHtml(r.m, r.w, s.id)}<div class="dsum">${d ? `<b>${d}</b> day(s)` : ''}</div><div class="stack">${cardsHtml(l)}</div></td>`;
@@ -584,14 +588,15 @@ function refreshPop() {
 const LIGHT = ['pre', 'shoot', 'asset', 'edit', 'design', 'post'];
 function light(el) {
   const at = LIGHT.indexOf(el.dataset.k);
-  document.querySelectorAll('#viewRoot [data-c]').forEach(e => { const on = e.dataset.c === el.dataset.c; if (on) e.style.setProperty('--i', Math.abs(LIGHT.indexOf(e.dataset.k) - at)); e.classList.toggle('kin', on); });
+  document.querySelectorAll(':is(#viewRoot,#dash) [data-c]').forEach(e => { const on = e.dataset.c === el.dataset.c; if (on) e.style.setProperty('--i', Math.abs(LIGHT.indexOf(e.dataset.k) - at)); e.classList.toggle('kin', on); });
 }
-const root = $('#viewRoot'), bar = document.querySelector('.bar'), mouse = e => e.pointerType !== 'touch';
-root.addEventListener('pointerover', e => {
+/* The dashboard shows the same tasks as the schedule, so both listen to the same things. */
+const root = $('#viewRoot'), both = (name, f) => [root, $('#dash')].forEach(r => r.addEventListener(name, f)), bar = document.querySelector('.bar'), mouse = e => e.pointerType !== 'touch';
+both('pointerover', e => {
   const el = e.target.closest('[data-id]:not([data-line])'); if (!el || !mouse(e) || dragging || quiet || menuFor || el.contains(e.relatedTarget)) return;
   clearTimeout(tHide); clearTimeout(tShow); light(el); tShow = setTimeout(() => showPop(el), 150);
 });
-root.addEventListener('pointerout', e => { const el = e.target.closest('[data-id]'); if (!el || !mouse(e) || el.contains(e.relatedTarget)) return; clearTimeout(tShow); clearTimeout(tHide); tHide = setTimeout(hidePop, 350); });
+both('pointerout', e => { const el = e.target.closest('[data-id]'); if (!el || !mouse(e) || el.contains(e.relatedTarget)) return; clearTimeout(tShow); clearTimeout(tHide); tHide = setTimeout(hidePop, 350); });
 pop.addEventListener('pointerenter', () => clearTimeout(tHide));
 pop.addEventListener('pointerleave', () => { clearTimeout(tHide); tHide = setTimeout(hidePop, 350); });
 addEventListener('scroll', () => { if (popFrom || document.querySelector('.kin')) hidePop(true); }, { passive: true, capture: true });
@@ -615,14 +620,14 @@ function onTick(e) {
   }
   const t = state.tasks[i.closest('[data-id]').dataset.id]; if (t) setTick([t], i.dataset.tick, i.checked);
 }
-root.addEventListener('change', onTick); pop.addEventListener('change', onTick);
+both('change', onTick); pop.addEventListener('change', onTick);
 const openCard = (id, from) => { hidePop(true); const d = from ? from.dataset : {}; if (d.line) Template.open(d.line, from, d.k); else openTask(id, { from }); };
-root.addEventListener('click', e => {
+both('click', e => {
   if (e.target.closest('.tick')) return;
   const add = e.target.closest('.addc'); if (add) { const d = add.dataset, p = d.addD ? { day: d.addD } : { week: Number(d.addW), stage: d.addS, month: d.addM }; openTask(null, { preset: p, from: add }); return; }
   const el = e.target.closest('[data-id]'); if (el) openCard(el.dataset.id, el);
 });
-root.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-id]')) { e.preventDefault(); e.stopPropagation(); openCard(e.target.dataset.id, e.target); } });
+both('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-id]')) { e.preventDefault(); e.stopPropagation(); openCard(e.target.dataset.id, e.target); } });
 pop.addEventListener('click', e => { if (e.target.closest('.tick')) return; const r = e.target.closest('[data-open]'); if (r) openCard(r.dataset.open, popFrom); });
 
 /* ================= right-click ================= */
@@ -634,7 +639,7 @@ function cardMenu(el, x, y) {
   const copy = n > 1 ? [{ v: 'all', l: `Duplicate all ${n} stages` }, { v: 'one', l: `Duplicate only ${stageOf(t.stage).short}` }] : [{ v: 'all', l: 'Duplicate' }];
   openMenu(el, [...(Notion.has(t.cid) ? [{ v: 'notion', l: 'Open in Notion' }] : []), ...copy, { v: 'del', l: 'Delete…', cls: 'del' }, ...Calendar.weekItems(el.closest('[data-mon]'))], { at: { x, y }, pick: v => v.startsWith('wk-') ? Calendar.pickWeek(v, el.closest('[data-mon]'), { x, y }) : v === 'notion' ? Notion.go(t.cid) : v === 'del' ? deleteTask(id, el.dataset.k === 'asset') : duplicateTask(id, v === 'one', el) });
 }
-[root, pop].forEach(n => n.addEventListener('contextmenu', e => {
+[root, $('#dash'), pop].forEach(n => n.addEventListener('contextmenu', e => {
   const el = e.target.closest('[data-id]'); if (!el || !canWrite) return; e.preventDefault();
   if (dragging || e.pointerType === 'touch') return;
   const b = el.getBoundingClientRect(); cardMenu(el, e.clientX || b.left + 20, e.clientY || b.top + 20);

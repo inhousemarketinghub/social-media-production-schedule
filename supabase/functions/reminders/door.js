@@ -31,7 +31,7 @@ export function makeDoor({ env, fetch, sleep = ms => new Promise(r => setTimeout
   async function deliver(phones, note, open, missed = () => ({})) {
     const k = await keys(), out = { sent: 0, gone: 0, failed: 0 };
     await Promise.all(phones.map(async p => {
-      const r = await send(p, { ...note, open: SITE + open }, { keys: k, subject: SITE, fetch, now, sleep }); out[r.ok ? 'sent' : r.gone ? 'gone' : 'failed']++;
+      const r = await send(p, { ...note, open: SITE + (note.open || open) }, { keys: k, subject: SITE, fetch, now, sleep }); out[r.ok ? 'sent' : r.gone ? 'gone' : 'failed']++;
       if (r.gone) await ask('DELETE', PHONES, { id: eq(p.id) }); else await ask('PATCH', PHONES, { id: eq(p.id) }, r.ok ? { last_ok_at: new Date(now()).toISOString(), last_error: null } : { last_error: r.error, ...missed(p) }, 'return=minimal');
     }));
     return out;

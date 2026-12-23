@@ -2,7 +2,8 @@
    Every thing is said once, under the first of these that fits: risk (about to go wrong), today, late, week (has no day yet). */
 import * as sr from './schedule-rules.js';
 import * as cr from './calendar-rules.js';
-const SR = globalThis.ScheduleRules || sr.default, CR = globalThis.CalendarRules || cr.default;
+import * as dr from './dash-rules.js';
+const SR = globalThis.ScheduleRules || sr.default, CR = globalThis.CalendarRules || cr.default, DR = globalThis.DashRules || dr.default;
 
 const LINES = 4, PLANNING = 'Planning', GAP = '\u2002';
 /* The day in Kuala Lumpur, which is always eight hours ahead. */
@@ -12,7 +13,7 @@ const weekday = ds => new Date(ds + 'T00:00:00Z').getUTCDay(), cut = (s, n) => {
 /* ---------- one line, one kind of thing ----------
    A lock screen is read in a second: a sign, a short word, the names. A line never wraps, so the words stand below each other.
    ROOM: how much an iPhone shows in one line, in px of its 15 px type. */
-const ROOM = 290, SIGN = { risk: '⚠️', chase: '📞', post: '📤', shoot: '🎬', edit: '✂️', design: '🎨', pre: '📝', assets: '📦', late: '🔴', week: '🗓️' };
+const ROOM = 290, SIGN = { risk: '⚠️', chase: '📞', post: '📤', shoot: '🎬', edit: '✂️', design: '🎨', pre: '📝', assets: '📦', late: '🔴', plan: '💡', week: '🗓️' };
 const wide = s => [...String(s)].reduce((n, c) => n + (/[\u2E80-\u9FFF\u3000-\u303F\uFF00-\uFFEF]/.test(c) ? 15 : /\p{Extended_Pictographic}/u.test(c) ? 20 : c === '\uFE0F' ? 0 : /[A-Z0-9%&@—…]/.test(c) ? 9.8 : /[ilj.,:;'’|!() ]/.test(c) ? 4.4 : 8.2), 0);
 /* Too long: what stands in brackets at the end goes first. */
 function fit(s, room) { if (wide(s) <= room) return s; const short = s.replace(/\s*\([^)]*\)$/, ''); if (short && short !== s) return fit(short, room); const l = [...s]; while (l.length > 1 && wide(l.join('')) > room - 10) l.pop(); return l.join('').trimEnd() + '…'; }
@@ -27,14 +28,16 @@ function list(names, room, and, more) {
 
 const WORDS = {
   en: {
-    stage: { pre: 'Plan', shoot: 'Shoot', edit: 'Edit', design: 'Design', post: 'Post' }, assets: 'Assets', risk: 'Risk', chase: 'Chase', late: 'Late', week: 'Week', and: ', ', more: ' and more',
+    stage: { pre: 'Plan', shoot: 'Shoot', edit: 'Edit', design: 'Design', post: 'Post' }, assets: 'Assets', risk: 'Risk', chase: 'Chase', late: 'Late', plan: 'Plan', week: 'Week', and: ', ', more: ' and more',
     title: { today: n => `${n} today`, risk: n => `${n} at risk`, late: n => `${n} late`, week: n => `${n} this week` }, when: (d, today) => d === today ? 'today' : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][weekday(d)],
-    early: (when, open) => ` · no ${open}, posts ${when}`, brief: when => ` · Planning, shoots ${when}`, due: (stage, when) => ` · ${stage} due ${when}`, feedback: kind => `New feedback: ${kind}`, works: 'Reminders work', nothing: 'There is nothing to remind you of today.',
+    early: (when, open) => ` · no ${open}, posts ${when}`, brief: when => ` · Planning, shoots ${when}`, due: (stage, when) => ` · ${stage} due ${when}`, feedback: kind => `New feedback: ${kind}`, 
+    month: ym => new Date(ym + '-15T00:00:00Z').toLocaleString('en', { month: 'long', timeZone: 'UTC' }), content: m => `${m} content`, only: (m, l) => `${m}, ${l}`, time: m => `Time to plan ${m}`, works: 'Reminders work', nothing: 'There is nothing to remind you of today.',
   },
   zh: {
-    stage: { pre: '前期', shoot: '拍摄', edit: '剪辑', design: '设计', post: '发布' }, assets: '素材', risk: '注意', chase: '催交', late: '迟了', week: '这周', and: '、', more: ' 等',
+    stage: { pre: '前期', shoot: '拍摄', edit: '剪辑', design: '设计', post: '发布' }, assets: '素材', risk: '注意', chase: '催交', late: '迟了', plan: '计划', week: '这周', and: '、', more: ' 等',
     title: { today: n => `今天 ${n} 件`, risk: n => `注意 ${n} 件`, late: n => `迟了 ${n} 件`, week: n => `这周 ${n} 件` }, when: (d, today) => d === today ? '今天' : d === SR.addDays(today, 1) ? '明天' : '后天',
-    early: (when, open) => ` ${when}发，${open}没好`, brief: when => ` ${when}拍，还在 Planning`, due: (stage, when) => ` · ${stage}${when}交`, feedback: kind => `新反馈：${kind}`, works: '提醒开好了', nothing: '今天没有要提醒的事。',
+    early: (when, open) => ` ${when}发，${open}没好`, brief: when => ` ${when}拍，还在 Planning`, due: (stage, when) => ` · ${stage}${when}交`, feedback: kind => `新反馈：${kind}`, 
+    month: ym => `${Number(ym.slice(5))} 月`, content: m => `${m}的内容`, only: (m, l) => `${m}，${l}`, time: m => `该计划 ${m}了`, works: '提醒开好了', nothing: '今天没有要提醒的事。',
   },
 };
 
@@ -44,7 +47,7 @@ export function morning({ tasks, today, people, settings, status, lang = 'en' })
   const name = t => SR.shortTitle(t.title) || t.item, names = l => l.map(name), who = t => t.owner === 'outsource' ? t.people.filter(k => k !== me).map(k => SR.personName(people, k)).filter(Boolean).join(w.and) : '';
   const open = tasks.filter(t => !SR.stageDone(t)), left = new Set(open), by = (a, b) => SR.STAGE_ORDER.indexOf(a.stage) - SR.STAGE_ORDER.indexOf(b.stage) || CR.until(a).localeCompare(CR.until(b)) || name(a).localeCompare(name(b));
   /* rows: what one kind says, count: how many things that are. */
-  const out = { risk: [], today: [], late: [], week: [] }, count = { risk: 0, today: 0, late: 0, week: 0 };
+  const out = { risk: [], today: [], late: [], plan: [], week: [] }, count = { risk: 0, today: 0, late: 0, week: 0 };
   /* person: who does it, said only when that costs no letter of what it is about. */
   const say = (kind, sign, word, l, tail = '', person = '') => {
     const head = `${SIGN[sign]} ${word}${GAP}`, short = tail && l.length === 1 ? l.map(tiny) : l, room = ROOM - wide(head) - wide(tail), who = person && ` (${person})`;
@@ -52,6 +55,8 @@ export function morning({ tasks, today, people, settings, status, lang = 'en' })
   };
   /* Takes what fits out of the list, so nothing is said twice. Shoots of one day are one thing. */
   const take = (kind, fits, order = by) => { const l = open.filter(t => left.has(t) && fits(t)).sort(order), boxes = new Map(); l.forEach(t => { left.delete(t); const k = (t.stage === 'shoot' && SR.dayKey(t)) || t.id; boxes.set(k, [...(boxes.get(k) || []), t]); }); count[kind] += boxes.size; return [...boxes.values()]; };
+  /* The next month wants to be planned: said on a Monday, so twice at most, until every project is ticked. Its cards say the same, so they are not said again. */
+  const next = day === 1 && DR.planning(today), todo = next ? DR.toPlan({ tasks, settings, today }) || [] : [], month = next ? w.month(next.month) : ''; if (todo.length) DR.planCards(tasks, today, todo).forEach(t => left.delete(t));
   const before = t => t.stage === 'post' ? open.filter(x => x.cid === t.cid && x.stage !== 'post').sort(by) : [];
   take('risk', t => t.stage === 'post' && t.date >= today && t.date <= soon && before(t).length > 0, (a, b) => a.date.localeCompare(b.date) || by(a, b)).forEach(([t]) => say('risk', 'risk', w.risk, [name(t)], w.early(w.when(t.date, today), w.stage[before(t)[0].stage])));
   take('risk', t => t.stage === 'shoot' && t.workDate >= today && t.workDate <= soon && status[t.cid] === PLANNING).forEach(b => say('risk', 'risk', w.risk, names(b), w.brief(w.when(b[0].workDate, today))));
@@ -67,10 +72,12 @@ export function morning({ tasks, today, people, settings, status, lang = 'en' })
     if (l.length + old.length) say('late', 'late', w.late, [...l.flatMap(names), ...old.flatMap(shot)], l.length + old.length > 1 ? '' : ` · ${l.length ? w.stage[l[0][0].stage] : w.assets}`);
     const k = SR.weekOf(today), rest = again ? take('week', t => !CR.dayOf(t) && t.month === k.ym && t.week === k.w) : []; if (rest.length) say('week', 'week', w.week, rest.flatMap(names));
   }
-  /* Every kind gets a line before one kind takes them all. */
-  const all = [out.risk, out.today, out.late, out.week].map(l => l.map(text => ({ text }))), show = new Set(all.flatMap(l => l.slice(0, 1))); all.flat().forEach(x => { if (show.size < LINES) show.add(x); });
-  const title = ['today', 'risk', 'late', 'week'].filter(x => count[x]).map(x => w.title[x](count[x])).join(' · ');
-  return title ? { title, body: all.flat().filter(x => show.has(x)).map(x => x.text).join('\n') } : null;
+  if (todo.length) { const head = `${SIGN.plan} ${w.plan}${GAP}`; out.plan.push(head + fit(todo.length === settings.brands.length ? w.content(month) : w.only(month, settings.brands.filter(b => todo.includes(b.id)).map(b => b.name).join(w.and)), ROOM - wide(head))); }
+  /* Every kind gets a line before one kind takes them all. With all five there, what only has a week can wait. */
+  const all = [out.risk, out.today, out.late, out.plan, out.week].map(l => l.map(text => ({ text }))), show = new Set(all.flatMap(l => l.slice(0, 1)).slice(0, LINES)); all.flat().forEach(x => { if (show.size < LINES) show.add(x); });
+  /* open: where a tap leads when it is not the list of today. */
+  const work = ['today', 'risk', 'late', 'week'].filter(x => count[x]).map(x => w.title[x](count[x])).join(' · '), title = work || (todo.length ? w.time(month) : '');
+  return title ? { title, body: all.flat().filter(x => show.has(x)).map(x => x.text).join('\n'), ...(work ? {} : { open: '?open=plan' }) } : null;
 }
 
 export const feedbackNote = (f, lang = 'en') => ({ title: WORDS[lang].feedback(f.kind === 'bug' ? 'Bug' : 'Idea'), body: cut(String(f.message).replace(/\s+/g, ' ').trim(), 160) });

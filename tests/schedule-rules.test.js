@@ -444,3 +444,8 @@ test('one part that cannot be read is an error, not a short list', async () => {
   await assert.rejects(R.readAll(async () => ({ data: [], count: 5, error: null })), /broke off/);
   assert.deepEqual(await R.readAll(async l => ({ data: l ? [] : [{ k: 'x' }], count: null, error: null }), 'k'), [{ k: 'x' }], 'without a total it asks until nothing comes');
 });
+
+test('settings: which projects are planned, kept only when it is what it should be', () => {
+  const get = planned => R.withDefaults({ planned }).planned; assert.deepEqual(get({ '2027-01': ['dc', '2990', 'dc'] }), { '2027-01': ['dc', '2990'] }); assert.deepEqual(get({ '2027-01': ['dc', 5, null], x: ['dc'], '2027-02': 'dc' }), { '2027-01': ['dc'] });
+  for (const v of [undefined, null, 'x', [], 5]) assert.equal('planned' in R.withDefaults({ planned: v }), false, String(v)); assert.equal('planned' in R.withDefaults(null), false);
+});

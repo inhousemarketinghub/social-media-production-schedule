@@ -387,6 +387,9 @@
     delete s.specialist; delete s.team;
     s.specialistId = String(s.specialistId || '');
     s.assetLead = [0, 1, 2].includes(s.assetLead) ? s.assetLead : 1;
+    /* Which projects have a month planned, from the dashboard: { '2027-01': ['dc'] }. */
+    const planned = s.planned && typeof s.planned === 'object' ? Object.entries(s.planned).filter(([m, l]) => /^\d{4}-\d\d$/.test(m) && Array.isArray(l)) : [];
+    if (planned.length) s.planned = Object.fromEntries(planned.map(([m, l]) => [m, [...new Set(l.filter(b => typeof b === 'string'))]])); else delete s.planned;
     s.brands = (s.brands || []).map(b => (!('notion' in b) && DEFAULT_NOTION[b.id]) ? { ...b, notion: DEFAULT_NOTION[b.id] } : b);
     return s;
   }
