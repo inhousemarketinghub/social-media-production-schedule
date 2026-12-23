@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 手机每天早上 8:00 收到一条通知，说今天要做什么、什么过期了、什么快来不及；点开就是今天的清单。
+**Goal:** 手机每天早上（default 8:00，各人自己选）收到一条通知，说今天要做什么、什么过期了、什么快来不及；点开就是今天的清单。
 
 **Architecture:** 说什么是纯函数 `supabase/functions/reminders/rules.js`，跟网页用同一份排程规则。云端函数 `reminders` 负责看是谁在问、记住哪些手机开了、加密和发送（`push.js`，只用内置的 WebCrypto）。网页多一个 `js/reminders.js`（开关、步骤、验证码登录），手机上多一个 `sw.js` 显示通知。
 
@@ -74,13 +74,13 @@
 ### Task 5: 收尾
 
 - [x] spec 5.5 改成实际做的样子；上线清单并进第 3 份的那一张。
-- [x] 新的审阅者看过，找到的都修了：通知格式、8:10 补发和 `said_on`、Remove 之后不会自己开回来、登出一定静音。
+- [x] 新的审阅者看过，找到的都修了：通知格式、没送到会补发和 `said_on`、Remove 之后不会自己开回来、登出一定静音。
 - [ ] 重新做本地预览给用户试。
 
 ---
 
 ## 上线那天才做
 
-已经并进 `2026-12-22-notion-sync.md` 最后的清单（第 2 步和 E 部分）。**这三件事只有那天测得到：** 验证码真的登录一次、真的 iPhone 收到通知、第二天 8:00 准时来。
+已经并进 `2026-12-22-notion-sync.md` 最后的清单（第 2 步和 E 部分）。**这三件事只有那天测得到：** 验证码真的登录一次、真的 iPhone 收到通知、早上准时来。
 
 **关掉：** `select cron.unschedule('reminders');`

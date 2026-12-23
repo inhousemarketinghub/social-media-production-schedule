@@ -1,4 +1,5 @@
-/* How each person wants to see the schedule: what gives a card its colour, which colours, which stage icons, and the calendar.
+/* How each person wants to see the schedule: what gives a card its colour, which colours, which stage icons, the calendar,
+   and when the phone reminds.
    Pure functions, so Node can test them. In the page this is window.LookRules (LR). */
 (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(); else root.LookRules = make(); })(globalThis, function () {
   /* No colour at all: the clear white glass of the Assets boxes. */
@@ -8,8 +9,10 @@
     by: 'type', type: { reels: '#70D4E5', post: '#F692BE', general: GLASS },
     stage: { pre: '#F7D368', shoot: '#F39E84', edit: '#B2D26C', design: '#BCA8E6', post: '#76D0BC' },
     icon: { pre: 'list', shoot: 'camera', edit: 'scissors', design: 'picture', post: 'upload', asset: 'folder' },
-    weeks: 0, cover: false,
+    weeks: 0, cover: false, remind: '08:00',
   };
+  /* The message says what is planned for today, so it can only come in the morning: every half hour from 6:00 to 12:00. */
+  const TIMES = Array.from({ length: 13 }, (_, i) => `${String(6 + (i >> 1)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`), clock = t => t.replace(/^0/, '');
   /* The colours the cards were designed with keep the ink that was picked by eye. */
   const INK = { '#70D4E5': [8, 112, 138], '#F692BE': [186, 40, 106], '#84DA8E': [26, 124, 58], '#F7D368': [138, 102, 0], '#F39E84': [166, 62, 34], '#B2D26C': [82, 110, 16], '#BCA8E6': [98, 70, 146], '#76D0BC': [18, 108, 88] };
   const SWATCHES = [GLASS, '#70D4E5', '#8DB8F7', '#A9A4F5', '#CFA1EE', '#F692BE', '#F58E8E', '#F7B07A', '#F7D368', '#C6DC72', '#84DA8E', '#76D0BC', '#B9C3C7', '#2F4B8F', '#2D6A4F', '#8C2F4B'];
@@ -47,9 +50,9 @@
     const o = raw && typeof raw === 'object' ? raw : {}, n = Math.round(Number(o.weeks));
     return {
       by: o.by === 'stage' ? 'stage' : 'type', type: each(DEFAULT.type, o.type, color), stage: each(DEFAULT.stage, o.stage, color),
-      icon: each(DEFAULT.icon, o.icon, (v, d) => isPicture(v) || (typeof v === 'string' && Object.hasOwn(icons || {}, v)) ? v : d), weeks: n >= 1 && n <= MAX_WEEKS ? n : 0, cover: o.cover === true,
+      icon: each(DEFAULT.icon, o.icon, (v, d) => isPicture(v) || (typeof v === 'string' && Object.hasOwn(icons || {}, v)) ? v : d), weeks: n >= 1 && n <= MAX_WEEKS ? n : 0, cover: o.cover === true, remind: TIMES.includes(o.remind) ? o.remind : DEFAULT.remind,
     };
   }
 
-  return { GLASS, MAX_WEEKS, MAX_ICON, STAGES, ICONS_FOR, DEFAULT, SWATCHES, hex, rgb, toHsl, fromHsl, contrast, paint, isPicture, withDefaults };
+  return { GLASS, MAX_WEEKS, MAX_ICON, STAGES, ICONS_FOR, DEFAULT, SWATCHES, TIMES, clock, hex, rgb, toHsl, fromHsl, contrast, paint, isPicture, withDefaults };
 });

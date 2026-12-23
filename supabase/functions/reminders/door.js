@@ -1,13 +1,16 @@
 /* The phone reminders. A signed-in person switches their own phones on and off, tries one, and gets a code to sign in with on the phone.
-   The timer sends the message of the day at 8:00, and new feedback goes to the admin. Supabase does not check anything for us (verify_jwt is off). */
+   The timer sends the message of the day at the time each person chose, and new feedback goes to the admin. Supabase does not check anything for us (verify_jwt is off). */
 import { makeRest, databaseKey, doorway, tokenOf } from './rest.js';
 import { newKeys, isPhone, send } from './push.js';
-import { morning, feedbackNote, quietNote, todayIn } from './rules.js';
+import { morning, feedbackNote, quietNote, todayIn, timeIn } from './rules.js';
 import * as sr from './schedule-rules.js';
 const SR = globalThis.ScheduleRules || sr.default;
 
 const SITE = 'https://inhousemarketinghub.github.io/social-media-production-schedule/', LANG = 'zh';
 const isId = v => typeof v === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v), eq = v => 'eq.' + v, REFUSED = [403, { ok: false, error: 'Not allowed' }];
+
+/* "09:30" -> 570. Anything else is 8:00. */
+const minutes = t => { const [, h, m] = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(t)) || [0, 8, 0]; return h * 60 + Number(m); };
 
 export function makeDoor({ env, fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now }) {
   const url = env.SUPABASE_URL, { ask, all, mine, rpc, who } = makeRest({ url, key: databaseKey(env), fetch }), PHONES = 'sm_push_phones';
@@ -56,10 +59,13 @@ export function makeDoor({ env, fetch, sleep = ms => new Promise(r => setTimeout
     },
   };
   const TIMER = {
-    /* The timer comes twice. A phone is marked before it gets the message, so nobody gets it twice, and unmarked when it could not be reached. */
+    /* The timer comes every ten minutes of the morning. A phone hears it at the time its owner chose, and is tried again for half an hour.
+       It is marked before it gets the message, so nobody gets it twice, and unmarked when it could not be reached. */
     async daily() {
-      const note = await ofToday(); if (!note) return { quiet: true }; const today = todayIn(now()), mark = p => ask('PATCH', PHONES, { id: eq(p.id), said_on: 'lt.' + today }, { said_on: today }, 'return=representation');
-      const due = await Promise.all((await phonesFor()).map(async p => (await mark(p)).length ? p : null)); return deliver(due.filter(Boolean), note, '?open=today', p => ({ said_on: p.said_on }));
+      const today = todayIn(now()), at = minutes(timeIn(now())), [phones, own] = await Promise.all([phonesFor(), ask('GET', 'sm_user_settings', { select: 'email,remind:value->>remind' })]), time = new Map(own.map(o => [o.email, o.remind]));
+      const late = p => at - minutes(time.get(p.email)), ready = phones.filter(p => late(p) >= 0 && late(p) <= 30 && !(p.said_on >= today)), note = ready.length ? await ofToday() : null; if (!note) return { quiet: true };
+      const mark = p => ask('PATCH', PHONES, { id: eq(p.id), said_on: 'lt.' + today }, { said_on: today }, 'return=representation');
+      const due = await Promise.all(ready.map(async p => (await mark(p)).length ? p : null)); return deliver(due.filter(Boolean), note, '?open=today', p => ({ said_on: p.said_on }));
     },
     async feedback(b) { if (!isId(b.id)) return null; const [f] = await ask('GET', 'sm_feedback', { select: 'kind,message', id: eq(b.id) }); return f ? deliver(await phonesFor(['admin']), feedbackNote(f, LANG), '?open=feedback') : { quiet: true }; },
   };

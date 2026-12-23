@@ -1,5 +1,5 @@
 /* Phone reminders: the sheet behind "Phone reminders" in the account menu, the switch on a phone, and signing in there with a code.
-   A phone that is switched on gets one message at 8:00 on the days there is something to say; what it says is worked out in the cloud
+   A phone that is switched on gets one message in the morning, at the time its owner chose in Settings, on the days there is something to say; what it says is worked out in the cloud
    (supabase/functions/reminders). Loaded after js/app.js. */
 window.Reminders = (function () {
   const body = $('#remBody'), ua = navigator.userAgent;
@@ -30,7 +30,8 @@ window.Reminders = (function () {
 
   /* ---------- the sheet ---------- */
   const step = (n, title, more = '') => `<li><i>${n}</i><div><b>${title}</b>${more}</div></li>`, small = s => `<p>${s}</p>`;
-  const about = '<p class="gf first">At 8:00 your phone says what is planned for today, what is late and what may go wrong. On days with nothing to say it stays quiet.</p>';
+  const time = () => LookRules.clock(Look.get().remind);
+  const about = () => `<p class="gf first">At ${time()} your phone says what is planned for today, what is late and what may go wrong. On days with nothing to say it stays quiet. You can change the time in Settings.</p>`;
   const SHARE = '<svg viewBox="0 0 16 16" class="ln" aria-hidden="true"><path d="M8 1.8v8M5.2 4.4 8 1.6l2.8 2.8M4.6 7H3.2v7.2h9.6V7h-1.4"/></svg>';
   const addSteps = from => [step(from, `Tap Share ${SHARE}, then Add to Home Screen`), step(from + 1, 'Open Schedule from the Home Screen')];
   function computer() {
@@ -39,16 +40,16 @@ window.Reminders = (function () {
     const list = iphone
       ? [step(1, 'Scan this with the camera and open it in Safari', '<img class="rqr" src="qr.svg" alt="QR code of this page">'), ...addSteps(2), step(4, 'Sign in there with your email and a code', codeBox), step(5, 'Tap Turn on reminders, then Allow')]
       : [step(1, 'Scan this with the camera and open it in Chrome', '<img class="rqr" src="qr.svg" alt="QR code of this page">'), step(2, 'Sign in with Google'), step(3, 'Tap Turn on reminders, then Allow', small('It is behind the round button at the top right, under Phone reminders.'))];
-    return `${about}<span class="seg full" role="group" aria-label="Kind of phone"><i class="thumb" data-live></i>${[['iphone', 'iPhone'], ['android', 'Android']].map(([v, l]) => `<button type="button" data-r="kind" data-v="${v}" class="${show === v ? 'on' : ''}" aria-pressed="${show === v}">${l}</button>`).join('')}</span><ol class="rsteps">${list.join('')}</ol>`;
+    return `${about()}<span class="seg full" role="group" aria-label="Kind of phone"><i class="thumb" data-live></i>${[['iphone', 'iPhone'], ['android', 'Android']].map(([v, l]) => `<button type="button" data-r="kind" data-v="${v}" class="${show === v ? 'on' : ''}" aria-pressed="${show === v}">${l}</button>`).join('')}</span><ol class="rsteps">${list.join('')}</ol>`;
   }
   const VIEW = {
     computer,
-    add: () => `${about}<h4 class="gh">On an iPhone this needs the Home Screen</h4><ol class="rsteps">${addSteps(1).join('')}${step(3, 'Sign in there with a code', small('Your computer shows it: the round button at the top right, then Phone reminders.'))}${step(4, 'Tap Turn on reminders, then Allow')}</ol>`,
-    none: () => `${about}<p class="gf">This browser cannot show reminders. Open Schedule in Chrome.</p>`,
-    blocked: () => `${about}<div class="grp"><div class="gr"><span class="gl">Reminder at 8:00</span><div class="gv">Not allowed</div></div></div><p class="gf">${device.kind === 'iphone' ? 'Open Settings on the iPhone, then Notifications, Schedule, and switch on Allow Notifications.' : 'Tap the sign in front of the address, then Permissions, and allow Notifications.'} Then come back here.</p>`,
+    add: () => `${about()}<h4 class="gh">On an iPhone this needs the Home Screen</h4><ol class="rsteps">${addSteps(1).join('')}${step(3, 'Sign in there with a code', small('Your computer shows it: the round button at the top right, then Phone reminders.'))}${step(4, 'Tap Turn on reminders, then Allow')}</ol>`,
+    none: () => `${about()}<p class="gf">This browser cannot show reminders. Open Schedule in Chrome.</p>`,
+    blocked: () => `${about()}<div class="grp"><div class="gr"><span class="gl">Reminder at ${time()}</span><div class="gv">Not allowed</div></div></div><p class="gf">${device.kind === 'iphone' ? 'Open Settings on the iPhone, then Notifications, Schedule, and switch on Allow Notifications.' : 'Tap the sign in front of the address, then Permissions, and allow Notifications.'} Then come back here.</p>`,
     switch: () => here
-      ? `${about}<div class="grp"><label class="gr"><span class="gl">Reminder at 8:00</span><span class="gv"><span class="sw"><input type="checkbox" checked data-r="off"><i></i></span></span></label><button class="gr act" data-r="test"${busy === 'test' ? ' disabled' : ''}>${busy === 'test' ? 'Sending…' : 'Send one now'}</button></div>`
-      : `${about}<button class="btn ink wide" data-r="on"${busy === 'on' ? ' disabled' : ''}>${busy === 'on' ? 'Turning on…' : 'Turn on reminders'}</button><p class="gf">The phone asks once. Tap Allow.</p>`,
+      ? `${about()}<div class="grp"><label class="gr"><span class="gl">Reminder at ${time()}</span><span class="gv"><span class="sw"><input type="checkbox" checked data-r="off"><i></i></span></span></label><button class="gr act" data-r="test"${busy === 'test' ? ' disabled' : ''}>${busy === 'test' ? 'Sending…' : 'Send one now'}</button></div>`
+      : `${about()}<button class="btn ink wide" data-r="on"${busy === 'on' ? ' disabled' : ''}>${busy === 'on' ? 'Turning on…' : 'Turn on reminders'}</button><p class="gf">The phone asks once. Tap Allow.</p>`,
   };
   const list = () => phones.length ? `<h4 class="gh">Your phones</h4><div class="grp">${phones.map(p => `<div class="gr"><span class="gl">${esc(p.label)}${p.id === here ? ' (this one)' : ''}</span><div class="gv"><span class="rsince">Since ${SR.dayLong(p.since)}</span><button class="link" data-r="drop" data-id="${esc(p.id)}">Remove</button></div></div>`).join('')}</div>` : '';
   function draw() { const p = place(); Motion.morph(body, VIEW[p]() + (problem ? `<p class="gf rbad" role="alert">${esc(problem)}</p>` : '') + (said ? `<p class="gf" role="status">${esc(said)}</p>` : '') + (p === 'computer' ? list() : '')); requestAnimationFrame(() => Motion.thumbs(body)); }
@@ -59,7 +60,7 @@ window.Reminders = (function () {
     code: () => doing('code', async () => { code = (await cloud.code()).replace(/^(\d{3})(\d{3})$/, '$1 $2'); }),
     on: () => doing('on', async () => {
       if (await device.ask() !== 'granted') throw new Error('The phone did not allow it. Try again and tap Allow.');
-      const row = await cloud.save(await device.start(await cloud.key()), NAME[device.kind]); keep(row.id); phones = await cloud.phones(); said = 'You will hear from Schedule at 8:00.';
+      const row = await cloud.save(await device.start(await cloud.key()), NAME[device.kind]); keep(row.id); phones = await cloud.phones(); said = `You will hear from Schedule at ${time()}.`;
     }),
     off: () => doing('off', async () => { await leave(); phones = await cloud.phones().catch(() => phones); }),
     test: () => doing('test', async () => { await cloud.test(here); said = 'Sent. It arrives in a few seconds.'; }),
@@ -71,7 +72,7 @@ window.Reminders = (function () {
 
   /* ---------- a line above the schedule, on a phone that could have reminders and does not ---------- */
   const bar = $('#rBar'), LATER = 'sm-reminders-later';
-  function strip() { bar.hidden = !(cloud && place() === 'switch' && !here && !localStorage.getItem(LATER)); if (!bar.hidden && !bar.innerHTML) bar.innerHTML = '<p><b>Get a reminder at 8:00</b><small>What is planned for today, what is late and what may go wrong</small></p><button class="btn sm ink" data-r="open">Turn on</button><button class="round x" data-r="later" aria-label="Not now"></button>'; }
+  function strip() { bar.hidden = !(cloud && place() === 'switch' && !here && !localStorage.getItem(LATER)); if (!bar.hidden && !bar.innerHTML) bar.innerHTML = '<p><b>Get a reminder every morning</b><small>What is planned for today, what is late and what may go wrong</small></p><button class="btn sm ink" data-r="open">Turn on</button><button class="round x" data-r="later" aria-label="Not now"></button>'; }
   bar.addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (!b) return; if (b.dataset.r === 'open') open(b); else { localStorage.setItem(LATER, '1'); strip(); } });
 
   /* After signing in. A phone may renew its address by itself, so what it has now is saved again. One that is not on the list any more,

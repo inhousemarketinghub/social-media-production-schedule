@@ -7,8 +7,8 @@ test('nothing saved yet: Reels blue, Post pink, General clear glass, the whole m
   assert.deepEqual([D.by, D.type, D.weeks, D.cover], ['type', { reels: '#70D4E5', post: '#F692BE', general: 'glass' }, 0, false]);
 });
 test('what was chosen stays, and only that', () => {
-  const v = get({ by: 'stage', type: { reels: '#123abc' }, stage: { edit: 'glass' }, icon: { shoot: 'star' }, weeks: 3, cover: true, other: 1 });
-  assert.deepEqual(v, { by: 'stage', type: { ...D.type, reels: '#123ABC' }, stage: { ...D.stage, edit: 'glass' }, icon: { ...D.icon, shoot: 'star' }, weeks: 3, cover: true }); assert.deepEqual(get(v), v);
+  const v = get({ by: 'stage', type: { reels: '#123abc' }, stage: { edit: 'glass' }, icon: { shoot: 'star' }, weeks: 3, cover: true, remind: '09:30', other: 1 });
+  assert.deepEqual(v, { by: 'stage', type: { ...D.type, reels: '#123ABC' }, stage: { ...D.stage, edit: 'glass' }, icon: { ...D.icon, shoot: 'star' }, weeks: 3, cover: true, remind: '09:30' }); assert.deepEqual(get(v), v);
 });
 test('a value that makes no sense falls back to the default of that one thing', () => {
   const v = get({ by: 'brand', type: { reels: 'red; } body { display:none', post: 7 }, icon: { shoot: 'constructor', edit: 'toString', pre: null }, weeks: 99, cover: 'yes' }); assert.deepEqual(v, { ...D });
@@ -34,3 +34,7 @@ test('words on a card can be read in every colour: dark words on light ones, whi
   assert.deepEqual([LR.paint('#70D4E5').deep, LR.paint('#2F4B8F').deep, LR.paint('glass').glass], [false, true, true]);
 });
 test('the colours offered are all different, clear glass first', () => { assert.equal(LR.SWATCHES[0], 'glass'); assert.equal(new Set(LR.SWATCHES).size, LR.SWATCHES.length); LR.SWATCHES.slice(1).forEach(s => assert.equal(LR.hex(s), s)); });
+test('the time of the reminder: every half hour of the morning, 8:00 when it is anything else', () => {
+  assert.deepEqual([LR.TIMES[0], LR.TIMES.at(-1), LR.TIMES.length], ['06:00', '12:00', 13]); assert.equal(LR.DEFAULT.remind, '08:00'); assert.equal(LR.withDefaults({ remind: '09:30' }).remind, '09:30');
+  for (const v of ['9:30', '05:30', '12:30', '08:15', 8, null, {}]) assert.equal(LR.withDefaults({ remind: v }).remind, '08:00', String(v)); assert.deepEqual(['08:00', '11:30'].map(LR.clock), ['8:00', '11:30']);
+});

@@ -6,7 +6,7 @@ const SR = globalThis.ScheduleRules || sr.default, CR = globalThis.CalendarRules
 
 const LINES = 4, PLANNING = 'Planning', GAP = '\u2002';
 /* The day in Kuala Lumpur, which is always eight hours ahead. */
-export const todayIn = ms => new Date(ms + 8 * 3600e3).toISOString().slice(0, 10);
+export const todayIn = ms => new Date(ms + 8 * 3600e3).toISOString().slice(0, 10), timeIn = ms => new Date(ms + 8 * 3600e3).toISOString().slice(11, 16);
 const weekday = ds => new Date(ds + 'T00:00:00Z').getUTCDay(), cut = (s, n) => { const l = [...s]; return l.length > n ? l.slice(0, n - 1).join('') + '…' : s; };
 
 /* ---------- one line, one kind of thing ----------

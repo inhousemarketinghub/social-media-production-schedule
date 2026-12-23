@@ -7,9 +7,9 @@ do $$ begin
     perform vault.create_secret(replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), 'reminders_cron_key');
   end if;
 end $$;
--- Every day at 0:00 in London time without summer time, which is 8:00 in Kuala Lumpur, and only when a phone is switched on.
--- Again at 8:10, for phones that could not be reached at 8:00. Whoever has the message already does not get it twice.
-select cron.schedule('reminders', '0,10 0 * * *', $job$
+-- Every ten minutes from 6:00 to 12:50 in Kuala Lumpur (this clock is London without summer time), and only when a phone is switched on.
+-- Everyone chooses their own time in Settings, 8:00 when they did not. Whoever has the message already does not get it twice.
+select cron.schedule('reminders', '*/10 22,23,0-4 * * *', $job$
   select net.http_post(
     url := 'https://annzpzubmtrzmejgbqjk.supabase.co/functions/v1/reminders',
     body := '{"action":"daily"}'::jsonb,

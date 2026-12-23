@@ -81,6 +81,8 @@ window.Look = (function () {
       <h4 class="gh">Stage icons</h4><div class="grp"><div class="ict" role="group" aria-label="Stages">${LR.ICONS_FOR.map(k => `<button type="button" data-key="t:${k}" data-irow="${k}" class="${open === 'icon.' + k ? 'on' : ''}" aria-expanded="${open === 'icon.' + k}"><span>${icon(k)}</span><small>${SHORT[k]}</small></button>`).join('')}</div>${open.startsWith('icon.') ? icons(open.slice(5)) : ''}</div>
       <h4 class="gh">Calendar</h4><div class="grp">${row('Weeks to show', `<select id="lkWeeks">${WEEKS.map(([n, l]) => `<option value="${n}"${n === look.weeks ? ' selected' : ''}>${l}</option>`).join('')}</select>`, 'lkWeeks')}${row('Cover later weeks', `<span class="sw"><input type="checkbox" id="lkCover" ${look.cover ? 'checked' : ''}><i></i></span>`, 'lkCover')}</div>
       <p class="gf">Covered: silver dust lies over every week after this one. Click a week to see it, right-click it to cover it again.</p>
+      <h4 class="gh">Phone reminder</h4><div class="grp">${row('Time', `<select id="lkRemind">${LR.TIMES.map(t => `<option value="${t}"${t === look.remind ? ' selected' : ''}>${LR.clock(t)}</option>`).join('')}</select>`, 'lkRemind')}</div>
+      <p class="gf">For every phone where you turned the reminders on.</p>
       <p class="gf">Only you see these choices. They go with your account to your other devices.</p>`, true);
     Motion.thumbs($('#setMine'));
   }
@@ -108,7 +110,7 @@ window.Look = (function () {
       else if ('drop' in d) { try { put(g, k, LR.hex((await new EyeDropper().open()).sRGBHex)); } catch (x) { /* Escape */ } }
     });
     box.addEventListener('input', e => { if (!e.target.matches('[data-hex]')) return; const v = LR.hex(e.target.value); e.target.classList.toggle('need', !v && e.target.value.length > 3); if (v && e.target.value.replace('#', '').length === 6) put(...at(), v); });
-    box.addEventListener('change', e => { const t = e.target; if (t.id === 'lkWeeks') set({ ...look, weeks: Number(t.value) }); if (t.id === 'lkCover') set({ ...look, cover: t.checked }); if (t.matches('[data-hex]')) { const v = LR.hex(t.value); if (v) put(...at(), v); t.classList.remove('need'); t.value = look[at()[0]][at()[1]].replace(LR.GLASS, ''); } });
+    box.addEventListener('change', e => { const t = e.target; if (t.id === 'lkWeeks') set({ ...look, weeks: Number(t.value) }); if (t.id === 'lkRemind') set({ ...look, remind: t.value }); if (t.id === 'lkCover') set({ ...look, cover: t.checked }); if (t.matches('[data-hex]')) { const v = LR.hex(t.value); if (v) put(...at(), v); t.classList.remove('need'); t.value = look[at()[0]][at()[1]].replace(LR.GLASS, ''); } });
     box.addEventListener('pointerdown', e => { const p = e.target.closest('[data-pad]'); if (!p) return; e.preventDefault(); p.setPointerCapture(e.pointerId); pad(p, e); p.onpointermove = m => pad(p, m); p.onpointerup = p.onpointercancel = () => { p.onpointermove = null; }; });
     box.addEventListener('keydown', e => { const m = e.target.matches('[data-pad]') && { ArrowLeft: [-4, 0], ArrowRight: [4, 0], ArrowUp: [0, .03], ArrowDown: [0, -.03] }[e.key]; if (!m) return; e.preventDefault(); const v = look[at()[0]][at()[1]], h = LR.toHsl(v === LR.GLASS ? '#FFFFFF' : v); put(...at(), LR.fromHsl((h.h + m[0] + 360) % 360, 1, Math.max(.02, Math.min(.98, h.l + m[1])))); });
   }

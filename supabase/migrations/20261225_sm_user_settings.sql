@@ -9,6 +9,8 @@ create table if not exists public.sm_user_settings (
 alter table public.sm_user_settings enable row level security;
 revoke all on public.sm_user_settings from anon, authenticated;
 grant select, insert, update on public.sm_user_settings to authenticated;
+-- The reminders look up at what time each person wants theirs.
+grant select on public.sm_user_settings to service_role;
 
 drop policy if exists sm_user_settings_own on public.sm_user_settings;
 create policy sm_user_settings_own on public.sm_user_settings for all to authenticated
