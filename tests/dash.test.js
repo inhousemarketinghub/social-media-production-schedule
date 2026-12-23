@@ -70,3 +70,12 @@ test('the keyboard goes on where the work goes on', async () => {
   const p = page([T('A', 'post')], { settings: { planned: { '2027-01': ['dc', '2990'] } } }); p.press('edit'); assert.match(p.at.focus, /data-plan/, 'Change: the ticks that opened'); p.press('edit'); assert.match(p.at.focus, /data-o="edit"/, 'Done: the button that opens them again');
   const q = page([T('A', 'post')], { settings: { planned: { '2027-01': ['dc'] } } }); await q.plan('2990', true); assert.match(q.at.focus, /data-o="edit"/, 'the last tick folds the list away');
 });
+test('Safari: what is on the screen stays there, also at the very bottom where the browser has already pulled the page up', () => {
+  const on = {}, box = { offsetHeight: 400, top: 100, addEventListener() {}, getBoundingClientRect: () => ({ bottom: box.top + box.offsetHeight - ctx.scrollY }) }; let look;
+  const ctx = { DashRules: DR, CalendarRules: CR, matchMedia: () => ({ matches: false }), localStorage: { getItem: () => null }, document: { querySelector: () => box, documentElement: { scrollHeight: 3000 } }, innerHeight: 800, scrollY: 0, CSS: { supports: () => false }, addEventListener: (k, f) => { on[k] = f; }, scrollTo: (x, y) => { ctx.scrollY = Math.max(0, Math.min(y, ctx.document.documentElement.scrollHeight - ctx.innerHeight)); }, scrollBy: (x, y) => ctx.scrollTo(0, ctx.scrollY + y), ResizeObserver: class { constructor(f) { look = f; } observe() { f0(); } } }, f0 = () => look();
+  ctx.window = ctx; vm.runInNewContext(code, ctx); const go = y => { ctx.scrollTo(0, y); if (on.scroll) on.scroll(); };
+  const change = (d, told) => { box.offsetHeight += d; ctx.document.documentElement.scrollHeight += d; const y = ctx.scrollY; ctx.scrollTo(0, y); if (told && ctx.scrollY !== y && on.scroll) on.scroll(); look(); };
+  go(1000); change(-52); assert.equal(ctx.scrollY, 948); change(52); assert.equal(ctx.scrollY, 1000);
+  for (const told of [false, true]) { go(9999); const y = ctx.scrollY; change(-52, told); assert.equal(ctx.scrollY, y - 52, 'at the bottom'); change(52); assert.equal(ctx.scrollY, y); go(y - 7); change(-52, told); assert.equal(ctx.scrollY, y - 59, 'just above it'); change(52); assert.equal(ctx.scrollY, y - 7); }
+  go(200); change(-52); assert.equal(ctx.scrollY, 200, 'the dashboard itself is on the screen');
+});

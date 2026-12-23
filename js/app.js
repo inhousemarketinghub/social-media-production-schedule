@@ -149,7 +149,7 @@ async function step(from, to, word) {
   const e = from.pop(), writes = [], dels = [], ops = [], jobs = [];
   e.ops.forEach(o => {
     if (o.kind !== 'task') {
-      const cur = metaVal(o.kind), next = o.kind === 'template' ? SR.revertList(o.was, o.now, cur) : SR.revertFields(o, cur); if (JSON.stringify(next) === JSON.stringify(cur)) return;
+      const cur = metaVal(o.kind), next = o.kind === 'template' ? SR.revertList(o.was, o.now, cur) : SR.merge(o.now, o.was, cur, true); if (SR.equal(next, cur)) return;
       ops.push({ kind: o.kind, was: clone(cur), now: clone(next) }); jobs.push(() => saveMeta(o.kind, next)); return;
     }
     const cur = state.tasks[o.id], next = SR.revert(o, cur); if (next === undefined) return;
@@ -220,12 +220,24 @@ async function store(writes, dels, was) {
   if (lost) { await reload(); throw { lost }; }
 }
 async function saveMeta(key, value) {
-  setMeta(key, value); render(true);
+  const base = metaVal(key); setMeta(key, value); render(true);
   if (!sb) { saveLocal(); return true; }
-  return send([key], async () => {
-    const { error } = await sb.from('sm_meta').upsert({ key, value: key === 'template' ? { tasks: value } : value, updated_at: new Date().toISOString() });
-    if (error) throw error; hear(key, value);
-  });
+  return send([key], () => storeMeta(key, base, value));
+}
+/* Settings and template are one row each. What someone else stored meanwhile stays: only the difference between base and value goes on top of it,
+   and only if the row is still the one that was read. If not, it is read again. */
+async function storeMeta(key, base, value) {
+  const db = () => sb.from('sm_meta'); let seen = '';
+  for (let i = 0; i < 6; i++) {
+    const { data: row, error } = await db().select('key,value,updated_at').eq('key', key).maybeSingle(); if (error) throw error;
+    /* Nothing was written although nobody else was there: it is not allowed. */
+    if (row && row.updated_at === seen) throw { code: '42501' };
+    const next = row ? SR.merge(base, value, metaIn(row)) : value, body = { value: key === 'template' ? { tasks: next } : next, updated_at: new Date().toISOString() };
+    const r = await (row ? db().update(body).eq('key', key).eq('updated_at', row.updated_at).select('key') : db().insert({ key, ...body }).select('key'));
+    if (r.error && (row || r.error.code !== '23505')) throw r.error; if (!r.error && r.data.length) { hear(key, next); return; }
+    seen = row ? row.updated_at : '';
+  }
+  throw { message: 'Someone else was saving at the same moment. Try again.' };
 }
 function handleErr(e) {
   const m = (e && (e.message || e.code)) || '';
@@ -795,9 +807,9 @@ $('#mApply').onclick = () => { ui.months = [...$('#monthsGrid').querySelectorAll
 const onTop = async (to, msg) => !allTasks().some(t => t.month === to) || await ask(monthLabel(to) + ' already has tasks', msg, [{ label: 'Cancel', value: null }, { label: 'Add on top', value: 'go', cls: 'ink' }]) === 'go';
 
 /* ---------- settings ---------- */
-let sBrands = [];
+let sBrands = [], sBase = null;
 function openSettings(from, where) {
-  sBrands = clone(state.settings.brands); Notion.forget();
+  sBase = clone(state.settings); sBrands = clone(sBase.brands); Notion.forget();
   $('#sDays').value = state.settings.workDays; $('#sLead').value = state.settings.assetLead; $('#sSub').value = state.settings.subtitle || '';
   $('#sSpec').innerHTML = SR.teamOptions(state.people, [], specialist()).map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
   fillMonths($('#cFrom'), ui.month); fillMonths($('#cTo'), addMonths(ui.month, 1));
@@ -828,7 +840,8 @@ $('#sSave').onclick = async () => {
   if (!Notion.take()) return;
   const brands = sBrands.filter(b => b.name.trim()).map(b => ({ ...b, name: b.name.trim(), short: b.short.trim() || b.name.trim().slice(0, 4) }));
   const days = parseFloat($('#sDays').value);
-  const next = SR.withDefaults({ ...state.settings, brands, specialistId: $('#sSpec').value === SR.DEFAULT_SPECIALIST ? '' : $('#sSpec').value, assetLead: Number($('#sLead').value), workDays: days > 0 ? Math.min(7, days) : 5, subtitle: $('#sSub').value.trim() });
+  /* What someone else changed while this window was open stays. */
+  const next = SR.withDefaults(SR.merge(sBase, SR.withDefaults({ ...sBase, brands, specialistId: $('#sSpec').value === SR.DEFAULT_SPECIALIST ? '' : $('#sSpec').value, assetLead: Number($('#sLead').value), workDays: days > 0 ? Math.min(7, days) : 5, subtitle: $('#sSub').value.trim() }), state.settings));
   /* It stays open until it is saved, so nothing typed is lost. */
   $('#sSave').disabled = true; const ok = await commitMeta('Settings', 'settings', next); $('#sSave').disabled = !canWrite;
   if (ok) { closeOv('#setOv'); toast('Settings saved'); }

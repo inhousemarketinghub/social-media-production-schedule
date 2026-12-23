@@ -45,7 +45,7 @@ const WORDS = {
 export function morning({ tasks, today, people, settings, status, lang = 'en' }) {
   const w = WORDS[lang], me = settings.specialistId || SR.DEFAULT_SPECIALIST, soon = SR.addDays(today, 2), tomorrow = SR.addDays(today, 1), day = weekday(today), off = day === 0 || day === 6;
   const name = t => SR.shortTitle(t.title) || t.item, names = l => l.map(name), who = t => t.owner === 'outsource' ? t.people.filter(k => k !== me).map(k => SR.personName(people, k)).filter(Boolean).join(w.and) : '';
-  const open = tasks.filter(t => !SR.stageDone(t)), left = new Set(open), by = (a, b) => SR.STAGE_ORDER.indexOf(a.stage) - SR.STAGE_ORDER.indexOf(b.stage) || CR.until(a).localeCompare(CR.until(b)) || name(a).localeCompare(name(b));
+  const posted = SR.outOf(tasks), open = tasks.filter(t => !SR.stageDone(t) && !posted.has(t.cid)), left = new Set(open), by = (a, b) => SR.STAGE_ORDER.indexOf(a.stage) - SR.STAGE_ORDER.indexOf(b.stage) || CR.until(a).localeCompare(CR.until(b)) || name(a).localeCompare(name(b));
   /* rows: what one kind says, count: how many things that are. */
   const out = { risk: [], today: [], late: [], plan: [], week: [] }, count = { risk: 0, today: 0, late: 0, week: 0 };
   /* person: who does it, said only when that costs no letter of what it is about. */

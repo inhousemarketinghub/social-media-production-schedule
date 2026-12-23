@@ -180,9 +180,30 @@ test('without the dashboard the schedule still works', () => {
 });
 test('right click works on the dashboard as it does below', () => { assert.match(app, /\[root, \$\('#dash'\), pop\]\.forEach\(n => n\.addEventListener\('contextmenu'/); });
 test('an undo that would change nothing says so instead of "Undone"', async () => {
-  const src = app.match(/async function step\([\s\S]*?\n\}/)[0], said = [], cur = { planned: { '2027-01': ['dc', '2990'] } }, saved = [];
+  const src = app.match(/async function step\([\s\S]*?\n\}/)[0], said = [], cur = { workDays: 4, planned: { '2027-01': ['dc', '2990'] } }, saved = [];
   const run = o => new Function('SR', 'state', 'metaVal', 'clone', 'saveMeta', 'write', 'toast', 'buddy', 'updateUndoBtn', 'dropStep', 'from', `let undoBusy = false; const canWrite = true; ${src} return step(from, [], 'Undone');`)(SR, { tasks: {} }, () => cur, x => structuredClone(x), async (k, v) => { saved.push(v); return true; }, async () => true, t => said.push(t), () => {}, () => {}, () => {}, [{ label: 'Planned January', ops: [o] }]);
-  await run({ kind: 'settings', was: {}, now: { planned: { '2027-01': ['dc'] } } }); assert.match(said[0], /Someone else changed this/); assert.equal(saved.length, 0);
-  await run({ kind: 'settings', was: {}, now: structuredClone(cur) }); assert.match(said[1], /Undone/); assert.equal(saved.length, 1);
+  await run({ kind: 'settings', was: { workDays: 5 }, now: { workDays: 3 } }); assert.match(said[0], /Someone else changed this/); assert.equal(saved.length, 0);
+  await run({ kind: 'settings', was: {}, now: { planned: { '2027-01': ['dc'] } } }); assert.match(said[1], /Undone/); assert.deepEqual(saved[0], { workDays: 4, planned: { '2027-01': ['2990'] } }, 'only my own tick goes back');
 });
 test('a menu line shows its picture in front of its word', () => { assert.match(app, /data-pick="\$\{esc\(i\.v\)\}">\$\{i\.ic \|\| ''\}<span>/); });
+/* A small table that several pages write to. between: what happens just before a write arrives. */
+function metaTable(value, { between = () => {}, ro } = {}) {
+  let row = value && { key: 'settings', value, updated_at: 't0' }, n = 0; const put = v => { row = { key: 'settings', value: v, updated_at: 't' + ++n }; };
+  const q = (what, body) => { const eq = {}, run = async () => {
+    if (what === 'select') return { data: row ? structuredClone(row) : null, error: null }; const wasThere = !!row; between(put, () => row && structuredClone(row.value));
+    if (what === 'insert') { if (row) return { data: null, error: { code: wasThere ? 'x' : '23505' } }; put(body.value); return { data: [{ key: 'settings' }], error: null }; }
+    if (ro || !row || eq.updated_at !== row.updated_at) return { data: [], error: null }; put(body.value); return { data: [{ key: 'settings' }], error: null }; };
+    const o = { eq(k, v) { eq[k] = v; return o; }, select: () => o, maybeSingle: run, then: (f, g) => run().then(f, g) }; return o; };
+  return { row: () => row && row.value, sb: { from: () => ({ select: () => q('select'), update: b => q('update', b), insert: b => q('insert', b) }) } };
+}
+const storeMeta = (t, heard) => new Function('SR', 'sb', 'metaIn', 'hear', `${app.match(/async function storeMeta\([\s\S]*?\n\}/)[0]} return storeMeta;`)(SR, t.sb, m => m.value, (k, v) => heard.push(v));
+test('settings are saved on top of what others saved, also when that happens at the same moment', async () => {
+  const heard = [], base = { a: 1, b: 1 }, t = metaTable({ a: 1, b: 2 }); await storeMeta(t, heard)('settings', base, { a: 5, b: 1 }); assert.deepEqual(t.row(), { a: 5, b: 2 }); assert.deepEqual(heard.at(-1), { a: 5, b: 2 }, 'and the page shows the same');
+  let once = 0; const u = metaTable({ a: 1, b: 1 }, { between: (put, now) => { if (!once++) put({ ...now(), c: 9 }); } }); await storeMeta(u, heard)('settings', base, { a: 5, b: 1 }); assert.deepEqual(u.row(), { a: 5, b: 1, c: 9 });
+  let first = 0; const v = metaTable(null, { between: put => { if (!first++) put({ a: 1, b: 7 }); } }); await storeMeta(v, heard)('settings', base, { a: 5, b: 1 }); assert.deepEqual(v.row(), { a: 5, b: 7 }, 'the very first save');
+});
+test('settings that may not be saved, or never get through, are an error and not a success', async () => {
+  await assert.rejects(storeMeta(metaTable({ a: 1 }, { ro: true }), [])('settings', { a: 1 }, { a: 2 }), e => e.code === '42501'); let n = 0;
+  await assert.rejects(storeMeta(metaTable({ a: 1 }, { between: put => put({ a: 1, n: ++n }) }), [])('settings', { a: 1 }, { a: 2 }), e => /same moment/.test(e.message));
+});
+test('the Settings window saves only what was changed in it', () => { assert.match(app, /sBase = clone\(state\.settings\)/); assert.match(app, /SR\.merge\(sBase, SR\.withDefaults\(\{ \.\.\.sBase, brands,/); });

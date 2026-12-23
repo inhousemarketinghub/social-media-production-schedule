@@ -81,3 +81,6 @@ test('needs attention: assets that were not handed over in time', () => {
   assert.equal(SR.assetBoxes(l, { ...opt, today: '2026-12-23' })[0].late, true, 'the Board says so too'); const [x] = DR.attention(l, '2026-12-23', opt); assert.deepEqual([x.kind, x.t.id, x.asset, x.due], ['late', shot.id, true, '2026-12-18']);
   assert.deepEqual(DR.attention([{ ...shot, done: true }, ...l.slice(1)], '2026-12-23', opt), []);
 });
+test('what is out needs no attention, even when a tick was forgotten', () => {
+  const l = [T('a', 'shoot', { week: 1, shot: true }), T('a', 'edit', { workDate: '2026-12-18' }), T('a', 'post', DONE)]; assert.deepEqual(att(l), []); assert.equal(att([...l, T('a', 'post')]).length, 1, 'it goes out a second time');
+});

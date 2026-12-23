@@ -23,6 +23,7 @@
 - 一张给全部 project 的卡片：做完了就全部算计划好；只勾一个 project 不会关掉它。取消打勾，会把讲同一件事的卡片都打开。
 - Needs attention 也列出迟了的 Assets。有任何东西迟了，就不写 "Nothing late"。
 - 手机那则有 💡 的时候，同一件事不再出现在"迟了"或"这周"。只有 planning 一件事的通知，点了直接去 dashboard 打勾的地方。
-- 已经 Posted、但忘了勾剪辑的 content 还是会列出来，跟 Board 和手机一致。
+- 全部 Posting 都完成的 content 就是发布了：忘了勾的步骤不算迟，Needs attention、手机的 list、手机通知和 Assets 都不再提它。卡片本身留在 Board 上。
 - 键盘：按掉的东西不见了，焦点去接下来的那一个。右键跟 Board 一样。
-- 已知、先不处理：两个人在同一秒改 settings，后存的赢（跟 Settings 一样）。Safari 停在页面最底时，收起可能会跳一点。
+- 两个人同时改 settings 或 template：只把自己改的那部分放到最新的上面（SR.merge），存的时候对一下 updated_at，不对就重读再放。改到同一格，后存的赢。Undo 只退自己的那部分。
+- Safari 停在页面最底时，浏览器会自己先把页面拉上去，所以要记住原本的位置再算。

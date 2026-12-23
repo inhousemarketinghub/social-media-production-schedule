@@ -70,7 +70,10 @@ window.Dash = (function () {
   });
   /* Safari does not hold the page still when something above the screen changes height, so what you were about to tap would move away. */
   if (window.ResizeObserver && window.CSS && !CSS.supports('overflow-anchor', 'auto')) {
-    let h = 0; new ResizeObserver(() => { const now = box.offsetHeight, d = now - h; h = now; if (d && box.getBoundingClientRect().bottom - d <= 0) scrollBy(0, d); }).observe(box);
+    /* y: where the page was. At its very end a page that got shorter is pulled up by the browser already, so that is not where it was. */
+    const doc = document.documentElement; let h = 0, y = scrollY, all = doc.scrollHeight;
+    addEventListener('scroll', () => { const n = doc.scrollHeight, pulled = n < all && scrollY < y && scrollY >= n - innerHeight - 1; if (!pulled) y = scrollY; all = n; }, { passive: true });
+    new ResizeObserver(() => { const now = box.offsetHeight, d = now - h; h = now; if (d && box.getBoundingClientRect().bottom + scrollY - d <= y) scrollTo(0, y + d); y = scrollY; all = doc.scrollHeight; }).observe(box);
   }
   return { html };
 })();

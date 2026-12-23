@@ -449,3 +449,25 @@ test('settings: which projects are planned, kept only when it is what it should 
   const get = planned => R.withDefaults({ planned }).planned; assert.deepEqual(get({ '2027-01': ['dc', '2990', 'dc'] }), { '2027-01': ['dc', '2990'] }); assert.deepEqual(get({ '2027-01': ['dc', 5, null], x: ['dc'], '2027-02': 'dc' }), { '2027-01': ['dc'] });
   for (const v of [undefined, null, 'x', [], 5]) assert.equal('planned' in R.withDefaults({ planned: v }), false, String(v)); assert.equal('planned' in R.withDefaults(null), false);
 });
+test('a content is out once every posting of it is', () => {
+  const t = (cid, stage, done) => R.normTask({ id: cid + stage + done, cid, stage, month: '2026-12', week: 3, item: 'Reels 1', done, shot: done });
+  assert.deepEqual([...R.outOf([t('a', 'edit', false), t('a', 'post', true), t('b', 'post', true), { ...t('b', 'post', false), id: 'b2' }, t('c', 'edit', true)])], ['a']); assert.deepEqual([...R.outOf([])], []);
+});
+test('what is posted needs no assets any more', () => {
+  const t = (id, stage, o) => R.normTask({ id, cid: 'v', stage, month: '2026-12', week: 3, item: 'Reels 1', done: false, shot: false, ...o }), l = [t('s', 'shoot', { week: 2, shot: true }), t('e', 'edit'), t('p', 'post')], opt = { lead: 1, workDays: 5, today: '2026-12-23' };
+  assert.equal(R.assetBoxes(l, opt).length, 1); assert.equal(R.assetBoxes([l[0], l[1], { ...l[2], done: true }], opt).length, 0);
+});
+test('two people change the settings at once: both changes stay', () => {
+  const base = { workDays: 5, subtitle: 'x', brands: [{ id: 'dc', name: 'Dream' }, { id: '29', name: '2990' }], planned: { '2027-01': ['dc'] } }, m = (mine, theirs, keep) => R.merge(base, { ...base, ...mine }, { ...base, ...theirs }, keep);
+  assert.deepEqual(m({ workDays: 4 }, { subtitle: 'y' }), { ...base, workDays: 4, subtitle: 'y' });
+  assert.deepEqual(m({ planned: { '2027-01': ['dc', '29'] } }, { planned: { '2027-01': ['dc', 'new'] } }).planned, { '2027-01': ['dc', 'new', '29'] });
+  assert.deepEqual(m({ planned: undefined }, { planned: { '2027-01': ['dc', '29'] } }).planned, { '2027-01': ['29'] }, 'my tick back, their tick');
+  assert.deepEqual(m({ brands: [{ id: 'dc', name: 'Dream Crafter' }, base.brands[1]] }, { brands: [...base.brands, { id: 'n', name: 'New' }] }).brands, [{ id: 'dc', name: 'Dream Crafter' }, base.brands[1], { id: 'n', name: 'New' }], 'renamed here, added there');
+  assert.deepEqual(m({ brands: [base.brands[0]] }, { brands: [{ ...base.brands[0], logo: 'L' }, base.brands[1]] }).brands, [{ id: 'dc', name: 'Dream', logo: 'L' }], 'removed here, a logo there');
+  assert.deepEqual(m({ brands: [{ ...base.brands[0], logo: 'L' }, base.brands[1]] }, { brands: [base.brands[0]] }).brands, [{ id: 'dc', name: 'Dream', logo: 'L' }], 'and the other way round');
+});
+test('both changed the very same thing: the later one counts, but an undo leaves what someone else did', () => {
+  assert.equal(R.merge({ a: 1 }, { a: 2 }, { a: 3 }).a, 2); assert.equal(R.merge({ a: 1 }, { a: 2 }, { a: 3 }, true).a, 3);
+  const now = { planned: { '2027-01': ['dc'] } }; assert.deepEqual(R.merge(now, {}, { planned: { '2027-01': ['dc', '29'] } }, true), { planned: { '2027-01': ['29'] } });
+});
+test('the database gives the fields back in another order: that is no change', () => { const t = { b: 1, a: { d: 1, c: [1] } }; assert.equal(R.merge({ a: { c: [1], d: 1 }, b: 1 }, { a: { c: [1], d: 1 }, b: 1 }, t), t); assert.equal(R.equal({ a: 1, b: [1, 2] }, { b: [1, 2], a: 1 }), true); assert.equal(R.equal([1, 2], [2, 1]), false); });

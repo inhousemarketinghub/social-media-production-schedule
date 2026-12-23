@@ -103,3 +103,6 @@ test('planning is said once: not again as work of this week, nor as late a week 
   const one = plan([card(3)], '2026-12-28', { settings: { planned: { '2027-01': ['dc'] } } }); assert.match(one.body, /🔴/, 'planned, but its own card is still open: that is late work');
 });
 test('only a message about nothing but planning leads to the ticks', () => { assert.equal(plan([T('design', 'D', { workDate: '2026-12-21' })], '2026-12-21').open, undefined); });
+test('what is posted is not late, not for today and not for this week any more', () => {
+  const l = [T('edit', 'A', { cid: 'a', workDate: '2026-12-18' }), T('design', 'A', { cid: 'a', workDate: '2026-12-21' }), T('pre', 'A', { cid: 'a' }), T('post', 'A', { cid: 'a', done: true })]; assert.equal(say(l, '2026-12-21'), null); assert.ok(say(l.slice(0, 3), '2026-12-21'));
+});

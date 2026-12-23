@@ -58,7 +58,7 @@ window.Calendar = (function () {
     }).join('') + '</div>' + (hid ? '' : part('day:' + day, SR.dayLong(day), '', { tasks: at.on[day], boxes: all.filter(b => b.due === day) }, { on: day }) + (at.loose.length ? part('free:' + row.days[0], 'No day yet', `W${row.w} · ${span(row)}`, { tasks: at.loose, boxes: [] }, { week: k, flat: true }) : ''));
   }
   function list(pool, ym) {
-    const now = ym === NOW.ym, s = CR.soon(pool, boxes(), today()), any = x => x.tasks.length + x.boxes.length, open = more || !now;
+    const now = ym === NOW.ym, out = SR.outOf(allTasks()), s = CR.soon(pool.filter(t => SR.stageDone(t) || !out.has(t.cid)), boxes(), today()), any = x => x.tasks.length + x.boxes.length, open = more || !now;
     return `<div class="agl" data-key="v:agenda">${Sea.html(48, 96)}` + (now ? (any(s.late) ? part('late', 'Late', any(s.late), s.late, { flat: true, late: true, cls: 'late' }) : '') + part('today', 'Today', SR.dayLong(s.today.date), s.today, { on: s.today.date, cls: 'now' }) + part('tomorrow', 'Tomorrow', SR.dayLong(s.tomorrow.date), s.tomorrow, { on: s.tomorrow.date })
       + (any(s.week) ? part('week', 'This week', '', s.week, { week: s.week, any: true, flat: true }) : '') + `<button type="button" class="btn sm" data-key="more" data-cal="more" aria-expanded="${open}">${open ? 'Show less' : 'Show more'}</button>` : '') + (open ? mini(pool, ym) : '') + '</div>';
   }

@@ -231,11 +231,14 @@
       .sort((a, b) => ((a.brand === self.brand ? 0 : 1) - (b.brand === self.brand ? 0 : 1)) || byDate(a, b));
   }
 
+  /* The contents that are out: every posting of them is done. A step nobody ticked is then forgotten, not late. */
+  function outOf(tasks) { const m = new Map(); (tasks || []).forEach(t => { if (t.stage === 'post') m.set(t.cid, m.get(t.cid) !== false && !!t.done); }); return new Set([...m].filter(([, all]) => all).map(([cid]) => cid)); }
+
   /* ---------- assets ----------
      What was shot is handed over before the first edit or design that comes after the shoot.
      opt: lead (weeks before), workDays, today. null: nothing uses the assets, or it is finished already. */
   function assetPlan(shoot, sibs, opt) {
-    const s0 = weekStart(shoot.month, shoot.week); if (!s0) return null;
+    const s0 = weekStart(shoot.month, shoot.week); if (!s0 || outOf(sibs).has(shoot.cid)) return null;
     let uses = (sibs || []).filter(u => ASSET_STAGES.includes(u.stage) && weekStart(u.month, u.week) >= s0 && !(u.workDate && shoot.workDate && u.workDate < shoot.workDate));
     /* A stage finished before the shoot cannot have used it (a storyboard, say). */
     if (isShot(shoot)) { if (uses.some(u => u.done)) return null; } else uses = uses.filter(u => !u.done);
@@ -347,6 +350,24 @@
     return [...kept, ...was.filter(t => !N.has(t.id) && !here.has(t.id))];
   }
 
+  /* ---------- two people at once ----------
+     base: what both started from, mine: what was made of it here, theirs: what is there by now. Only what changed here goes in. Where both
+     changed the same thing, mine counts, or with keep theirs. Things with an id are compared one by one, plain lists as sets. */
+  const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+  const equal = (a, b) => a === b || (Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((x, i) => equal(x, b[i])) : isObj(a) && isObj(b) && Object.keys({ ...a, ...b }).every(k => equal(a[k], b[k])));
+  function merge(base, mine, theirs, keep) {
+    if (equal(base, mine) || equal(mine, theirs)) return theirs; if (equal(base, theirs)) return mine;
+    const all = [base, mine, theirs].filter(v => v !== undefined);
+    if (all.every(isObj)) { const [b, m, t] = [base || {}, mine || {}, theirs || {}], out = {}; Object.keys({ ...t, ...m }).forEach(k => { const v = merge(b[k], m[k], t[k], keep); if (v !== undefined) out[k] = v; }); return out; }
+    if (all.every(v => Array.isArray(v) && v.every(x => !isObj(x) || x.id))) {
+      const id = x => isObj(x) ? x.id : x, [B, M, T] = [base, mine, theirs].map(l => new Map((l || []).map(x => [id(x), x]))), moved = !equal([...B.keys()].filter(k => M.has(k)), [...M.keys()].filter(k => B.has(k)));
+      /* Gone on one side and untouched on the other: gone. Gone here and changed there, or the other way round: the side that counts. */
+      const one = k => { const b = B.get(k), m = M.get(k), t = T.get(k); return b === undefined ? m === undefined ? t : t === undefined ? m : merge(b, m, t, keep) : m === undefined ? keep && !equal(b, t) ? t : undefined : t === undefined ? keep || equal(b, m) ? undefined : m : merge(b, m, t, keep); };
+      return [...new Set(moved ? [...M.keys(), ...T.keys()] : [...T.keys(), ...M.keys()])].map(one).filter(x => x !== undefined);
+    }
+    return keep ? theirs : mine;
+  }
+
   /* The first week that grows past the limit, or null. */
   function overtime(before, after, cap) {
     const week = l => { const m = new Map(); l.forEach(t => { const k = t.month + '|' + t.week; if (!m.has(k)) m.set(k, []); m.get(k).push(t); }); return m; };
@@ -399,6 +420,6 @@
     rowToTask, taskToRow, normTask, newRow, cleanPeople, personName, specialistKey, whoKeys, applyWho, whoLabel, teamOptions, postTooEarly, readAll,
     shortTitle, isShot, stageDone, tick, addDays, weekStart, weekOf, inWeek, dayShort, dayLong, moveWeek,
     dayKey, dayMates, dayBoxes, selfDays, settleDays, planMove, planDelete, shotWithOptions,
-    assetPlan, assetBoxes, planSave, rowPatch, revert, revertFields, revertList, overtime, halfRound, notionId, withDefaults,
+    outOf, merge, equal, assetPlan, assetBoxes, planSave, rowPatch, revert, revertFields, revertList, overtime, halfRound, notionId, withDefaults,
   };
 });

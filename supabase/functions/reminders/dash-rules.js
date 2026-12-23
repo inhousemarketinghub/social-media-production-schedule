@@ -17,13 +17,13 @@
       .filter(Boolean).sort((a, b) => STATES.indexOf(a.state) - STATES.indexOf(b.state) || CR.until(a.post).localeCompare(CR.until(b.post)));
   }
 
-  /* One line per content, the most urgent thing about it. late: its day, or its week, is over. asset: it is about the assets of that shoot, due: when they were.
+  /* One line per content that is not out yet, the most urgent thing about it. late: its day, or its week, is over. asset: it is about the assets of that shoot, due: when they were.
      risk: it goes out this week or within two days, and something before that is still open. */
   function attention(tasks, today, opt) {
-    const k = SR.weekOf(today), end = SR.addDays(SR.weekStart(k.ym, k.w), 6), two = SR.addDays(today, 2), limit = two > end ? two : end, late = [], risk = [], due = new Map();
+    const k = SR.weekOf(today), end = SR.addDays(SR.weekStart(k.ym, k.w), 6), two = SR.addDays(today, 2), limit = two > end ? two : end, late = [], risk = [], due = new Map(), out = SR.outOf(tasks);
     const rank = x => order(x.t) + (x.asset ? .5 : 0), day = x => x.asset ? x.due : CR.until(x.t), sooner = (a, b) => day(a).localeCompare(day(b)) || rank(a) - rank(b);
     SR.assetBoxes(tasks, { ...opt, today }).filter(b => b.late).forEach(b => b.items.forEach(({ shoot }) => { if (!due.has(shoot.cid)) due.set(shoot.cid, { kind: 'late', t: shoot, asset: true, due: b.due }); }));
-    byContent(tasks).forEach(l => {
+    byContent(tasks).filter(l => !out.has(l[0].cid)).forEach(l => {
       const open = l.filter(t => !SR.stageDone(t)).sort(first), task = open.find(t => CR.isLate(t, today)), over = [...(task ? [{ kind: 'late', t: task }] : []), ...(due.has(l[0].cid) ? [due.get(l[0].cid)] : [])].sort(sooner)[0], post = open.find(t => t.stage === 'post'), before = open.filter(t => t.stage !== 'post').sort((a, b) => order(a) - order(b));
       if (over) late.push(over); else if (post && before.length && CR.until(post) <= limit) risk.push({ kind: 'risk', t: before[0], post });
     });
