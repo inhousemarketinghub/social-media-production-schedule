@@ -3,12 +3,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
-const html = read('index.html'), app = read('js/app.js'), editor = read('js/editor.js'), feedback = read('js/feedback.js'), top = read('js/top.js'), notion = read('js/notion.js'), look = read('js/look.js'), calendar = read('js/calendar.js'), reminders = read('js/reminders.js'), template = read('js/template.js'), buddy = read('js/buddy.js'), profile = read('js/profile.js');
+const html = read('index.html'), app = read('js/app.js'), editor = read('js/editor.js'), feedback = read('js/feedback.js'), top = read('js/top.js'), notion = read('js/notion.js'), look = read('js/look.js'), calendar = read('js/calendar.js'), reminders = read('js/reminders.js'), template = read('js/template.js'), buddy = read('js/buddy.js'), profile = read('js/profile.js'), people = read('js/people.js');
 const local = [...html.matchAll(/(?:src|href)="((?:js|css)\/[^"?]+)(?:\?v=(\w+))?"/g)];
 
 test('scripts load in the order they need each other, and the app starts last', () => {
   const order = local.map(m => m[1]).filter(f => f.endsWith('.js'));
-  assert.deepEqual(order, ['js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/sea.js', 'js/buddy-rules.js', 'js/food-rules.js', 'js/profile-rules.js', 'js/look-rules.js', 'js/look.js', 'js/dust.js', 'js/app.js', 'js/profile.js', 'js/top.js', 'js/editor.js', 'js/notion.js', 'js/calendar-rules.js', 'js/calendar.js', 'js/template-rules.js', 'js/template.js', 'js/reminders.js', 'js/dash-rules.js', 'js/dash.js', 'js/buddy-lines.js', 'js/buddy-bodies.js', 'js/buddy-food.js', 'js/buddy.js']);
+  assert.deepEqual(order, ['js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/sea.js', 'js/buddy-rules.js', 'js/food-rules.js', 'js/profile-rules.js', 'js/look-rules.js', 'js/look.js', 'js/dust.js', 'js/app.js', 'js/profile.js', 'js/people.js', 'js/top.js', 'js/editor.js', 'js/notion.js', 'js/calendar-rules.js', 'js/calendar.js', 'js/template-rules.js', 'js/template.js', 'js/reminders.js', 'js/dash-rules.js', 'js/dash.js', 'js/buddy-lines.js', 'js/buddy-bodies.js', 'js/buddy-food.js', 'js/buddy.js']);
   assert.ok(html.indexOf('<script>boot()</script>') > html.indexOf('js/buddy.js'));
 });
 
@@ -31,8 +31,8 @@ test('settings always go through withDefaults', () => {
 test('every fixed element the scripts look up is on the page', () => {
   const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
   /* Drawn by the scripts themselves. */
-  const drawn = new Set([...(app + editor + notion + look + calendar + template + reminders + buddy + profile).matchAll(/\bid="([A-Za-z]\w*)"/g)].map(m => m[1]));
-  const used = [...(app + editor + feedback + top + notion + look + calendar + template + reminders + profile).matchAll(/(?:\$\('#|\$id\(')([A-Za-z]\w*)/g)].map(m => m[1]);
+  const drawn = new Set([...(app + editor + notion + look + calendar + template + reminders + buddy + profile + people).matchAll(/\bid="([A-Za-z]\w*)"/g)].map(m => m[1]));
+  const used = [...(app + editor + feedback + top + notion + look + calendar + template + reminders + profile + people).matchAll(/(?:\$\('#|\$id\(')([A-Za-z]\w*)/g)].map(m => m[1]);
   assert.deepEqual([...new Set(used)].filter(id => !ids.has(id) && !drawn.has(id)), []);
 });
 
@@ -109,6 +109,10 @@ test('the profile: a window of its own, who first in the filter, and Only my wor
   assert.match(html, /id="proOv"[\s\S]*?id="proBody"/); const panel = html.match(/id="fPanel"[\s\S]*?\n  <\/div>/)[0]; assert.ok(panel.indexOf('id="fWho"') > 0 && panel.indexOf('id="fWho"') < panel.indexOf('id="fBrand"'));
   assert.match(app, /ui\.view !== 'template' && Profile\.hides\(t\)\) return false/); assert.doesNotMatch(read('js/dash.js'), /visible\(|Profile/);
   const kept = app.match(/const KEEP_UI = \[([^\]]*)\]/)[1]; assert.doesNotMatch(kept, /who/, 'kept with the account, not on the computer');
+});
+test('People: a window of its own under Settings, for the admin; off is not on the list; it hears what it missed while the laptop slept', () => {
+  assert.match(html, /id="pplOv"[\s\S]*?id="pplBody"/); assert.match(app, /People\.start\(People\.cloud\(sb\), \{ email: email\.toLowerCase\(\), admin: me\.role === 'admin' \}\)/); assert.match(app, /me\.role === 'off'/);
+  assert.match(app, /async function catchUp\(\)[^\n]*People\.load\(\)/); assert.doesNotMatch(read('js/app.js').match(/function openSettings[\s\S]*?\n}/)[0], /People/);
 });
 test('no email address of anybody is kept with the profile or sent along when it asks who this is', () => {
   assert.doesNotMatch(read('js/profile-rules.js'), /email/i); assert.match(notion, /src\.run\('me'\)/); assert.doesNotMatch(profile, /Look\.set\([^)]*mail\(\)/);

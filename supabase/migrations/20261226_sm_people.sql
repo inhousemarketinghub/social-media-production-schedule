@@ -78,7 +78,7 @@ begin
   if public.sm_current_role() is distinct from 'admin' then raise exception 'Not allowed' using errcode = '42501'; end if;
   return query select u.email, u.role, coalesce(nullif(btrim(a.raw_user_meta_data->>'full_name'), ''), nullif(btrim(a.raw_user_meta_data->>'name'), ''), '')::text, a.last_sign_in_at is not null, coalesce(c.access, 'no')
     from public.sm_allowed_users u left join auth.users a on lower(a.email) = u.email left join public.sm_claude_access c on c.email = u.email
-    where u.role <> 'off' order by u.email;
+    where u.role <> 'off' order by u.added_at, u.email;
 end $$;
 revoke all on function public.sm_claude_ask(), public.sm_claude_leave(), public.sm_people() from public, anon;
 grant execute on function public.sm_claude_ask(), public.sm_claude_leave(), public.sm_people() to authenticated;

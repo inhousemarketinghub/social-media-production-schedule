@@ -24,7 +24,7 @@ create table vault.secrets (id uuid primary key default gen_random_uuid(), name 
 create view vault.decrypted_secrets as select id, name, secret as decrypted_secret from vault.secrets;
 create function vault.create_secret(new_secret text, new_name text) returns uuid language sql as $$ insert into vault.secrets(name, secret) values (new_name, new_secret) returning id $$;
 
-create table public.sm_allowed_users (email text primary key, role text not null default 'editor' check (role in ('admin', 'editor', 'viewer')));
+create table public.sm_allowed_users (email text primary key, role text not null default 'editor' check (role in ('admin', 'editor', 'viewer')), added_at timestamptz default now());
 create table public.sm_meta (key text primary key, value jsonb not null, updated_at timestamptz not null default now());
 create table public.sm_tasks (id text primary key, month text not null, week int not null, stage text not null, brand text not null default '', item text not null, title text not null default '',
   owner text not null default 'personal', days numeric not null default 0, cycle text, note text not null default '', done boolean not null default false, updated_at timestamptz not null default now(),

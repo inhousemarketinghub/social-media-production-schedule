@@ -1,0 +1,73 @@
+/* People: who may use Schedule, and whose Claude may. One window for the admin; every change counts at once, there is no Save.
+   What anybody may really do is decided by the database (supabase/migrations/20261226_sm_people.sql), this only shows it and asks for
+   changes. Everybody's own link to Claude is known here too, for their Profile. Loaded after app.js. */
+window.People = (function () {
+  const LINKED = ['view', 'edit'], SCHEDULE = [['admin', 'Admin'], ['editor', 'Can edit'], ['viewer', 'View only'], ['off', 'Remove']];
+  /* list: everybody, null while it could not be read. mine: my own Claude: no, ask, view or edit. seen: who asked before, told once. */
+  let src = null, me = null, list = null, mine = 'no', seen = new Set(), turn = 0, saving = 0, err = '', typed = '', role = 'editor';
+  const can = () => !!me && me.admin, waiting = () => (list || []).filter(p => p.claude === 'ask'), name = p => p.name || p.email, find = m => list.find(p => p.email === m);
+
+  function cloud(sb) {
+    const ok = ({ data, error }) => { if (error) throw error; return data; }, one = r => { if (!ok(r).length) throw new Error('Nothing was changed'); }, access = (email, v) => sb.from('sm_claude_access').update({ access: v }).eq('email', email).select('email');
+    return {
+      list: async () => ok(await sb.rpc('sm_people')), role: async (email, v) => one(await sb.from('sm_allowed_users').update({ role: v }).eq('email', email).select('email')), claude: async (email, v) => one(await access(email, v)),
+      /* Somebody who was taken off before comes back with what they had set up, but not with their Claude. */
+      add: async (email, v) => { ok(await access(email, 'no')); one(await sb.from('sm_allowed_users').upsert({ email, role: v }).select('email')); },
+      mine: async email => { const r = ok(await sb.from('sm_claude_access').select('access').eq('email', email).maybeSingle()); return r ? r.access : 'no'; }, leave: async () => { ok(await sb.rpc('sm_claude_leave')); },
+      hear: f => { sb.channel('sm-people').on('postgres_changes', { event: '*', schema: 'public', table: 'sm_claude_access' }, f).subscribe(); },
+    };
+  }
+  async function start(c, who) { src = c; me = who; await load(true); src.hear(() => load()); }
+  /* Of two answers only the one that was asked for last counts, and none while something is being saved: saving reads again by itself. */
+  async function load(quiet) {
+    if (!src) return; const at = ++turn; let l = null, m = null;
+    try { [l, m] = await Promise.all([me.admin ? src.list() : [], src.mine(me.email)]); } catch (e) { /* what was known stays */ }
+    if (at !== turn || saving || !l) return; list = l; mine = m; const asks = waiting(), fresh = asks.filter(p => !seen.has(p.email)); seen = new Set(asks.map(p => p.email));
+    if (fresh.length && !quiet) toast(`${name(fresh[fresh.length - 1])} wants to link Claude. See People.`, 5000); show();
+  }
+  function show() { $('#meBtn').classList.toggle('ask', can() && !!waiting().length); if ($('#pplOv').classList.contains('show')) draw(); Profile.look(); }
+
+  /* ---------- the window ---------- */
+  const face = p => `<span class="av" aria-hidden="true"><b>${esc(name(p).split(/[\s@]+/).filter(Boolean).slice(0, p.name ? 2 : 1).map(w => [...w][0]).join('').toUpperCase())}</b></span>`, who = (p, sub) => `<div class="who">${face(p)}<span><b>${esc(name(p))}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></div>`;
+  const pick = (what, p, now, l) => `<select data-pp="${what}" data-m="${esc(p.email)}" aria-label="${what === 'role' ? 'Schedule' : 'Claude'}, ${esc(name(p))}">${l.map(([v, t]) => `<option value="${v}"${v === now ? ' selected' : ''}>${t}</option>`).join('')}</select>`, cell = (l, x) => `<div class="c"><i>${l}</i>${x}</div>`;
+  const claudeOf = p => p.claude === 'ask' ? '<em>Waiting</em>' : !LINKED.includes(p.claude) ? '<em>Not linked</em>' : pick('claude', p, p.role === 'viewer' ? 'view' : p.claude, [...(p.role === 'viewer' ? [] : [['edit', 'Can edit']]), ['view', 'View only'], ['no', 'Turn off']]);
+  const line = p => `<div class="gr pp" data-key="${esc(p.email)}">${who(p, p.name ? p.email : p.signed_in ? '' : 'Has not signed in yet')}${cell('Schedule', pick('role', p, p.role, SCHEDULE))}${cell('Claude', claudeOf(p))}</div>`;
+  function draw() {
+    const body = $('#pplBody'); if (!list) { Motion.morph(body, '<p class="gf">Could not read the list. Check the internet, then open this window again.</p>'); return; }
+    const asks = waiting(), own = find(me.email) || {}, btn = (v, l, p, cls) => `<button type="button" class="btn pp-s${cls}" data-pa="${v}" data-m="${esc(p.email)}">${l}</button>`;
+    Motion.morph(body, `${asks.length ? `<h4 class="gh">Waiting for you</h4><div class="grp">${asks.map(p => `<div class="gr pp-w" data-key="ask ${esc(p.email)}">${who(p, 'Wants to link Claude')}<span class="pp-b">${btn('no', 'Decline', p, '')}${btn('yes', 'Approve', p, ' ink')}</span></div>`).join('')}</div>` : ''}
+      <div class="gh pp-h"><span>${asks.length ? 'Everyone' : ''}</span><span>Schedule</span><span>Claude</span></div>
+      <div class="grp"><div class="gr pp" data-key="me">${who({ name: 'You', email: me.email }, me.email)}${cell('Schedule', '<em class="r">Admin</em>')}${cell('Claude', `<em>${LINKED.includes(own.claude) ? 'Linked' : 'Not linked'}</em>`)}</div>${list.filter(p => p.email !== me.email).map(line).join('')}</div>
+      <p class="gf">Claude can never do more than the person can, and it can never delete.</p>
+      <h4 class="gh">Add a person</h4><form class="grp" id="ppAdd" novalidate><div class="gr pp-a"><input type="email" id="ppMail" placeholder="Email" aria-label="Email" autocomplete="off" value="${esc(typed)}"><select id="ppRole" aria-label="Access">${SCHEDULE.slice(1, 3).map(([v, t]) => `<option value="${v}"${v === role ? ' selected' : ''}>${t}</option>`).join('')}</select><button class="btn ink pp-s">Add</button></div></form>
+      <p class="gf${err ? ' pp-err' : ''}" role="status">${err || 'They sign in with Google, using this email. No email is sent, so tell them yourself.'}</p>`, true);
+  }
+  function open(from) { err = ''; draw(); openOv('#pplOv', from); load(); }
+
+  /* ---------- changes: shown at once, taken back when they could not be saved ---------- */
+  async function save(change, write) {
+    const was = list; list = structuredClone(list); change(list); saving++; show(); let ok = true; try { await write(); } catch (e) { ok = false; list = was; toast('Not saved. Check the internet and try again.', 4500); }
+    saving--; show(); await load(); return ok;
+  }
+  const put = (m, o, write) => save(l => Object.assign(l.find(p => p.email === m), o), write), undo = run => ({ label: 'Undo', run });
+  async function setRole(m, v) {
+    const p = find(m), was = p.role, lower = v === 'viewer' && p.claude === 'edit';
+    if (v === 'off') { if (await save(l => l.splice(l.findIndex(x => x.email === m), 1), () => src.role(m, 'off'))) toast(`${name(p)} cannot open Schedule any more.`, 6000, undo(() => save(l => l.push(p), () => src.role(m, was)))); return; }
+    await put(m, { role: v, ...(lower ? { claude: 'view' } : {}) }, async () => { await src.role(m, v); if (lower) await src.claude(m, 'view'); });
+  }
+  async function setClaude(m, v) { const p = find(m), was = p.claude; if (await put(m, { claude: v }, () => src.claude(m, v)) && v === 'no') toast(`Claude is off for ${name(p)}.`, 6000, undo(() => put(m, { claude: was }, () => src.claude(m, was)))); }
+  async function answer(m, yes) { const p = find(m); if (!p) return; const v = !yes ? 'no' : p.role === 'viewer' ? 'view' : 'edit'; if (await put(m, { claude: v }, () => src.claude(m, v))) toast(yes ? `${name(p)} can use Schedule in Claude now.` : 'Not approved.', 3500); }
+  async function add() {
+    const m = typed.trim().toLowerCase(); err = !/^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(m) ? 'Type the full email.' : m === me.email || find(m) ? 'This person is already here.' : ''; if (err) { draw(); $('#ppMail').focus(); return; }
+    const t = typed, r = role; typed = ''; if (await save(l => l.push({ email: m, role: r, name: '', signed_in: false, claude: 'no' }), () => src.add(m, r))) toast('Added.', 2500); else { typed = t; show(); }
+  }
+  /* My own link, from Profile. False: it could not be done. */
+  async function leave() { try { await src.leave(); } catch (e) { return false; } mine = 'no'; show(); await load(); return true; }
+
+  const body = $('#pplBody');
+  body.addEventListener('change', e => { const s = e.target, { pp, m } = s.dataset; if (s.id === 'ppRole') role = s.value; if (pp === 'role') setRole(m, s.value); if (pp === 'claude') setClaude(m, s.value); });
+  body.addEventListener('input', e => { if (e.target.id === 'ppMail') typed = e.target.value; });
+  body.addEventListener('click', e => { const b = e.target.closest('[data-pa]'); if (b) answer(b.dataset.m, b.dataset.pa === 'yes'); });
+  body.addEventListener('submit', e => { e.preventDefault(); add(); });
+  return { cloud, start, load, open, can, leave, claude: () => mine, asks: () => can() ? waiting().length : 0 };
+})();

@@ -300,7 +300,7 @@ async function reload() {
   loadedAt = Date.now(); return true;
 }
 /* The live channel sleeps when the laptop does, or the network is gone: catch up as soon as it is back. */
-async function catchUp() { if (mode === 'live' && session && await reload()) { renderSoon(); Notion.load(); Look.pull(); } }
+async function catchUp() { if (mode === 'live' && session && await reload()) { renderSoon(); Notion.load(); Look.pull(); People.load(); } }
 /* Only here: signing out on the computer must not sign the phone out. */
 async function signOut() { await Reminders.leave(); await sb.auth.signOut({ scope: 'local' }); location.reload(); }
 /* No answer is not a no: the sign-in stays, and it goes on by itself. */
@@ -311,10 +311,11 @@ function tryLater() {
 async function loadAll(again) {
   const email = (session && session.user && session.user.email) || '';
   let me = null; try { const a = await sb.from('sm_allowed_users').select('role').eq('email', email.toLowerCase()).maybeSingle(); if (a.error) throw a.error; me = a.data; } catch (e) { tryLater(); return; }
-  if (!me) { showGate(true); gateMsg('This email is not on the access list. Ask Josiah to add you.', 'err'); await sb.auth.signOut({ scope: 'local' }); return; }
+  if (!me || me.role === 'off') { showGate(true); gateMsg('This email is not on the access list. Ask Josiah to add you.', 'err'); await sb.auth.signOut({ scope: 'local' }); return; }
   if (again) { gateMsg(''); showGate(false); }
   canWrite = me.role !== 'viewer'; mode = 'live'; setSync();
   if (window.Feedback) { try { Feedback.start({ role: me.role, email, uid: session.user.id }); } catch (e) { /* the schedule works without it */ } }
+  People.start(People.cloud(sb), { email: email.toLowerCase(), admin: me.role === 'admin' });
   const view = Look.use(Look.cloud(sb, email), session.user.id); Profile.look();
   if (!await reload()) { toast('Could not load data. Reload the page.', 5000); return; }
   render(); const notion = Notion.use(Notion.cloud(sb)); Reminders.start(Reminders.cloud(sb));
@@ -867,7 +868,7 @@ const menu = $('#menu'); let menuFor = null, menuOpt = null;
 function openMenu(btn, items, opt) {
   if (menuFor === btn && !opt.at) { closeMenu(); return; }
   menuFor = btn; menuOpt = opt; menu.classList.toggle('tall', !!opt.tall); menu.scrollTop = 0;
-  menu.innerHTML = items.length ? items.map(i => `<button type="button" role="option"${i.cls ? ` class="${i.cls}"` : ''} data-pick="${esc(i.v)}">${i.html || `${i.ic || ''}<span>${esc(i.l)}</span>`}${i.hint ? `<small>${esc(i.hint)}</small>` : ''}</button>`).join('') : `<div class="none">${esc(opt.none || 'Nothing to add')}</div>`;
+  menu.innerHTML = items.length ? items.map(i => `<button type="button" role="option"${i.cls ? ` class="${i.cls}"` : ''} data-pick="${esc(i.v)}">${i.html || `${i.ic || ''}<span>${esc(i.l)}</span>`}${i.hint ? `<small>${esc(i.hint)}</small>` : ''}${i.n ? `<b class="fbn">${i.n}</b>` : ''}</button>`).join('') : `<div class="none">${esc(opt.none || 'Nothing to add')}</div>`;
   const at = opt.at, r = at ? { left: at.x, right: at.x + menu.offsetWidth, top: at.y, bottom: at.y, width: 0 } : btn.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight, up = r.bottom + 6 + h > innerHeight - 10 && r.top - 6 - h > 10, x = Math.max(12, Math.min(r.right - w, innerWidth - w - 12));
   Object.assign(menu.style, { left: x + 'px', top: (up ? r.top - 6 - h : Math.min(r.bottom + 6, Math.max(10, innerHeight - h - 10))) + 'px', transformOrigin: `${r.left + r.width / 2 - x}px ${up ? '100%' : '0'}` });
   menu.classList.add('show'); setTimeout(() => { const f = menu.querySelector('button'); if (f && menuFor === btn) f.focus({ preventScroll: true }); }, 30);

@@ -1074,3 +1074,12 @@ body.has-bd{padding-bottom:128px}
 .tok .av,.seg .av{display:grid;width:18px;height:18px;font-size:18px}.tok .av b,.seg .av b{font-size:.5em}
 @media (max-width:600px){.me.has-av .av{width:44px;height:44px;font-size:44px}}
 @media (prefers-reduced-motion:reduce){.pr-pick,.pr-pick.show{transition:none}}
+
+/* ---------- People: who may use Schedule, and whose Claude may ---------- */
+.me.ask::after{content:"";position:absolute;right:-1px;top:-1px;width:11px;height:11px;border-radius:50%;background:var(--red);box-shadow:0 0 0 2px var(--pop1)}.menu .fbn{margin-left:auto;min-width:20px;height:20px}
+.pp-h{display:grid;grid-template-columns:1fr 122px 122px;padding:0 12px 0 0;margin-right:0;margin-bottom:7px}.pp-h span{font-size:13px;font-weight:650;color:var(--muted)}.pp-h span+span{text-align:right;padding-right:20px}
+.gr.pp{display:grid;grid-template-columns:minmax(0,1fr) 122px 122px;gap:0;min-height:62px}#pplBody .who{display:flex;align-items:center;gap:11px;min-width:0}#pplBody .who span{min-width:0}#pplBody .who b,#pplBody .who small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#pplBody .who span:not(.av)>b{font-weight:600}
+.pp .c{display:flex;justify-content:flex-end;align-items:center;min-width:0}.pp .c i{display:none;font-style:normal;color:var(--muted);font-size:13px}.pp .c em{font-style:normal;color:var(--muted);padding-right:20px}.pp .c em.r{color:var(--text)}
+.gr.pp-w{flex-wrap:wrap}#pplBody .pp-w .who{flex:1 1 190px}.pp-b{display:flex;gap:8px;margin-left:auto}.btn.pp-s{min-height:34px;height:34px;padding:0 14px;font-size:13px}
+.gr.pp-a{gap:8px}.pp-a input{flex:1;min-width:0;border:0;background:none;padding:6px 0}.pp-err{color:var(--red)}
+@media (max-width:600px){.pp-h span+span{display:none}.pp-h{grid-template-columns:1fr}.gr.pp{grid-template-columns:1fr;padding-top:11px}.pp .c{justify-content:space-between;min-height:44px;margin-left:47px}.pp .c+.c{border-top:.5px solid rgb(var(--g)/.12)}.pp .c i{display:inline;font-size:14px}.btn.pp-s{min-height:44px;height:44px}}
