@@ -20,6 +20,11 @@ test('Allow: asks in Schedule first, then lets Claude in and goes back to it', a
   const p = await open(); await p.press('allow'); assert.deepEqual(p.asked.slice(1).map(a => a[0] === 'POST' ? [a[1], JSON.parse(a[2]).action, a[3]] : a[0]), ['sm_claude_ask', ['https://db.test/auth/v1/oauth/authorizations/a1/consent', 'approve', 'Bearer tok']]); assert.match(p.text(), /Waiting for approval/); assert.equal(p.went.length, 0); p.wait(); assert.deepEqual(p.went, [CB + '?code=1']);
   const me = await open({ role: 'admin' }); await me.press('allow'); assert.match(me.text(), /You are connected/); me.wait(); assert.equal(me.went.length, 1);
 });
+test('after Allow it says where it goes, and a button goes there at once; only one of the two does', async () => {
+  for (const role of ['admin', 'editor']) { const p = await open({ role }); await p.press('allow'); assert.match(p.text(), /Taking you back to Claude/); assert.match(p.box.innerHTML, /id="go"[^>]*>Back to Claude</); await p.press('go'); assert.deepEqual(p.went, [CB + '?code=1']); p.wait(); assert.equal(p.went.length, 1); }
+  /* Closed too early, Claude would never hear that it was allowed. */
+  const p = await open(); await p.press('allow'); assert.doesNotMatch(p.text(), /close this page/i);
+});
 test('Cancel tells Claude no, and Schedule nothing', async () => { const p = await open(); await p.press('cancel'); assert.deepEqual(p.went, [CB + '?error=access_denied']); assert.ok(!p.asked.some(a => a[0] === 'sm_claude_ask')); });
 test('allowed here before: straight back; but turned down or unlinked since, it asks again', async () => {
   const before = { redirect_url: CB + '?code=2' }, p = await open({ details: before, access: 'edit' }); assert.deepEqual(p.went, [CB + '?code=2']); const q = await open({ details: before, access: 'no' }); assert.deepEqual(q.went, []); assert.match(q.text(), /Let Claude use Schedule/); await q.press('allow'); q.wait(); assert.deepEqual(q.went, [CB + '?code=2']); assert.ok(q.asked.some(a => a[0] === 'sm_claude_ask'));

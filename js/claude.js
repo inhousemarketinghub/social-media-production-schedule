@@ -32,8 +32,10 @@
       } catch (e) { question({ token, email, role, back }, 'That did not work. Try again, or press Connect in Claude once more.'); }
     };
     $('allow').onclick = () => answer('approve', (to, access) => {
-      draw(access === 'ask' ? `<div class="al-big wait">${CLOCK}</div><h1>Waiting for approval</h1><p>The admin has been told. You can close this page. Claude starts working as soon as you are approved.</p>` : `<div class="al-big">${YES}</div><h1>You are connected</h1><p>Ask Claude what is due this week. You can stop this in Profile at any time.</p>`);
-      setTimeout(() => location.assign(to), 2500);
+      /* Until Claude is reached it does not know that it was allowed, so nobody is told to close this page. */
+      let gone = false; const go = () => { if (gone) return; gone = true; location.assign(to); }, on = '<button class="btn ink wide" id="go">Back to Claude</button><p class="al-foot">Taking you back to Claude…</p>';
+      draw((access === 'ask' ? `<div class="al-big wait">${CLOCK}</div><h1>Waiting for approval</h1><p>The admin has been told. Claude starts working as soon as you are approved.</p>` : `<div class="al-big">${YES}</div><h1>You are connected</h1><p>Ask Claude what is due this week. You can stop this in Profile at any time.</p>`) + on); $('go').onclick = go;
+      setTimeout(go, 4000);
     });
     $('cancel').onclick = () => answer('deny', to => location.assign(to));
   }
