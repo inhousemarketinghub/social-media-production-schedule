@@ -1029,8 +1029,8 @@ body.has-bd{padding-bottom:128px}
 .oh b{font-size:46px;line-height:1;font-weight:750;letter-spacing:-.05em}
 .os{color:var(--muted);font-size:13px;line-height:1.45}
 .os em{margin-left:9px;font-style:normal;font-weight:600}.os .bad{color:var(--red)}.os .good{color:var(--ok);font-weight:500}
-.or{display:grid;grid-template-columns:172px minmax(0,1fr);gap:0 14px;align-items:center}
-.onm{display:flex;align-items:center;gap:8px;font-size:13px}.onm b{font-weight:500}.onm small{margin-left:auto;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.or{display:grid;grid-template-columns:212px minmax(0,1fr);gap:0 14px;align-items:center}
+.onm{display:flex;align-items:center;gap:8px;font-size:13px}.onm b{overflow:hidden;font-weight:500;white-space:nowrap;text-overflow:ellipsis}.onm small{flex:none;margin-left:auto;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
 .obs{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:3px}
 /* A thin bar. Pointing at the row opens all of its bars and shows the names. The place is there already, so nothing below moves. */
 .ob{container-type:inline-size;position:relative;display:flex;align-items:center;height:30px;cursor:pointer}
