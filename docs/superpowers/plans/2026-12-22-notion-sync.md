@@ -188,7 +188,7 @@
 
 需要用户做三件事（到时一步一步写清楚）：
 1. 在 Notion 把 Content Calendar 复制一份，名字叫 `Content Calendar (test)`。
-2. 建一个 Notion connection，能力选 Read、Update、Insert content，用户资料选"without email addresses"。
+2. 建一个 Notion connection，能力选 Read、Update、Insert content，用户资料选"including email addresses"（Profile 靠它自动认出登入的人；email 不存）。
 3. 只把它加到测试副本和 Projects，**先不加到真的 Content Calendar**。钥匙复制后，按一个按钮存进这台 Mac 的私人资料夹（仓库以外），不贴进对话。
 
 - [ ] 在测试副本新增 9 个栏位：Shoot Date、Edit Date、Design Date、Shoot by、Edit by、Design by、Others、Batch、Schedule ID。现有的不动。先列清单，用户说可以才做。

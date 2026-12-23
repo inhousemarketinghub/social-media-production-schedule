@@ -1,0 +1,43 @@
+# Profile
+
+用户 2026-12-23 看过可以点的设计图后说"照这个装"。
+
+## 做什么
+
+- 右上角的圆形按钮，登入后是你的头像。菜单第一行是头像、名字、email，点进去是 Profile。Sign out 在菜单和 Profile 里都有。
+- Profile 里只有：头像、名字、生日（日和月，不问年份）、你在 Notion 是哪一位、Only my work、权限（Can edit / View only）、Sign out。改了马上存，没有 Save。
+- 头像三选一：自己的照片、名字的字母、十二只 buddy。照片切成正方形，缩成 184 x 184，原图不留。
+- 名字一开始用 Google 账号的名字。Google 账号的名字太长（例如部门名），buddies 就不拿来叫人。
+
+## 不做什么
+
+- 不改成用 Notion 登入。继续用 Google：不必人人有 Notion 账号，Notion 出问题时 Schedule 照样进得去。
+- Profile 不给别人看，也没有同事名单。
+
+## 你在 Notion 是哪一位
+
+- 登入后，网页问同步程序一次"这个登入是谁"。同步程序拿登入的 email 跟 Notion 成员的 email 比，只回答那个人的 Notion 编号。email 不存，也不传到网页。
+- 名单上的每个人都可以问，只能看的人也可以。定时器不可以。
+- 对不到就自己选一次。自己选过（包括选"没有"）以后，不再自动找。没找到时，每台设备一天最多问一次。
+- 前提：Notion 的钥匙要选"including email addresses"。没有选的话，只是不会自动认人，其他照常。
+
+## Only my work
+
+- 只留下有你份的卡片。Specialist 的：自己做的每一步，加上所有 Posting。其他人的：写了自己名字的。
+- Filter 第一行、工具条下面的标签、Profile 的开关，是同一个设定，跟着账号走。Clear 会一起关掉。
+- Dashboard 和 Template 不受影响。
+
+## Buddies
+
+- 打招呼和全部做完时会叫名字，其他时候不叫。
+- 生日当天整天戴纸帽，第一次打开时庆祝一次。当天没打开，三天内补祝一次。2 月 29 日在平年算 28 日。
+- 刚填好生日，关掉窗口时回一句。
+
+## 存在哪里
+
+- 是 My view 的一部分（`sm_user_settings`，一个人一行，只有本人读得到），没有新的数据表。
+- 从这次起，My view 存的时候先看账号里现在有什么，只把这台设备改过的放上去。两台设备改不同的东西，两边都留；改同一样，后选的留下。新设备第一次读不到账号时，不会拿空的盖掉原有的。
+
+## 文件
+
+规则 `js/profile-rules.js`，画面 `js/profile.js`，认人 `supabase/functions/notion-sync/door.js`（action `me`）和 `memberOf`，生日帽 `js/buddy-bodies.js`，句子 `js/buddy-lines.js`。

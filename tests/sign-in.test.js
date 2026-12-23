@@ -3,13 +3,13 @@ const test = require('node:test'), assert = require('node:assert/strict'), fs = 
 const src = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8'), cut = (from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); assert.ok(a > 0 && b > a, from); return src.slice(a, b); };
 const code = cut('async function signOut()', "$('#gGoogle').onclick");
 
-function page(answers) {
-  const seen = [], timers = new Map(), on = {}; let n = 0, id = 0;
+function page(answers, { there = true, notion } = {}) {
+  const seen = [], asked = [], timers = new Map(), on = {}; let n = 0, id = 0;
   const q = { select: () => q, eq: () => q, maybeSingle: async () => { const a = answers[Math.min(n++, answers.length - 1)]; if (a === 'throws') throw new Error('Failed to fetch'); return a; } }, ch = { on: () => ch, subscribe: () => ch };
   const ctx = { session: { user: { email: 'A@x.test', id: 'u1' } }, sb: { from: () => q, auth: { signOut: async o => { seen.push('out:' + ((o || {}).scope || 'everywhere')); } }, channel: () => ch }, showGate: v => seen.push('gate:' + v), gateMsg: t => seen.push(t), setSync() {}, reload: async () => true, render: () => seen.push('drawn'), toast() {}, canWrite: false, mode: '',
-    Look: { use: async () => {}, cloud() {} }, buddy() {}, Notion: { use() {}, cloud() {} }, Reminders: { start() {}, cloud() {} }, setTimeout: f => { timers.set(++id, f); return id; }, clearTimeout: i => timers.delete(i), addEventListener: (k, f) => { on[k] = f; }, removeEventListener: k => { delete on[k]; }, META: [], console };
+    Look: { use: async () => there, cloud() {} }, buddy: f => asked.push(f), Notion: { use: () => notion, cloud() {} }, Profile: { look: () => asked.push('picture'), find: () => asked.push('who') }, Reminders: { start() {}, cloud() {} }, setTimeout: f => { timers.set(++id, f); return id; }, clearTimeout: i => timers.delete(i), addEventListener: (k, f) => { on[k] = f; }, removeEventListener: k => { delete on[k]; }, META: [], console };
   ctx.window = ctx; vm.runInNewContext(code, ctx); const turn = () => new Promise(r => setImmediate(r));
-  return { seen, run: async () => { await ctx.loadAll(); await turn(); }, later: async () => { const l = [...timers.values()]; timers.clear(); l.forEach(f => f()); await turn(); await turn(); }, back: async () => { on.online(); await turn(); await turn(); } };
+  return { seen, asked, turn, run: async () => { await ctx.loadAll(); await turn(); }, later: async () => { const l = [...timers.values()]; timers.clear(); l.forEach(f => f()); await turn(); await turn(); }, back: async () => { on.online(); await turn(); await turn(); } };
 }
 const YES = { data: { role: 'admin' }, error: null }, NO = { data: null, error: null }, DOWN = { data: null, error: { message: 'timeout' } };
 
@@ -19,6 +19,10 @@ test('no answer about the access list: nobody is signed out, and it goes on by i
 test('the phone or computer comes back online: it tries again at once, and only once', async () => { const p = page([DOWN, YES]); await p.run(); await p.back(); assert.equal(p.seen.filter(s => s === 'drawn').length, 1); await p.later(); assert.equal(p.seen.filter(s => s === 'drawn').length, 1); });
 test('not on the access list: signed out here, and only here', async () => { const p = page([NO]); await p.run(); assert.ok(p.seen.includes('out:local')); assert.ok(p.seen.some(s => /access list/.test(s))); assert.ok(!p.seen.includes('drawn')); });
 test('on the list: straight in', async () => { const p = page([YES]); await p.run(); assert.deepEqual(p.seen, ['drawn']); });
+test('who this is in Notion is asked last: after the account and the people of Notion are known, and not when the account did not answer', async () => {
+  let go; const p = page([YES], { notion: new Promise(r => { go = r; }) }); await p.run(); assert.deepEqual(p.asked, ['picture', 'start'], 'the picture at once, the buddies do not wait for Notion'); go(); await p.turn(); assert.deepEqual(p.asked, ['picture', 'start', 'who']);
+  const q = page([YES], { there: false }); await q.run(); assert.deepEqual(q.asked, ['picture', 'start']);
+});
 test('asking for a link without a connection: it does not say that the email is unknown', async () => {
   const link = cut("$('#gSend').onclick", "$('#gEmail').addEventListener"), said = [], nodes = {}, ask = async answer => { const ctx = { $: s => (nodes[s] = nodes[s] || { value: ' A@x.test ' }), gateMsg: t => said.push(t), location: { origin: '', pathname: '' }, sb: { rpc: async () => answer, auth: { signInWithOtp: async () => ({ error: null }) } } }; vm.runInNewContext(link, ctx); await nodes['#gSend'].onclick(); return said.at(-1); };
   assert.match(await ask({ data: null, error: { message: 'timeout' } }), /internet/i); assert.match(await ask({ data: false, error: null }), /access list/); assert.match(await ask({ data: true, error: null }), /Link sent/);

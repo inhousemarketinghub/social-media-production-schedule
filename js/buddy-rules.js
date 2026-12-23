@@ -3,9 +3,9 @@
 (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./schedule-rules.js'), () => require('./calendar-rules.js')); else root.BuddyRules = make(root.ScheduleRules, () => root.CalendarRules); })(globalThis, function (SR, calendar) {
   /* The twelve, in the order of the years. */
   const KINDS = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'goat', 'monkey', 'rooster', 'dog', 'pig'], MAX = 3, NAME = 12, MIN = 60000;
-  const EVENTS = ['hi', 'add', 'done', 'all', 'late', 'del', 'undo', 'later', 'sooner', 'edit', 'heavy', 'poke', 'pick', 'fly', 'land', 'wake', 'well', 'idle', 'chat'];
+  const EVENTS = ['hi', 'add', 'done', 'all', 'late', 'del', 'undo', 'later', 'sooner', 'edit', 'heavy', 'poke', 'pick', 'fly', 'land', 'wake', 'well', 'idle', 'chat', 'bday', 'bdlate', 'noted'];
   /* These are said even to somebody who wants to hear little. */
-  const BIG = ['hi', 'add', 'done', 'all', 'late', 'heavy', 'del', 'poke', 'pick', 'fly', 'land', 'wake', 'well', 'idle'];
+  const BIG = ['hi', 'add', 'done', 'all', 'late', 'heavy', 'del', 'poke', 'pick', 'fly', 'land', 'wake', 'well', 'idle', 'bday', 'bdlate', 'noted'];
   /* What it reminds of, and after how many minutes each is wanted again: only the order comes from this, not how often something is said. */
   const NEED = { water: 100, walk: 120, far: 110, eyes: 170, stretch: 130, wrist: 140, lunch: 0, breath: 120, home: 0 }, CARES = Object.keys(NEED);
 
@@ -33,12 +33,17 @@
   }
 
   /* ---------- which line ----------
-     had: those said before. A line comes back only when all the others had their turn. named: there is a content to put in for {n}. */
-  function pick(lines, had, named, random) {
-    const fits = lines.filter(s => named || !s.includes('{n}')), any = l => l[Math.floor(random() * l.length)]; let old = had, l = fits.filter(s => !old.includes(s));
+     had: those said before. A line comes back only when all the others had their turn. named: there is a content to put in for {n}.
+     me: there is a name to call the person by for {me}; 'first': now, if there is a line for it. */
+  function pick(lines, had, named, random, me) {
+    const can = lines.filter(s => (named || !s.includes('{n}')) && (me || !s.includes('{me}'))), call = me === 'first' ? can.filter(s => s.includes('{me}')) : [], fits = call.length ? call : can, any = l => l[Math.floor(random() * l.length)]; let old = had, l = fits.filter(s => !old.includes(s));
     if (!l.length) { old = old.slice(-1); l = fits.filter(s => !old.includes(s)); }
     const line = any(l.length ? l : fits.length ? fits : lines); return { line, had: [...old, line] };
   }
+
+  /* The person's name in a line: Latin letters keep a gap to the Chinese characters around them. */
+  const latin = c => /[A-Za-z0-9]/.test(c || ''), han = c => /[\u4E00-\u9FFF]/.test(c || ''), gap = (a, b) => (latin(a) && han(b)) || (han(a) && latin(b)) ? ' ' : '';
+  const withName = (line, name) => { const l = [...name]; return line.replace(/\{me\}/g, (m, at) => gap(line[at - 1], l[0]) + name + gap(l[l.length - 1], line[at + m.length])); };
 
   /* ---------- when to look after somebody ----------
      What the device remembers: start: since when it counts at all, since: at work without a real break, back: here again since,
@@ -86,5 +91,5 @@
     const long = Math.min(3.6, 1.5 + high / 8), u = Math.min(1, (s - UP) / long), k = .12, fall = x => x - k * (1 - Math.exp(-x / k));
     return { y: Math.max(0, high * (1 - fall(u) / fall(1))), up: false, open: Math.min(1, (s - UP) / .35), done: u >= 1 };
   }
-  return { HOLD, stroll, pace, stride, push, flight, KINDS, MAX, NAME, EVENTS, BIG, CARES, DEFAULT, clean, eventOf, pick, arrive, touch, careDue, cared, later };
+  return { HOLD, stroll, pace, stride, push, flight, KINDS, MAX, NAME, EVENTS, BIG, CARES, DEFAULT, clean, eventOf, pick, withName, arrive, touch, careDue, cared, later };
 });

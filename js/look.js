@@ -24,22 +24,30 @@ window.Look = (function () {
 
   /* ---------- kept with the account ----------
      The row in the database is the real one. This device keeps a copy, whose it is, whether it was saved and when it was chosen: the page
-     has its colours before the database answers, and a change made without a connection is saved the next time, unless there is a newer one. */
-  let cloud = null, who = '', chosen = '', saved = true, busy = false, told = false;
-  try { const c = JSON.parse(localStorage.getItem(KEY) || 'null') || {}; who = c.who || ''; chosen = c.at || ''; saved = c.saved !== false; look = LR.withDefaults(c.look, ICONS); } catch (e) { /* a broken copy falls back to the defaults */ }
-  const note = () => { try { localStorage.setItem(KEY, JSON.stringify({ who, saved, at: chosen, look })); } catch (e) { /* private mode */ } };
+     has its colours before the database answers, and a change made without a connection is saved the next time.
+     base: what the view was before the changes that are not saved yet. Only what was changed here goes on top of what the account has by
+     then. When both changed the same thing, the later choice stays. */
+  let cloud = null, who = '', chosen = '', saved = true, base, busy = false, told = false;
+  try { const c = JSON.parse(localStorage.getItem(KEY) || 'null') || {}; who = c.who || ''; chosen = c.at || ''; saved = c.saved !== false; look = LR.withDefaults(c.look, ICONS); if (!saved && c.base) base = LR.withDefaults(c.base, ICONS); } catch (e) { /* a broken copy falls back to the defaults */ }
+  const note = () => { try { localStorage.setItem(KEY, JSON.stringify({ who, saved, at: chosen, look, base: saved ? undefined : base })); } catch (e) { /* private mode */ } };
   const cloudOf = (sb, mail) => { const email = mail.toLowerCase(), row = () => sb.from('sm_user_settings'); return {
     load: async () => { const { data, error } = await row().select('value,updated_at').eq('email', email).maybeSingle(); if (error) throw error; return data && { value: data.value, at: data.updated_at }; },
     save: async (value, when) => { const { error } = await row().upsert({ email, value, updated_at: when }); if (error) throw error; } }; };
-  /* One after the other, so an older choice never arrives last. */
-  async function push() {
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  /* One after the other, so an older choice never arrives last. got: what the account has, when that was just read. */
+  async function push(got) {
     if (busy || !cloud) return; busy = true;
-    try { while (!saved) { const was = look; await cloud.save(was, chosen || new Date().toISOString()); told = false; if (was === look) { saved = true; note(); } } } catch (e) { if (!told) toast('Your view is on this device only for now. It is saved to your account as soon as that works.', 5000); told = true; }
+    try {
+      while (!saved) {
+        const c = cloud, v = got || await c.load(), theirs = v && LR.withDefaults(v.value, ICONS); got = null; if (c !== cloud) continue; if (theirs) fresh(ScheduleRules.merge(base, look, theirs, !!chosen && Date.parse(v.at) > Date.parse(chosen)));
+        const was = look; if (!theirs || !same(was, theirs)) await c.save(was, chosen || new Date().toISOString()); if (c !== cloud) continue; told = false; base = was; if (was === look) { saved = true; note(); }
+      }
+    } catch (e) { if (!told) toast('Your view is on this device only for now. It is saved to your account as soon as that works.', 5000); told = true; }
     busy = false;
   }
-  function fresh(v) { const next = LR.withDefaults(v, ICONS); if (JSON.stringify(next) === JSON.stringify(look)) return; look = next; draw(); if ($('#setOv.show')) panel(); render(); }
-  /* What the account has now. Of that and a change that is not saved yet, the later choice stays. */
-  async function pull() { if (!cloud) return; let v; try { v = await cloud.load(); } catch (e) { return; } if (!saved && !(v && chosen && Date.parse(v.at) > Date.parse(chosen))) { await push(); return; } saved = true; fresh(v && v.value); note(); }
+  function fresh(v) { const next = LR.withDefaults(v, ICONS); if (same(next, look)) return; look = next; draw(); if ($('#setOv.show')) panel(); render(); }
+  /* What the account has now. A change that is not saved yet goes on top of it. False: no answer. */
+  async function pull() { if (!cloud) return false; let v; try { v = await cloud.load(); } catch (e) { return false; } if (!saved) await push(v); else { fresh(v && v.value); note(); } return true; }
   /* After signing in. id: whose view it is. What someone else left on this computer is not theirs. */
   function use(c, id) { cloud = c; if (who !== id) { who = id; saved = true; chosen = ''; fresh(null); note(); } return pull(); }
 
@@ -53,7 +61,9 @@ window.Look = (function () {
   }
   /* The buddies are company: a mistake of theirs changes nothing here. */
   const buddy = f => { try { return (window.Buddy && Buddy[f]()) || ''; } catch (e) { return ''; } };
-  function draw() { buddy('look'); css.textContent = ground() + ['type', 'stage'].flatMap(g => Object.entries(look[g]).map(([k, v]) => { const p = LR.paint(v); return `.c-${g}-${k}{--c:${three(p.c)};--cd:${three(p.cd)}}`; })).join('\n'); }
+  /* The profile is part of the view: the picture at the top, the name and whose work is shown. */
+  const profile = () => { try { if (window.Profile) Profile.look(); } catch (e) { /* the page goes on without it */ } };
+  function draw() { profile(); buddy('look'); css.textContent = ground() + ['type', 'stage'].flatMap(g => Object.entries(look[g]).map(([k, v]) => { const p = LR.paint(v); return `.c-${g}-${k}{--c:${three(p.c)};--cd:${three(p.cd)}}`; })).join('\n'); }
   /* A card's colour, as classes. */
   const cls = (g, k) => { const p = LR.paint(look[g][k]); return `c-${g}-${k}${p.glass ? ' glass' : ''}${p.deep ? ' deep' : ''}`; };
   const of = (type, stage) => look.by === 'stage' ? cls('stage', stage) : cls('type', type);
@@ -63,7 +73,7 @@ window.Look = (function () {
   const legend = () => Object.keys(group()).map(k => ({ cls: cls(look.by, k), name: (look.by === 'stage' ? STAGE : NAMES)[k] }));
 
   function set(next, still) {
-    look = LR.withDefaults(next, ICONS); saved = false; chosen = new Date().toISOString(); draw(); note(); clearTimeout(timer); timer = setTimeout(push, 600); if (!still) panel(); render(); Sea.wake();
+    if (saved) base = look; look = LR.withDefaults(next, ICONS); saved = false; chosen = new Date().toISOString(); draw(); note(); clearTimeout(timer); timer = setTimeout(push, 600); if (!still) panel(); render(); Sea.wake();
   }
   const put = (g, k, v, still) => set({ ...look, [g]: { ...look[g], [k]: v } }, still);
 

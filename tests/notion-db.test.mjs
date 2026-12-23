@@ -40,7 +40,7 @@ test('names with quotes and commas in them do not change what is asked', async (
 test('the new kind of key is no sign-in token: it goes along as apikey only', async () => {
   for (const [key, bearer] of [['sb_secret_x', undefined], ['eyJold.key', 'Bearer eyJold.key']]) { const s = server(); await makeDb({ url: 'https://x.supabase.co', key, fetch: s.fetch }).lock(); assert.deepEqual([s.calls[0].headers.apikey, s.calls[0].headers.Authorization], [key, bearer]); }
 });
-test('who someone is: their place on the list, nothing when they are not on it, null when not signed in', async () => {
-  const s = server({ sm_allowed_users: [{ email: 'a@x.test', role: 'admin' }] }); s.users = { t1: 'A@x.test', t2: 'b@x.test' }; const d = db(s); assert.deepEqual([await d.roleOf('t1'), await d.roleOf('t2'), await d.roleOf('t3')], ['admin', '', null]);
+test('who is asking: their address and their place on the list, no place when they are not on it, null when not signed in', async () => {
+  const s = server({ sm_allowed_users: [{ email: 'a@x.test', role: 'admin' }] }); s.users = { t1: 'A@x.test', t2: 'b@x.test' }; const d = db(s); assert.deepEqual([await d.who('t1'), await d.who('t2'), await d.who('t3')].map(w => w && [w.email.toLowerCase(), w.role]), [['a@x.test', 'admin'], ['b@x.test', ''], null]);
 });
 test('the service key is not in an error', async () => { const s = server(); s.fail = () => true; await assert.rejects(db(s).lock(), e => !String(e.stack).includes('service')); });

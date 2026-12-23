@@ -33,7 +33,7 @@ test('a week that gets too full is what counts, but only when it happens, not on
 test('adding speaks in both settings, small changes only with "after everything"', () => { assert.ok(BR.BIG.includes('add')); assert.ok(!BR.BIG.includes('edit') && !BR.BIG.includes('chat')); });
 
 /* ---------- the words ---------- */
-const letters = s => [...s.replace('{n}', '').replace('{d}', '3')].filter(c => /[\p{L}\p{N}]/u.test(c)).length;
+const letters = s => [...s.replace('{n}', '').replaceAll('{me}', '').replace('{d}', '3')].filter(c => /[\p{L}\p{N}]/u.test(c)).length;
 test('all twelve have a Chinese and an English name, and something to say about everything', () => {
   assert.deepEqual(Object.keys(LINES), BR.KINDS); const names = BR.KINDS.flatMap(k => [LINES[k].name, LINES[k].en]); assert.equal(new Set(names).size, 24); assert.deepEqual([LINES.tiger.name, LINES.dog.name, LINES.dog.en], ['大猫', '布丁', 'Pudding']);
   for (const k of BR.KINDS) { for (const e of BR.EVENTS) assert.ok(LINES[k][e].length >= 1, `${k} ${e}`); for (const c of BR.CARES) assert.ok(LINES[k].care[c].length >= 1, `${k} ${c}`); assert.ok(LINES[k].idle.length >= 3 && LINES[k].chat.length >= 4, k); }
@@ -49,6 +49,20 @@ test('no line twice before all the others were said, and never the same one twic
 });
 test('a line with a name in it is only said when there is a name', () => {
   for (let i = 0; i < 30; i++) assert.equal(BR.pick(['{n} done', 'done'], [], false, Math.random).line, 'done'); assert.equal(BR.pick(['{n} done'], [], false, Math.random).line, '{n} done');
+});
+
+test('a line with the person in it is only said to somebody with a name; the first greeting uses it', () => {
+  const l = ['hi', '{me}! hi', 'hello']; for (let i = 0; i < 30; i++) assert.ok(!BR.pick(l, [], false, Math.random).line.includes('{me}'));
+  for (let i = 0; i < 30; i++) assert.equal(BR.pick(l, [], false, Math.random, 'first').line, '{me}! hi'); assert.equal(BR.pick(['hi'], [], false, Math.random, 'first').line, 'hi');
+  let had = [], out = new Set(); for (let i = 0; i < 9; i++) { const r = BR.pick(l, had, false, Math.random, 'any'); had = r.had; out.add(r.line); } assert.equal(out.size, 3);
+});
+test('the name fits into the line: a gap between letters and characters, none anywhere else', () => {
+  const s = (l, n) => BR.withName(l, n); assert.deepEqual([s('{me}最强！', 'Yiwen'), s('谁敢凶{me}？', 'Yiwen'), s('给{me}的', 'Yiwen'), s('{me}！{me}！', 'Yiwen'), s('{me}最强！', '美玲'), s('OK了，{me}', '美玲'), s('no name', 'Yiwen')], ['Yiwen 最强！', '谁敢凶 Yiwen？', '给 Yiwen 的', 'Yiwen！Yiwen！', '美玲最强！', 'OK了，美玲', 'no name']);
+  assert.equal(s('{me}！', '$& $1'), '$& $1！');
+});
+test('they call somebody by name when they greet and when all is done, and nowhere else; everyone has words for a birthday', () => {
+  for (const k of BR.KINDS) { const l = LINES[k], named = e => l[e].some(s => s.includes('{me}')); assert.ok(named('hi') && named('all'), k); for (const e of BR.EVENTS) if (!['hi', 'all', 'bday', 'bdlate', 'noted'].includes(e)) assert.ok(!named(e), k + ' ' + e); for (const e of ['bday', 'bdlate', 'noted', 'hi', 'all']) assert.ok(l[e].some(s => !s.includes('{me}')), `${k} ${e} without a name`); }
+  for (const e of ['bday', 'bdlate', 'noted']) assert.ok(BR.EVENTS.includes(e) && BR.BIG.includes(e), e);
 });
 
 /* ---------- looking after somebody ---------- */

@@ -13,7 +13,8 @@
     panel.classList.toggle('show', on); btn.setAttribute('aria-expanded', on); if (on) requestAnimationFrame(() => Motion.thumbs(panel));
   }
   function drop(k) {
-    if (k === 'all') Object.assign(ui, { owner: 'all', brand: 'all', type: 'all', months: [] }); else if (k === 'months') ui.months = []; else ui[k] = 'all';
+    if (k === 'all' || k === 'who') Profile.setOnly(false);
+    if (k === 'all') Object.assign(ui, { owner: 'all', brand: 'all', type: 'all', months: [] }); else if (k === 'months') ui.months = []; else if (k !== 'who') ui[k] = 'all';
     render();
   }
   btn.onclick = () => show(!isOpen());
@@ -40,10 +41,10 @@
   };
   $('#meBtn').onclick = e => {
     show(false); const b = e.currentTarget, c = $('#fbCount'), dark = document.documentElement.getAttribute('data-theme') === 'dark';
-    const go = { settings: () => openSettings(b), phone: () => Reminders.open(b), feedback: () => Feedback.open(), theme: flipTheme, out: signOut };
+    const go = { me: () => Profile.show(b), settings: () => openSettings(b), phone: () => Reminders.open(b), feedback: () => Feedback.open(), theme: flipTheme, out: signOut };
     openMenu(b, [
-      { v: 'settings', l: 'Settings' }, { v: 'phone', l: 'Phone reminders' }, { v: 'feedback', l: 'Feedback', hint: c.hidden || !c.textContent ? '' : c.textContent + ' new' }, { v: 'theme', l: 'Dark mode', hint: dark ? 'On' : 'Off' },
-      ...(session ? [{ v: 'out', l: 'Sign out', hint: session.user.email, cls: 'sep out' }] : []),
+      ...(session ? [Profile.item()] : []), { v: 'settings', l: 'Settings' }, { v: 'phone', l: 'Phone reminders' }, { v: 'feedback', l: 'Feedback', hint: c.hidden || !c.textContent ? '' : c.textContent + ' new' }, { v: 'theme', l: 'Dark mode', hint: dark ? 'On' : 'Off' },
+      ...(session ? [{ v: 'out', l: 'Sign out', cls: 'sep out' }] : []),
     ].map(i => ({ ...i, ic: PIC[i.v] })), { pick: v => go[v]() });
   };
 })();

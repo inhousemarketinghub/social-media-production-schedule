@@ -1,11 +1,11 @@
 /* My view, kept with the account: what is used after signing in, and that nothing chosen gets lost on the way. Run with stand-ins for the page and the database. */
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
-const LR = require('../js/look-rules.js'), code = fs.readFileSync(path.join(__dirname, '../js/look.js'), 'utf8'), plain = v => JSON.parse(JSON.stringify(v));
+const LR = require('../js/look-rules.js'), SR = require('../js/schedule-rules.js'), code = fs.readFileSync(path.join(__dirname, '../js/look.js'), 'utf8'), plain = v => JSON.parse(JSON.stringify(v));
 const turn = () => new Promise(r => setImmediate(r));
 
 function page(kept, broken) {
   const box = new Map(kept === undefined ? [] : [['sm-look', typeof kept === 'string' ? kept : JSON.stringify(kept)]]), timers = [], said = [], water = [], root = { dataset: {} }; let drawn = 0;
-  const ctx = { LookRules: LR, Sea: { use: (w, moves, tempo) => { water.push([!!w, moves]); ctx.tempo = tempo; }, html: () => '', wake() {} }, Motion: { morph() {}, thumbs() {} }, toast: t => said.push(t), render: () => { drawn++; }, setTimeout: f => timers.push(f), clearTimeout: n => { timers[n - 1] = null; },
+  const ctx = { LookRules: LR, ScheduleRules: SR, Sea: { use: (w, moves, tempo) => { water.push([!!w, moves]); ctx.tempo = tempo; }, html: () => '', wake() {} }, Motion: { morph() {}, thumbs() {} }, toast: t => said.push(t), render: () => { drawn++; }, setTimeout: f => timers.push(f), clearTimeout: n => { timers[n - 1] = null; },
     document: { documentElement: root, head: { appendChild: n => n }, createElement: () => ({}), querySelector: () => null }, localStorage: { getItem: k => { if (broken) throw new Error('private'); return box.get(k) ?? null; }, setItem: (k, v) => { if (broken) throw new Error('private'); box.set(k, v); } } };
   ctx.window = ctx; vm.runInNewContext(code, ctx); const L = ctx.Look;
   return { L, ctx, said, water, root, drawn: () => drawn, weeks: () => L.get().weeks, kept: () => JSON.parse(box.get('sm-look')), wait: async () => { timers.splice(0).forEach(f => f && f()); await turn(); await turn(); } };
@@ -31,6 +31,21 @@ test('a change that waited without a connection gives way to a newer one from an
   const start = async () => { const p = page(), c = cloud({ weeks: 4 }); await p.L.use(c, 'a'); c.down = true; p.L.set({ weeks: 2 }); await p.wait(); c.down = false; return { p, c }; };
   const a = await start(); a.c.value = { weeks: 6 }; a.c.at = new Date(Date.now() + 60000).toISOString(); a.c.saves = 0; await a.p.L.pull(); await a.p.wait(); assert.deepEqual([a.p.weeks(), a.c.value.weeks, a.c.saves, a.p.kept().saved], [6, 6, 0, true]);
   const b = await start(); b.c.value = { weeks: 6 }; b.c.at = new Date(Date.now() - 60000).toISOString(); await b.p.L.pull(); await b.p.wait(); assert.deepEqual([b.p.weeks(), b.c.value.weeks], [2, 2]); assert.ok(Date.now() - Date.parse(b.c.at) < 5000, 'the time it was chosen');
+});
+test('two devices changed different things: both stay', async () => {
+  const p = page(), c = cloud({ weeks: 4 }); await p.L.use(c, 'a'); c.value = { weeks: 4, me: { name: 'Yiwen', day: 14, month: 8 } }; c.at = new Date(Date.now() + 60000).toISOString(); p.L.set({ by: 'stage' }); await p.wait();
+  assert.deepEqual([c.value.by, c.value.weeks, c.value.me.name, p.L.get().me.day, p.L.get().by], ['stage', 4, 'Yiwen', 14, 'stage']); assert.ok(Date.parse(c.at) >= Date.now() - 5000);
+});
+test('a new device that could not read the account at first does not write its empty start over it', async () => {
+  const p = page(), c = cloud({ weeks: 4, me: { name: 'Yiwen', pic: 'b:dog' } }); c.down = true; await p.L.use(c, 'a'); p.L.set({ by: 'stage' }); await p.wait(); c.down = false; p.L.set({ cover: true }); await p.wait();
+  assert.deepEqual([c.value.weeks, c.value.me.name, c.value.me.pic, c.value.by, c.value.cover], [4, 'Yiwen', 'b:dog', 'stage', true]); assert.equal(p.L.get().me.name, 'Yiwen');
+});
+test('a change that waits remembers across a reload what it was made on', async () => {
+  const p = page(), c = cloud({ weeks: 4, cover: true }); await p.L.use(c, 'a'); c.down = true; p.L.set({ weeks: 2 }); await p.wait(); const next = page(p.kept()); c.down = false; c.value = { weeks: 4, cover: false, me: { name: 'Yiwen' } }; c.at = new Date(Date.now() - 60000).toISOString();
+  await next.L.use(c, 'a'); await next.wait(); assert.deepEqual([c.value.weeks, c.value.cover, c.value.me.name], [2, false, 'Yiwen']); assert.equal(next.kept().base, undefined, 'nothing to remember once it is saved');
+});
+test('the profile is told when the view changes, and a mistake of its own does not stop it', async () => {
+  const p = page(), heard = []; p.ctx.window.Profile = { look: () => { heard.push(p.L.get().me.name); throw new Error('oops'); } }; await p.L.use(cloud({ me: { name: 'Yiwen' } }), 'b'); assert.deepEqual(heard, ['Yiwen']); p.L.set({ me: { ...p.L.get().me, name: 'Boon' } }); assert.equal(heard.at(-1), 'Boon');
 });
 test('back on the page: a change made on another device is there', async () => { const p = page(), c = cloud({ weeks: 4 }); await p.L.use(c, 'a'); c.value.weeks = 6; await p.L.pull(); assert.equal(p.weeks(), 6); assert.equal(p.drawn(), 2); await p.L.pull(); assert.equal(p.drawn(), 2, 'nothing new: nothing is drawn again'); });
 test('changed again while the last change is on its way: the last one wins', async () => {

@@ -21,7 +21,7 @@ export function makeDb({ url, key, fetch }) {
     savePeople: list => upsert('sm_notion_people', 'id', list.map(p => ({ ...p, updated_at: new Date().toISOString() }))),
     saveState: patch => ask('PATCH', 'sm_notion_state', { id: 'eq.1' }, patch, 'return=minimal'),
     addLog: list => ask('POST', 'sm_notion_log', null, list, 'return=minimal'),
-    /* Their place on the access list, '' when they are not on it, null when this is no sign-in. */
-    roleOf: async token => { const w = await who(token); return w && w.role; },
+    /* Who is asking: their address and their place on the access list, '' when they are not on it. null when this is no sign-in. */
+    who,
   };
 }

@@ -202,6 +202,8 @@ export function peopleOf(pages, members) {
   (pages || []).forEach(page => { const on = new Map(); Object.values(page.properties || {}).forEach(p => { if (p.type === 'people') (p.people || []).forEach(x => on.set(uuid(x.id), x)); }); on.forEach(x => see(x, 1)); });
   return [...out.values()].filter(p => p.name).sort((a, b) => a.id < b.id ? -1 : 1);
 }
+/* Which member signs in with this address? Only the id leaves here, '' when nobody does or Notion does not say. */
+export const memberOf = (members, email) => { const p = email && (members || []).find(x => x.person && String(x.person.email || '').toLowerCase() === email.toLowerCase()); return p ? uuid(p.id) : ''; };
 
 /* ---------- one run ---------- */
 /* Linked pages the calendar did not list. Each has to be asked for by itself: in the trash, or just not to be seen? */

@@ -8,7 +8,7 @@ test('nothing saved yet: Reels blue, Post pink, General clear glass, the whole m
 });
 test('what was chosen stays, and only that', () => {
   const v = get({ by: 'stage', type: { reels: '#123abc' }, stage: { edit: 'glass' }, icon: { shoot: 'star' }, weeks: 3, cover: true, remind: '09:30', other: 1 });
-  assert.deepEqual(v, { by: 'stage', type: { ...D.type, reels: '#123ABC' }, stage: { ...D.stage, edit: 'glass' }, icon: { ...D.icon, shoot: 'star' }, weeks: 3, cover: true, remind: '09:30', bg: { ...D.bg }, buddy: { ...D.buddy } }); assert.deepEqual(get(v), v);
+  assert.deepEqual(v, { by: 'stage', type: { ...D.type, reels: '#123ABC' }, stage: { ...D.stage, edit: 'glass' }, icon: { ...D.icon, shoot: 'star' }, weeks: 3, cover: true, remind: '09:30', bg: { ...D.bg }, buddy: { ...D.buddy }, me: { ...D.me } }); assert.deepEqual(get(v), v);
 });
 test('a value that makes no sense falls back to the default of that one thing', () => {
   const v = get({ by: 'brand', type: { reels: 'red; } body { display:none', post: 7 }, icon: { shoot: 'constructor', edit: 'toString', pre: null }, weeks: 99, cover: 'yes' }); assert.deepEqual(v, { ...D });

@@ -33,6 +33,17 @@ test('the timer brings its own word; a wrong one is 401; it can only sync', asyn
 test('switched off: nobody syncs, neither the timer nor a person; only the admin may look what would happen', async () => {
   const x = world({ state: { enabled: false } }), off = [await x.ask(null, undefined, { headers: { 'x-cron-key': 'word' } }), await x.ask('admin'), await x.ask('editor', { action: 'restore', contentIds: ['c1'] })]; assert.ok(off.every(r => r.status === 200 && r.data.off === true && r.data.ok === true)); assert.equal(x.n.calls.length, 0); assert.ok(x.s.calls.every(c => c.method === 'GET' || c.name.startsWith('rpc/sm_notion_cron'))); assert.equal((await x.ask('admin', { action: 'dry' })).data.ok, true);
 });
+test('who am I in Notion: found by the address of the sign-in, for everyone on the list, and only the id comes back', async () => {
+  const x = world(), me = (id, email, type = 'person') => ({ object: 'user', id, name: 'N', type, person: email ? { email } : {} }), who = async w => { const r = await x.ask(w, { action: 'me' }); return [r.status, r.data]; };
+  x.n.users = [me('1a1a1a1a-0000-4000-8000-000000000001', 'EDITOR@x.test'), me('1A1A1A1A000040008000000000000002', 'viewer@x.test'), me('1a1a1a1a-0000-4000-8000-000000000003', '')];
+  assert.deepEqual(await who('editor'), [200, { ok: true, person: '1a1a1a1a-0000-4000-8000-000000000001' }]); assert.deepEqual(await who('viewer'), [200, { ok: true, person: '1a1a1a1a-0000-4000-8000-000000000002' }]); assert.deepEqual(await who('admin'), [200, { ok: true, person: '' }]);
+  assert.equal((await x.ask('other', { action: 'me' })).status, 403); assert.equal((await x.ask(null, { action: 'me' })).status, 401); assert.equal((await x.ask(null, { action: 'me' }, { headers: { 'x-cron-key': 'word' } })).status, 403);
+  assert.ok(x.s.calls.every(c => c.method === 'GET' || c.name.startsWith('rpc/')), 'nothing is written'); assert.ok(x.n.calls.every(c => /\/users/.test(c.path)), 'only the list of members is read');
+});
+test('who am I, when Notion does not say addresses, or the sync is off', async () => {
+  const x = world(); assert.deepEqual((await x.ask('editor', { action: 'me' })).data, { ok: true, person: '' }); x.n.fault({ path: /users/, status: 403 }); assert.deepEqual((await x.ask('editor', { action: 'me' })).data, { ok: true, person: '' });
+  const off = world({ state: { enabled: false } }); assert.deepEqual((await off.ask('viewer', { action: 'me' })).data, { ok: true, off: true }); assert.equal(off.n.calls.length, 0);
+});
 test('a sync is running: busy', async () => { const x = world(); x.s.locked = true; const r = await x.ask('editor'); assert.deepEqual([r.status, r.data.ok, r.data.busy], [200, true, true]); });
 test('only our own page may ask from a browser, and only it may read the answer', async () => {
   const x = world(); for (const o of [SITE, 'http://127.0.0.1:8765', 'http://localhost:3000']) { const r = await x.ask('editor', undefined, { headers: { Origin: o } }); assert.deepEqual([r.status, r.headers.get('access-control-allow-origin'), r.headers.get('vary')], [200, o, 'Origin']); }

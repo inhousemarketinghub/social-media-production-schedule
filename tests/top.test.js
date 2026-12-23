@@ -16,7 +16,7 @@ function page(over = {}) {
   const ctx = {
     $: s => (nodes[s] = nodes[s] || node()), document: { ...node(), documentElement: { getAttribute: () => 'light' } }, innerWidth: 1280, addEventListener() {}, requestAnimationFrame: f => f(),
     ui: { view: 'schedule', sub: 'week', capAxis: 'stage', owner: 'personal', brand: 'dc', type: 'all', status: 'open', months: ['2026-12'], weeksWeek: [], weeksMatrix: [] },
-    session: { user: { email: 'someone@example.com' } }, Motion: { thumbs() {} }, Feedback: { open: call('feedback') }, Reminders: { open: call('phone') }, Look: { WEEKS: [[0, 'Whole month'], [1, '1 week'], [2, '2 weeks']], get: () => LOOK, weeksText: () => 'Whole month', set: o => Object.assign(LOOK, o) }, weeksLabel: () => 'This month',
+    session: { user: { email: 'someone@example.com' } }, Motion: { thumbs() {} }, Feedback: { open: call('feedback') }, Reminders: { open: call('phone') }, Profile: { show: call('profile'), item: () => ({ v: 'me', l: 'Yiwen', html: '<b>Yiwen</b><em>someone@example.com</em>' }), setOnly: v => said.push(['only', v]) }, Look: { WEEKS: [[0, 'Whole month'], [1, '1 week'], [2, '2 weeks']], get: () => LOOK, weeksText: () => 'Whole month', set: o => Object.assign(LOOK, o) }, weeksLabel: () => 'This month',
     /* Copied: lists made in the other context never count as equal here. */
     openMenu: (b, items, opt) => menus.push({ items: [...items], pick: opt.pick }), closeMenu() {}, hidePop() {}, topOv: () => null, render: call('render'),
     openSettings: call('settings'), openWeeks: call('weeks'), openFields: call('fields'), flipTheme: call('theme'), signOut: call('out'), ...over,
@@ -27,21 +27,21 @@ function page(over = {}) {
 }
 const names = m => m.items.map(i => i.l), LOOK = { weeks: 0, cover: false };
 
-test('the account menu opens Settings and Feedback, switches the theme and signs out', () => {
+test('the account menu starts with the person, opens Settings and Feedback, switches the theme and signs out', () => {
   const p = page(), m = p.press('#meBtn');
-  assert.deepEqual(names(m), ['Settings', 'Phone reminders', 'Feedback', 'Dark mode', 'Sign out']);
-  assert.equal(m.items[4].hint, 'someone@example.com');
-  m.items.forEach(i => assert.match(i.ic, /^<svg [^>]*aria-hidden="true"/, i.l + ' has its picture')); assert.equal(new Set(m.items.map(i => i.ic)).size, 5, 'each its own');
+  assert.deepEqual(names(m), ['Yiwen', 'Settings', 'Phone reminders', 'Feedback', 'Dark mode', 'Sign out']);
+  assert.match(m.items[0].html, /someone@example\.com/); assert.equal(m.items[5].hint, undefined, 'the address stands at the top, once is enough');
+  const rest = m.items.slice(1); rest.forEach(i => assert.match(i.ic, /^<svg [^>]*aria-hidden="true"/, i.l + ' has its picture')); assert.equal(new Set(rest.map(i => i.ic)).size, 5, 'each its own');
   m.items.forEach(i => m.pick(i.v));
-  assert.deepEqual(p.said.map(s => s[0]), ['settings', 'phone', 'feedback', 'theme', 'out']);
+  assert.deepEqual(p.said.map(s => s[0]), ['profile', 'settings', 'phone', 'feedback', 'theme', 'out']);
 });
 test('nobody signed in: there is nothing to sign out of', () => {
   assert.deepEqual(names(page({ session: null }).press('#meBtn')), ['Settings', 'Phone reminders', 'Feedback', 'Dark mode']);
 });
 test('Feedback shows how many are new', () => {
   const p = page(); p.ctx.$('#fbCount').textContent = 3;
-  assert.equal(p.press('#meBtn').items[2].hint, '3 new');
-  p.nodes['#fbCount'].hidden = true; assert.equal(p.press('#meBtn').items[2].hint, '');
+  assert.equal(p.press('#meBtn').items[3].hint, '3 new');
+  p.nodes['#fbCount'].hidden = true; assert.equal(p.press('#meBtn').items[3].hint, '');
 });
 
 test('View holds the weeks and the card fields', () => {
@@ -65,6 +65,9 @@ test('a filter label takes its own filter away, Clear takes all', () => {
   press('brand'); assert.equal(p.ctx.ui.brand, 'all'); assert.equal(p.ctx.ui.status, 'open');
   press('months'); assert.deepEqual([...p.ctx.ui.months], []); assert.equal(p.ctx.ui.owner, 'personal');
   press('all'); assert.deepEqual([p.ctx.ui.owner, p.ctx.ui.status], ['all', 'open'], 'finished work stays hidden: that is how the page opens');
-  press('status'); assert.equal(p.ctx.ui.status, 'all'); assert.equal(p.said.length, 4);
+  press('status'); assert.equal(p.ctx.ui.status, 'all'); assert.equal(p.said.filter(s => s[0] === 'render').length, 4);
   p.ctx.ui.type = 'reels'; p.nodes['#fClear'].onclick(); assert.equal(p.ctx.ui.type, 'all');
+});
+test('Only my work is part of the profile: its label and Clear switch it off there', () => {
+  const p = page(), press = tok => p.nodes['#fToks'].on.click({ target: { closest: () => ({ dataset: { tok } }) } }); press('who'); assert.deepEqual(p.said, [['only', false], ['render']]); p.said.length = 0; press('all'); assert.deepEqual(p.said, [['only', false], ['render']]); p.said.length = 0; press('brand'); assert.deepEqual(p.said, [['render']]);
 });

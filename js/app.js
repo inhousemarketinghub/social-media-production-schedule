@@ -128,6 +128,7 @@ function stay(id, ms = 900) { clearTimeout(linger.get(id)); linger.set(id, setTi
 
 function visible(t, anyStatus) {
   if (!anyStatus && ui.status === 'open' && SR.stageDone(t) && !linger.has(t.id)) return false;
+  if (ui.view !== 'template' && Profile.hides(t)) return false;
   if (ui.owner !== 'all' && SR.WORK_DAY_STAGES.includes(t.stage) && t.owner !== ui.owner) return false;
   if (ui.brand !== 'all' && t.brand !== ui.brand && t.brand !== 'all') return false;
   if (ui.months.length && t.month && !ui.months.includes(t.cycle || t.month)) return false;
@@ -314,9 +315,11 @@ async function loadAll(again) {
   if (again) { gateMsg(''); showGate(false); }
   canWrite = me.role !== 'viewer'; mode = 'live'; setSync();
   if (window.Feedback) { try { Feedback.start({ role: me.role, email, uid: session.user.id }); } catch (e) { /* the schedule works without it */ } }
-  const view = Look.use(Look.cloud(sb, email), session.user.id);
+  const view = Look.use(Look.cloud(sb, email), session.user.id); Profile.look();
   if (!await reload()) { toast('Could not load data. Reload the page.', 5000); return; }
-  render(); Notion.use(Notion.cloud(sb)); Reminders.start(Reminders.cloud(sb)); view.then(() => buddy('start', session.user.id));
+  render(); const notion = Notion.use(Notion.cloud(sb)); Reminders.start(Reminders.cloud(sb));
+  /* Only once it is known what the account has, nobody looks up something the person already chose. */
+  view.then(async there => { buddy('start', session.user.id); await notion; if (there) Profile.find(); });
   sb.channel('sm-live')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'sm_tasks' }, p => {
       const gone = p.eventType === 'DELETE', id = (gone ? p.old : p.new).id, m = mine.get(id);
@@ -439,9 +442,11 @@ function renderFilters() {
   const avail = availMonths(), n = (ui.months = ui.months.filter(m => avail.includes(m))).length;
   Motion.morph($('#fMonth'), `<i class="thumb" data-live></i><button type="button" id="mAll" class="${n ? '' : 'on'}">All</button><button type="button" id="mPick" class="${n ? 'on' : ''}">${n === 0 ? 'Choose…' : n < 3 ? ui.months.map(monthLabel).join(' + ') : n + ' months'}</button>`);
   $('#rowMonth').hidden = ui.view === 'template';
+  /* Whose work: part of the profile, so it goes with the account. The template belongs to everyone. */
+  const who = Profile.known() && ui.view !== 'template', mineOnly = who && Profile.only(); $('#rowWho').hidden = !who; if (who) Motion.morph($('#fWho'), segHtml([{ v: 'all', l: 'Everyone' }, { v: 'me', l: 'Me', logo: Profile.face() }], mineOnly ? 'me' : 'all', 'who'));
   /* What is on shows as labels under the toolbar, each with its own ×. Hiding finished work is how the page opens, so it is not counted. */
   const b = state.settings.brands.find(x => x.id === ui.brand), on = [
-    b && ['brand', logoHtml(b) + esc(b.name)], ui.type !== 'all' && ['type', ui.type === 'reels' ? 'Reels' : 'Post'], ui.owner !== 'all' && ['owner', ui.owner === 'personal' ? 'Self' : 'Outsource'],
+    mineOnly && ['who', Profile.face() + 'Only my work'], b && ['brand', logoHtml(b) + esc(b.name)], ui.type !== 'all' && ['type', ui.type === 'reels' ? 'Reels' : 'Post'], ui.owner !== 'all' && ['owner', ui.owner === 'personal' ? 'Self' : 'Outsource'],
     n && ui.view !== 'template' && ['months', n < 3 ? ui.months.map(monthLabel).join(' + ') : n + ' months'],
   ].filter(Boolean), tok = ([k, l]) => `<button type="button" class="tok" data-key="k:${k}" data-tok="${k}" title="${k === 'status' ? 'Show finished work' : 'Remove this filter'}"><span>${l}</span><i>×</i></button>`;
   $('#fCnt').hidden = $('#fClear').hidden = !on.length; $('#fCnt').textContent = on.length || ''; $('#filterBtn').classList.toggle('on', on.length > 0); $('#navHint').hidden = on.length > 0;
@@ -762,7 +767,7 @@ document.querySelectorAll('.ov').forEach(o => { let down = false; o.addEventList
 /* Settings in the toolbar and filters: one handler for every segmented control. */
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-set]'), n = e.target.closest('[data-step]');
-  if (b) { ui[b.dataset.set] = b.dataset.v; hidePop(true); render(); }
+  if (b) { if (b.dataset.set === 'who') Profile.setOnly(b.dataset.v === 'me'); else ui[b.dataset.set] = b.dataset.v; hidePop(true); render(); }
   else if (n) { const i = n.parentElement.querySelector('input'), v = Math.max(0, SR.halfRound((parseFloat(i.value) || 0) + Number(n.dataset.step))); i.value = v || ''; i.dispatchEvent(new Event('input', { bubbles: true })); }
   if (e.target.closest('.seg')) requestAnimationFrame(() => Motion.thumbs());
 });
@@ -856,13 +861,13 @@ $('#copyBtn').onclick = async () => {
 };
 
 /* ================= menu ================= */
-/* A small list that grows from its button. items: [{v, l, hint, cls}].
+/* A small list that grows from its button. items: [{v, l, hint, cls}], html in place of the words when a line shows more than those.
    opt: {pick(v), none, tall: a long list, at: {x, y} to grow from that point instead}. */
 const menu = $('#menu'); let menuFor = null, menuOpt = null;
 function openMenu(btn, items, opt) {
   if (menuFor === btn && !opt.at) { closeMenu(); return; }
   menuFor = btn; menuOpt = opt; menu.classList.toggle('tall', !!opt.tall); menu.scrollTop = 0;
-  menu.innerHTML = items.length ? items.map(i => `<button type="button" role="option"${i.cls ? ` class="${i.cls}"` : ''} data-pick="${esc(i.v)}">${i.ic || ''}<span>${esc(i.l)}</span>${i.hint ? `<small>${esc(i.hint)}</small>` : ''}</button>`).join('') : `<div class="none">${esc(opt.none || 'Nothing to add')}</div>`;
+  menu.innerHTML = items.length ? items.map(i => `<button type="button" role="option"${i.cls ? ` class="${i.cls}"` : ''} data-pick="${esc(i.v)}">${i.html || `${i.ic || ''}<span>${esc(i.l)}</span>`}${i.hint ? `<small>${esc(i.hint)}</small>` : ''}</button>`).join('') : `<div class="none">${esc(opt.none || 'Nothing to add')}</div>`;
   const at = opt.at, r = at ? { left: at.x, right: at.x + menu.offsetWidth, top: at.y, bottom: at.y, width: 0 } : btn.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight, up = r.bottom + 6 + h > innerHeight - 10 && r.top - 6 - h > 10, x = Math.max(12, Math.min(r.right - w, innerWidth - w - 12));
   Object.assign(menu.style, { left: x + 'px', top: (up ? r.top - 6 - h : Math.min(r.bottom + 6, Math.max(10, innerHeight - h - 10))) + 'px', transformOrigin: `${r.left + r.width / 2 - x}px ${up ? '100%' : '0'}` });
   menu.classList.add('show'); setTimeout(() => { const f = menu.querySelector('button'); if (f && menuFor === btn) f.focus({ preventScroll: true }); }, 30);

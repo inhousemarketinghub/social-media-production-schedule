@@ -99,7 +99,7 @@ globalThis.BuddyBodies = (function () {
   function build(kind, px = 768) {
     const Z = ZOO[kind], parts = CAST[kind], root = new T.Group(), turn = new T.Group(), rig = new T.Group(), plain = vinyl(), E = parts.head.info.eyes, pr = printer(Z.f, E, px), ON = ['browL', 'browR', 'teeth', 'eyeL', 'eyeR'], faceM = vinyl({ tex: pr.tex, eyes: pr.eyes.map(e => new T.Vector4(e.x, e.y - parts.head.at[1], e.z, e.w)), span: SPAN, cy: Z.f.cy - parts.head.at[1] }), J = {}, own = [plain, faceM];
     turn.position.y = Z.c; rig.position.y = -Z.c; root.add(turn); turn.add(rig); for (const [n, q] of Object.entries(parts)) { const g = J[n] = new T.Group(); g.position.set(...q.at); if (ON.includes(n)) g.position.sub(new T.Vector3(...parts.head.at)); const m = new T.Mesh(q.g, n === 'head' ? faceM : plain); m.castShadow = m.receiveShadow = true; g.add(m); (ON.includes(n) ? J.head : rig).add(g); } faceM.userData.u.uBend.value.z = Z.bend - parts.head.at[1];
-    let air = null, specs = null, whisk = [], seen = [1, 1]; faceM.userData.u.uOpen.value.set(0, 0); if (Z.glasses) {
+    let cap = null, air = null, specs = null, whisk = [], seen = [1, 1]; faceM.userData.u.uOpen.value.set(0, 0); if (Z.glasses) {
       const gold = new T.MeshStandardMaterial({ color: '#F0C060', metalness: 1, roughness: .22 }), glass = new T.MeshPhysicalMaterial({ color: '#FFFFFF', transparent: true, opacity: .14, roughness: .02, metalness: 0, clearcoat: 1, depthWrite: false }), geo = []; own.push(gold, glass); specs = new T.Group(); const add = (g, m, x, y, z) => { geo.push(g); const o = new T.Mesh(g, m); o.position.set(x, y, z); return o; };
       const hy = parts.head.at[1], tube = (p, r) => new T.TubeGeometry(new T.CatmullRomCurve3(p.map(v => new T.Vector3(...v))), 24, r, 8), ex = (E[1][0] - E[0][0]) / 2, ey = (E[0][1] + E[1][1]) / 2, ez = Math.max(...E.map(e => e[2])) + .11, r = .235; specs.userData.y = specs.position.y = ey - hy; J.head.add(specs);
       /* they sit crooked, until he puts them straight */
@@ -125,7 +125,19 @@ globalThis.BuddyBodies = (function () {
       if (!air) { if (open <= 0 && jet <= 0) return; air = chute(kind); own.push(air.top, air.fire); own.push({ dispose: air.free }); turn.add(air.top, air.fire); air.fire.position.y = .06 - Z.c; }
       air.top.visible = open > .01; air.fire.visible = jet > .01; const k = open < 1 ? 1 + 2.2 * (open - 1) ** 3 + 1.2 * (open - 1) ** 2 : 1; air.top.scale.set(Math.max(.05, k), Math.max(.05, open < 1 ? .6 * open + .4 * k : 1), Math.max(.05, k)); air.top.position.y = Z.h - Z.c + .05 + .35 * open;
       air.fire.children.forEach((f, i) => f.scale.set(.85 + .15 * Math.sin(t * 71 + i), jet * (1 + .25 * Math.sin(t * 53 + i * 2)), 1));
-    }, free() { own.forEach(m => m.dispose && m.dispose()); pr.tex.dispose(); } };
+    }, 
+    /* A paper hat for the birthday, made the first time it is needed. It sits where the head is, a little to the side of ears, horns and combs. */
+    hat(on) {
+      if (cap || !on) { if (cap) cap.visible = !!on; return; }
+      const [x, z, tilt] = { rat: [0, .1, 0], ox: [.1, .12, 0], tiger: [0, .1, 0], rabbit: [0, .08, 0], dragon: [-.42, .16, .3], snake: [.1, .1, 0], horse: [.02, .16, 0], goat: [0, .1, 0], monkey: [-.4, .14, .32], rooster: [-.42, .16, .34], dog: [0, .1, 0], pig: [0, .06, 0] }[kind];
+      /* From above: what is the first thing under it? */
+      root.updateMatrixWorld(true); const mid = J.head.getWorldPosition(new T.Vector3()), ray = new T.Raycaster(new T.Vector3(mid.x + x, mid.y + 6, mid.z + z), new T.Vector3(0, -1, 0)), hit = ray.intersectObject(root, true)[0], top = hit ? J.head.worldToLocal(hit.point.clone()) : new T.Vector3(x, .9, z);
+      const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#FF8FB4'; g.fillRect(0, 0, 256, 128); g.fillStyle = '#FFF3C9'; for (let i = -2; i < 10; i++) { g.beginPath(); g.moveTo(i * 32, 128); g.lineTo(i * 32 + 14, 128); g.lineTo(i * 32 + 62, 0); g.lineTo(i * 32 + 48, 0); g.fill(); }
+      const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.wrapS = T.RepeatWrapping; const m = q => new T.MeshPhysicalMaterial({ roughness: .42, clearcoat: .5, clearcoatRoughness: .3, ...q }), paper = m({ map: tex }), fluff = m({ color: '#FFD75E', roughness: .8, clearcoat: 0 }), R = .33, H = .66;
+      const geo = [new T.ConeGeometry(R, H, 40, 1, true).translate(0, H / 2, 0), new T.TorusGeometry(R, .055, 12, 40).rotateX(Math.PI / 2), new T.SphereGeometry(.115, 20, 16).translate(0, H + .02, 0)]; cap = new T.Group(); geo.forEach((q, i) => { const o = new T.Mesh(q, i ? fluff : paper); o.castShadow = true; cap.add(o); }); own.push(tex, paper, fluff, ...geo);
+      cap.position.copy(top); cap.position.y -= .05; cap.rotation.set(-.06, 0, tilt || -.1); J.head.add(cap);
+    },
+    free() { own.forEach(m => m.dispose && m.dispose()); pr.tex.dispose(); } };
   }
 
   /* ---------- light: a photo studio, two big soft boxes and a rim from behind ---------- */

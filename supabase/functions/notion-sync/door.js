@@ -3,27 +3,31 @@
 import { makeDb } from './db.js';
 import { makeNotion } from './notion.js';
 import { runSync } from './run.js';
+import { memberOf } from './sync-rules.js';
 import { databaseKey, doorway, tokenOf } from './rest.js';
 
-const EDIT = ['admin', 'editor'], MAY = new Map([['run', EDIT], ['restore', EDIT], ['confirm-deletes', EDIT], ['dry', ['admin']]]), CHOOSES = ['restore', 'confirm-deletes'];
+const EDIT = ['admin', 'editor'], MAY = new Map([['run', EDIT], ['restore', EDIT], ['confirm-deletes', EDIT], ['dry', ['admin']], ['me', [...EDIT, 'viewer']]]), CHOOSES = ['restore', 'confirm-deletes'];
 const LIMIT = 120000; /* The function is ended after 150 seconds. */
 
 export function makeDoor({ env, fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now }) {
   const db = makeDb({ url: env.SUPABASE_URL, key: databaseKey(env), fetch }), key = String(env.NOTION_KEY || '').trim();
   async function ask(req) {
-    const word = req.headers.get('x-cron-key'), timer = word !== null; let role = '';
+    const word = req.headers.get('x-cron-key'), timer = word !== null; let role = '', email = '';
     if (timer) { if (!word || !(await db.cronOk(word))) return [401, { ok: false, error: 'Not allowed' }]; }
     else {
-      role = await db.roleOf(tokenOf(req));
-      if (role === null) return [401, { ok: false, error: 'Sign in first' }]; if (!EDIT.includes(role)) return [403, { ok: false, error: 'You can only look' }];
+      const who = await db.who(tokenOf(req)); if (!who) return [401, { ok: false, error: 'Sign in first' }];
+      ({ role, email } = who); if (!role) return [403, { ok: false, error: 'Not allowed' }];
     }
     const b = await req.json().catch(() => null), action = b && b.action, ids = b && b.contentIds;
-    if (!MAY.has(action) || (CHOOSES.includes(action) && !(Array.isArray(ids) && ids.length > 0 && ids.length <= 500 && ids.every(x => typeof x === 'string' && x.length <= 100)))) return [400, { ok: false, error: 'Not a request the sync knows' }];
-    if (timer ? action !== 'run' : !MAY.get(action).includes(role)) return [403, { ok: false, error: 'Not allowed' }];
+    const unknown = [400, { ok: false, error: 'Not a request the sync knows' }]; if (!MAY.has(action)) return unknown;
+    if (timer ? action !== 'run' : !MAY.get(action).includes(role)) return [403, { ok: false, error: role === 'viewer' ? 'You can only look' : 'Not allowed' }];
+    if (CHOOSES.includes(action) && !(Array.isArray(ids) && ids.length > 0 && ids.length <= 500 && ids.every(x => typeof x === 'string' && x.length <= 100))) return unknown;
     const state = await db.state(); if (!state.enabled && action !== 'dry') return [200, { ok: true, off: true }];
     const lacks = !key ? 'The Notion key is not in Supabase yet' : !state.data_source_id ? 'The sync does not know which Notion calendar to use yet' : '';
     if (lacks) { if (state.enabled) await db.saveState({ last_error: lacks }); return [200, { ok: false, error: lacks }]; }
     const notion = makeNotion({ key, dataSource: state.data_source_id, fetch, sleep, now, until: now() + LIMIT, api: env.NOTION_API || undefined });
+    /* Somebody who signs in with the address Notion knows does not have to say who they are. The addresses stay here. */
+    if (action === 'me') return [200, { ok: true, person: memberOf(await notion.members(), email) }];
     return [200, await runSync({ db, notion, sleep, now, action, contentIds: CHOOSES.includes(action) ? ids : [] })];
   }
   return doorway(ask);

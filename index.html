@@ -64,6 +64,7 @@
 
   <div class="fpanel" id="fPanel" role="dialog" aria-label="Filter">
     <header><h3>Filter</h3><button class="link" id="fClear">Clear</button></header>
+    <div class="frow" id="rowWho" hidden><span class="flabel">Who</span><div class="seg" id="fWho" role="group" aria-label="Who"></div></div>
     <div class="frow"><span class="flabel">Brand</span><div class="seg" id="fBrand" role="group" aria-label="Brand"></div></div>
     <div class="frow"><span class="flabel">Type</span><div class="seg" id="fType" role="group" aria-label="Type"></div></div>
     <div class="frow"><span class="flabel" title="Who produces: only affects Shooting, Editing and Designing. Other stages always show.">Production</span><div class="seg" id="fOwner" role="group" aria-label="Production"></div></div>
@@ -74,6 +75,12 @@
   <main id="viewRoot"></main>
   <div class="legend" id="legend"></div>
 </div>
+
+<!-- who is signed in: js/profile.js fills it -->
+<div class="ov" id="proOv"><div class="sheet small" role="dialog" aria-modal="true" aria-labelledby="proTitle" tabindex="-1">
+  <header class="sh-h"><h3 id="proTitle">Profile</h3><button class="round x" data-close aria-label="Close"></button></header>
+  <div class="sh-b" id="proBody"></div>
+</div></div>
 
 <!-- editor: js/editor.js fills it -->
 <div class="ov" id="taskOv"><div class="sheet ed" role="dialog" aria-modal="true" aria-labelledby="taskTitle" tabindex="-1" id="taskSheet"></div></div>
@@ -191,10 +198,12 @@
 <script src="js/motion.js?v=1"></script>
 <script src="js/sea.js?v=1"></script>
 <script src="js/buddy-rules.js?v=1"></script>
+<script src="js/profile-rules.js?v=1"></script>
 <script src="js/look-rules.js?v=1"></script>
 <script src="js/look.js?v=1"></script>
 <script src="js/dust.js?v=1"></script>
 <script src="js/app.js?v=1"></script>
+<script src="js/profile.js?v=1"></script>
 <script src="js/top.js?v=1"></script>
 <script src="js/editor.js?v=1"></script>
 <script src="js/notion.js?v=1"></script>
