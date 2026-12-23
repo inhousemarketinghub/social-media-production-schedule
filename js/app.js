@@ -381,7 +381,7 @@ function assetHtml(b, title) {
   return `<div class="abox${b.late ? ' late' : ''}" data-key="a:${b.key}" data-leave><div class="hd">${one ? logoHtml(brandOf(b.items[0].shoot.brand)) : ''}${title || (b.late ? 'Late · Was due ' : 'Due ') + SR.dayShort(b.due)}</div>`
     + b.items.map(({ shoot: t }) => { const on = !!state.tasks[t.id] && state.tasks[t.id].done; return `<div class="aitem ${Look.of(itemType(t.item), 'shoot')}${doneCls(on)}" data-key="s:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="asset" data-c="${esc(t.cid)}" role="button" tabindex="0">${tickHtml('asset', on, 'Assets handed over')}${one ? '' : logoHtml(brandOf(t.brand))}<b><span class="tx">${esc(nameOf(t))}</span></b></div>`; }).join('') + '</div>';
 }
-const assetsIn = (ym, w) => assets.boxes.filter(b => b.ym === ym && b.w === w).map(b => ({ ...b, items: b.items.filter(i => visible(i.shoot, true)) })).filter(b => b.items.length).map(assetHtml).join('');
+const assetsIn = (ym, w) => assets.boxes.filter(b => b.ym === ym && b.w === w).map(b => ({ ...b, items: b.items.filter(i => visible(i.shoot, true)) })).filter(b => b.items.length).map(b => assetHtml(b)).join('');
 const cardsHtml = (list, o) => SR.dayBoxes(list, allTasks()).map(e => e.t ? cardHtml(e.t, o) : dayHtml(e)).join('');
 const settled = t => SR.stageDone(t) && !linger.has(t.id) ? 1 : 0;
 const cardSort = (a, b) => (a.workDate || '9').localeCompare(b.workDate || '9') || (a.date && b.date ? a.date.localeCompare(b.date) : 0) || itemSort(a.item, b.item) || a.brand.localeCompare(b.brand) || a.id.localeCompare(b.id);

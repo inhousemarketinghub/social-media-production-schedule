@@ -104,3 +104,11 @@ test('from a Notion message to its place in Settings: the page for everyone is i
 test('phone reminders: an app for the Home Screen, and the helper that shows a message', () => {
   assert.match(html, /<link rel="manifest" href="manifest\.webmanifest">/); assert.match(html, /<link rel="apple-touch-icon"[^>]*href="apple-touch-icon\.png">/); assert.match(reminders, /serviceWorker\.register\('sw\.js'\)/); assert.match(app, /async function signOut\(\) \{ await Reminders\.leave\(\); await sb\.auth\.signOut\(\{ scope: 'local' \}\)/);
 });
+
+test('two Assets boxes in one week each say when they are due', () => {
+  const cut = (from, to) => { const a = app.indexOf(from), b = app.indexOf(to, a); assert.ok(a > 0 && b > a, from); return app.slice(a, b); };
+  const box = (due, id) => ({ key: id, ym: '2026-12', w: 4, due, late: false, items: [{ shoot: { id, cid: id, brand: 'x', item: 'Reels' } }] });
+  const draw = new Function('assets', 'state', `const visible = () => true, logoHtml = () => '', brandOf = () => ({}), SR = { dayShort: d => d }, esc = String, Look = { of: () => '' }, itemType = String, doneCls = () => '', tickHtml = () => '', nameOf = t => t.id; ${cut('function assetHtml(', 'const cardsHtml =')} return assetsIn('2026-12', 4);`);
+  const html = draw({ boxes: [box('2026-12-24', 'a'), box('2026-12-25', 'b')] }, { tasks: {} });
+  assert.match(html, /Due 2026-12-24/); assert.match(html, /Due 2026-12-25/);
+});
