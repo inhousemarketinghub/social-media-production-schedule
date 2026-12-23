@@ -193,7 +193,7 @@
 
 - [x] 在测试副本新增 9 个栏位：Shoot Date、Edit Date、Design Date、Shoot by、Edit by、Design by、Others、Batch、Schedule ID。现有的不动。先列清单，用户说可以才做。
 - [x] （人名的部分除外，等关掉通知）本地函数加 PGlite 加测试副本，跑：新建 16 条、套模板、访客写进 by 栏位、改名、两边改四种日期、把整周的长条拖到别天、改人、Others、Posted、两边各删一条再拿回来、复制 page、模板套用期间改栏位、连跑两次没有多余写入。
-- [ ] 看清楚：同步写进人员栏位时，Notion 会不会给每个人发"被指派"的通知。会的话，上线那天第一次写入前先请用户在三个 by 栏位关掉通知，写完再开。
+- [ ] 看清楚：同步写进人员栏位时，Notion 会不会给每个人发"被指派"的通知。2026-12-23 改用 Notion 的安静模式（`notifications.mode: silent`），不必关栏位的通知；真的 Notion 收这个选项，还要请用户看收件匣确认真的没有通知。
 - [ ] 请用户打开模板里的 Assign to Production 按钮，看它用到哪些栏位；用到旧栏位就一起改成新的。
 - [x] 量一量新建一页以后，模板多久才套好。慢过 5 分钟的话，模板自己的标题（`Mth - Reels - Topic`）可能盖掉真的名字，要先修。
 - [x] 把下面上线清单的 6–11 在测试副本上排练一次，包括 `start.sql`、`dry`、`undo.sql` 和关掉同步。
@@ -227,7 +227,7 @@
 **B. 接上 Notion**
 
 5. 用户把 connection 加到真的 Content Calendar 和 Projects，把钥匙贴进 Supabase 的 Secrets 页，名字叫 `NOTION_KEY`。
-6. 用户同意后，在真的 Content Calendar 新增 9 个栏位。Shoot by、Edit by、Design by 是人员栏位，**人数选"没有上限"**；第一次写完之前先关掉这三个栏位的通知。
+6. 用户同意后，在真的 Content Calendar 新增 9 个栏位。Shoot by、Edit by、Design by 是人员栏位，**人数选"没有上限"**。通知不用关：第一次同步用安静模式。
 7. 部署函数 `notion-sync`，**JWT 检查要关**（`verify_jwt: false`，定时器没有登录；函数自己检查是谁）。没登录地问一次，Expected：401，内容是 `Sign in first`。
 
 **C. 配对和第一次同步（大约半小时，这段时间谁都不改 Schedule 和 Content Calendar）**
@@ -235,8 +235,8 @@
 8. 重新读两边：`read.sql` 的答案存成 `schedule.json`，Notion 的全部 page 存成 `notion.json`，`node data.mjs`。打开配对页，上次选过、两边都没变的已经带过来；用户选完剩下的，按"存成文件"。
 9. `node start.mjs <存出来的文件>`，得到 `start.sql` 和 `undo.sql`。用户看过总结、说可以，才跑 `start.sql`。它先存一份全部任务的副本，再写合并、拍摄卡、加进来的 page 和配对，也写好要同步哪个 Content Calendar。整份成功或整份不动；读资料以后有人改过，它会拒绝，回到第 8 步。同步还是关的。
 10. 跑 `dry`，把"会建几页、会改什么"列给用户看。不对就跑 `undo.sql`，回到第 8 步。
-11. 用户同意后，把 `enabled` 改成 true，手动跑第一次，再跑第二次。Expected：第二次什么都没写。用户在 Notion 和 Schedule 各看几条。
-12. 跑 `supabase/ops/notion-cron.sql`，看两次自动同步都没有问题。告诉大家可以改了，把通知开回来。
+11. 用户同意后，把 `enabled` 改成 true，用 admin 的登入手动跑第一次，带 `{"action":"run","quiet":true}`（安静模式：被写进 by 栏位的人不会收到通知），`left` 不是 0 就再跑，再跑第二次。Expected：第二次什么都没写。用户在 Notion 和 Schedule 各看几条。
+12. 跑 `supabase/ops/notion-cron.sql`，看两次自动同步都没有问题。告诉大家可以改了。之后的同步照平常，写进谁的名字，Notion 就通知谁。
 
 **D. 之后**
 

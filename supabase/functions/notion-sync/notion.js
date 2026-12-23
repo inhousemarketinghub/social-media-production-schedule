@@ -9,9 +9,11 @@ const ALSO = ['Production Team'];
 export class NotionError extends Error { constructor(message, { status = 0, maybe = false } = {}) { super(message); this.status = status; this.maybe = maybe; } }
 export class OutOfTime extends Error { constructor() { super('Out of time'); } }
 
-export function makeNotion({ key, dataSource, fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now, until = Infinity, api = API }) {
+/* quiet: Notion does not tell people that a page was changed or that they were put on it. */
+export function makeNotion({ key, dataSource, quiet = false, fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now, until = Infinity, api = API }) {
   let last = -Infinity;
   const clean = s => String(s || '').split(key).join('…').slice(0, 300), wait = async ms => { if (now() + ms > until) throw new OutOfTime(); if (ms > 0) await sleep(ms); };
+  const hush = quiet ? { notifications: { mode: 'silent' } } : {};
   /* again: may the same request be sent twice? Reading and setting values, yes. Making a page, no. */
   async function call(method, path, body, { again = true, optional = false } = {}) {
     for (let broken = 0, busy = 0; ;) {
@@ -72,8 +74,8 @@ export function makeNotion({ key, dataSource, fetch, sleep = ms => new Promise(r
       let p; try { p = await call('GET', '/pages/' + id); } catch (e) { if (e.status === 404) return { gone: 'Notion cannot find this page, or the sync may not see it' }; throw e; }
       return p.in_trash ? { gone: 'trash' } : same(p.parent && p.parent.data_source_id, dataSource) ? { page: p } : { gone: 'This page was moved out of the Content Calendar' };
     },
-    createPage: ({ properties, template }) => call('POST', '/pages', { parent: { type: 'data_source_id', data_source_id: dataSource }, properties, ...(template ? { template: { type: 'template_id', template_id: template, timezone: 'Asia/Kuala_Lumpur' } } : {}) }, { again: false }),
-    updatePage: (id, properties) => call('PATCH', '/pages/' + id, { properties }),
+    createPage: ({ properties, template }) => call('POST', '/pages', { parent: { type: 'data_source_id', data_source_id: dataSource }, properties, ...hush, ...(template ? { template: { type: 'template_id', template_id: template, timezone: 'Asia/Kuala_Lumpur' } } : {}) }, { again: false }),
+    updatePage: (id, properties) => call('PATCH', '/pages/' + id, { properties, ...hush }),
     trashPage: id => call('PATCH', '/pages/' + id, { in_trash: true }),
     restorePage: id => call('PATCH', '/pages/' + id, { in_trash: false }),
   };

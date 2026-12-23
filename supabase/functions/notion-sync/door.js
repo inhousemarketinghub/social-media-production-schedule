@@ -28,10 +28,12 @@ export function makeDoor({ env, fetch, sleep = ms => new Promise(r => setTimeout
     const unknown = [400, { ok: false, error: 'Not a request the sync knows' }]; if (!MAY.has(action)) return unknown;
     if (timer ? action !== 'run' : !MAY.get(action).includes(role)) return [403, { ok: false, error: role === 'viewer' ? 'You can only look' : 'Not allowed' }];
     if (CHOOSES.includes(action) && !(Array.isArray(ids) && ids.length > 0 && ids.length <= 500 && ids.every(x => typeof x === 'string' && x.length <= 100))) return unknown;
+    /* quiet: for the first sync, which puts people on many pages at once. */
+    if (b.quiet !== undefined && !(b.quiet === true && action === 'run' && role === 'admin')) return [403, { ok: false, error: 'Not allowed' }];
     const state = await db.state(); if (!state.enabled && action !== 'dry') return [200, { ok: true, off: true }];
     const lacks = !key ? 'The Notion key is not in Supabase yet' : !state.data_source_id ? 'The sync does not know which Notion calendar to use yet' : '';
     if (lacks) { if (state.enabled) await db.saveState({ last_error: lacks }); return [200, { ok: false, error: lacks }]; }
-    const notion = makeNotion({ key, dataSource: state.data_source_id, fetch, sleep, now, until: now() + LIMIT, api: env.NOTION_API || undefined });
+    const notion = makeNotion({ key, dataSource: state.data_source_id, quiet: b.quiet === true, fetch, sleep, now, until: now() + LIMIT, api: env.NOTION_API || undefined });
     /* Somebody who signs in with the address Notion knows does not have to say who they are. The addresses stay here. */
     if (action === 'me') return [200, { ok: true, person: await whoIs(notion, email) }];
     return [200, await runSync({ db, notion, sleep, now, action, contentIds: CHOOSES.includes(action) ? ids : [] })];

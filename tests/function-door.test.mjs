@@ -37,6 +37,13 @@ test('an editor may sync, but the list of what would happen is for the admin', a
 test('the timer brings its own word; a wrong one is 401; it can only sync', async () => {
   const x = world(), t = (key, body) => x.ask(null, body, { headers: { 'x-cron-key': key } }); assert.equal((await t('wrong')).status, 401); assert.equal((await t('')).status, 401); assert.equal((await t('word')).data.created, 1); assert.deepEqual([(await t('word', { action: 'dry' })).status, (await t('word', { action: 'confirm-deletes', contentIds: ['c1'] })).status], [403, 403]);
 });
+test('the first sync can be quiet: Notion tells nobody that they were put on a page; only the admin may ask for that, and every other sync is as usual', async () => {
+  const writes = x => x.n.calls.filter(c => (c.method === 'POST' && c.path === '/v1/pages') || c.method === 'PATCH'), x = world(); assert.equal((await x.ask('admin', { action: 'run', quiet: true })).data.created, 1);
+  assert.ok(writes(x).length > 0); writes(x).forEach(c => assert.deepEqual(c.body.notifications, { mode: 'silent' }, c.method + ' ' + c.path));
+  x.s.tables.sm_tasks.forEach(t => { t.title = 'Another name'; t.updated_at = '2026-12-22T11:00:00.000Z'; }); x.n.calls.length = 0; assert.equal((await x.ask('admin', { action: 'run', quiet: true })).data.updated, 1); assert.deepEqual(writes(x).map(c => c.body.notifications), [{ mode: 'silent' }]);
+  const y = world(); await y.ask('admin', { action: 'run' }); assert.ok(writes(y).length > 0); writes(y).forEach(c => assert.equal('notifications' in c.body, false));
+  for (const [who, body] of [['editor', { action: 'run', quiet: true }], ['admin', { action: 'restore', contentIds: ['c1'], quiet: true }], ['admin', { action: 'run', quiet: 'yes' }]]) { const z = world(), r = await z.ask(who, body); assert.equal(r.status, 403, JSON.stringify(body)); assert.equal(writes(z).length, 0); }
+});
 test('switched off: nobody syncs, neither the timer nor a person; only the admin may look what would happen', async () => {
   const x = world({ state: { enabled: false } }), off = [await x.ask(null, undefined, { headers: { 'x-cron-key': 'word' } }), await x.ask('admin'), await x.ask('editor', { action: 'restore', contentIds: ['c1'] })]; assert.ok(off.every(r => r.status === 200 && r.data.off === true && r.data.ok === true)); assert.equal(x.n.calls.length, 0); assert.ok(x.s.calls.every(c => c.method === 'GET' || c.name.startsWith('rpc/sm_notion_cron'))); assert.equal((await x.ask('admin', { action: 'dry' })).data.ok, true);
 });
