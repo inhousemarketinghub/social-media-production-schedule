@@ -1,4 +1,4 @@
-/* My view: the part of Settings that belongs to one person. Colours, stage icons and the calendar, at work as soon as they are changed.
+/* My view: the part of Settings that belongs to one person. Colours, stage icons, the background and the calendar, at work as soon as they are changed.
    Rules: js/look-rules.js. Loaded before app.js, which asks it for a card's class and a stage's icon. */
 window.Look = (function () {
   const LR = window.LookRules, KEY = 'sm-look', line = d => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -45,7 +45,13 @@ window.Look = (function () {
 
   /* ---------- what the rest of the page asks for ---------- */
   const three = c => c.join(' '), group = () => look[look.by];
-  function draw() { css.textContent = ['type', 'stage'].flatMap(g => Object.entries(look[g]).map(([k, v]) => { const p = LR.paint(v); return `.c-${g}-${k}{--c:${three(p.c)};--cd:${three(p.cd)}}`; })).join('\n'); }
+  /* The background: the water in the chosen colours, the same at rest below it, and the glow behind the title. */
+  function ground() {
+    const w = LR.water(look.bg), mode = w ? look.bg.mode : 'clean', at = ':is(.mx-box,.cal,.agl,.wk,.lk-bg)', k = mode === 'still' ? 1 : 0; Sea.use(w, mode === 'waves'); document.documentElement.dataset.bg = mode;
+    const own = mode !== 'clean' && look.bg.c1 === LR.DEFAULT.bg.c1 && look.bg.c2 === LR.DEFAULT.bg.c2, glow = t => mode === 'clean' ? 'none' : `radial-gradient(60% 50% at 0% 0%,rgba(${w[t][2].c.map(Math.round)},.2),transparent),radial-gradient(50% 50% at 100% 0%,rgba(${w[t][0].c.map(Math.round)},.22),transparent)`;
+    return (own ? '' : `:root .scene{background:${glow('light')}}:root[data-theme=dark] .scene{background:${glow('dark')}}`) + `:root ${at}{--scene:${LR.rest(w, 'light', LR.CALM.light[k])}}:root[data-theme=dark] ${at}{--scene:${LR.rest(w, 'dark', LR.CALM.dark[k])}}`;
+  }
+  function draw() { css.textContent = ground() + ['type', 'stage'].flatMap(g => Object.entries(look[g]).map(([k, v]) => { const p = LR.paint(v); return `.c-${g}-${k}{--c:${three(p.c)};--cd:${three(p.cd)}}`; })).join('\n'); }
   /* A card's colour, as classes. */
   const cls = (g, k) => { const p = LR.paint(look[g][k]); return `c-${g}-${k}${p.glass ? ' glass' : ''}${p.deep ? ' deep' : ''}`; };
   const of = (type, stage) => look.by === 'stage' ? cls('stage', stage) : cls('type', type);
@@ -55,7 +61,7 @@ window.Look = (function () {
   const legend = () => Object.keys(group()).map(k => ({ cls: cls(look.by, k), name: (look.by === 'stage' ? STAGE : NAMES)[k] }));
 
   function set(next, still) {
-    look = LR.withDefaults(next, ICONS); saved = false; chosen = new Date().toISOString(); draw(); note(); clearTimeout(timer); timer = setTimeout(push, 600); if (!still) panel(); render();
+    look = LR.withDefaults(next, ICONS); saved = false; chosen = new Date().toISOString(); draw(); note(); clearTimeout(timer); timer = setTimeout(push, 600); if (!still) panel(); render(); Sea.wake();
   }
   const put = (g, k, v, still) => set({ ...look, [g]: { ...look[g], [k]: v } }, still);
 
@@ -72,13 +78,22 @@ window.Look = (function () {
       + `<div class="pad" data-pad tabindex="0" role="slider" aria-label="Any colour" aria-valuetext="${c}"><i style="left:${h.h / 3.6}%;top:${(1 - h.l) * 100}%;background:${c}"></i></div>`
       + `<div class="lk-code"><label for="lkHex">Colour code</label><input class="field" id="lkHex" data-hex value="${v === LR.GLASS ? '' : v}" placeholder="#70D4E5" maxlength="7" spellcheck="false" autocomplete="off">${window.EyeDropper ? '<button type="button" class="btn sm" data-drop>Pick from screen</button>' : ''}${v === LR.DEFAULT[g][k] ? '' : '<button type="button" class="link" data-back>Reset</button>'}</div></div>`;
   }
+  const MODE = { waves: 'Waves', still: 'Still', clean: 'Clean' }, SPOT = { c1: 'Main colour', c2: 'Second colour', c3: 'Third colour' };
+  function backdrop() {
+    const b = look.bg, on = s => ['c1', 'c2', 'c3'].every((k, i) => s[i + 1] === b[k]), card = (g, k, n) => `<div class="tk ${cls(g, k)}"><div class="tk-top"><span class="tk-name">${n}</span></div></div>`, chip = s => LR.water({ mode: 'still', c1: s[1], c2: s[2], c3: s[3] });
+    return `<h4 class="gh" data-key="bgh">Background</h4><div class="lk-bg" data-key="bgv" aria-hidden="true">${Sea.html(40, 20)}<b>W3<small>21 to 27 Dec</small></b>${look.by === 'stage' ? card('stage', 'shoot', 'Shoot') + card('stage', 'design', 'Design') : card('type', 'reels', 'Reels') + card('type', 'post', 'Post')}</div>
+      <div class="grp" data-key="bgg">${row('Style', `<div class="seg" role="group" aria-label="Background style"><i class="thumb" data-live></i>${LR.BG_MODES.map(m => `<button type="button" data-bgm="${m}" class="${b.mode === m ? 'on' : ''}" aria-pressed="${b.mode === m}">${MODE[m]}</button>`).join('')}</div>`)}`
+      + (b.mode === 'clean' ? '' : `<div class="bgs" role="group" aria-label="Ready-made colours">${LR.SETS.map((s, i) => `<button type="button" data-bgs="${i}" class="${on(s) ? 'on' : ''}" aria-pressed="${on(s)}"><i style="background:${LR.rest(chip(s), document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light', 1.5)}"></i><small>${s[0]}</small></button>`).join('')}</div>`
+      + Object.keys(SPOT).map(k => { const id = 'bg.' + k, v = b[k]; return `<button type="button" class="gr act lk-c" data-key="r:${id}" data-row="${id}" aria-expanded="${open === id}"><span class="gl">${SPOT[k]}</span><span class="gv"><small>${v === LR.GLASS ? 'None' : v}</small>${dot(v)}</span></button>` + (open === id ? picker('bg', k).replaceAll('Clear glass', 'None') : ''); }).join(''))
+      + `</div><p class="gf" data-key="bgf">Behind the board, calendar, to-do and workload. Any colour is softened by itself so the words stay easy to read.</p>`;
+  }
   const icons = k => `<div class="lk-pick" data-key="i:${k}" data-leave><div class="ics" role="group" aria-label="Icon of ${STAGE[k]}">${Object.entries(ICONS).map(([n, [l]]) => `<button type="button" class="ic1${look.icon[k] === n ? ' on' : ''}" data-ic="${n}" aria-label="${l}" title="${l}">${draws(n)}</button>`).join('')}</div><div class="lk-code">${LR.isPicture(look.icon[k]) ? `<span class="ic1 on">${draws(look.icon[k])}</span>` : ''}<button type="button" class="btn sm" data-up>Upload a picture</button><span class="hint">Square works best</span>${look.icon[k] === LR.DEFAULT.icon[k] ? '' : '<button type="button" class="link" data-iback>Reset</button>'}</div></div>`;
   const WEEKS = [[0, 'Whole month'], ...Array.from({ length: LR.MAX_WEEKS }, (_, i) => [i + 1, i ? i + 1 + ' weeks' : '1 week'])], weeksText = () => WEEKS.find(w => w[0] === look.weeks)[1];
   function panel() {
     const g = look.by, seg = `<div class="seg" role="group" aria-label="Colour by"><i class="thumb" data-live></i>${[['type', 'Type'], ['stage', 'Stage']].map(([v, l]) => `<button type="button" data-by="${v}" class="${g === v ? 'on' : ''}" aria-pressed="${g === v}">${l}</button>`).join('')}</div>`;
     const colours = Object.keys(look[g]).map(k => { const id = g + '.' + k, v = look[g][k]; return `<button type="button" class="gr act lk-c" data-key="r:${id}" data-row="${id}" aria-expanded="${open === id}"><span class="gl">${(g === 'stage' ? STAGE : NAMES)[k]}</span><span class="gv"><small>${v === LR.GLASS ? 'Clear glass' : v}</small>${dot(v)}</span></button>` + (open === id ? picker(g, k) : ''); }).join('');
     Motion.morph($('#setMine'), `<h4 class="gh">Cards</h4>${sample()}<div class="grp">${row('Colour by', seg)}${colours}</div>
-      <h4 class="gh">Stage icons</h4><div class="grp"><div class="ict" role="group" aria-label="Stages">${LR.ICONS_FOR.map(k => `<button type="button" data-key="t:${k}" data-irow="${k}" class="${open === 'icon.' + k ? 'on' : ''}" aria-expanded="${open === 'icon.' + k}"><span>${icon(k)}</span><small>${SHORT[k]}</small></button>`).join('')}</div>${open.startsWith('icon.') ? icons(open.slice(5)) : ''}</div>
+      ${backdrop()}<h4 class="gh">Stage icons</h4><div class="grp"><div class="ict" role="group" aria-label="Stages">${LR.ICONS_FOR.map(k => `<button type="button" data-key="t:${k}" data-irow="${k}" class="${open === 'icon.' + k ? 'on' : ''}" aria-expanded="${open === 'icon.' + k}"><span>${icon(k)}</span><small>${SHORT[k]}</small></button>`).join('')}</div>${open.startsWith('icon.') ? icons(open.slice(5)) : ''}</div>
       <h4 class="gh">Calendar</h4><div class="grp">${row('Weeks to show', `<select id="lkWeeks">${WEEKS.map(([n, l]) => `<option value="${n}"${n === look.weeks ? ' selected' : ''}>${l}</option>`).join('')}</select>`, 'lkWeeks')}${row('Cover later weeks', `<span class="sw"><input type="checkbox" id="lkCover" ${look.cover ? 'checked' : ''}><i></i></span>`, 'lkCover')}</div>
       <p class="gf">Covered: silver dust lies over every week after this one. Click a week to see it, right-click it to cover it again.</p>
       <h4 class="gh">Phone reminder</h4><div class="grp">${row('Time', `<select id="lkRemind">${LR.TIMES.map(t => `<option value="${t}"${t === look.remind ? ' selected' : ''}>${LR.clock(t)}</option>`).join('')}</select>`, 'lkRemind')}</div>
@@ -105,7 +120,7 @@ window.Look = (function () {
     tabs.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) tab(b.dataset.tab); });
     box.addEventListener('click', async e => {
       const b = e.target.closest('button'); if (!b) return; const d = b.dataset, [g, k] = at();
-      if (d.by) { open = ''; set({ ...look, by: d.by }); } else if (d.row) { open = open === d.row ? '' : d.row; panel(); } else if (d.irow) { open = open === 'icon.' + d.irow ? '' : 'icon.' + d.irow; panel(); }
+      if (d.bgm) { open = ''; set({ ...look, bg: { ...look.bg, mode: d.bgm } }); } else if (d.bgs) { const s = LR.SETS[d.bgs]; open = ''; set({ ...look, bg: { mode: look.bg.mode, c1: s[1], c2: s[2], c3: s[3] } }); } else if (d.by) { open = ''; set({ ...look, by: d.by }); } else if (d.row) { open = open === d.row ? '' : d.row; panel(); } else if (d.irow) { open = open === 'icon.' + d.irow ? '' : 'icon.' + d.irow; panel(); }
       else if (d.sw) put(g, k, d.sw); else if (d.ic) put('icon', k, d.ic); else if ('up' in d) { file.value = ''; file.click(); } else if ('back' in d) put(g, k, LR.DEFAULT[g][k]); else if ('iback' in d) put('icon', k, LR.DEFAULT.icon[k]);
       else if ('drop' in d) { try { put(g, k, LR.hex((await new EyeDropper().open()).sRGBHex)); } catch (x) { /* Escape */ } }
     });

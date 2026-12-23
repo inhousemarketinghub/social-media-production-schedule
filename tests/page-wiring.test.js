@@ -139,3 +139,11 @@ test('the Calendar keeps its own Assets box, also for one', () => {
 test('an Assets card stays in its week: it cannot be dragged', () => {
   assert.match(app, /closest\('\.ditem,\.tk:not\(\[data-k="asset"\]\)'\)/);
 });
+
+/* ---------- the background everyone picks ---------- */
+const css = read('css/app.css');
+test('the chosen background reaches the Board, Calendar, To-do, Workload and the glow behind the title', () => {
+  assert.match(look, /:is\(\.mx-box,\.cal,\.agl,\.wk,\.lk-bg\)/); assert.match(look, /Sea\.use\(/); assert.match(look, /\.scene\{background:/);
+  assert.match(css, /:root:is\(\[data-bg=still\],\[data-bg=clean\]\) \.sea\{display:none\}/); ['data-bgm', 'data-bgs'].forEach(a => assert.ok(look.includes(a), a));
+});
+test('a message with a button is as wide as its words: on a phone they were cut off', () => { assert.match(css, /\.toast\.act\{[^}]*width:max-content/); });

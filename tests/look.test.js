@@ -4,11 +4,11 @@ const LR = require('../js/look-rules.js'), code = fs.readFileSync(path.join(__di
 const turn = () => new Promise(r => setImmediate(r));
 
 function page(kept, broken) {
-  const box = new Map(kept === undefined ? [] : [['sm-look', typeof kept === 'string' ? kept : JSON.stringify(kept)]]), timers = [], said = []; let drawn = 0;
-  const ctx = { LookRules: LR, Motion: { morph() {}, thumbs() {} }, toast: t => said.push(t), render: () => { drawn++; }, setTimeout: f => timers.push(f), clearTimeout: n => { timers[n - 1] = null; },
-    document: { head: { appendChild: n => n }, createElement: () => ({}), querySelector: () => null }, localStorage: { getItem: k => { if (broken) throw new Error('private'); return box.get(k) ?? null; }, setItem: (k, v) => { if (broken) throw new Error('private'); box.set(k, v); } } };
+  const box = new Map(kept === undefined ? [] : [['sm-look', typeof kept === 'string' ? kept : JSON.stringify(kept)]]), timers = [], said = [], water = [], root = { dataset: {} }; let drawn = 0;
+  const ctx = { LookRules: LR, Sea: { use: (w, moves) => water.push([!!w, moves]), html: () => '', wake() {} }, Motion: { morph() {}, thumbs() {} }, toast: t => said.push(t), render: () => { drawn++; }, setTimeout: f => timers.push(f), clearTimeout: n => { timers[n - 1] = null; },
+    document: { documentElement: root, head: { appendChild: n => n }, createElement: () => ({}), querySelector: () => null }, localStorage: { getItem: k => { if (broken) throw new Error('private'); return box.get(k) ?? null; }, setItem: (k, v) => { if (broken) throw new Error('private'); box.set(k, v); } } };
   ctx.window = ctx; vm.runInNewContext(code, ctx); const L = ctx.Look;
-  return { L, said, drawn: () => drawn, weeks: () => L.get().weeks, kept: () => JSON.parse(box.get('sm-look')), wait: async () => { timers.splice(0).forEach(f => f && f()); await turn(); await turn(); } };
+  return { L, said, water, root, drawn: () => drawn, weeks: () => L.get().weeks, kept: () => JSON.parse(box.get('sm-look')), wait: async () => { timers.splice(0).forEach(f => f && f()); await turn(); await turn(); } };
 }
 /* The account's row in the database. */
 const cloud = (value = null, o = {}) => { const c = { value, at: '2026-12-01T00:00:00+00:00', saves: 0, down: false, load: async () => { if (c.down) throw new Error('offline'); if (o.gate) await o.gate; return c.value && { value: plain(c.value), at: c.at }; }, save: async (v, at) => { c.saves++; if (c.down) throw new Error('offline'); if (c.slow) await c.slow; c.value = plain(v); c.at = at; } }; return c; };
@@ -42,3 +42,12 @@ test('from the database: the row of this account, and only that', async () => {
   const c = page().L.cloud({ from: t => { seen.push(t); return q; } }, 'Someone@Example.test'); assert.deepEqual(plain(await c.load()), { value: { weeks: 1 }, at: 'T' }); assert.deepEqual(plain(seen), ['sm_user_settings', ['value,updated_at'], ['email', 'someone@example.test']]);
   await assert.rejects(c.save({ weeks: 2 }, 'WHEN')); assert.deepEqual([seen.at(-1).email, seen.at(-1).value.weeks, seen.at(-1).updated_at], ['someone@example.test', 2, 'WHEN']);
 });
+
+test('the background follows the choice: moving, at rest, or none', async () => {
+  const p = page(); p.L.draw(); assert.deepEqual([p.water.at(-1), p.root.dataset.bg], [[true, true], 'waves']);
+  p.L.set({ bg: { ...LR.DEFAULT.bg, mode: 'still' } }); assert.deepEqual([p.water.at(-1), p.root.dataset.bg], [[true, false], 'still']);
+  p.L.set({ bg: { ...LR.DEFAULT.bg, mode: 'clean' } }); assert.deepEqual([p.water.at(-1), p.root.dataset.bg], [[false, false], 'clean']);
+  /* Waves without any colour is the same as clean. */
+  p.L.set({ bg: { mode: 'waves', c1: 'glass', c2: 'glass', c3: 'glass' } }); assert.equal(p.root.dataset.bg, 'clean');
+});
+test('the background goes with the account to the other devices', async () => { const p = page(), c = cloud({ bg: { mode: 'still', c1: '#FFB08A' } }); await p.L.use(c, 'a'); assert.deepEqual([p.root.dataset.bg, p.L.get().bg.c1], ['still', '#FFB08A']); });

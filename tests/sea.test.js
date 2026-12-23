@@ -64,3 +64,22 @@ test('the still picture for people who asked for less motion covers the top too'
   const scenes = [...css.matchAll(/--scene:([^;]+);/g)]; assert.equal(scenes.length, 2);
   scenes.forEach(([, v]) => { const ys = [...v.matchAll(/at \d+% (\d+)%/g)].map(m => Number(m[1])); assert.ok(ys.some(y => y <= 15) && ys.some(y => y >= 85), String(ys)); });
 });
+
+/* ---------- the colours somebody picked ---------- */
+const LR = require('../js/look-rules.js'), all = theme => times.slice(0, 12).flatMap(t => spots.map(([u, v]) => Sea.color(u, v, u, v, t, theme)));
+test('the colours everyone starts with are the ones the water always had', () => {
+  ['light', 'dark'].forEach(theme => { const was = all(theme); Sea.use(LR.water(LR.DEFAULT.bg), true); assert.deepEqual(all(theme), was); });
+});
+test('in the light of this week the small words stay readable on any colour, at any moment', () => {
+  const list = ['#FFD21F', '#FF0000', '#00FF00', '#0000FF', '#FFFFFF', '#000000', ...LR.SETS.flatMap(s => s.slice(1)).filter(v => v !== 'glass')];
+  try { for (const v of list) { Sea.use(LR.water({ mode: 'waves', c1: v, c2: v, c3: 'glass' }), true);
+    ['light', 'dark'].forEach(theme => times.slice(0, 9).forEach(t => spots.forEach(([u, w]) => { const c = Sea.color(u, w, u * 1.3, w * 2, t, theme); assert.ok(contrast(c, muted[theme]) >= 4.5, `${v} ${theme}`); assert.ok(contrast(milk[theme](c), muted[theme]) >= 4.5, `${v} ${theme} total`); week[theme].forEach(f => assert.ok(contrast(f(c), nowMuted[theme]) >= 4.5, `${v} ${theme} this week ${contrast(f(c), nowMuted[theme]).toFixed(2)}`)); }))); }
+  } finally { Sea.use(LR.water(LR.DEFAULT.bg), true); }
+});
+test('still and clean: nothing is drawn any more, and waves starts it again', () => {
+  const vm = require('node:vm'), asked = [], pane = { width: 2, height: 2, getBoundingClientRect: () => ({ left: 0, top: 0, bottom: 9, width: 9, height: 9 }), drawn: 0, getContext: () => ({ createImageData: () => ({ data: [] }), putImageData: () => { pane.drawn++; } }) };
+  const ctx = { matchMedia: () => ({ matches: false, addEventListener() {} }), document: { getElementsByClassName: () => [pane], documentElement: { getAttribute: () => 'light' } }, requestAnimationFrame: f => asked.push(f), innerHeight: 9, scrollX: 0, scrollY: 0 }; ctx.window = ctx;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../js/sea.js'), 'utf8'), ctx); let now = 0; const run = () => { const l = asked.splice(0); now += 100; l.forEach(f => f(now)); return l.length; }, w = LR.water(LR.DEFAULT.bg);
+  ctx.Sea.wake(); run(); run(); assert.equal(pane.drawn, 2); ctx.Sea.use(w, false); run(); assert.equal(run(), 0); assert.equal(pane.drawn, 2); ctx.Sea.wake(); assert.equal(run(), 0);
+  ctx.Sea.use(null, true); ctx.Sea.wake(); assert.equal(run(), 0); ctx.Sea.use(w, true); ctx.Sea.wake(); run(); assert.equal(pane.drawn, 3);
+});

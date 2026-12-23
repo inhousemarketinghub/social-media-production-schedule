@@ -8,7 +8,7 @@ test('nothing saved yet: Reels blue, Post pink, General clear glass, the whole m
 });
 test('what was chosen stays, and only that', () => {
   const v = get({ by: 'stage', type: { reels: '#123abc' }, stage: { edit: 'glass' }, icon: { shoot: 'star' }, weeks: 3, cover: true, remind: '09:30', other: 1 });
-  assert.deepEqual(v, { by: 'stage', type: { ...D.type, reels: '#123ABC' }, stage: { ...D.stage, edit: 'glass' }, icon: { ...D.icon, shoot: 'star' }, weeks: 3, cover: true, remind: '09:30' }); assert.deepEqual(get(v), v);
+  assert.deepEqual(v, { by: 'stage', type: { ...D.type, reels: '#123ABC' }, stage: { ...D.stage, edit: 'glass' }, icon: { ...D.icon, shoot: 'star' }, weeks: 3, cover: true, remind: '09:30', bg: { ...D.bg } }); assert.deepEqual(get(v), v);
 });
 test('a value that makes no sense falls back to the default of that one thing', () => {
   const v = get({ by: 'brand', type: { reels: 'red; } body { display:none', post: 7 }, icon: { shoot: 'constructor', edit: 'toString', pre: null }, weeks: 99, cover: 'yes' }); assert.deepEqual(v, { ...D });
@@ -37,4 +37,39 @@ test('the colours offered are all different, clear glass first', () => { assert.
 test('the time of the reminder: every half hour of the morning, 8:00 when it is anything else', () => {
   assert.deepEqual([LR.TIMES[0], LR.TIMES.at(-1), LR.TIMES.length], ['06:00', '12:00', 13]); assert.equal(LR.DEFAULT.remind, '08:00'); assert.equal(LR.withDefaults({ remind: '09:30' }).remind, '09:30');
   for (const v of ['9:30', '05:30', '12:30', '08:15', 8, null, {}]) assert.equal(LR.withDefaults({ remind: v }).remind, '08:00', String(v)); assert.deepEqual(['08:00', '11:30'].map(LR.clock), ['8:00', '11:30']);
+});
+
+/* ---------- the background ---------- */
+const over = (c, o, a) => c.map((x, i) => x * (1 - a) + o[i] * a), PANEL = { light: [251, 252, 250], dark: [14, 35, 33] };
+/* A walk through every hue, pale to dark, dull to loud, and the ones people pick first. */
+const MANY = ['#FFFFFF', '#000000', '#FF0000', '#00FF00', '#0000FF', '#FFFF00', '#FFD21F', '#7F7F7F', ...LR.SWATCHES.filter(v => v !== 'glass')]; for (let h = 0; h < 360; h += 24) for (const s of [.35, 1]) for (const l of [.15, .5, .85]) MANY.push(LR.fromHsl(h, s, l));
+
+test('the background: waves in blue and pink until somebody picks something else', () => {
+  assert.deepEqual(D.bg, { mode: 'waves', c1: '#86D4E0', c2: '#F6AACC', c3: 'glass' });
+  assert.deepEqual(get({ bg: { mode: 'still', c1: '#abcdef', c3: '#123' } }).bg, { mode: 'still', c1: '#ABCDEF', c2: '#F6AACC', c3: '#112233' });
+  for (const bg of [null, 4, 'x', { mode: 'storm', c1: 'url(x)', c2: 9 }]) assert.deepEqual(get({ bg }).bg, D.bg); assert.deepEqual(get({ bg: { mode: 'clean' } }).bg.mode, 'clean');
+});
+test('six pools of water in the chosen colours: one, two or three of them, or none at all', () => {
+  const kinds = bg => { const w = LR.water({ mode: 'waves', c1: 'glass', c2: 'glass', c3: 'glass', ...bg }); return w && [w.light.length, w.dark.length, new Set(w.light.map(o => String(o.c))).size]; };
+  assert.deepEqual(kinds({ c1: '#86D4E0' }), [6, 6, 1]); assert.deepEqual(kinds({ c1: '#86D4E0', c2: '#F6AACC' }), [6, 6, 2]); assert.deepEqual(kinds({ c1: '#9DB4F5', c2: '#F7A8C4', c3: '#8FDCC0' }), [6, 6, 3]); assert.deepEqual(kinds({ c3: '#8FDCC0' }), [6, 6, 1]);
+  assert.equal(kinds({}), null); assert.equal(LR.water({ ...D.bg, mode: 'clean' }), null);
+});
+test('the ready-made sets are all different, the first one is what everyone starts with', () => {
+  assert.equal(LR.SETS.length, 8); assert.deepEqual(LR.SETS[0].slice(1), [D.bg.c1, D.bg.c2, D.bg.c3]); assert.equal(new Set(LR.SETS.map(s => s.slice(1).join())).size, 8);
+  LR.SETS.forEach(([n, c1, c2, c3]) => assert.deepEqual(get({ bg: { mode: 'waves', c1, c2, c3 } }).bg, { mode: 'waves', c1, c2, c3 }, n));
+});
+test('at rest: the same pools as a picture that stands still, over a plain panel', () => {
+  const css = LR.rest(LR.water(D.bg), 'light', 1); assert.equal((css.match(/radial-gradient\(/g) || []).length, 6); assert.match(css, /rgba\(134,212,224,0\.500\)/); assert.match(css, /,#FBFCFA$/);
+  assert.equal(LR.rest(null, 'light', 1), '#FBFCFA'); assert.equal(LR.rest(null, 'dark', 1), '#0E2321');
+});
+/* What the browser makes of those six gradients at one spot (they fade evenly from their middle to their edge). */
+function seen(css, x, y, theme) {
+  const l = [...css.matchAll(/radial-gradient\((\d+)% (\d+)% at (\d+)% (\d+)%,rgba\((\d+),(\d+),(\d+),([\d.]+)\),transparent\)/g)].map(m => m.slice(1).map(Number)).reverse(); let c = PANEL[theme];
+  for (const [rx, ry, cx, cy, r, g, b, a] of l) c = over(c, [r, g, b], a * Math.max(0, 1 - Math.hypot((x - cx) / rx, (y - cy) / ry))); return c;
+}
+test('the small grey words stay readable on every colour somebody may pick, light and dark, moving and at rest', () => {
+  const small = { light: [82, 103, 100], dark: [169, 186, 182] };
+  for (const v of MANY) for (const other of ['glass', '#F6AACC', v]) { const w = LR.water({ mode: 'still', c1: v, c2: other, c3: 'glass' });
+    for (const t of ['light', 'dark']) { w[t].forEach(o => assert.ok(LR.contrast(over(PANEL[t], o.c, o.a), small[t]) >= 4.5, `${v} ${t} ${o.c.map(Math.round)} ${o.a}`));
+      for (const k of LR.CALM[t]) { const css = LR.rest(w, t, k); for (let x = 0; x <= 100; x += 10) for (let y = 0; y <= 100; y += 10) { const c = seen(css, x, y, t); assert.ok(LR.contrast(c, small[t]) >= 4.5, `${v}+${other} ${t} ${k} at ${x},${y}: ${c.map(Math.round)}`); } } } }
 });

@@ -18,7 +18,9 @@
      the same size everywhere and runs on from week to week. t: seconds.
      Two rows of swells roll down the page, about 100 px a second, their crests bent like a shoreline. */
   const crest = a => Math.sin(a + .45 * Math.sin(a));
-  let pools = [], at = '';
+  let pools = [], at = '', moving = true;
+  /* Other colours in the same pools. of: { light, dark }, six of { c, a } each. */
+  function use(of, waves) { moving = !!of && waves; if (of) for (const t of ['light', 'dark']) WATER[t].of.forEach((o, i) => Object.assign(o, of[t][i])); at = ''; }
   function color(u, v, x, y, t, theme) {
     const w = WATER[theme] || WATER.light, [r0, g0, b0] = w.base, now = theme + t;
     if (now !== at) { at = now; pools = w.of.map(o => ({ ...o, x: o.x + .17 * Math.sin(.33 * t + o.p), y: o.y + .13 * Math.sin(.27 * t + 1.7 * o.p) })); }
@@ -31,7 +33,7 @@
   }
 
   const html = (w, h) => `<canvas class="sea" width="${w}" height="${h}" aria-hidden="true"></canvas>`;
-  const Sea = { color, html, wake() {} };
+  const Sea = { color, html, use, wake() {} };
   if (typeof module === 'object' && module.exports) { module.exports = Sea; return; }
 
   const less = matchMedia('(prefers-reduced-motion: reduce)'), list = document.getElementsByClassName('sea');
@@ -44,12 +46,12 @@
   }
   /* Thirty pictures a second are plenty for something this slow. It rests when there is no water to see. */
   function tick(now) {
-    raf = 0; if (less.matches || !list.length) return;
+    raf = 0; if (less.matches || !moving || !list.length) return;
     if (now - last > 30) { last = now; from = from || now; const theme = document.documentElement.getAttribute('data-theme'); for (const cv of list) paint(cv, (now - from) / 1000 + 20, theme); }
     raf = requestAnimationFrame(tick);
   }
   /* last = 0: a panel that was just put on the page gets its first picture at once. */
-  Sea.wake = () => { last = 0; if (!raf && !less.matches && list.length) raf = requestAnimationFrame(tick); };
+  Sea.wake = () => { last = 0; if (!raf && moving && !less.matches && list.length) raf = requestAnimationFrame(tick); };
   less.addEventListener('change', Sea.wake);
   window.Sea = Sea;
 })();

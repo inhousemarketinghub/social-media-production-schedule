@@ -1,5 +1,5 @@
-/* How each person wants to see the schedule: what gives a card its colour, which colours, which stage icons, the calendar,
-   and when the phone reminds.
+/* How each person wants to see the schedule: what gives a card its colour, which colours, which stage icons, the background,
+   the calendar, and when the phone reminds.
    Pure functions, so Node can test them. In the page this is window.LookRules (LR). */
 (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(); else root.LookRules = make(); })(globalThis, function () {
   /* No colour at all: the clear white glass of the Assets boxes. */
@@ -9,8 +9,10 @@
     by: 'type', type: { reels: '#70D4E5', post: '#F692BE', general: GLASS },
     stage: { pre: '#F7D368', shoot: '#F39E84', edit: '#B2D26C', design: '#BCA8E6', post: '#76D0BC' },
     icon: { pre: 'list', shoot: 'camera', edit: 'scissors', design: 'picture', post: 'upload', asset: 'folder' },
-    weeks: 0, cover: false, remind: '08:00',
+    weeks: 0, cover: false, remind: '08:00', bg: { mode: 'waves', c1: '#86D4E0', c2: '#F6AACC', c3: GLASS },
   };
+  /* Behind the schedule. waves: it moves, still: the same colours at rest, clean: nothing at all. */
+  const BG_MODES = ['waves', 'still', 'clean'], SETS = [['Shoreline', '#86D4E0', '#F6AACC', GLASS], ['Peach', '#FFB08A', '#F9A3BC', GLASS], ['Matcha', '#A9D18E', '#E3E8A0', GLASS], ['Lavender', '#B9A8F2', '#9CCBF5', GLASS], ['Ocean', '#7FB2F0', '#7FDCC8', GLASS], ['Berry', '#EE92C2', '#B69CF0', GLASS], ['Latte', '#D9B08C', '#F0D3B4', GLASS], ['Candy', '#9DB4F5', '#F7A8C4', '#8FDCC0']];
   /* The message says what is planned for today, so it can only come in the morning: every half hour from 6:00 to 12:00. */
   const TIMES = Array.from({ length: 13 }, (_, i) => `${String(6 + (i >> 1)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`), clock = t => t.replace(/^0/, '');
   /* The colours the cards were designed with keep the ink that was picked by eye. */
@@ -41,6 +43,24 @@
     return { c, cd, glass: false, deep };
   }
 
+  /* The six pools of the water in the chosen colours, per theme. c: colour, a: how much of it at most.
+     The first two were picked by eye. Any other colour is made light enough (or, at night, dark enough) that the words on it stay easy to read. */
+  const WASH = { '#86D4E0': { light: [[134, 212, 224], .5], dark: [[20, 140, 165], .34] }, '#F6AACC': { light: [[246, 170, 204], .44], dark: [[190, 60, 120], .36] } };
+  const PAPER = { light: [251, 252, 250], dark: [14, 35, 33] }, SMALL = { light: [82, 103, 100], dark: [169, 186, 182] }, WHERE = { 1: [0, 0, 0, 0, 0, 0], 2: [0, 0, 1, 1, 0, 0], 3: [0, 2, 1, 1, 0, 2] };
+  const over = (c, base, a) => c.map((n, i) => n * a + base[i] * (1 - a));
+  /* What lies over it in some places: the light of the total in Workload, and of this week with its own grey. */
+  const VEIL = { light: [[[255, 255, 255], .34], [[255, 232, 140], .58], [[255, 238, 170], .4]], dark: [[[255, 255, 255], .04], [[255, 184, 45], .15, [195, 209, 205]]] };
+  const clear = (c, t) => contrast(c, SMALL[t]) >= 4.5 && VEIL[t].every(([o, a, text]) => contrast(over(o, c, a), text || SMALL[t]) >= 4.5);
+  function wash(v, theme) {
+    if (WASH[v]) return WASH[v][theme]; const k = toHsl(v), c = rgb(theme === 'dark' ? fromHsl(k.h, Math.min(k.s, .75), Math.max(.3, Math.min(k.l, .42))) : fromHsl(k.h, k.s, Math.max(k.l, .66)));
+    let a = theme === 'dark' ? .36 : .52; while (a > .08 && !clear(over(c, PAPER[theme], a), theme)) a -= .02; return [c, a];
+  }
+  function water(bg) { const l = [bg.c1, bg.c2, bg.c3].filter(v => v !== GLASS); if (bg.mode === 'clean' || !l.length) return null; return Object.fromEntries(['light', 'dark'].map(t => [t, WHERE[l.length].map(i => wash(l[i], t)).map(([c, a]) => ({ c, a }))])); }
+
+  /* The same water at rest, as a CSS picture: every pool where it has its middle. k: how strong. CALM: under the moving water, and without it. */
+  const SPOTS = ['44% 46% at 8% 96%', '50% 50% at 56% 80%', '40% 46% at 100% 84%', '42% 46% at 6% 20%', '50% 44% at 56% 6%', '42% 48% at 98% 26%'], PLAIN = { light: '#FBFCFA', dark: '#0E2321' }, CALM = { light: [.64, .92], dark: [.7, .92] };
+  const rest = (w, t, k) => (w ? w[t].map((o, i) => `radial-gradient(${SPOTS[i]},rgba(${o.c.map(Math.round)},${(o.a * k).toFixed(3)}),transparent)`) : []).concat(PLAIN[t]).join(',');
+
   /* ---------- what is stored ---------- */
   /* An uploaded icon is a small PNG the page drew itself. Anything else is not put on the page. */
   const isPicture = v => typeof v === 'string' && v.length <= MAX_ICON && /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(v);
@@ -51,8 +71,9 @@
     return {
       by: o.by === 'stage' ? 'stage' : 'type', type: each(DEFAULT.type, o.type, color), stage: each(DEFAULT.stage, o.stage, color),
       icon: each(DEFAULT.icon, o.icon, (v, d) => isPicture(v) || (typeof v === 'string' && Object.hasOwn(icons || {}, v)) ? v : d), weeks: n >= 1 && n <= MAX_WEEKS ? n : 0, cover: o.cover === true, remind: TIMES.includes(o.remind) ? o.remind : DEFAULT.remind,
+      bg: { ...each(DEFAULT.bg, o.bg, color), mode: BG_MODES.includes((o.bg || {}).mode) ? o.bg.mode : DEFAULT.bg.mode },
     };
   }
 
-  return { GLASS, MAX_WEEKS, MAX_ICON, STAGES, ICONS_FOR, DEFAULT, SWATCHES, TIMES, clock, hex, rgb, toHsl, fromHsl, contrast, paint, isPicture, withDefaults };
+  return { GLASS, MAX_WEEKS, MAX_ICON, STAGES, ICONS_FOR, DEFAULT, SWATCHES, TIMES, BG_MODES, SETS, CALM, water, rest, clock, hex, rgb, toHsl, fromHsl, contrast, paint, isPicture, withDefaults };
 });

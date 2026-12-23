@@ -664,6 +664,13 @@ body.drag,body.drag *{cursor:grabbing!important;user-select:none;-webkit-user-se
 .lk-now .tk-top{align-items:center;gap:5px}
 .lk-now .tk-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lk-now .ct svg{opacity:1!important}
+/* The background each person picks. */
+:root:is([data-bg=still],[data-bg=clean]) .sea{display:none}
+.lk-bg{position:relative;isolation:isolate;display:grid;grid-template-columns:auto 1fr 1fr;align-items:center;gap:10px;height:104px;margin:2px 0 12px;padding:0 16px;border-radius:20px;overflow:hidden;background:var(--scene);box-shadow:0 0 0 .5px rgb(var(--g)/.16)}
+.lk-bg b{font-size:14px}.lk-bg b small{display:block;font-size:11.5px;font-weight:500;color:var(--muted)}.lk-bg .tk{pointer-events:none;justify-content:center;padding-inline:10px}
+.bgs{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 8px;padding:12px 14px 14px;border-top:.5px solid rgb(var(--g)/.1)}
+.bgs button{display:grid;justify-items:center;gap:5px;min-width:0;border-radius:14px}.bgs i{display:block;width:100%;height:46px;border-radius:14px;box-shadow:inset 0 0 0 .75px rgb(var(--g)/.16);transition:transform .35s cubic-bezier(.32,1.6,.4,1)}
+.bgs button:hover i{transform:scale(1.03)}.bgs button:active i{transform:scale(.95)}.bgs small{font-size:12px;font-weight:600;color:var(--muted)}.bgs .on i{box-shadow:0 0 0 2px var(--field),0 0 0 4px #0F766E}.bgs .on small{color:var(--text)}
 .gr.lk-c{color:inherit;font-weight:inherit}
 .lk-c .gv{gap:10px}
 .lk-c small{font-variant-numeric:tabular-nums}
@@ -741,7 +748,7 @@ select.fbst{padding-right:22px;background-position:right 8px center}
 .toast.show{visibility:visible;opacity:1;transform:translate(-50%,0);transition:transform var(--bouncy-t) var(--bouncy),opacity .14s ease-out,visibility 0s}
 
 /* With a button beside the words. */
-.toast.act{display:flex;align-items:center;gap:14px;padding:7px 7px 7px 19px;text-align:left}
+.toast.act{display:flex;width:max-content;align-items:center;gap:14px;padding:7px 7px 7px 19px;text-align:left}
 .toast.act.show{pointer-events:auto}
 .toast.act span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .toast.act button{flex:none;min-height:30px;padding:4px 13px;border-radius:999px;background:rgb(255 255 255/.16);color:#fff;font-weight:650}
