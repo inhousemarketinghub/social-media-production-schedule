@@ -273,7 +273,7 @@ const showGate = (on, wait) => { $('#gate').classList.toggle('show', on); $('#ga
 function gateMsg(t, cls) { const m = $('#gMsg'); m.textContent = t; m.className = 'msg ' + (cls || ''); }
 async function initDb() {
   if (!window.supabase || !SB_URL.startsWith('http')) { mode = 'local'; setSync(); return; }
-  sb = supabase.createClient(SB_URL, SB_KEY);
+  Profile.back(); sb = supabase.createClient(SB_URL, SB_KEY);
   const { data: { session: s0 } } = await sb.auth.getSession(); session = s0;
   if (!session) { showGate(true); sb.auth.onAuthStateChange((ev, s1) => { if (s1 && !session) { session = s1; showGate(false); loadAll(); } }); return; }
   await loadAll();
@@ -315,7 +315,7 @@ async function loadAll(again) {
   if (again) { gateMsg(''); showGate(false); }
   canWrite = me.role !== 'viewer'; mode = 'live'; setSync();
   if (window.Feedback) { try { Feedback.start({ role: me.role, email, uid: session.user.id }); } catch (e) { /* the schedule works without it */ } }
-  People.start(People.cloud(sb), { email: email.toLowerCase(), admin: me.role === 'admin' });
+  Profile.use(Profile.cloud(sb)); People.start(People.cloud(sb), { email: email.toLowerCase(), admin: me.role === 'admin' });
   const view = Look.use(Look.cloud(sb, email), session.user.id); Profile.look();
   if (!await reload()) { toast('Could not load data. Reload the page.', 5000); return; }
   render(); const notion = Notion.use(Notion.cloud(sb)); Reminders.start(Reminders.cloud(sb));

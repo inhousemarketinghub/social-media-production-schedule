@@ -50,8 +50,8 @@ window.Notion = (function () {
   }
   const say = (r, ok) => toast(!r.ok ? 'Not synced. ' + r.error : r.off ? 'The sync is switched off' : r.busy ? 'A sync is running already' : ok, r.ok ? 2400 : 4500);
   async function syncNow() { const r = await run('run'), n = (r.problems || []).length; say(r, n ? `Synced, except ${many(n)}` : 'Synced with Notion'); }
-  /* Which of the people is signed in here? '' when Notion does not know the address, null when there was no answer. */
-  async function whoAmI() { if (!src || !on()) return null; try { const r = await src.run('me'); return r && r.ok && !r.off ? r.person || '' : null; } catch (e) { return null; } }
+  /* Which of the people is signed in here, and did they link their Notion account? person is '' when nobody is found. null: no answer. */
+  async function whoAmI() { if (!src || !on()) return null; try { const r = await src.run('me'); return r && r.ok && !r.off ? { person: r.person || '', linked: !!r.linked } : null; } catch (e) { return null; } }
   /* After something was deleted or brought back here, Notion follows within seconds instead of minutes. */
   function soon() { clearTimeout(later); if (on() && canWrite) later = setTimeout(() => run('run'), 8000); }
 

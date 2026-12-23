@@ -3,13 +3,15 @@ const test = require('node:test'), assert = require('node:assert/strict'), fs = 
 const PR = require('../js/profile-rules.js'), SR = require('../js/schedule-rules.js'), BR = require('../js/buddy-rules.js'), code = fs.readFileSync(path.join(__dirname, '../js/profile.js'), 'utf8');
 const DAY = 864e5, SPEC = 'spec';
 
-function page({ me = {}, answers = [''], kept = {}, user = { id: 'u1', email: 'you@example.com', user_metadata: { full_name: 'Lim Mei Ling' } } } = {}) {
+function page({ me = {}, answers = [''], kept = {}, left = null, url = '', claude = 'no', user = { id: 'u1', email: 'you@example.com', user_metadata: { full_name: 'Lim Mei Ling' } } } = {}) {
   const box = new Map(Object.entries(kept)), nodes = {}, asked = [], node = () => ({ classList: { on: new Set(), contains(c) { return this.on.has(c); }, toggle(c, v) { v ? this.on.add(c) : this.on.delete(c); } }, on: {}, addEventListener(k, f) { this.on[k] = f; }, querySelector: () => node(), querySelectorAll: () => [], after() {}, append() {}, innerHTML: '' });
-  let look = { me: PR.clean(me) }, drawn = '';
+  let look = { me: PR.clean(me) }, drawn = ''; const did = [], tab = { v: left }, cl = { now: claude, down: false };
   const ctx = { ProfileRules: PR, BuddyRules: BR, BuddyLines: Object.fromEntries(BR.KINDS.map(k => [k, { name: k, en: k }])), BuddyBodies: { picture: k => k + '.webp' }, SR, Motion: { morph: (el, h) => { drawn = h; }, calm: () => true }, Look: { get: () => look, set: o => { look = { ...look, ...o, me: PR.clean(o.me) }; ctx.Profile.look(); } }, state: { people: [{ id: 'n-1', name: 'yiwen' }, { id: 'n-2', name: 'Boon <b>' }] }, specialist: () => SPEC, canWrite: true, session: user && { user },
-    Notion: { whoAmI: async () => { asked.push(1); return answers[Math.min(asked.length, answers.length) - 1]; } }, esc: s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), $: s => nodes[s] = nodes[s] || node(), openOv: id => nodes[id].classList.on.add('show'), closeOv() {}, signOut() {}, toast() {}, MutationObserver: class { constructor(f) { ctx.closed = f; } observe() {} },
+    Notion: { whoAmI: async () => { asked.push(1); return ((a) => typeof a === 'string' ? { person: a, linked: false } : a)(answers[Math.min(asked.length, answers.length) - 1]); } }, People: { claude: () => cl.now, leave: async () => { did.push('leave'); if (cl.down) return false; cl.now = 'no'; return true; } }, sessionStorage: { getItem: () => tab.v, setItem: (k, v) => { tab.v = v; }, removeItem: () => { tab.v = null; } }, location: { hash: url.includes('#') ? url.slice(url.indexOf('#')) : '', search: url.split('#')[0], pathname: '/schedule/' }, history: { replaceState: (a, b, to) => did.push('address ' + to) }, URLSearchParams, esc: s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), $: s => nodes[s] = nodes[s] || node(), openOv: id => nodes[id].classList.on.add('show'), closeOv() {}, signOut() {}, toast: t => did.push(t), MutationObserver: class { constructor(f) { ctx.closed = f; } observe() {} },
     localStorage: { getItem: k => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) }, document: { createElement: () => node(), body: { append() {} } } };
-  ctx.window = ctx; vm.runInNewContext(code, ctx); return { P: ctx.Profile, ctx, asked, me: () => look.me, drawn: () => drawn, kept: () => JSON.parse(box.get('sm-who') || 'null') };
+  ctx.window = ctx; vm.runInNewContext(code, ctx); const links = { down: false, claude: 'https://claude.ai/x?connectorName=Schedule', link: async () => { did.push('to Notion'); if (links.down) throw new Error('off'); }, unlink: async () => { did.push('unlink'); if (links.down) throw new Error('off'); } }; ctx.Profile.use(links);
+  const press = async p => { nodes['#proBody'].on.click({ target: { closest: () => ({ dataset: { p } }) } }); for (let i = 0; i < 4; i++) await new Promise(r => setImmediate(r)); };
+  return { P: ctx.Profile, ctx, asked, did, tab, cl, links, press, me: () => look.me, drawn: () => drawn, kept: () => JSON.parse(box.get('sm-who') || 'null') };
 }
 
 test('the address of the sign-in says who somebody is: nobody chooses', async () => { const p = page({ answers: ['n-1'] }); await p.P.find(); assert.deepEqual([p.me().notion, p.me().only], ['n-1', false]); p.P.show(); assert.match(p.drawn(), /You in Notion<\/span><div class="gv"><span class="pr-ro">Yiwen</); assert.doesNotMatch(p.drawn(), /pWho|Boon/); });
@@ -36,10 +38,36 @@ test('names and pictures are only ever text on the page', () => {
   const p = page({ me: { name: '<img src=x>', notion: 'n-2' } }); p.P.show(); assert.doesNotMatch(p.drawn(), /<img src=x>|Boon <b>/); assert.match(p.drawn(), /&lt;img src=x&gt;/); assert.match(p.drawn(), /Boon &lt;b&gt;/); assert.match(p.P.item().html, /you@example\.com/);
   assert.match(p.P.face('b:dog'), /class="av bud"[^>]*><img src="dog\.webp"/); assert.match(p.P.face('https://x.test/a.jpg'), /<b>/);
 });
-test('the window says what is true: known, not known, no answer, Notion not there yet', async () => {
-  const say = async o => { const p = page(o); if (o.empty) p.ctx.state.people = []; p.P.show(); const first = p.drawn(); await new Promise(r => setImmediate(r)); return [first, p.drawn()]; };
-  const [known] = await say({ me: { notion: 'n-1' } }); assert.match(known, /email you signed in with/); assert.match(known, /id="pMine"/); const [wait, none] = await say({}); assert.match(wait, /Checking…/); assert.match(none, /Not found/); assert.match(none, /Sign in with the email you use in Notion/); assert.doesNotMatch(none, /id="pMine"/);
-  assert.match((await say({ answers: [null] }))[1], /No answer/); assert.match((await say({ empty: true }))[1], /Not connected yet/);
+const turn = async () => { for (let i = 0; i < 4; i++) await new Promise(r => setImmediate(r)); }, IS = (person, linked = true) => ({ person, linked });
+test('the window says what is true: known by the address, not known, no answer, Notion not there yet', async () => {
+  const say = async o => { const p = page(o); if (o.empty) p.ctx.state.people = []; p.P.show(); await turn(); return p.drawn(); };
+  const known = await say({ me: { notion: 'n-1' } }); assert.match(known, /You in Notion/); assert.match(known, /id="pMine"/); assert.doesNotMatch(known, /Link Notion|Unlink Notion/, 'nothing was linked, so there is nothing to unlink');
+  const none = await say({}); assert.match(none, />Link Notion</); assert.match(none, /Your Notion email can be a different one\./); assert.doesNotMatch(none, /Not found|pMine|You in Notion/);
+  assert.match(await say({ answers: [null] }), /No answer/); const empty = await say({ empty: true }); assert.match(empty, /Not connected yet/); assert.doesNotMatch(empty, /Link Notion/);
+});
+test('Link Notion opens Notion itself; it did not open: that is said, and nothing waits for an answer', async () => {
+  const p = page(); p.P.show(); await turn(); await p.press('link'); assert.deepEqual(p.did, ['to Notion']); assert.ok(p.tab.v, 'this tab remembers that it left for Notion');
+  p.did.length = 0; p.links.down = true; await p.press('link'); assert.deepEqual(p.did, ['to Notion', 'Could not open Notion. Try again in a moment.']); assert.equal(p.tab.v, null);
+});
+test('back from Notion: the window opens by itself, says that it is linked, and shows the person', async () => {
+  const p = page({ left: '1', answers: [IS('n-1')], kept: { 'sm-who': JSON.stringify({ who: 'u1', at: Date.now(), is: '' }) } }); p.P.back(); assert.equal(p.tab.v, null); assert.ok(!p.did.length, 'the address is left for the sign-in to read'); await p.P.find(); await turn();
+  assert.ok(p.ctx.$('#proOv').classList.contains('show')); assert.deepEqual(p.did, ['Notion is linked.']); assert.equal(p.me().notion, 'n-1'); assert.match(p.drawn(), /Yiwen/); assert.match(p.drawn(), />Unlink Notion</); assert.equal(p.asked.length, 1); assert.equal(p.kept().linked, true); assert.doesNotMatch(JSON.stringify(p.kept()), /@/);
+});
+test('Cancel at Notion is not a sign-out here: the error is taken out of the address before the sign-in reads it', async () => {
+  for (const [url, say] of [['?error=access_denied#error=access_denied&error_description=x', 'Notion was not linked.'], ['#error=server_error&error_code=identity_already_exists', 'This Notion account is linked to somebody else here.']]) { const p = page({ left: '1', url }); p.P.back(); assert.deepEqual(p.did, ['address /schedule/']); await p.P.find(); await turn(); assert.equal(p.did[1], say); assert.match(p.drawn(), />Link Notion</); }
+  const other = page({ url: '#error=access_denied' }); other.P.back(); assert.deepEqual(other.did, [], 'an error of another sign-in is not ours');
+});
+test('linked, but on no content yet: said in plain words, and asked again when the window opens', async () => {
+  const p = page({ answers: [IS(''), IS('n-2')] }); await p.P.find(); p.P.show(); assert.match(p.drawn(), /Your Notion is linked\. Your name is not on any content yet\./); assert.match(p.drawn(), />Unlink Notion</); assert.doesNotMatch(p.drawn(), />Link Notion</); await turn(); assert.equal(p.me().notion, 'n-2');
+});
+test('Unlink forgets the person and Only my work; when it fails nothing changes', async () => {
+  const p = page({ me: { notion: 'n-1', only: true }, answers: [IS('n-1'), ''] }); await p.P.find(); p.links.down = true; p.P.show(); await p.press('unlink'); assert.equal(p.me().notion, 'n-1'); assert.match(p.did.pop(), /Could not unlink/); p.links.down = false; p.did.length = 0;
+  await p.press('unlink'); assert.deepEqual(p.did, ['unlink', 'Notion is not linked any more.']); assert.deepEqual([p.me().notion, p.me().only], ['', false]); assert.match(p.drawn(), />Link Notion</);
+});
+test('Claude in the profile: a link to Claude itself, waiting, connected; Unlink ends it', async () => {
+  const see = claude => { const p = page({ claude }); p.P.show(); return p; }; const no = see('no').drawn(); assert.match(no, /<a [^>]*href="https:\/\/claude\.ai\/x\?connectorName=Schedule"[^>]*target="_blank"[^>]*rel="noopener"/); assert.match(no, />Link Claude</); assert.doesNotMatch(no, /Unlink Claude/);
+  assert.match(see('ask').drawn(), /Waiting for approval[\s\S]*Unlink Claude/); const p = see('edit'); assert.match(p.drawn(), /Connected[\s\S]*Unlink Claude/); assert.doesNotMatch(p.drawn(), />Link Claude</);
+  p.cl.down = true; await p.press('cut'); assert.match(p.did.pop(), /Could not unlink/); p.cl.down = false; await p.press('cut'); assert.equal(p.did.pop(), 'Claude is not linked any more.'); const out = page({ user: null }); out.P.show(); assert.doesNotMatch(out.drawn(), /Link Claude/);
 });
 test('the name of the Google account is there from the start; the buddies are told when something changed', () => {
   const p = page(), said = []; p.ctx.Buddy = { dress: () => said.push('dress'), wish: () => false, on: (e, o) => said.push(e + (o && o.me ? '+name' : '')) }; const shut = () => { p.ctx.$('#proOv').classList.on.delete('show'); p.ctx.closed(); };

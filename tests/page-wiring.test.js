@@ -114,6 +114,10 @@ test('People: a window of its own under Settings, for the admin; off is not on t
   assert.match(html, /id="pplOv"[\s\S]*?id="pplBody"/); assert.match(app, /People\.start\(People\.cloud\(sb\), \{ email: email\.toLowerCase\(\), admin: me\.role === 'admin' \}\)/); assert.match(app, /me\.role === 'off'/);
   assert.match(app, /async function catchUp\(\)[^\n]*People\.load\(\)/); assert.doesNotMatch(read('js/app.js').match(/function openSettings[\s\S]*?\n}/)[0], /People/);
 });
+test('linking: Notion through the sign-in service, Claude through its own page with the address filled in; the way back is read before the sign-in', () => {
+  assert.match(profile, /auth\.linkIdentity\(\{ provider: 'notion', options: \{ redirectTo: location\.origin \+ location\.pathname \} \}\)/); assert.match(profile, /https:\/\/claude\.ai\/customize\/connectors\?modal=add-custom-connector&connectorName=Schedule&connectorUrl=' \+ encodeURIComponent\(SB_URL \+ '\/functions\/v1\/mcp'\)/);
+  assert.ok(app.indexOf('Profile.back()') > 0 && app.indexOf('Profile.back()') < app.indexOf('supabase.createClient(')); assert.match(app, /Profile\.use\(Profile\.cloud\(sb\)\)/);
+});
 test('no email address of anybody is kept with the profile or sent along when it asks who this is', () => {
   assert.doesNotMatch(read('js/profile-rules.js'), /email/i); assert.match(notion, /src\.run\('me'\)/); assert.doesNotMatch(profile, /Look\.set\([^)]*mail\(\)/);
 });
