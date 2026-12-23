@@ -18,8 +18,10 @@
 
 - 登入后，网页问同步程序一次"这个登入是谁"。同步程序拿登入的 email 跟 Notion 成员的 email 比，只回答那个人的 Notion 编号。email 不存，也不传到网页。
 - 名单上的每个人都可以问，只能看的人也可以。定时器不可以。
-- 对不到就自己选一次。自己选过（包括选"没有"）以后，不再自动找。没找到时，每台设备一天最多问一次。
-- 前提：Notion 的钥匙要选"including email addresses"。没有选的话，只是不会自动认人，其他照常。
+- 不能自己选，也不能换成别人（用户 2026-12-23 定的）：一个人一个账号，登入的 email 说了算。窗口里只显示名字。
+- 对不到时显示 Not found，请对方用跟 Notion 一样的 email 登入，Only my work 不出现。
+- 每台设备一天问一次，Notion 的答案变了就跟着变。没认出的人打开 Profile 时马上再问。Notion 没有回答时，什么都不改。
+- 前提：Notion 的钥匙要选"including email addresses"。没有选的话谁都认不出，Only my work 就用不了，其他照常。
 
 ## Only my work
 

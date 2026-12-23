@@ -4,11 +4,11 @@ const D = PR.DEFAULT, JPG = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==', on = (m, 
 
 /* ---------- what is stored ---------- */
 test('a new account knows nothing about the person yet', () => {
-  for (const raw of [null, undefined, 5, 'x', [], {}]) assert.deepEqual(PR.clean(raw), D); assert.deepEqual(D, { name: '', pic: '', day: 0, month: 0, notion: '', how: '', only: false, wished: '' });
+  for (const raw of [null, undefined, 5, 'x', [], {}]) assert.deepEqual(PR.clean(raw), D); assert.deepEqual(D, { name: '', pic: '', day: 0, month: 0, notion: '', only: false, wished: '' });
 });
 test('what was filled in stays, and only that', () => {
-  const v = PR.clean({ name: '  Yiwen ', pic: 'b:rabbit', day: 14, month: '8', notion: 'n-1', how: 'mail', only: true, wished: '2025', email: 'a@x.test', more: 1 });
-  assert.deepEqual(v, { name: 'Yiwen', pic: 'b:rabbit', day: 14, month: 8, notion: 'n-1', how: 'mail', only: true, wished: '2025' }); assert.deepEqual(PR.clean(v), v);
+  const v = PR.clean({ name: '  Yiwen ', pic: 'b:rabbit', day: 14, month: '8', notion: 'n-1', how: 'own', only: true, wished: '2025', email: 'a@x.test', more: 1 });
+  assert.deepEqual(v, { name: 'Yiwen', pic: 'b:rabbit', day: 14, month: 8, notion: 'n-1', only: true, wished: '2025' }); assert.deepEqual(PR.clean(v), v);
   assert.equal([...PR.clean({ name: '🐶'.repeat(40) }).name].length, PR.NAME);
 });
 test('a picture is a small photo the page drew itself, or one of the twelve; nothing else gets onto the page', () => {
@@ -19,7 +19,7 @@ test('only days there are: no 31 April, 29 February is one', () => {
   const day = (d, m) => { const v = of(d, m); return [v.day, v.month]; }; assert.deepEqual([day(31, 12), day(29, 2), day(31, 4), day(30, 2)], [[31, 12], [29, 2], [30, 4], [29, 2]]);
   assert.deepEqual([day(5, 0), day(0, 5), day(32, 1), day(1.5, 1), day(3, 13), day('x', 'y')], [[5, 0], [0, 5], [0, 1], [0, 1], [3, 0], [0, 0]], 'half filled in is kept, so the other half can follow');
 });
-test('only my work needs to know who that is', () => { assert.equal(PR.clean({ only: true }).only, false); assert.equal(PR.clean({ only: true, notion: 'n' }).only, true); assert.equal(PR.clean({ how: 'x' }).how, ''); assert.equal(PR.clean({ notion: 'a'.repeat(90) }).notion, ''); });
+test('only my work needs to know who that is', () => { assert.equal(PR.clean({ only: true }).only, false); assert.equal(PR.clean({ only: true, notion: 'n' }).only, true); assert.equal(PR.clean({ notion: 'a'.repeat(90) }).notion, ''); });
 test('it is part of what goes with the account', () => { assert.deepEqual(LR.withDefaults(null, {}).me, D); assert.equal(LR.withDefaults({ me: { name: 'Yiwen', pic: 'x' } }, {}).me.name, 'Yiwen'); });
 
 /* ---------- the letters ---------- */

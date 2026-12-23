@@ -36,6 +36,9 @@ test('two devices changed different things: both stay', async () => {
   const p = page(), c = cloud({ weeks: 4 }); await p.L.use(c, 'a'); c.value = { weeks: 4, me: { name: 'Yiwen', day: 14, month: 8 } }; c.at = new Date(Date.now() + 60000).toISOString(); p.L.set({ by: 'stage' }); await p.wait();
   assert.deepEqual([c.value.by, c.value.weeks, c.value.me.name, p.L.get().me.day, p.L.get().by], ['stage', 4, 'Yiwen', 14, 'stage']); assert.ok(Date.parse(c.at) >= Date.now() - 5000);
 });
+test('snacks eaten on two devices at the same time: all of them stay eaten', async () => {
+  const c = cloud({ fed: ['x'] }), a = page(), b = page(); await a.L.use(c, 'a'); await b.L.use(c, 'a'); a.L.set({ fed: ['x', 'one'] }); b.L.set({ fed: ['x', 'two'] }); await a.wait(); await b.wait(); assert.deepEqual([...c.value.fed].sort(), ['one', 'two', 'x']); assert.deepEqual([...b.L.get().fed].sort(), ['one', 'two', 'x']);
+});
 test('a new device that could not read the account at first does not write its empty start over it', async () => {
   const p = page(), c = cloud({ weeks: 4, me: { name: 'Yiwen', pic: 'b:dog' } }); c.down = true; await p.L.use(c, 'a'); p.L.set({ by: 'stage' }); await p.wait(); c.down = false; p.L.set({ cover: true }); await p.wait();
   assert.deepEqual([c.value.weeks, c.value.me.name, c.value.me.pic, c.value.by, c.value.cover], [4, 'Yiwen', 'b:dog', 'stage', true]); assert.equal(p.L.get().me.name, 'Yiwen');

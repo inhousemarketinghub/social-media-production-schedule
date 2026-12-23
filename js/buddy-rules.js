@@ -3,9 +3,9 @@
 (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./schedule-rules.js'), () => require('./calendar-rules.js')); else root.BuddyRules = make(root.ScheduleRules, () => root.CalendarRules); })(globalThis, function (SR, calendar) {
   /* The twelve, in the order of the years. */
   const KINDS = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'goat', 'monkey', 'rooster', 'dog', 'pig'], MAX = 3, NAME = 12, MIN = 60000;
-  const EVENTS = ['hi', 'add', 'done', 'all', 'late', 'del', 'undo', 'later', 'sooner', 'edit', 'heavy', 'poke', 'pick', 'fly', 'land', 'wake', 'well', 'idle', 'chat', 'bday', 'bdlate', 'noted'];
+  const EVENTS = ['hi', 'add', 'done', 'all', 'late', 'del', 'undo', 'later', 'sooner', 'edit', 'heavy', 'poke', 'pick', 'fly', 'land', 'wake', 'well', 'idle', 'chat', 'bday', 'bdlate', 'noted', 'eat', 'love', 'envy'];
   /* These are said even to somebody who wants to hear little. */
-  const BIG = ['hi', 'add', 'done', 'all', 'late', 'heavy', 'del', 'poke', 'pick', 'fly', 'land', 'wake', 'well', 'idle', 'bday', 'bdlate', 'noted'];
+  const BIG = ['hi', 'add', 'done', 'all', 'late', 'heavy', 'del', 'poke', 'pick', 'fly', 'land', 'wake', 'well', 'idle', 'bday', 'bdlate', 'noted', 'eat', 'love', 'envy'];
   /* What it reminds of, and after how many minutes each is wanted again: only the order comes from this, not how often something is said. */
   const NEED = { water: 100, walk: 120, far: 110, eyes: 170, stretch: 130, wrist: 140, lunch: 0, breath: 120, home: 0 }, CARES = Object.keys(NEED);
 

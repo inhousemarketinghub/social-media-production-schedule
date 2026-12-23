@@ -1,6 +1,6 @@
 /* Working Buddy: up to three little ones at the bottom right. They walk about, watch what happens to the schedule and react to it
-   with a face, a movement and a line of text, make jokes, and look after the person. Bodies: buddy-bodies.js, words: buddy-lines.js,
-   what they react to and when they remind: buddy-rules.js. Who was chosen is part of My view (look.js). Loaded last. */
+   with a face, a movement and a line of text, make jokes, and look after the person. What was finished brings them a snack. Bodies: buddy-bodies.js,
+   words: buddy-lines.js, what they react to and when they remind: buddy-rules.js, snacks: food-rules.js and buddy-food.js. Who was chosen is part of My view (look.js). Loaded last. */
 window.Buddy = (function () {
   const B = window.BuddyBodies, L = window.BuddyLines, BR = window.BuddyRules, TAU = Math.PI * 2, MAX = BR.MAX;
   const lim = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), any = l => l[Math.floor(Math.random() * l.length)], between = (a, b) => a + Math.random() * (b - a), ease = u => u < .5 ? 2 * u * u : 1 - (2 - 2 * u) ** 2 / 2;
@@ -61,6 +61,7 @@ window.Buddy = (function () {
     gaze: { d: 6, run: (b, s, u, g) => { g.arc = 0; g.yaw = -.85; g.lx = -1; g.ly = .8; g.armR = .3; g.armL = 2.05; g.lean -= .06; g.mo = .2; g.mw = .4; } },
     wrist: { d: 3, run: (b, s, u, g) => { const k = Math.sin(s * 15); g.armL = 1.25 + k * .4; g.armR = 1.25 + k * .4; g.swL = 1 + Math.cos(s * 15) * .5; g.swR = 1 + Math.cos(s * 15) * .5; } },
     breathe: { d: 24, run: (b, s, u, g) => { const k = .5 - .5 * Math.cos(s / 8 * TAU); g.arc = 0; g.lid = 1; g.sq += .1 * k - .03; g.armL = g.armR = .2 + 1.5 * k; g.lean -= .07 * k; g.mw = .3; g.mo = k > .5 ? .05 : .32; } },
+    eat: { d: 1.85, run: (b, s, u, g) => { const k = Math.sin(s * 17); g.arc = 1; g.armL = g.armR = 1.95; g.mo = .2 + .34 * Math.abs(k); g.mw = .52; g.blush = 1; g.lean += .04 + k * .03; g.sq += k * .022; g.yaw = .001; } },
     look: { d: 1.8, run: (b, s, u, g) => { g.yaw = Math.sin(u * TAU) * .7; } },
   };
   /* What each event does to everyone, and what each does in its own way. [face, movements, extra] */
@@ -105,9 +106,9 @@ window.Buddy = (function () {
     b.shade = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: shades, transparent: true, depthWrite: false })); b.shade.renderOrder = -1; scene.add(b.shade, r.root);
     b.hit = document.createElement('button'); b.hit.type = 'button'; b.hit.className = 'bd-hit'; b.hit.setAttribute('aria-label', `${called(kind)}, your Working Buddy`); el.append(b.hit); hands(b); crew.push(b); b.x = P.w + 70; b.path = [home(b)]; b.fast = true; dress(); if (!quiet) setTimeout(() => wish() || feel(b, 'hi', {}, true), 1100); return b;
   }
-  function leave(b) { crew = crew.filter(x => x !== b); if (caring && caring.b === b) rested(true); scene.remove(b.r.root, b.shade); b.r.free(); b.shade.geometry.dispose(); b.shade.material.dispose(); b.hit.remove(); if (speaker === b) hush(); low(); }
-  /* The picture is only as high as the window while somebody is carried or falls. */
-  const low = () => { if (P.h > LOW && !crew.some(b => b.held || b.fell || b.fly)) fit(false); };
+  function leave(b) { crew = crew.filter(x => x !== b); if (b.food) { scene.remove(b.food.m); b.food = null; } label(); if (caring && caring.b === b) rested(true); scene.remove(b.r.root, b.shade); b.r.free(); b.shade.geometry.dispose(); b.shade.material.dispose(); b.hit.remove(); if (speaker === b) hush(); low(); }
+  /* The picture is only as high as the window while somebody is carried or falls, or a snack is in the air. */
+  const low = () => { if (P.h > LOW && !crew.some(b => b.held || b.fell || b.fly) && !grab && !tossed.some(o => o.t < o.d)) fit(false); };
   /* Nobody stays outside: called back while still running off, or the window got narrower. */
   const stray = () => crew.forEach(b => { if (b.held || ![b.x, b.tx ?? 0, ...b.path].some(x => x > P.w - 40)) return; b.tx = null; b.path = [home(b)]; b.fast = true; if (!b.asleep && b.until === 1e9) b.until = clock; });
   /* A phone has room for one: the first that was chosen. */
@@ -140,12 +141,12 @@ window.Buddy = (function () {
     const was = crew.map(b => b.kind).join(); crew.slice().forEach(b => { if (!team().includes(b.kind)) leave(b); }); try { await B.load(team()); } catch (e) { if (!missed) toast('Could not fetch your buddy. Check your connection.', 3200); missed = true; }
     /* Settings may have changed while they were on their way. */
     if (none()) return; crew.slice().forEach(b => { if (!team().includes(b.kind)) leave(b); });
-    crew.forEach(b => b.hit.setAttribute('aria-label', `${called(b.kind)}, your Working Buddy`)); team().filter(B.has).forEach((k, i) => { if (!crew.some(b => b.kind === k)) join(k, quiet || i > 0); }); crew.sort((a, b) => set.who.indexOf(a.kind) - set.who.indexOf(b.kind)); if (was !== crew.map(b => b.kind).join()) crew.forEach(b => { if (!b.held) { b.tx = null; b.path = [home(b)]; } }); stray(); document.body.classList.toggle('has-bd', crew.length > 0); if (!raf && crew.length) { last = 0; raf = requestAnimationFrame(tick); }
+    crew.forEach(b => b.hit.setAttribute('aria-label', `${called(b.kind)}, your Working Buddy`)); team().filter(B.has).forEach((k, i) => { if (!crew.some(b => b.kind === k)) join(k, quiet || i > 0); }); crew.sort((a, b) => set.who.indexOf(a.kind) - set.who.indexOf(b.kind)); if (was !== crew.map(b => b.kind).join()) crew.forEach(b => { if (!b.held) { b.tx = null; b.path = [home(b)]; } }); stray(); document.body.classList.toggle('has-bd', crew.length > 0); serve(); if (!raf && crew.length) { last = 0; raf = requestAnimationFrame(tick); }
   }
   /* After signing in. id: whose buddies they are. */
   function start(id) { me = id || 'me'; recall(); set = Look.get().buddy; store(); return sync(); }
   /* My view changed, here or on another device. */
-  function look() { const next = Look.get().buddy; if (same(next, set)) return; set = next; if (me) return sync(); }
+  function look() { const next = Look.get().buddy; serve(); if (same(next, set)) return; set = next; if (me) return sync(); }
 
   /* ---------- small things in the air ---------- */
   const PAPER = ['#70D4E5', '#F692BE', '#F7D368', '#84DA8E', '#E8674A', '#BCA8E6'];
@@ -181,11 +182,11 @@ window.Buddy = (function () {
   }
   /* Everyone reacts, one of them says something. What came after wins: nobody reacts late to the thing before. */
   let turn = 0; const here = b => !b.held && !b.charge && !b.fly;
-  function on(e, o = {}) { if (!crew.length || (caring && caring.till)) return; const nth = ++turn, lead = any(crew.filter(here)) || crew[0]; crew.forEach(b => { if (!here(b)) return; const mine = b === lead; setTimeout(() => nth === turn && crew.includes(b) && feel(b, e, o, mine && (set.talk === 'all' || BR.BIG.includes(e))), mine ? 0 : between(120, 420)); }); }
+  function on(e, o = {}) { serve(true); if (!crew.length || (caring && caring.till)) return; const nth = ++turn, lead = any(crew.filter(here)) || crew[0]; crew.forEach(b => { if (!here(b)) return; const mine = b === lead; setTimeout(() => nth === turn && crew.includes(b) && feel(b, e, o, mine && (set.talk === 'all' || BR.BIG.includes(e))), mine ? 0 : between(120, 420)); }); }
   /* The birthday: a paper hat all day, and one party. When nobody was here that day, up to three days later. */
   const dress = () => { const on = Profile.birthday(); crew.forEach(b => b.r.hat(on)); };
   function wish() { const e = crew.length && !caring && Profile.wish(); if (!e) return false; Profile.wished(); on(e); return true; }
-  function saw(before, after) { const x = crew.length && BR.eventOf(before, after, { today: today(), cap: capDays() }); if (x) on(x.e, x); }
+  function saw(before, after) { serve(true); const x = crew.length && BR.eventOf(before, after, { today: today(), cap: capDays() }); if (x) on(x.e, x); }
 
   /* ---------- looking after the person ----------
      It does the thing itself first, then asks. Two answers: do it, or not now. No answer: it lets go by itself. */
@@ -218,7 +219,7 @@ window.Buddy = (function () {
   function idle() { const l = awake(), b = any(l); if (b) l.forEach(x => feel(x, 'idle', {}, x === b)); }
   function chat() { const b = any(awake()); if (b) feel(b, 'chat', {}, true); }
   function watch() {
-    if (!me) return; dress(); const now = Date.now(); if (!joke) joke = now + between(...WAIT.chat) * 1000; if (touched > mem.touched) { mem = (elsewhere ? BR.arrive : BR.touch)(mem, touched); elsewhere = !document.hasFocus(); if (now - kept > 30000) store(); }
+    if (!me) return; dress(); if (!justNow()) serve(); const now = Date.now(); if (!joke) joke = now + between(...WAIT.chat) * 1000; if (touched > mem.touched) { mem = (elsewhere ? BR.arrive : BR.touch)(mem, touched); elsewhere = !document.hasFocus(); if (now - kept > 30000) store(); }
     if (document.hidden || caring) { still = now; return; } if (busy(now) || !awake().length) return; if (now - touched < 60000 && wish()) return;
     const k = BR.careDue(mem, now, set, { full: full() }); if (k) return care(k);
     if (!nudged && now - still > WAIT.idle * 1000) { nudged = true; idle(); } else if (now > joke && now - touched < 60000) { joke = 0; if (set.talk === 'all') chat(); }
@@ -254,6 +255,102 @@ window.Buddy = (function () {
   function menu(b, x, y) { openMenu(b.hit, [{ v: 'name', l: 'Rename' }, { v: 'who', l: 'Choose buddies' }, { v: 'nap', l: b.asleep ? 'Wake up' : 'Take a nap' }, ...(away.some(k => chosen().includes(k)) ? [{ v: 'back', l: 'Call the others back', hint: 'B', cls: 'sep' }, { v: 'home', l: 'Send home' }] : crew.length > 1 ? [{ v: 'home', l: 'Send home', cls: 'sep' }, { v: 'all', l: 'Send everyone home', hint: 'B' }] : [{ v: 'home', l: 'Send home', hint: 'B', cls: 'sep' }])], { at: { x, y }, pick: v => { if (v === 'name') rename(b.kind); if (v === 'who') { openSettings(null, 'mine'); setTimeout(() => { const n = document.querySelector('.bd-who'); if (n) n.scrollIntoView({ block: 'center' }); }, 450); } if (v === 'nap') { if (b.asleep) feel(b, 'wake', {}, true); else nap(b); } if (v === 'home') send([b.kind]); if (v === 'all') send(chosen()); if (v === 'back') back(); } }); }
   const nap = b => { b.asleep = true; b.face = 'sleepy'; b.until = 1e9; b.moves = []; b.move = null; b.path = []; b.tx = null; if (speaker === b && !(caring && caring.till)) hush(); };
 
+  /* ---------- snacks ----------
+     Finished work brings one, see food-rules.js: it flies from the click to a plate beside the buddies. A click on the plate and everybody
+     who is there gets a share; dragged to one of them, only that one eats and the others look on. Nobody is ever hungry, and nobody asks for food.
+     served: what is on the plate, tossed: what is in the air, grab: what a hand holds. */
+  const F = window.BuddyFood, FR = window.FoodRules, FULL = .74, BITES = [[.45, .46], [.95, .3], [1.45, 0]]; let served = [], tossed = [], grab = null, dish = null, laid = false, pressed = null;
+  addEventListener('pointerdown', e => { pressed = { x: e.clientX, y: e.clientY, t: Date.now() }; }, true); const justNow = () => !!pressed && Date.now() - pressed.t < 4000;
+  /* From the window to the stage: x in px, y in the buddies' own measure. */
+  const stand = (x, y) => ({ x, y: (innerHeight - y - P.floor) / P.s }), spot = () => crew.length ? home(crew[0]) - (P.phone ? 66 : 92) : P.w - 150;
+  const lies = p => { const l = served.slice(-FR.SHOW), i = l.indexOf(p), s = FR.lay(l.length); return i < 0 ? null : { x: dish.x + s.at[i][0] * P.s, y: s.at[i][1] + .13, z: s.at[i][2] - .9, s: s.size }; }, onto = p => lies(p) || { x: dish.x, y: .3, z: -1, s: .3 };
+  const mouth = b => ({ x: b.x + Math.sin(b.cur.yaw * .8) * .9 * P.s, y: b.y + b.lift + 1.32 - FULL, z: 1.7, s: FULL });
+  function toss(o) { scene.add(o.m); tossed.push({ t: -(o.lag || 0), up: 1.4, d: .8, turn: TAU, ...o }); if (P.h <= LOW) fit(true); }
+  function table() {
+    if (dish) return; const T = B.T, g = F.plate(T), shade = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: shades, transparent: true, depthWrite: false })); shade.renderOrder = -1; g.scale.setScalar(.001); scene.add(g, shade);
+    const h = document.createElement('button'); h.type = 'button'; h.className = 'bd-dish'; h.innerHTML = '<i></i>'; h.hidden = true; el.append(h); dish = { g, shade, h, x: spot(), k: 0, vk: 0, sq: 0, vsq: 0 }; offer(h);
+  }
+  function label() { if (!dish) return; const n = served.length; dish.h.hidden = !n || !crew.length; dish.h.firstChild.textContent = n > 1 ? n : ''; dish.h.setAttribute('aria-label', `${n} snack${n > 1 ? 's' : ''} for your buddies. Click to share, drag to feed one.`); dish.h.title = keys.matches ? 'Click to share, drag to feed one' : ''; }
+  /* The plate as the schedule says it should be. mine: this person has just done something, so it comes from there. What was there before the page was opened simply lies there. */
+  function serve(mine) {
+    if (!me || !ren) return; table(); const want = FR.snacks(allTasks(), { now: Date.now(), fed: Look.get().fed }), now = new Set(want.map(w => w.key)), still = !laid || Motion.calm() || !crew.length; laid = true;
+    served.filter(p => !now.has(p.key)).forEach(p => { served = served.filter(x => x !== p); tossed = tossed.filter(x => x.p !== p); if (grab && grab.p === p) grab = null; if (p.m.visible) cloud(p.m.position.x, p.m.position.y + .3); scene.remove(p.m); low(); });
+    want.filter(w => !served.some(p => p.key === w.key)).forEach((w, i) => {
+      const m = F.model(B.T, w.food), p = { ...w, m, on: still }; served.push(p); if (still) return scene.add(m);
+      const from = mine && justNow() ? stand(pressed.x, pressed.y) : { x: dish.x, y: innerHeight / P.s + 1 }; m.scale.setScalar(.01);
+      toss({ m, p, from: { ...from, z: 2, s: .3 }, to: () => onto(p), d: mine ? .95 : .7, lag: .18 + i * .16, end() { p.on = true; dish.vsq -= 2.4; low(); } });
+    });
+    label();
+  }
+  const cloud = (x, y) => { if (!Motion.calm()) [-1, 0, 1].forEach(s => bit('puff', x + s * .2, y, 1, { color: '#FFFFFF', a: .8, vx: s * 1.1, vy: .8, grow: 1.2, life: .5 })); };
+  const crumbs = (b, food) => { if (!Motion.calm()) for (let i = 0; i < 7; i++) bit('drop', b.x / P.s + between(-.2, .2), b.y + 1.15, 2, { color: F.CRUMB[food], vx: between(-1.9, 1.9), vy: between(1.4, 3.4), g: 11, life: between(.45, .75) }); };
+
+  /* One snack: for one of them, or shared by all who are there. held: it comes from the hand, not from the plate. */
+  function share(only, held) {
+    const p = held || served.filter(x => x.on).at(-1), who = only ? [only] : crew.filter(here); if (!p || !who.length || (caring && caring.till)) return false;
+    const from = held ? { x: grab.x, y: grab.y, z: 2, s: FULL } : onto(p), lead = who.find(b => FR.LOVES[b.kind] === p.food) || any(who); served = served.filter(x => x !== p); if (held) grab = null; dish.vsq += 2.2; label();
+    who.forEach((b, i) => {
+      const m = i ? p.m.clone(true) : p.m, o = { food: p.food, lead: b === lead, alone: !!only && crew.length > 1 }; m.visible = true; if (Motion.calm()) { scene.remove(m); return glad(b, o); }
+      Object.assign(b, { asleep: false, moves: [], move: null, path: [], tx: null, fast: false, face: 'excited', until: clock + 3, next: clock + 7 }); toss({ m, b, from, to: () => mouth(b), d: held ? .22 : .62, up: held ? .1 : 1.5, lag: held ? 0 : i * .13, turn: held ? 0 : TAU, end: () => bite(b, m, o) });
+    });
+    if (who.length > 1 && !caring) hush(); Look.set({ fed: [...Look.get().fed, p.key] }); return true;
+  }
+  function bite(b, m, o) {
+    low(); if (!crew.includes(b)) return scene.remove(m); if (b.food) scene.remove(b.food.m); b.food = { ...o, m, at: clock, n: 0, s: FULL }; Object.assign(b, { asleep: false, path: [], tx: null, moves: ['eat'], move: null, face: 'happy', until: clock + 2.4, next: clock + 8 });
+    if (o.alone) { const l = crew.filter(x => x !== b && here(x) && !x.asleep && !x.food), one = any(l); l.forEach(x => Object.assign(x, { envy: b, moves: [], move: null, path: [], tx: null, face: 'surprised', until: clock + 1.1 })); if (one) setTimeout(() => crew.includes(one) && talk(one, 'envy'), 260); }
+  }
+  /* What it does when it has eaten its favourite. */
+  const TREAT = { rat: 'twirl', ox: 'sway', tiger: 'punch', rabbit: 'dance', dragon: 'secret', snake: 'slither', horse: 'gallop', goat: 'sway', monkey: 'swagger', rooster: 'crow', dog: 'wag', pig: 'roll' };
+  function glad(b, o) {
+    const love = FR.LOVES[b.kind] === o.food; b.face = love ? 'excited' : 'cute'; b.until = clock + (love ? 5 : 3.5); b.moves = Motion.calm() ? [] : love ? ['hop', TREAT[b.kind], 'hop'] : ['hop', 'giggle']; b.move = null; hearts(b); if (love) paper(b, 22); if (o.lead) talk(b, love ? 'love' : 'eat');
+    crew.forEach(x => { if (x.envy === b) { x.envy = null; x.face = 'cute'; x.until = clock + 2; } });
+  }
+  /* What they look at: the snack in somebody's hand, the one that is coming, or the lucky one. */
+  function eyes(b) { if (grab) return { x: grab.x, y: grab.y - 1 }; const o = tossed.find(x => x.t > 0 && (x.b === b || (!x.b && !b.food))); return o ? { x: o.m.position.x * P.s, y: o.m.position.y - 1 } : b.envy && b.envy.food ? { x: b.envy.x, y: 0 } : null; }
+  const reach = () => grab && crew.filter(b => here(b) && !b.food && Math.abs(grab.x - b.x) < 66 && grab.y < b.r.h + 1).sort((a, b) => Math.abs(grab.x - a.x) - Math.abs(grab.x - b.x))[0];
+  function crave(b, g) {
+    if ((grab && reach() === b) || tossed.some(o => o.b === b && o.t > 0)) Object.assign(g, { arc: 0, mo: 1, mw: .72, mc: .8, browY: .1, lid: -.15, armL: 1.5, armR: 1.5, blush: 1 });
+    else if (grab && !b.asleep) Object.assign(g, { arc: 0, mo: .3, mw: .5, mc: .7, lid: -.1 }); else if (b.envy && b.face === 'calm') Object.assign(g, FACE.sad);
+  }
+  /* Something is on its way: then every frame counts, and the picture is as high as the window. */
+  const cooking = () => !!grab || tossed.length > 0 || crew.some(b => b.food) || (!!dish && Math.abs(dish.vk) + Math.abs(dish.vsq) > .01);
+  function kitchen(dt) {
+    if (!dish) return; const want = served.length && crew.length ? 1 : 0, to = f => 1 - Math.exp(-dt * f); dish.x = dish.k < .02 ? spot() : dish.x + (spot() - dish.x) * to(6);
+    dish.vk += ((want - dish.k) * 170 - dish.vk * 15) * dt; dish.k = Math.max(0, dish.k + dish.vk * dt); dish.vsq += (-190 * dish.sq - 13 * dish.vsq) * dt; dish.sq = lim(dish.sq + dish.vsq * dt, -.3, .3);
+    const k = Math.max(.001, dish.k) * .84; dish.g.position.set(dish.x / P.s, .01, -.9); dish.g.scale.set(k * (1 - dish.sq * .4), k * (1 + dish.sq * 2), k); dish.g.visible = dish.shade.visible = dish.k > .02; dish.shade.position.set(dish.x / P.s, .02, -2); dish.shade.scale.set(2.1 * k, .5 * k, 1); dish.h.style.transform = `translate(${dish.x - 36}px,${-P.floor}px)`;
+    served.forEach(p => {
+      if (!p.on) return; const l = lies(p), m = p.m; m.visible = !!l; if (!l) return; const x = l.x / P.s, y = l.y * dish.k + dish.sq * .5, s = Math.max(.001, l.s * dish.k), f = p.set ? to(12) : 1; p.set = true;
+      m.position.set(m.position.x + (x - m.position.x) * f, m.position.y + (y - m.position.y) * f, m.position.z + (l.z - m.position.z) * f); m.scale.setScalar(m.scale.x + (s - m.scale.x) * f); m.rotation.z *= 1 - f;
+    });
+    const ended = []; tossed = tossed.filter(o => {
+      o.t += dt; o.m.visible = o.t >= 0; if (o.t < 0) return true; const u = lim(o.t / o.d), e = ease(u), a = o.from, z = o.to(); o.m.position.set((a.x + (z.x - a.x) * e) / P.s, a.y + (z.y - a.y) * e + o.up * 4 * u * (1 - u), 2.4 + (z.z - 2.4) * e); o.m.scale.setScalar(a.s + (z.s - a.s) * e); o.m.rotation.z = -o.turn * (1 - e); if (o.p) o.p.set = true;
+      if (o.b && o.d - o.t < .16 && !o.hop) { o.hop = true; if (o.up > 1) jump(o.b, 3.2); } if (u < 1) return true; o.m.rotation.z = 0; ended.push(o.end); return false;
+    }); ended.forEach(f => f());
+    crew.forEach(b => {
+      const f = b.food; if (b.envy && b.face === 'calm' && !b.envy.food) b.envy = null; if (!f) return; const t = clock - f.at, next = BITES[f.n]; if (next && t > next[0]) { f.n++; f.s = next[1]; crumbs(b, f.food); b.vsq -= 1.5; }
+      const at = mouth(b), s = f.m.scale.x + (f.s - f.m.scale.x) * to(26); f.m.scale.setScalar(Math.max(.001, s)); f.m.position.set(at.x / P.s, at.y + FULL - s * .98 + Math.sin(clock * 17) * .03, 1.7); f.m.rotation.z = Math.sin(clock * 9) * .07; if (t > 1.8) { scene.remove(f.m); b.food = null; glad(b, f); }
+    });
+    if (grab) { const m = grab.p.m; m.visible = true; m.position.set(grab.x / P.s, grab.y, 2.4); m.scale.setScalar(m.scale.x + (FULL - m.scale.x) * .3); m.rotation.z = lim(-grab.v * .02, -.5, .5); grab.v *= .85; }
+  }
+  /* The hand at the plate. */
+  function offer(h) {
+    let from = null, far = false; const at = e => { const s = stand(e.clientX, e.clientY); return { x: s.x, y: Math.max(0, s.y - .4) }; };
+    h.addEventListener('pointerdown', e => { if (e.button) return; h.setPointerCapture(e.pointerId); from = { x: e.clientX, y: e.clientY }; far = false; });
+    h.addEventListener('pointermove', e => {
+      if (!from) return; const q = at(e);
+      if (!far) {
+        if (Math.hypot(e.clientX - from.x, e.clientY - from.y) < 6) return; far = true; const p = served.filter(x => x.on).at(-1); if (!p || (caring && caring.till)) return; p.on = false; grab = { p, ...q, v: 0 }; fit(true);
+        crew.forEach(b => { if (here(b) && !b.food) Object.assign(b, { asleep: false, moves: [], move: null, path: [], tx: null, next: clock + 9 }); });
+      }
+      if (grab) { grab.v += q.x - grab.x; grab.x = q.x; grab.y = q.y; }
+    });
+    const end = e => {
+      if (!from) return; from = null; if (!far) { if (e.type === 'pointerup') share(); return; } if (!grab) return; const b = e.type === 'pointerup' && reach(), { p, x, y } = grab; if (b && share(b, p)) return;
+      grab = null; toss({ m: p.m, p, from: { x, y, z: 2, s: FULL }, to: () => onto(p), d: .45, up: .5, turn: 0, end() { p.on = true; dish.vsq -= 1.8; low(); } });
+    };
+    h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end); h.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) share(); } });
+  }
+
   /* ---------- every frame ---------- */
   const SLOW = new Set(['lid', 'low', 'brow', 'browY', 'mw', 'mc', 'mo', 'blush', 'glow', 'lx', 'ly']);
   function live(b, dt) {
@@ -286,25 +383,25 @@ window.Buddy = (function () {
     /* ears, leaf and lamp come after the body */
     const w = b.wob; w.vx += (-120 * (w.x - lim(b.vx * .0016, -.9, .9)) - 7 * w.vx) * dt; w.x += w.vx * dt; w.vy += (-150 * (w.y - lim(-b.vy * .07, -.7, .7)) - 7 * w.vy) * dt; w.y += w.vy * dt;
     /* eyes: they follow the pointer, and blink */
-    if (!b.asleep) { g.lx = b.tx !== null ? 0 : lim((mouse.x - b.x) / 420, -1, 1); g.ly = lim((innerHeight - mouse.y - P.floor - 1.4 * P.s) / 420, -.8, 1); const star = crew.find(x => x.fly && x !== b); if (star) { g.lx = lim((star.x - b.x) / 160, -1, 1); g.ly = lim((star.y - b.y) / 5, -.8, 1); } if (g.yaw === 0) g.yaw = g.lx * .28; } if (clock > b.blink) { if (clock > b.blink + .13) b.blink = clock + between(1.8, 5); else if (!g.arc) g.lid = Math.max(g.lid, 1); }
-    const c = b.cur; for (const k in g) if (typeof g[k] === 'number') { const f = k === 'arc' || k === 'wink' ? 1 : 1 - Math.exp(-dt * (k === 'lid' ? 34 : k === 'yaw' ? 11 : SLOW.has(k) ? 13 : 24)); c[k] += (g[k] - c[k]) * f; } c.lamp = g.lamp; b.flash *= Math.exp(-dt * 7);
+    if (!b.asleep) { g.lx = b.tx !== null ? 0 : lim((mouse.x - b.x) / 420, -1, 1); g.ly = lim((innerHeight - mouse.y - P.floor - 1.4 * P.s) / 420, -.8, 1); const star = crew.find(x => x.fly && x !== b) || eyes(b); if (star) { g.lx = lim((star.x - b.x) / 160, -1, 1); g.ly = lim((star.y - b.y) / 5, -.8, 1); } if (g.yaw === 0) g.yaw = g.lx * .28; } if (clock > b.blink) { if (clock > b.blink + .13) b.blink = clock + between(1.8, 5); else if (!g.arc) g.lid = Math.max(g.lid, 1); }
+    crave(b, g); const c = b.cur; for (const k in g) if (typeof g[k] === 'number') { const f = k === 'arc' || k === 'wink' ? 1 : 1 - Math.exp(-dt * (k === 'lid' ? 34 : k === 'yaw' ? 11 : SLOW.has(k) ? 13 : 24)); c[k] += (g[k] - c[k]) * f; } c.lamp = g.lamp; b.flash *= Math.exp(-dt * 7);
     r.root.position.x = b.x / P.s; r.pose({ ...c, y: b.y + b.lift, yaw: c.yaw + b.spin, flip: b.flip, roll: b.roll, flash: b.flash }, clock, w); const up = b.y + b.lift; b.shade.position.set(b.x / P.s, .03, -2); b.shade.scale.set(2.3 * r.w / (1 + up * .16), .5 / (1 + up * .16), 1); b.shade.material.opacity = 1 / (1 + up * .9);
     const hw = r.w * 1.7 * P.s, hh = r.h * P.s; b.hit.style.cssText = `width:${hw}px;height:${hh}px;transform:translate(${b.x - hw / 2}px,${-(P.floor + up * P.s)}px)`;
   }
   function tick(now) {
     raf = requestAnimationFrame(tick); if (document.hidden) { last = 0; return; } const dt = last ? Math.min(.05, (now - last) / 1000) : .016; frame++;
     /* Nothing much going on: every second frame is enough. */
-    if (frame % 2 && !bits.length && crew.every(b => !b.move && here(b) && !b.chute && b.tx === null && b.y === 0)) return; last = now; clock += dt; crew.forEach(b => live(b, dt)); drift(dt); follow(); { const at = crew.map(b => b.x / P.s); if (at.length) scene.userData.cover(Math.min(...at), Math.max(...at)); } ren.render(scene, cam);
+    if (frame % 2 && !bits.length && !cooking() && crew.every(b => !b.move && here(b) && !b.chute && b.tx === null && b.y === 0)) return; last = now; clock += dt; crew.forEach(b => live(b, dt)); kitchen(dt); drift(dt); follow(); { const at = crew.map(b => b.x / P.s); if (at.length) scene.userData.cover(Math.min(...at), Math.max(...at)); } ren.render(scene, cam);
   }
 
   /* ---------- Settings, under My view ---------- */
   function change(o) { Look.set({ buddy: { ...set, ...o } }); if (document.querySelector('#setOv.show')) Look.panel(); }
   function panel() {
     const row = (label, body, id) => `<div class="gr"><label for="${id}">${label}</label><div class="gv">${body}</div></div>`;
-    return `<h4 class="gh" data-key="bdh">Working Buddy</h4><div class="grp" data-key="bdg">${row('Show at the bottom right', `<span class="sw"><input type="checkbox" id="bdOn" ${set.on ? 'checked' : ''}><i></i></span>`, 'bdOn')}<div class="bd-who" role="group" aria-label="Who">${BR.KINDS.map(k => { const on = set.who.includes(k); return `<button type="button" class="bd-c${on ? ' on' : ''}" data-bd="${k}" aria-pressed="${on}"><img src="${B.picture(k)}" alt="" width="132" height="132" loading="lazy"><i>${L[k].sex}</i><b>${esc(set.names[k] || L[k].name)}</b>${set.names[k] ? '' : `<em>${L[k].en}</em>`}<small>${L[k].about}</small></button>`; }).join('')}</div>${set.who.map(k => row(`<img class="bd-f" src="${B.picture(k)}" alt="">Name`, `<input id="bdn-${k}" data-bdn="${k}" class="bd-n" maxlength="${BR.NAME}" autocomplete="off" placeholder="${given(k)}" value="${esc(set.names[k] || '')}">`, 'bdn-' + k)).join('')}${row('Talks', `<select id="bdTalk"><option value="all"${set.talk === 'all' ? ' selected' : ''}>After everything you do</option><option value="big"${set.talk === 'big' ? ' selected' : ''}>Only at big moments</option></select>`, 'bdTalk')}${row('Looks after you', `<select id="bdCare">${[['hour', 'About every hour'], ['half', 'About every half hour'], ['off', 'Not at all']].map(([v, l]) => `<option value="${v}"${set.care === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`, 'bdCare')}${set.care === 'off' ? '' : `<div class="bd-k" role="group" aria-label="What it reminds you of">${Object.entries(CARE).map(([k, l]) => `<button type="button" data-bdk="${k}" class="${set.skip.includes(k) ? '' : 'on'}" aria-pressed="${!set.skip.includes(k)}">${l}</button>`).join('')}</div>`}</div><p class="gf" data-key="bdf">${failed ? (B.T ? 'This browser cannot show them.' : 'Could not load them. Check the internet, then reload the page.') : 'Choose up to three. Leave a name empty to use its own. ' + (keys.matches ? 'Click one to stroke it, drag it to carry it, right-click it for more. Hold it down and let go: it takes off. Press B to send them home or call them back.' : 'Tap one to stroke it, drag it to carry it, tap it twice for more. Hold it down and let go: it takes off.')}</p>`;
+    return `<h4 class="gh" data-key="bdh">Working Buddy</h4><div class="grp" data-key="bdg">${row('Show at the bottom right', `<span class="sw"><input type="checkbox" id="bdOn" ${set.on ? 'checked' : ''}><i></i></span>`, 'bdOn')}<div class="bd-who" role="group" aria-label="Who">${BR.KINDS.map(k => { const on = set.who.includes(k); return `<button type="button" class="bd-c${on ? ' on' : ''}" data-bd="${k}" aria-pressed="${on}"><img src="${B.picture(k)}" alt="" width="132" height="132" loading="lazy"><i>${L[k].sex}</i><b>${esc(set.names[k] || L[k].name)}</b>${set.names[k] ? '' : `<em>${L[k].en}</em>`}<small>${L[k].about}</small></button>`; }).join('')}</div>${set.who.map(k => row(`<img class="bd-f" src="${B.picture(k)}" alt="">Name`, `<input id="bdn-${k}" data-bdn="${k}" class="bd-n" maxlength="${BR.NAME}" autocomplete="off" placeholder="${given(k)}" value="${esc(set.names[k] || '')}">`, 'bdn-' + k)).join('')}${row('Talks', `<select id="bdTalk"><option value="all"${set.talk === 'all' ? ' selected' : ''}>After everything you do</option><option value="big"${set.talk === 'big' ? ' selected' : ''}>Only at big moments</option></select>`, 'bdTalk')}${row('Looks after you', `<select id="bdCare">${[['hour', 'About every hour'], ['half', 'About every half hour'], ['off', 'Not at all']].map(([v, l]) => `<option value="${v}"${set.care === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`, 'bdCare')}${set.care === 'off' ? '' : `<div class="bd-k" role="group" aria-label="What it reminds you of">${Object.entries(CARE).map(([k, l]) => `<button type="button" data-bdk="${k}" class="${set.skip.includes(k) ? '' : 'on'}" aria-pressed="${!set.skip.includes(k)}">${l}</button>`).join('')}</div>`}</div><p class="gf" data-key="bdf">${failed ? (B.T ? 'This browser cannot show them.' : 'Could not load them. Check the internet, then reload the page.') : 'Choose up to three. Leave a name empty to use its own. Finished work brings a snack: ' + (keys.matches ? 'click' : 'tap') + ' the plate to share it, or drag it to one of them. ' + (keys.matches ? 'Click one to stroke it, drag it to carry it, right-click it for more. Hold it down and let go: it takes off. Press B to send them home or call them back.' : 'Tap one to stroke it, drag it to carry it, tap it twice for more. Hold it down and let go: it takes off.')}</p>`;
   }
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-bd]'); if (!b) return; const k = b.dataset.bd, has = set.who.includes(k); if (!has && set.who.length >= MAX) { toast('Three at a time. Tap one of them to send it home first.', 3200); return; } away = away.filter(x => x !== k); store(); change({ on: true, who: has ? set.who.filter(x => x !== k) : [...set.who, k] }); });
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-bdk]'); if (!b) return; const k = b.dataset.bdk; change({ skip: set.skip.includes(k) ? set.skip.filter(x => x !== k) : [...set.skip, k] }); });
   document.addEventListener('change', e => { const n = e.target.dataset && e.target.dataset.bdn; if (n) { const v = e.target.value.trim(), names = { ...set.names }; if (v && v !== given(n)) names[n] = v; else delete names[n]; change({ names }); } if (e.target.id === 'bdCare') change({ care: e.target.value }); if (e.target.id === 'bdOn') { away = []; store(); change({ on: e.target.checked, who: set.who.length ? set.who : BR.DEFAULT.who }); } if (e.target.id === 'bdTalk') change({ talk: e.target.value }); });
-  return { start, look, on, saw, dress, wish, panel, toggle, care, idle, chat, watch, WAIT, get: () => ({ ...set, away, mem }), crew: () => crew.map(b => ({ kind: b.kind, x: Math.round(b.x), y: +b.y.toFixed(2), face: b.face, move: b.move, asleep: !!b.asleep, fly: !!b.fly, home: Math.round(home(b)) })), says: () => speaker ? say.innerText : '' };
+  return { share: k => share(crew.find(b => b.kind === k)), plate: () => served.map(p => p.food), start, look, on, saw, dress, wish, panel, toggle, care, idle, chat, watch, WAIT, get: () => ({ ...set, away, mem }), crew: () => crew.map(b => ({ kind: b.kind, x: Math.round(b.x), y: +b.y.toFixed(2), face: b.face, move: b.move, asleep: !!b.asleep, fly: !!b.fly, home: Math.round(home(b)) })), says: () => speaker ? say.innerText : '' };
 })();

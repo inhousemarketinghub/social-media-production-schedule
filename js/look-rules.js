@@ -1,7 +1,7 @@
 /* How each person wants to see the schedule: what gives a card its colour, which colours, which stage icons, the background,
-   the calendar, when the phone reminds, who keeps them company, and who they are.
+   the calendar, when the phone reminds, who keeps them company and what those have eaten, and who they are.
    Pure functions, so Node can test them. In the page this is window.LookRules (LR). */
-(function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./buddy-rules.js'), require('./profile-rules.js')); else root.LookRules = make(root.BuddyRules, root.ProfileRules); })(globalThis, function (BR, PR) {
+(function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./buddy-rules.js'), require('./profile-rules.js'), require('./food-rules.js')); else root.LookRules = make(root.BuddyRules, root.ProfileRules, root.FoodRules); })(globalThis, function (BR, PR, FR) {
   /* No colour at all: the clear white glass of the Assets boxes. */
   const GLASS = 'glass', MAX_WEEKS = 8, MAX_ICON = 60000;
   const STAGES = ['pre', 'shoot', 'edit', 'design', 'post'], ICONS_FOR = [...STAGES, 'asset'];
@@ -9,7 +9,7 @@
     by: 'type', type: { reels: '#70D4E5', post: '#F692BE', general: GLASS },
     stage: { pre: '#F7D368', shoot: '#F39E84', edit: '#B2D26C', design: '#BCA8E6', post: '#76D0BC' },
     icon: { pre: 'list', shoot: 'camera', edit: 'scissors', design: 'picture', post: 'upload', asset: 'folder' },
-    weeks: 0, cover: false, remind: '08:00', bg: { mode: 'waves', c1: '#86D4E0', c2: '#F6AACC', c3: GLASS, speed: 10 }, buddy: BR.DEFAULT, me: PR.DEFAULT,
+    weeks: 0, cover: false, remind: '08:00', bg: { mode: 'waves', c1: '#86D4E0', c2: '#F6AACC', c3: GLASS, speed: 10 }, buddy: BR.DEFAULT, me: PR.DEFAULT, fed: [],
   };
   /* Behind the schedule. waves: it moves, still: the same colours at rest, clean: nothing at all. */
   const BG_MODES = ['waves', 'still', 'clean'], SETS = [['Shoreline', '#86D4E0', '#F6AACC', GLASS], ['Peach', '#FFB08A', '#F9A3BC', GLASS], ['Matcha', '#A9D18E', '#E3E8A0', GLASS], ['Lavender', '#B9A8F2', '#9CCBF5', GLASS], ['Ocean', '#7FB2F0', '#7FDCC8', GLASS], ['Berry', '#EE92C2', '#B69CF0', GLASS], ['Latte', '#D9B08C', '#F0D3B4', GLASS], ['Candy', '#9DB4F5', '#F7A8C4', '#8FDCC0']];
@@ -79,7 +79,7 @@
     return {
       by: o.by === 'stage' ? 'stage' : 'type', type: each(DEFAULT.type, o.type, color), stage: each(DEFAULT.stage, o.stage, color),
       icon: each(DEFAULT.icon, o.icon, (v, d) => isPicture(v) || (typeof v === 'string' && Object.hasOwn(icons || {}, v)) ? v : d), weeks: n >= 1 && n <= MAX_WEEKS ? n : 0, cover: o.cover === true, remind: TIMES.includes(o.remind) ? o.remind : DEFAULT.remind,
-      bg: { ...each(DEFAULT.bg, o.bg, color), mode: BG_MODES.includes((o.bg || {}).mode) ? o.bg.mode : DEFAULT.bg.mode, speed: speedOf((o.bg || {}).speed) }, buddy: BR.clean(o.buddy), me: PR.clean(o.me),
+      bg: { ...each(DEFAULT.bg, o.bg, color), mode: BG_MODES.includes((o.bg || {}).mode) ? o.bg.mode : DEFAULT.bg.mode, speed: speedOf((o.bg || {}).speed) }, buddy: BR.clean(o.buddy), me: PR.clean(o.me), fed: FR.clean(o.fed),
     };
   }
 

@@ -2,15 +2,15 @@
    Part of My view (look-rules.js), so it goes with the account and only the person sees it. Pure functions, so Node can test them.
    In the page this is window.ProfileRules (PR). */
 (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./buddy-rules.js'), () => require('./schedule-rules.js')); else root.ProfileRules = make(root.BuddyRules, () => root.ScheduleRules); })(globalThis, function (BR, schedule) {
-  /* how: 'mail' when Notion knew the address of the sign-in, 'own' when the person chose. wished: the year of the birthday they were last congratulated on. */
-  const DEFAULT = { name: '', pic: '', day: 0, month: 0, notion: '', how: '', only: false, wished: '' };
+  /* notion: who they are there, by the address of the sign-in. wished: the year of the birthday they were last congratulated on. */
+  const DEFAULT = { name: '', pic: '', day: 0, month: 0, notion: '', only: false, wished: '' };
   const NAME = 24, MAX_PIC = 60000, LAST = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31], LATE = 3, DAY = 864e5;
   const text = (v, max) => typeof v === 'string' ? [...v.trim()].slice(0, max).join('').trim() : '', whole = (v, max) => { const n = Number(v); return Number.isInteger(n) && n >= 1 && n <= max ? n : 0; };
   /* A photo is a small JPEG the page drew itself. */
   const isPhoto = v => typeof v === 'string' && v.length <= MAX_PIC && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(v), buddyOf = v => typeof v === 'string' && v.startsWith('b:') && BR.KINDS.includes(v.slice(2)) ? v.slice(2) : '';
   function clean(raw) {
     const o = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}, month = whole(o.month, 12), day = whole(o.day, 31), notion = typeof o.notion === 'string' && o.notion.length <= 64 ? o.notion : '';
-    return { name: text(o.name, NAME), pic: isPhoto(o.pic) || buddyOf(o.pic) ? o.pic : '', day: month ? Math.min(day, LAST[month - 1]) : day, month, notion, how: ['mail', 'own'].includes(o.how) ? o.how : '', only: o.only === true && !!notion, wished: /^\d{4}$/.test(o.wished) ? String(o.wished) : '' };
+    return { name: text(o.name, NAME), pic: isPhoto(o.pic) || buddyOf(o.pic) ? o.pic : '', day: month ? Math.min(day, LAST[month - 1]) : day, month, notion, only: o.only === true && !!notion, wished: /^\d{4}$/.test(o.wished) ? String(o.wished) : '' };
   }
 
   /* ---------- name and letters ---------- */

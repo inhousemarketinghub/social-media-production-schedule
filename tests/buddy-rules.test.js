@@ -65,6 +65,10 @@ test('they call somebody by name when they greet and when all is done, and nowhe
   for (const e of ['bday', 'bdlate', 'noted']) assert.ok(BR.EVENTS.includes(e) && BR.BIG.includes(e), e);
 });
 
+test('a snack is answered, also by somebody who hears little otherwise: the one that eats, the one that loves it, the one that got none', () => {
+  for (const e of ['eat', 'love', 'envy']) { assert.ok(BR.EVENTS.includes(e) && BR.BIG.includes(e), e); for (const k of BR.KINDS) assert.ok(LINES[k][e].length >= 2 && !LINES[k][e].some(s => s.includes('{n}')), `${k} ${e}`); }
+});
+
 /* ---------- looking after somebody ---------- */
 /* A working day: somebody is there from one hour to another, and answers "done" each time. */
 function day(set, from, to, o = {}) {

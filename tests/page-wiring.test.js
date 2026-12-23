@@ -8,7 +8,7 @@ const local = [...html.matchAll(/(?:src|href)="((?:js|css)\/[^"?]+)(?:\?v=(\w+))
 
 test('scripts load in the order they need each other, and the app starts last', () => {
   const order = local.map(m => m[1]).filter(f => f.endsWith('.js'));
-  assert.deepEqual(order, ['js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/sea.js', 'js/buddy-rules.js', 'js/profile-rules.js', 'js/look-rules.js', 'js/look.js', 'js/dust.js', 'js/app.js', 'js/profile.js', 'js/top.js', 'js/editor.js', 'js/notion.js', 'js/calendar-rules.js', 'js/calendar.js', 'js/template-rules.js', 'js/template.js', 'js/reminders.js', 'js/dash-rules.js', 'js/dash.js', 'js/buddy-lines.js', 'js/buddy-bodies.js', 'js/buddy.js']);
+  assert.deepEqual(order, ['js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/sea.js', 'js/buddy-rules.js', 'js/food-rules.js', 'js/profile-rules.js', 'js/look-rules.js', 'js/look.js', 'js/dust.js', 'js/app.js', 'js/profile.js', 'js/top.js', 'js/editor.js', 'js/notion.js', 'js/calendar-rules.js', 'js/calendar.js', 'js/template-rules.js', 'js/template.js', 'js/reminders.js', 'js/dash-rules.js', 'js/dash.js', 'js/buddy-lines.js', 'js/buddy-bodies.js', 'js/buddy-food.js', 'js/buddy.js']);
   assert.ok(html.indexOf('<script>boot()</script>') > html.indexOf('js/buddy.js'));
 });
 
@@ -168,6 +168,10 @@ test('an error of the buddies never reaches the schedule or Settings', () => {
 });
 test('they come after signing in, when it is known who was chosen', () => { assert.match(app, /const view = Look\.use\(Look\.cloud\(sb, email\), session\.user\.id\);/); assert.match(app, /view\.then\(async there => \{ buddy\('start', session\.user\.id\);/); assert.doesNotMatch(app.match(/function boot\(\)[^\n]+/)[0], /buddy/); });
 test('only the chosen figurines and only one fixed version of the library are fetched', () => { const bodies = read('js/buddy-bodies.js'); assert.match(bodies, /cdn\.jsdelivr\.net\/npm\/three@\d+\.\d+\.\d+\//); assert.doesNotMatch(html, /three@|buddies\//); assert.match(buddy, /B\.load\(team\(\)\)/); });
+test('finished work brings a snack: at once for what was just ticked, a moment later for the work of others; what was eaten goes with the account', () => {
+  assert.match(buddy, /function saw\(before, after\) \{ serve\(true\);/); assert.match(buddy, /function on\(e, o = \{\}\) \{ serve\(true\);/); assert.match(buddy.match(/function watch\(\) \{[\s\S]*?\n  \}/)[0], /serve\(\)/);
+  assert.match(buddy, /Look\.set\(\{ fed: \[\.\.\.Look\.get\(\)\.fed, p\.key\] \}\)/); assert.match(buddy.match(/function look\(\) \{[^\n]+/)[0], /serve\(\)/); assert.doesNotMatch(buddy, /sm-mock/);
+});
 test('what somebody types as a name is only ever text', () => {
   const lines = buddy.split('\n').filter(l => /innerHTML|return `/.test(l)); assert.ok(lines.length >= 3);
   /* Shown: through esc. Otherwise it only decides something. */
