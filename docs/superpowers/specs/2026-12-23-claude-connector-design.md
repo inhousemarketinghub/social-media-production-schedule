@@ -8,14 +8,28 @@
 
 ## 做什么
 
-用户 2026-12-23 定的：有一个 link 可以 copy 给别人，别人接自己的 Claude 或 Claude Duet，由 admin 批准才接得上；另外自己也可以在 app 里 Link Claude。
+用户 2026-12-23 定的：每个人在 app 里按 Link Claude 接自己的 Claude，由 admin 批准。没有 Copy link（先前想要，后来拿掉）。
 
-- **给别人**：Settings → Everyone → Claude，admin 按 Copy link。这个 link 打开对方的 Claude，名字和网址已经填好（Claude 的 install link），按 Add、Connect，用 Google 登入，按 Allow。
-- **自己**：Profile 的 Link Claude 打开同一个 link。接好后写 Connected，按 Unlink Claude 就断。
-- **批准**：admin 以外的人按了 Allow 只是申请。admin 的圆形按钮有红点，Settings 旁边有数字，打开就看到名字和 email，选 View only 或 Can edit（一开始是 View only），按 Approve 或 Decline。之后随时可以改权限或 Remove。admin 自己不用批准。
+- **接**：Profile 的 Link Claude 打开那个人的 Claude，名字和网址已经填好（Claude 的 install link），按 Add、Connect，再在 Schedule 的一页按 Allow。接好后 Profile 写 Connected，按 Unlink Claude 就断。
+- **批准**：admin 以外的人按了 Allow 只是申请，Profile 写 Waiting for approval。admin 的圆形按钮有红点，People 旁边有数字。admin 自己不用批准。
 - 还没批准时，对方的 Claude 接上了但什么都看不到，会回答还在等批准。批准后马上能用，不用重接。
-- 不在 Schedule 名单上的人也可以申请。批准只给 Claude 用，不会让那个人进得了网页。
+- 只有 Schedule 名单上的人能接。不在名单上的人看到 This account cannot open Schedule。
 - Claude 和 Claude Duet 用同一个 Claude 账号里接好的 app。
+
+## People：一个地方管两种权限
+
+圆形按钮的菜单里，Settings 下面多一行 People，只有 admin 看得到。不放在 Settings：Settings 改的是 Schedule 长什么样，要按 Save；权限管的是人，改了马上算数，也只有 admin 能动。两种权限放在同一行，一眼看得出一个人自己能做什么、他的 Claude 能做什么。
+
+- 最上面是 Waiting for you（有人申请才出现）：Decline、Approve。批准后 Claude 的权限跟本人一样，可以再调低。
+- 每人一行：名字、email、Schedule（Admin、Can edit、View only、Remove）、Claude（Can edit、View only、Turn off；没接写 Not linked）。
+- Claude 的权限不会超过本人：本人改成 View only，Claude 跟着降。
+- Remove 和 Turn off 马上生效，下面有 Undo。Remove 也会断掉那个人的 Claude。
+- Remove 不真的删那一行：删了会连那个人的 My view 和 Profile 一起删掉（`sm_user_settings` 跟着名单走），Undo 就救不回来。改成多一种 role `off`：`sm_current_role()` 和登入检查都当作不在名单上，People 里不显示；再加同一个 email 就全部回来。
+- 自己那一行不能改，不会把自己锁在外面。
+- Add a person：email 加权限。不会自动寄信。名字等对方第一次登入，从 Google 账号来；之前写 Has not signed in yet。
+- 现在加人要直接改数据库；`sm_allowed_users` 本来就只有 admin 能写，不用新的权限规则，只要多一个读名字的函数。
+
+## Claude 能做什么
 
 | Claude 可以 | 例子 |
 |---|---|
@@ -38,7 +52,7 @@
 
 ## 怎么做
 
-- 批准放在数据库，不只放在函数：新的表 `sm_claude_access`（email、名字、状态、权限），只有 admin 能改，本人只能申请。经 Claude 拿到的登入带 `client_id`，`sm_current_role()` 看到它就只认这张表，所以没批准的人直接问数据库也拿不到东西。
+- 批准放在数据库，不只放在函数：新的表 `sm_claude_access`（email 指向 `sm_allowed_users`，人被移除就一起消失；状态、权限），只有 admin 能批准和改，本人只能申请和断开。经 Claude 拿到的登入带 `client_id`，`sm_current_role()` 看到它就只认这张表，所以没批准的人直接问数据库也拿不到东西。
 - 带 `client_id` 的登入一律不能删除、不能改 Settings，也由数据库挡。已在名单上的人，Claude 的权限不会超过本人在网页上的权限。
 - 新的函数 `supabase/functions/mcp`，跟 `notion-sync`、`reminders` 一样的样子（`door.js` 可以在电脑上测，`index.ts` 只负责启动）。拿 Claude 带来的登入去问数据库，用的是那个人的权限，不用万能钥匙。
 - 改卡片走网页同一套规则 `schedule-rules.js`（`planSave`、`tick`、`settleDays`），不会出现网页上做不到的状态。每次只改看到的那一版；中间有人改过就不写，叫 Claude 重看。
@@ -52,5 +66,4 @@ Supabase 的 Authentication → OAuth Server 打开，填那一页的路径；�
 
 ## 要用真账号确认
 
-- 不在名单上的 Google 账号能不能在 Supabase 登入（申请要先登入）。
 - 免费的 Claude 账号只能加一个 custom connector。
