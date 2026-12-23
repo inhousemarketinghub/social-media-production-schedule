@@ -20,7 +20,7 @@ const plain = v => JSON.parse(JSON.stringify(v));
 const month = () => [T('Out', 'post', DONE), T('Ready', 'edit', DONE), T('Ready', 'post'), T('Half', 'shoot', DONE), T('Half', 'edit'), T('Half', 'post', { week: 4 }), T('New', 'edit', { week: 4 }), T('New', 'post', { week: 4 }), T('Other', 'post', { brand: '2990', date: '2026-12-21' })];
 test('the number, what is left, and what is late', () => { const h = page(month()).html(); inOrder(h, '<b>1</b>', 'of 5 posted in December', '4 to go until Sun 3 Jan', '1 late'); });
 test('the legend and the blocks go from not started to posted, one row per project', () => {
-  const h = page(month()).html(); inOrder(h, 'Not started <b>1</b>', 'In progress <b>1</b>', 'Ready to post <b>2</b>', 'Posted <b>1</b>', 'Dream Crafter', '1 of 4', 's-none', '>New<', 's-going', '>Half<', 's-ready', '>Ready<', 's-posted', '>Out<', "2990's", '0 of 1', '>Other<');
+  const h = page(month()).html(); inOrder(h, 'Not started<', 'In progress<', 'Ready to post<', 'Posted<', 'Dream Crafter', '1 of 4', 's-none', '>New<', 's-going', '>Half<', 's-ready', '>Ready<', 's-posted', '>Out<', "2990's", '0 of 1', '>Other<');
   assert.match(h, /aria-label="Half, In progress"/); assert.match(h, /data-c="Half"[^>]*role="button"/);
 });
 test('nothing late, everything out, nothing to post, and no schedule yet', () => {
@@ -33,6 +33,10 @@ test('needs attention: what, and why', () => {
   const p = page([T('A', 'edit', { workDate: '2026-12-22' }), T('B', 'design', { week: 2 }), T('C', 'edit'), T('C', 'post', { date: '2026-12-24' }), T('D', 'edit'), T('D', 'post')]); p.press('more');
   inOrder(p.html(), 'Needs attention<small class="bad">4</small>', '[tick Done]', 'B', 'Designing was due in W2', 'A', 'Editing was due Tue 22 Dec', 'C', 'Posts Thu 24 Dec, editing is not done', 'D', 'Posts this week, editing is not done');
   assert.match(page([T('C', 'edit'), T('C', 'post', { date: '2026-12-23' })]).html(), /Needs attention<small class="">1<\/small>[\s\S]*Posts today, editing is not done/);
+});
+test('one card: what needs a hand and what is settled are its last line; only a reminder that asks for something stands by itself', () => {
+  const done = page(month(), { settings: { planned: { '2027-01': ['dc', '2990'] } } }), h = done.html(), n = k => (k.match(/<section/g) || []).length; assert.equal(n(h), 1); inOrder(h, '<section', '>Other<', 'class="of"', 'Needs attention', 'January is planned', '</section>');
+  const ask = page(month()).html(); assert.equal(n(ask), 2); inOrder(ask, 'class="of"', 'Needs attention', '</section>', '<section class="oc on-ask"', 'Plan January'); assert.equal(n(page([T('A', 'edit')]).html()), 2, 'also when nothing is posted this month');
 });
 test('three lines, the others on request', () => {
   const p = page(late(5)), lines = () => (p.html().match(/data-key="da:/g) || []).length; assert.equal(lines(), 3); assert.match(p.html(), /Show 2 more/); p.press('more'); assert.equal(lines(), 5); assert.match(p.html(), /Show less/); assert.deepEqual(p.did, ['render']);
