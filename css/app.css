@@ -1083,3 +1083,9 @@ body.has-bd{padding-bottom:128px}
 .gr.pp-w{flex-wrap:wrap}#pplBody .pp-w .who{flex:1 1 190px}.pp-b{display:flex;gap:8px;margin-left:auto}.btn.pp-s{min-height:34px;height:34px;padding:0 14px;font-size:13px}
 .gr.pp-a{gap:8px}.pp-a input{flex:1;min-width:0;border:0;background:none;padding:6px 0}.pp-err{color:var(--red)}
 @media (max-width:600px){.pp-h span+span{display:none}.pp-h{grid-template-columns:1fr}.gr.pp{grid-template-columns:1fr;padding-top:11px}.pp .c{justify-content:space-between;min-height:44px;margin-left:47px}.pp .c+.c{border-top:.5px solid rgb(var(--g)/.12)}.pp .c i{display:inline;font-size:14px}.btn.pp-s{min-height:44px;height:44px}}
+
+/* ---------- the page that asks before Claude may use Schedule (claude.html) ---------- */
+.al-two{display:flex;justify-content:center;align-items:center;gap:12px}.al-two>svg{width:22px;height:22px;fill:none;stroke:var(--muted);stroke-width:1.6;stroke-linecap:round}.al-cl{width:64px;height:64px;border-radius:15px;display:grid;place-items:center;font-weight:700;font-size:14px;background:rgb(var(--g)/.08)}
+.al-can{list-style:none;margin:0 0 20px;padding:4px 0;text-align:left;border-radius:18px;background:rgb(var(--g)/.05)}.al-can li{display:flex;align-items:center;gap:11px;padding:10px 14px;font-weight:500}.al-can li+li{border-top:.5px solid rgb(var(--g)/.17)}.al-can svg{width:18px;height:18px;flex:none;fill:none;stroke:var(--ok);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.al-can .no{color:var(--muted)}.al-can .no svg{stroke:var(--muted)}
+.al-big{width:64px;height:64px;margin:4px auto 0;border-radius:50%;display:grid;place-items:center;background:rgb(var(--g)/.07)}.al-big svg{width:30px;height:30px;fill:none;stroke:var(--ok);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.al-big.wait svg{stroke:var(--muted)}
+#box .btn+.btn{margin-top:8px}#box .al-foot{margin:14px 0 0;font-size:12px}#box .al-foot.err{color:var(--red)}
