@@ -113,7 +113,8 @@ function takeOver({ s, n, base, fresh, template, newer, settings, has, type }) {
   [...WORDS, ...DATES, ...BYS].forEach(k => {
     if (says(k, n[k], s[k], settings) || says(k, n[k], b[k], settings) || !usable(k, n[k], settings)) return;
     if ((fresh || !base) && blank(k)) return;
-    if (!deep(s[k], b[k]) && !newer) return;
+    /* Without a memory nobody knows which side changed it: the later one counts. */
+    if ((!base || !deep(s[k], b[k])) && !newer) return;
     change[k] = k === 'project' ? known(n[k], settings) : DATES.includes(k) ? n[k] && meaning(n[k]) : n[k];
   });
   STAGES.forEach(([stage, date, by]) => {
@@ -166,6 +167,9 @@ export function applyToSchedule(change, tasks, all, { settings, now, uid }) {
   return SR.settleDays([...map.values()].filter(t => !old.has(t.id) || Object.keys(SR.rowPatch(old.get(t.id), t)).length), [], all);
 }
 
+/* Is what is about to be written over still what was read? */
+export const unchanged = (page, seen, fields, props) => { const n = notionSide(page, props); return Object.keys(fields).every(k => deep(n[k], seen[k])); };
+
 /* ---------- writing to Notion ---------- */
 /* s: the Schedule after taking over change. */
 function toWrite({ s, n, base, change, cid }) {
@@ -210,11 +214,11 @@ export const memberOf = (members, email) => { const p = email && (members || [])
 export const missing = (links, pages) => { const here = new Set(pages.map(p => p.id)); return links.filter(l => l.state !== 'trashed' && l.page_id && !here.has(l.page_id)).map(l => l.page_id); };
 
 /* Everything there is to do, one item for each content, so that one that fails does not stop the others.
-   gone: { pageId: 'trash' or why it cannot be found }. confirmed and restore: contents someone chose. waiting: those a choice is still open for.
+   deleted: the last version of every deleted card, as the database kept it. gone: { pageId: 'trash' or why it cannot be found }. confirmed and restore: contents someone chose. waiting: those a choice is still open for.
    An item: { kind, content_id, pageId, template, notion, writes, dels, link, log }.
    kind: create, sync, trash and restore (the page), delete and putback (the tasks), note (only the link is updated),
    remember (the same for a content without a page). */
-export function planRun({ rows, pages, links: allLinks, settings, people, schema, props: saved, templates, gone = {}, confirmed = [], restore = [], waiting = [], now, uid }) {
+export function planRun({ rows, deleted = [], pages, links: allLinks, settings, people, schema, props: saved, templates, gone = {}, confirmed = [], restore = [], waiting = [], now, uid }) {
   if (!rows || !rows.length) throw new SyncStop('The Schedule came back empty');
   if (!settings || !Array.isArray(settings.brands)) throw new SyncStop('The settings could not be read');
   /* A page that could not be made leaves a link without a page, only to show why. */
@@ -230,6 +234,8 @@ export function planRun({ rows, pages, links: allLinks, settings, people, schema
   const ALIVE = { state: 'ok', saved_rows: null, trashed_by: null, trashed_at: null, error: null };
   /* Contents without a page are only remembered, so that they too can be brought back once deleted. */
   const plain = new Map(allLinks.filter(l => !l.page_id).map(l => [l.content_id, l])), backOf = l => l && l.state === 'trashed' ? (l.saved_rows || []).filter(r => !raw.has(r.id)) : [];
+  /* What a deleted content looked like at the end: as the last sync saw it, with what was changed and added after that. */
+  const lastly = (cid, list, since) => { const out = new Map((list || []).map(r => [r.id, r])); deleted.forEach(d => { if (d.content_id === cid && !raw.has(d.id) && (out.has(d.id) || Date.parse(d.gone_at) > (Date.parse(since) || 0))) out.set(d.id, d.row); }); return out.size ? [...out.values()] : null; };
   const putBack = l => SR.settleDays(l.map(SR.rowToTask), [], all());
 
   /* Pages in the Notion trash whose tasks are still here. A handful is deleted here too; more than that, somebody has to say so. */
@@ -243,10 +249,11 @@ export function planRun({ rows, pages, links: allLinks, settings, people, schema
     if (!link) {
       const back = backOf(plain.get(cid)); if (back.length) { add(item('putback', cid, { writes: putBack(back), link: { ...ALIVE } })); continue; }
       page = pages.filter(p => !p.in_trash && !taken.has(p.id) && notionSide(p, props).scheduleId === cid).sort((a, b) => a.created_time < b.created_time ? -1 : 1)[0];
-      if (!page) { create.push(cid); continue; }
-      link = { content_id: cid, page_id: page.id, state: 'new', base: null, isNew: true }; taken.add(page.id);
+      /* It was asked for a moment ago and nobody knows whether it is there: the list needs a while to show a new page. */
+      const asked = plain.get(cid); if (!page) { if (!asked || asked.state !== 'new' || Date.parse(now) - (Date.parse(asked.synced_at) || 0) > MINUTE) create.push(cid); continue; }
+      link = { content_id: cid, page_id: page.id, state: 'new', base: (asked && asked.base) || null, isNew: true }; taken.add(page.id);
     }
-    const saved_rows = link.saved_rows && link.saved_rows.length ? link.saved_rows : null;
+    const saved_rows = link.saved_rows && link.saved_rows.length ? lastly(cid, link.saved_rows, link.synced_at) : null;
 
     /* A delete that broke off after the tasks were gone, and the page is out of the trash again: the same as a deleted one that comes back. */
     const cut = link.state !== 'trashed' && page && !mineNow.length && saved_rows && link.trashed_by === 'notion';
@@ -261,7 +268,7 @@ export function planRun({ rows, pages, links: allLinks, settings, people, schema
       const why = gone[link.page_id];
       if (why !== 'trash') { if (link.state !== 'lost' || link.error !== why) add(item('note', cid, { pageId: link.page_id, link: { state: 'lost', error: why } })); continue; }
       const bin = { state: 'trashed', trashed_at: now, error: null };
-      if (!mineNow.length) add(item('note', cid, { pageId: link.page_id, link: { ...bin, trashed_by: link.trashed_by || 'schedule', saved_rows: saved_rows || (link.base && link.base.rows) || null } }));
+      if (!mineNow.length) add(item('note', cid, { pageId: link.page_id, link: { ...bin, trashed_by: link.trashed_by || 'schedule', saved_rows: saved_rows || lastly(cid, link.base && link.base.rows, link.synced_at) } }));
       else if (restore.includes(cid)) add(item('restore', cid, { pageId: link.page_id, link: { ...ALIVE } }));
       else if (!held.includes(cid)) {
         /* A delete that broke off halfway has saved everything already: keep what is gone, take what is here as it is now. */
@@ -270,7 +277,7 @@ export function planRun({ rows, pages, links: allLinks, settings, people, schema
       }
       continue;
     } else if (!mineNow.length) {
-      add(item('trash', cid, { pageId: page.id, link: { state: 'trashed', trashed_by: 'schedule', trashed_at: now, error: null, saved_rows: (link.base && link.base.rows) || null } })); continue;
+      add(item('trash', cid, { pageId: page.id, link: { state: 'trashed', trashed_by: 'schedule', trashed_at: now, error: null, saved_rows: lastly(cid, link.base && link.base.rows, link.synced_at) } })); continue;
     }
 
     /* Both are there. */
@@ -290,14 +297,14 @@ export function planRun({ rows, pages, links: allLinks, settings, people, schema
     /* A new page is settled once nothing is left to fill in and the template has had time to arrive. */
     const quiet = !Object.keys(notion).length && !writes.length, state = fresh && !(quiet && Date.parse(now) - Date.parse(n.created) > 2 * MINUTE) ? 'new' : 'ok';
     const patch = { state, base: next, error: null }; if (link.isNew) Object.assign(patch, { page_id: page.id, url: n.url }); if (link.state === 'trashed' || saved_rows) Object.assign(patch, ALIVE, { state });
-    if (!quiet || link.isNew || state !== link.state || !deep(next, base) || link.error || saved_rows) add(item(quiet ? 'note' : 'sync', cid, { pageId: page.id, notion, writes, link: patch, log }));
+    if (!quiet || link.isNew || state !== link.state || !deep(next, base) || link.error || saved_rows) add(item(quiet ? 'note' : 'sync', cid, { pageId: page.id, notion, seen: n, writes, link: patch, log }));
   }
   for (const cid of new Set([...plain.keys(), ...all().map(t => t.cid)])) {
     if (linkOf.has(cid) || contents.includes(cid)) continue; const l = plain.get(cid), here = mine(cid), back = backOf(l);
     if (here.length) {
       const base = baseOf(scheduleSide(here, set), { status: '', ticks: '', wrote: '' }, here);
       if (back.length) add(item('putback', cid, { writes: putBack(back), link: { ...ALIVE } })); else if (!l || l.state !== 'ok' || l.error || !deep(base, l.base)) add(item('remember', cid, { link: { ...ALIVE, base } }));
-    } else if (l.state !== 'trashed' && l.base && l.base.rows.length) add(item('remember', cid, { link: { state: 'trashed', trashed_by: 'schedule', trashed_at: now, saved_rows: l.base.rows, error: null } }));
+    } else if (l.state !== 'trashed' && l.base && l.base.rows.length) add(item('remember', cid, { link: { state: 'trashed', trashed_by: 'schedule', trashed_at: now, saved_rows: lastly(cid, l.base.rows, l.synced_at), error: null } }));
   }
   /* New pages last: they are the slowest, and what is left over is made in the next run. */
   for (const cid of create) {

@@ -10,8 +10,9 @@ export function makeDb({ url, key, fetch }) {
     lock: async () => (await rpc('sm_notion_lock')) === true, unlock: () => rpc('sm_notion_unlock'), cronOk: async k => (await rpc('sm_notion_cron_ok', { key: k })) === true,
     async state() { const [s] = await ask('GET', 'sm_notion_state', { select: '*', id: 'eq.1' }); if (!s) throw new Error('The Notion sync is not set up in the database'); return s; },
     async read() {
-      const [rows, links, people, meta, state] = await Promise.all([all('sm_tasks', 'id'), all('sm_notion_links', 'content_id'), all('sm_notion_people', 'id'), ask('GET', 'sm_meta', { select: 'value', key: 'eq.settings' }), this.state()]);
-      return { rows, links, people, settings: meta[0] ? meta[0].value : null, state };
+      /* The deleted ones are read last: a card deleted in between is then in both lists, and the one that is there counts. */
+      const [rows, links, people, meta, state] = await Promise.all([all('sm_tasks', 'id'), all('sm_notion_links', 'content_id'), all('sm_notion_people', 'id'), ask('GET', 'sm_meta', { select: 'value', key: 'eq.settings' }), this.state()]), gone = await all('sm_notion_gone', 'id');
+      return { rows, links, people, settings: meta[0] ? meta[0].value : null, state, gone };
     },
     people: () => all('sm_notion_people', 'id'),
     rowsOf: cid => ask('GET', 'sm_tasks', { select: 'id', content_id: eq(cid) }),

@@ -1,7 +1,7 @@
 /* One sync: read both sides, let sync-rules.js decide, write. Written so that it may break off anywhere and the next run goes on:
    the link of a content is saved last, so whatever was not finished looks the same as before and is decided again. */
 import * as shared from './schedule-rules.js';
-import { SyncStop, planRun, resolveProps, peopleOf, missing, toNotion } from './sync-rules.js';
+import { SyncStop, planRun, resolveProps, peopleOf, missing, toNotion, unchanged } from './sync-rules.js';
 import { OutOfTime } from './notion.js';
 const SR = globalThis.ScheduleRules || shared.default;
 
@@ -15,8 +15,10 @@ export async function runSync({ db, notion, now = Date.now, sleep = ms => new Pr
   const sum = { created: 0, updated: 0, pulled: 0, deleted: 0, restored: 0, held: [], problems: [], left: 0 };
   if (!dry && !(await db.lock())) return { ok: true, busy: true, ...sum };
 
+  /* Chosen to come back, but Notion could not do it: they go on waiting, or the next run would delete them here. */
+  const notBack = new Set();
   async function pass(first) {
-    const { rows, settings, links, people, state } = await db.read(), schema = (await notion.schema()).properties;
+    const { rows, settings, links, people, state, gone: deleted } = await db.read(), schema = (await notion.schema()).properties;
     const props = resolveProps(schema, state.props), pages = await notion.queryAll(props), members = await notion.members(), gone = {};
     for (const id of missing(links.filter(l => l.page_id), pages)) { const r = await notion.lookUp(id); if (r.page) pages.push(r.page); else gone[id] = r.gone; }
     /* Whoever no page names any more stays known, or their old tasks would show no name. */
@@ -25,8 +27,8 @@ export async function runSync({ db, notion, now = Date.now, sleep = ms => new Pr
     /* Templates are only asked for when one may have been laid over a page: a new page, or a page with another name. */
     const isNew = links.some(l => l.page_id && (l.state === 'new' || (l.base && named.has(l.page_id) && named.get(l.page_id) !== l.base.title))) || rows.some(r => r.stage === 'post' && !linked.has(r.content_id || 'c_' + r.id));
     const templates = isNew ? await notion.templates() : {}, chosen = a => first && action === a ? contentIds : [];
-    const plan = planRun({ rows, pages, links, settings: settings && SR.withDefaults(settings), people: everyone, schema, props: state.props, templates, gone, confirmed: chosen('confirm-deletes'), restore: chosen('restore'), waiting: (state.summary && state.summary.held) || [], now: iso(), uid });
-    sum.held = plan.held; const link = cid => links.find(l => l.content_id === cid), title = i => (i.notion.title || nameOf(i.content_id, rows, link(i.content_id)));
+    const plan = planRun({ rows, deleted, pages, links, settings: settings && SR.withDefaults(settings), people: everyone, schema, props: state.props, templates, gone, confirmed: chosen('confirm-deletes'), restore: chosen('restore'), waiting: (state.summary && state.summary.held) || [], now: iso(), uid });
+    if (first && !dry) plan.items.forEach(i => { if (i.kind === 'restore' && !i.writes.length) notBack.add(i.content_id); }); const wait = () => { sum.held = [...new Set([...plan.held, ...notBack])]; }; wait(); const link = cid => links.find(l => l.content_id === cid), title = i => (i.notion.title || nameOf(i.content_id, rows, link(i.content_id)));
     if (dry) { sum.plan = plan.items.filter(i => i.kind !== 'remember').map(i => ({ content_id: i.content_id, kind: i.kind, title: title(i), notion: i.notion, schedule: i.log.filter(l => l.side === 'schedule'), dels: i.dels.length })); return 0; }
 
     const old = new Map(people.map(p => [p.id, p])), fresh = everyone.filter(p => { const o = old.get(p.id); return !o || o.name !== p.name || o.uses !== p.uses; });
@@ -56,11 +58,15 @@ export async function runSync({ db, notion, now = Date.now, sleep = ms => new Pr
       const cid = i.content_id, keep = (more = {}) => db.saveLink({ content_id: cid, ...i.link, synced_at: iso(), ...more }), fields = Object.keys(i.notion).length ? toNotion(i.notion, props) : null;
       if (i.kind === 'create') {
         const t = templates[i.template]; let page;
+        /* What it was goes first, so that a page that was made without anybody hearing of it is known again. */
+        await keep();
         try { page = await notion.createPage({ properties: fields, template: t && t.id }); }
         catch (e) { if (!e.maybe) throw e; await sleep(3000); page = await notion.findPage(props, cid); if (!page) throw e; }
         await keep({ page_id: page.id, url: page.url }); made++; sum.created++; return;
       }
       if (i.kind === 'sync') {
+        /* Looked at once more, right before: what somebody typed there since it was read is not written over. The next run decides. */
+        if (fields && !unchanged(await notion.getPage(i.pageId), i.seen, i.notion, props)) return;
         if (!(await save(i.writes, cid))) return;
         if (fields) await notion.updatePage(i.pageId, fields);
         await log(i); await keep(); if (fields) sum.updated++; if (i.writes.length) sum.pulled++; return;
@@ -74,8 +80,8 @@ export async function runSync({ db, notion, now = Date.now, sleep = ms => new Pr
         await keep({ saved_rows: [...last.values()] }); await save(i.writes, cid); sum.deleted++; return;
       }
       if (i.kind === 'restore' || i.kind === 'putback') {
-        if (i.kind === 'restore') { try { await notion.restorePage(i.pageId); } catch (e) { if (e.status !== 404) throw e; if (!(await save(i.writes, cid))) return; await db.saveLink({ content_id: cid, state: 'lost', error: 'The Notion page was deleted for good', saved_rows: null, trashed_by: null, trashed_at: null }); return; } }
-        if (!(await save(i.writes, cid))) return; await keep(); sum.restored++; return;
+        if (i.kind === 'restore') { try { await notion.restorePage(i.pageId); } catch (e) { if (e.status !== 404) throw e; if (!(await save(i.writes, cid))) return; await db.saveLink({ content_id: cid, state: 'lost', error: 'The Notion page was deleted for good', saved_rows: null, trashed_by: null, trashed_at: null }); notBack.delete(cid); return; } }
+        notBack.delete(cid); if (!(await save(i.writes, cid))) return; await keep(); sum.restored++; return;
       }
       await keep();
     }
@@ -89,7 +95,7 @@ export async function runSync({ db, notion, now = Date.now, sleep = ms => new Pr
         await db.saveLink({ content_id: i.content_id, error, ...(i.kind === 'create' ? { base: i.link.base } : {}) }).catch(() => {});
       }
     }
-    if (first) await nameProjects(settings, state.projects || {});
+    wait(); if (first) await nameProjects(settings, state.projects || {});
     return made;
   }
   /* The page shows the name of each brand's project. Nice to have: nothing stops when it cannot be read. */

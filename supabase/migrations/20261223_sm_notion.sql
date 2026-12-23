@@ -1,4 +1,4 @@
--- Notion sync (plan 3 of 5): four new tables and three functions. Changes nothing that is there already. Safe to run again.
+-- Notion sync (plan 3 of 5): five new tables and four functions. Changes nothing that is there already. Safe to run again.
 -- Everyone on the access list may read them. Only the sync itself (service_role) writes.
 
 -- Who can be picked in Done by: names as Notion writes them. No email addresses.
@@ -64,6 +64,27 @@ do $$ declare t text; begin
   end if;
 end $$;
 
+-- The last version of every deleted card, for 30 days, whoever deleted it. What the sync remembers is only as new as its last run;
+-- with this, Restore also brings back what was changed after it. Only the sync reads it.
+create table if not exists public.sm_notion_gone (
+  id text primary key,
+  content_id text not null,
+  row jsonb not null,
+  gone_at timestamptz not null default now()
+);
+alter table public.sm_notion_gone enable row level security;
+revoke all on public.sm_notion_gone from anon, authenticated;
+grant select, insert, update, delete on public.sm_notion_gone to service_role;
+create or replace function public.sm_notion_keep() returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  insert into public.sm_notion_gone as g (id, content_id, row, gone_at) values (old.id, coalesce(old.content_id, 'c_' || old.id), to_jsonb(old), now())
+    on conflict (id) do update set content_id = excluded.content_id, row = excluded.row, gone_at = excluded.gone_at;
+  return null;
+end $$;
+revoke all on function public.sm_notion_keep() from public, anon, authenticated;
+drop trigger if exists sm_tasks_keep on public.sm_tasks;
+create trigger sm_tasks_keep after delete on public.sm_tasks for each row execute function public.sm_notion_keep();
+
 -- One run at a time. A run that died lets go by itself after three minutes; the longest a run can live is 150 seconds.
 create or replace function public.sm_notion_lock() returns boolean language plpgsql set search_path = public as $$
 begin
@@ -73,6 +94,7 @@ end $$;
 create or replace function public.sm_notion_unlock() returns void language plpgsql set search_path = public as $$
 begin
   delete from public.sm_notion_log where at < now() - interval '90 days';
+  delete from public.sm_notion_gone where gone_at < now() - interval '30 days';
   update public.sm_notion_links set saved_rows = null where saved_rows is not null and trashed_at < now() - interval '30 days';
   update public.sm_notion_state set running_since = null where id = 1;
 end $$;

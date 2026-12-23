@@ -72,7 +72,8 @@ export function makeNotion({ key, dataSource, quiet = false, fetch, sleep = ms =
     /* { page } when it is still in the calendar, else { gone: 'trash' or why }. */
     async lookUp(id) {
       let p; try { p = await call('GET', '/pages/' + id); } catch (e) { if (e.status === 404) return { gone: 'Notion cannot find this page, or the sync may not see it' }; throw e; }
-      return p.in_trash ? { gone: 'trash' } : same(p.parent && p.parent.data_source_id, dataSource) ? { page: p } : { gone: 'This page was moved out of the Content Calendar' };
+      const at = p.parent && p.parent.data_source_id, MOVED = { gone: 'This page was moved out of the Content Calendar' }; if (at && !same(at, dataSource)) return MOVED;
+      return p.in_trash ? { gone: 'trash' } : at ? { page: p } : MOVED;
     },
     createPage: ({ properties, template }) => call('POST', '/pages', { parent: { type: 'data_source_id', data_source_id: dataSource }, properties, ...hush, ...(template ? { template: { type: 'template_id', template_id: template, timezone: 'Asia/Kuala_Lumpur' } } : {}) }, { again: false }),
     updatePage: (id, properties) => call('PATCH', '/pages/' + id, { properties, ...hush }),

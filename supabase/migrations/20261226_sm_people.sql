@@ -1,4 +1,4 @@
--- People: who may use the schedule, and whose Claude may. One new table, one more role, four functions.
+-- People: who may use the schedule, and whose Claude may. One new table, one more role, seven functions.
 -- Changes no card. Safe to run again.
 -- A sign-in that Claude holds for a person carries client_id. The database itself looks at it, so what is
 -- not approved gets nothing, whichever way it asks.
@@ -10,15 +10,22 @@ alter table public.sm_allowed_users add constraint sm_allowed_users_role_check c
 create table if not exists public.sm_claude_access (
   email text primary key references public.sm_allowed_users(email) on update cascade on delete cascade,
   access text not null default 'ask' check (access in ('ask', 'view', 'edit', 'no')),   -- no: turned down, turned off, or unlinked
-  asked_at timestamptz not null default now()
+  asked_at timestamptz not null default now()          -- a connection from before this moment is dead, also after a new approval
 );
 
 create or replace function public.sm_by_claude() returns boolean language sql stable set search_path = '' as $$ select coalesce(auth.jwt()->>'client_id', '') <> '' $$;
+
+-- Is the connection Claude comes with newer than the moment this person last asked or unlinked? The few seconds are for two clocks that differ.
+create or replace function public.sm_claude_since(asked timestamptz) returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from auth.sessions s where s.id::text = auth.jwt()->>'session_id' and s.created_at >= asked - interval '5 seconds')
+$$;
+revoke all on function public.sm_claude_since(timestamptz) from public, anon, authenticated;
 
 -- What somebody may do. Claude never does more than the person, and never what only the admin does.
 create or replace function public.sm_current_role() returns text language sql stable security definer set search_path to 'public' as $$
   select case when u.role = 'off' then null
     when not public.sm_by_claude() then u.role
+    when not public.sm_claude_since(c.asked_at) then null
     when c.access = 'edit' and u.role in ('admin', 'editor') then 'editor'
     when c.access in ('view', 'edit') then 'viewer' end
   from public.sm_allowed_users u left join public.sm_claude_access c on c.email = u.email
@@ -64,14 +71,22 @@ declare me text := lower(coalesce(auth.jwt()->>'email', '')); mine text := publi
 begin
   if mine is null or public.sm_by_claude() then raise exception 'Not allowed' using errcode = '42501'; end if;
   insert into public.sm_claude_access as c (email, access) values (me, case when mine = 'admin' then 'edit' else 'ask' end)
-    on conflict (email) do update set access = excluded.access, asked_at = now() where c.access in ('no', 'ask');
+    on conflict (email) do update set access = excluded.access, asked_at = case when c.access = 'no' then now() else c.asked_at end where c.access in ('no', 'ask');
   select access into res from public.sm_claude_access where email = me; return res;
 end $$;
 create or replace function public.sm_claude_leave() returns void language plpgsql security definer set search_path = '' as $$
 begin
   if public.sm_current_role() is null or public.sm_by_claude() then raise exception 'Not allowed' using errcode = '42501'; end if;
-  update public.sm_claude_access set access = 'no' where email = lower(coalesce(auth.jwt()->>'email', ''));
+  update public.sm_claude_access set access = 'no', asked_at = now() where email = lower(coalesce(auth.jwt()->>'email', ''));
 end $$;
+-- A card stays the card of its content: giving it to another one, or another name, would be a way around "never deletes".
+create or replace function public.sm_tasks_same() returns trigger language plpgsql set search_path = '' as $$
+begin
+  if public.sm_by_claude() and (new.id <> old.id or coalesce(new.content_id, 'c_' || new.id) <> coalesce(old.content_id, 'c_' || old.id)) then raise exception 'Not allowed' using errcode = '42501'; end if;
+  return new;
+end $$;
+drop trigger if exists sm_tasks_same on public.sm_tasks;
+create trigger sm_tasks_same before update on public.sm_tasks for each row execute function public.sm_tasks_same();
 -- Everybody on the list, for the admin. The name is the one of their Google account, once they have signed in.
 create or replace function public.sm_people() returns table (email text, role text, name text, signed_in boolean, claude text) language plpgsql stable security definer set search_path = '' as $$
 begin

@@ -102,5 +102,20 @@ begin
   exception when unique_violation then null;
   end;
 
+  -- T9: the last version of a deleted card is kept, whoever deletes it, for the sync alone, and for 30 days
+  insert into public.sm_tasks(id, content_id, month, week, stage, item, note) values ('ntt-g1', 'ntt-g', '2026-12', 1, 'edit', 'Reels 1', 'last words'), ('ntt-g2', null, '2026-12', 1, 'edit', 'Reels 2', '');
+  perform set_config('request.jwt.claims', json_build_object('sub', ed, 'email', ed_mail, 'role', 'authenticated')::text, true); execute 'set local role authenticated';
+  delete from public.sm_tasks where id in ('ntt-g1', 'ntt-g2'); get diagnostics n = row_count; if n <> 2 then raise exception 'FAIL T9: % deleted, expected 2', n; end if;
+  begin select count(*) into n from public.sm_notion_gone; raise exception 'FAIL T9: people read it'; exception when insufficient_privilege then null; end;
+  begin insert into public.sm_notion_gone(id, content_id, row) values ('ntt-g3', 'x', '{}'); raise exception 'FAIL T9: people write it'; exception when insufficient_privilege then null; end;
+  execute 'reset role'; execute 'set local role service_role';
+  select count(*) into n from public.sm_notion_gone g where (g.id = 'ntt-g1' and g.content_id = 'ntt-g' and g.row->>'note' = 'last words' and g.row->>'stage' = 'edit') or (g.id = 'ntt-g2' and g.content_id = 'c_ntt-g2');
+  if n <> 2 then raise exception 'FAIL T9: % kept, expected 2', n; end if;
+  insert into public.sm_tasks(id, content_id, month, week, stage, item, note) values ('ntt-g1', 'ntt-g', '2026-12', 1, 'edit', 'Reels 1', 'later words'); delete from public.sm_tasks where id = 'ntt-g1';
+  select count(*) into n from public.sm_notion_gone g where g.id = 'ntt-g1' and g.row->>'note' = 'later words'; if n <> 1 then raise exception 'FAIL T9: not the last version'; end if;
+  execute 'reset role'; update public.sm_notion_gone set gone_at = now() - interval '31 days' where id = 'ntt-g2'; execute 'set local role service_role';
+  perform public.sm_notion_unlock(); select count(*) into n from public.sm_notion_gone where id in ('ntt-g1', 'ntt-g2'); if n <> 1 then raise exception 'FAIL T9: % left after 30 days, expected 1', n; end if;
+  execute 'reset role';
+
   raise exception 'ALL PASS';
 end $$;

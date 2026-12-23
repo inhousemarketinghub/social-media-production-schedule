@@ -49,7 +49,7 @@ window.Notion = (function () {
     return r || { ok: false, error: 'The sync did not answer' };
   }
   const say = (r, ok) => toast(!r.ok ? 'Not synced. ' + r.error : r.off ? 'The sync is switched off' : r.busy ? 'A sync is running already' : ok, r.ok ? 2400 : 4500);
-  async function syncNow() { const r = await run('run'), n = (r.problems || []).length; say(r, n ? `Synced, except ${many(n)}` : 'Synced with Notion'); }
+  async function syncNow() { const r = await run('run'), n = (r.problems || []).length; say(r, n ? `Synced, except ${many(n)}` : r.left ? 'Synced in part. The rest follows with the next sync.' : 'Synced with Notion'); }
   /* Which of the people is signed in here, and did they link their Notion account? person is '' when nobody is found. null: no answer. */
   async function whoAmI() { if (!src || !on()) return null; try { const r = await src.run('me'); return r && r.ok && !r.off ? { person: r.person || '', linked: !!r.linked } : null; } catch (e) { return null; } }
   /* After something was deleted or brought back here, Notion follows within seconds instead of minutes. */
@@ -116,7 +116,7 @@ window.Notion = (function () {
   }
   async function decide(what, btn) {
     const ids = held(), n = ids.length; if (!n) return;
-    if (what === 'back') { btn.disabled = true; const r = await run('restore', ids); btn.disabled = false; if (r.ok && !r.busy) closeOv('#revOv'); say(r, `Back in Notion · ${many(n)}`); return; }
+    if (what === 'back') { btn.disabled = true; const r = await run('restore', ids); btn.disabled = false; const not = ids.filter(c => (r.held || []).includes(c)).length; if (r.ok && !r.busy && !not) closeOv('#revOv'); say(r, not ? `${not} of ${n} ${not === 1 ? 'is' : 'are'} not back in Notion yet. Try again in a minute.` : `Back in Notion · ${many(n)}`); return; }
     const p = SR.planDelete(allTasks().filter(t => ids.includes(t.cid)).map(t => t.id), allTasks()); closeOv('#revOv');
     if (await commit(`Delete ${many(n)}`, p.writes, p.dels)) { draw(); toast(`Deleted · ${many(n)}`); soon(); }
   }

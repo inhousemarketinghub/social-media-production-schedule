@@ -16,7 +16,7 @@ const PAGES = /^\/v1\/pages$/, PAGE = /^\/v1\/pages\/./, QUERY = /\/query$/;
 const title = v => ({ title: [{ text: { content: v } }] });
 
 function world({ rows = content(1), notion = {}, templates = true, ...o } = {}) {
-  const w = fakeNotion(notion), d = fakeDb({ rows, settings, ...o }); let n = 0;
+  const w = fakeNotion(notion), d = fakeDb({ rows, settings, ...o }); let n = 0; d.now = w.now;
   if (templates) ['Reels', 'Post'].forEach(k => w.template(`Mth - ${k} - Topic`, { Topic: title(`Mth - ${k} - Topic`), 'Posting Date': { date: null }, 'Shoot by': { people: [] }, Status: { status: { name: 'Planning' } }, 'Content Pillar': { select: { name: 'Lifestyle' } } }));
   const go = (more = {}) => runSync({ db: d.api, notion: makeNotion({ key: KEY, dataSource: DATA, fetch: w.fetch, sleep: w.sleep, now: w.now, until: more.until ? w.now() + more.until : Infinity }), now: w.now, sleep: w.sleep, uid: () => 'n' + (++n), ...more });
   const page = cid => { const l = [...w.pages.values()].filter(p => w.value(p, 'Schedule ID') === cid); return l[0]; }, later = m => w.sleep(m * 60e3);
@@ -189,3 +189,37 @@ test('the names of the brands\' projects come along, once a day, and a project t
 test('people: names from the pages and the members, never an email address', async () => {
   const x = world(); x.w.make({ Topic: title('old'), 'Production Team': { people: [{ id: BOON }] } }); x.w.users[0].person = { email: 'someone@example.com' }; await x.go(); assert.deepEqual(x.d.people.map(p => [p.name, p.uses]).sort(), [['Boon', 1], ['yiwen', 1]]); assert.ok(!JSON.stringify(x.d).includes('@')); assert.deepEqual(Object.keys(x.d.people[0]).sort(), ['id', 'name', 'uses']);
 });
+
+/* ---------- found by the check before the launch ---------- */
+const change = (x, id, o) => Object.assign(x.d.rows.find(r => r.id === id), { ...o, updated_at: new Date(x.w.now()).toISOString() });
+test('deleted in the Schedule: what was changed after the last sync comes back too', async () => {
+  const x = await settled({ rows: many(2) }); change(x, 't1e', { note: 'last words', work_date: '2026-12-24' }); x.d.rows.push(row('new', 'c1', { stage: 'design', note: 'added late' })); x.later(1); x.d.remove('t1s', 't1e', 't1p', 'new'); await x.go();
+  const l = x.link('c1'); assert.equal(l.state, 'trashed'); assert.deepEqual(l.saved_rows.map(r => [r.id, r.note]).sort(), [['new', 'added late'], ['t1e', 'last words'], ['t1p', ''], ['t1s', '']]); assert.equal(l.saved_rows.find(r => r.id === 't1e').work_date, '2026-12-24');
+});
+test('the same for a content without a page, and when the page was in the trash already', async () => {
+  const x = await settled({ rows: [...many(2), row('solo', 'c9', { stage: 'pre', item: 'Meeting' })] }); change(x, 'solo', { note: 'late' }); change(x, 't1e', { note: 'late' }); x.d.remove('solo', 't1s', 't1e', 't1p'); x.page('c1').in_trash = true; await x.go();
+  assert.equal(x.link('c9').saved_rows[0].note, 'late'); assert.equal(x.link('c1').saved_rows.find(r => r.id === 't1e').note, 'late');
+});
+test('a step deleted long before the content does not come back with it', async () => { const x = await settled({ rows: many(2) }); x.d.remove('t1e'); await x.go(); x.later(5); x.d.remove('t1s', 't1p'); await x.go(); assert.deepEqual(x.link('c1').saved_rows.map(r => r.id).sort(), ['t1p', 't1s']); });
+test('deleted in Notion while somebody writes, and the sync dies before it could note that down: nothing is lost', async () => {
+  const x = await settled({ rows: many(2) }); x.page('c1').in_trash = true; let k = 0; x.d.before.deleteContent = () => { change(x, 't1e', { note: 'last words' }); x.d.rows.push(row('new', 'c1', { stage: 'design' })); }; x.d.before.saveLink = () => { if (++k >= 2) throw new Error('database gone'); };
+  await x.go(); x.d.before = {}; x.later(5); await x.go(); const l = x.link('c1'); assert.equal(l.saved_rows.length, 4); assert.equal(l.saved_rows.find(r => r.id === 't1e').note, 'last words');
+});
+test('many were deleted in Notion and are put back, but one of them fails: it keeps waiting and is not deleted here', async () => {
+  const x = await settled({ rows: many(8) }), ids = [1, 2, 3, 4, 5, 6].map(i => 'c' + i); ids.forEach(c => { x.page(c).in_trash = true; }); let r = await x.go(); assert.equal(r.held.length, 6); x.later(5);
+  x.w.fault({ method: 'PATCH', path: new RegExp(x.page('c6').id), status: 503, times: 99 }); r = await x.go({ action: 'restore', contentIds: ids }); assert.deepEqual([r.restored, r.held], [5, ['c6']]); assert.deepEqual(x.d.state.summary.held, ['c6']);
+  x.w.faults.length = 0; x.later(5); r = await x.go(); assert.deepEqual([r.deleted, r.held], [0, ['c6']]); assert.equal(x.d.rows.length, 24); x.later(5); r = await x.go({ action: 'restore', contentIds: ['c6'] }); assert.deepEqual([r.restored, r.held], [1, []]);
+});
+test('somebody types on the page between reading and writing: that is not written over, the next sync decides', async () => {
+  const x = await settled(); change(x, 't1p', { title: 'From here' }); x.d.rows.filter(r => r.id !== 't1p').forEach(r => { r.title = 'From here'; }); let once = 0; const f = x.w.fetch; x.w.fetch = async (u, o) => { const a = await f(u, o); if (/\/query/.test(String(u)) && !once++) edit(x, 'c1', { Topic: title('Typed just now') }); return a; };
+  x.later(2); await x.go(); assert.equal(x.w.value(x.page('c1'), 'Topic'), 'Typed just now'); x.later(2); await x.go(); assert.ok(x.d.rows.every(r => r.title === 'Typed just now'), 'the later change wins, on both sides');
+});
+test('the page was made but the database could not note it: what was changed here meanwhile is not taken back', async () => {
+  const x = world({ templates: false }); let bad = false; x.d.before.saveLink = l => { if (l.page_id) bad = true; if (bad) throw new Error('database gone'); }; await x.go(); assert.equal(x.w.pages.size, 1); x.d.before = {}; x.later(5); x.d.rows.forEach(r => change(x, r.id, { title: 'Renamed here' })); await x.go(); x.later(5); await x.go();
+  assert.equal(x.w.pages.size, 1); assert.ok(x.d.rows.every(r => r.title === 'Renamed here'), x.d.rows[0].title); assert.equal(x.w.value(x.page('c1'), 'Topic'), 'Renamed here');
+});
+test('nobody knows whether the page was made: it is not made again at once, but looked for a while later', async () => {
+  const x = world({ rows: many(2) }); x.w.fault({ method: 'POST', path: PAGES, drop: true, after: true }); const hide = () => { const p = x.page('c1'); if (p) p.hidden = x.w.now() < Date.parse(p.created_time) + 20e3; }, f = x.w.fetch; x.w.fetch = async (u, i) => { hide(); return f(u, i); };
+  await x.go(); assert.equal([...x.w.pages.values()].filter(p => x.w.value(p, 'Schedule ID') === 'c1').length, 1); await x.go(); x.later(5); await x.go(); assert.equal(x.w.pages.size, 2); assert.equal(x.link('c1').page_id, x.page('c1').id);
+});
+test('moved to another calendar and deleted there: the content stays here', async () => { const x = await settled({ rows: many(2) }), p = x.page('c1'); p.data = nid(77); p.in_trash = true; const r = await x.go(); assert.equal(r.deleted, 0); assert.equal(x.d.rows.length, 6); assert.match(x.link('c1').error, /moved out/); });

@@ -11,6 +11,7 @@ create publication supabase_realtime;
 create schema auth; grant usage on schema auth to anon, authenticated, service_role;
 create function auth.jwt() returns jsonb language sql stable as $$ select nullif(current_setting('request.jwt.claims', true), '')::jsonb $$;
 create table auth.users (id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb, last_sign_in_at timestamptz);
+create table auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid, created_at timestamptz);
 create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt()->>'sub')::uuid $$;
 
 create schema storage; grant usage on schema storage to anon, authenticated, service_role;
