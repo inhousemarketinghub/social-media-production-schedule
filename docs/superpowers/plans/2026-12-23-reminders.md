@@ -66,26 +66,20 @@
 代码在 `.superpowers/brainstorm/2026-12-23-reminders/`（不进仓库）：`reminders.js`、`reminders.css` 是真的代码，`make-mock.js` 的 `PATCH` 和 `HTML` 是真的文件要改的每一行。要等第 4 份的 Calendar 放进去以后才做，点通知会去那里。
 
 - [x] 设计图：6 步，每个画面可以真的点。
-- [ ] 用户同意样子，选通知的语言。
-- [ ] 测试先写：`index.html` 载入 `reminders.js`（在 `app.js` 之后）、连到 `manifest.webmanifest`；`reminders.js` 注册的是 `sw.js`。
-- [ ] 照 `PATCH` 和 `HTML` 改真的文件（"only for the mockup"那几行以外）；没选的语言从 `rules.js` 删掉。
-- [ ] 用同一批 Chrome 脚本再跑一次；`?open=today` 在编辑框开着时不会关掉它。
-- [ ] `node --test` 全部通过，commit。
+- [x] 用户同意样子（2026-12-23）。通知用中文；英文留着，换的话只改 `door.js` 的 `LANG`。
+- [x] 测试先写：载入的次序、`manifest.webmanifest`、`sw.js`；通知改成一行一种事，22 个测试重写。
+- [x] 真的网页和真的函数接一个假的数据库：电脑上拿码、手机上用码登录、开提醒、发一条、写到一半时点通知、登出。没有网页错误。
+- [x] `node --test` 全部通过，commit。
 
 ### Task 5: 收尾
 
-- [ ] spec 5.5 改成实际做的样子；上线清单并进第 3 份的那一张。
+- [x] spec 5.5 改成实际做的样子；上线清单并进第 3 份的那一张。
 - [ ] 重新做本地预览给用户试。
 
 ---
 
-## 上线那天才做（并进第 3 份的清单，用户明确说可以才动）
+## 上线那天才做
 
-1. 跟另外两份 migrations 一起套用 `20261224_sm_reminders.sql`，跑 `supabase/tests/sm_reminders.sql`，Expected：`ALL PASS`。
-2. 部署函数 `reminders`，**JWT 检查要关**。没登录地问一次，Expected：401，`Sign in first`。
-3. 推新网页之后：登录，拿一个验证码，用另一个浏览器真的登录一次。**这一步本地测不到**，不行的话用 Google 登录的 Android 不受影响，iPhone 要先修好。
-4. 在一台真的 iPhone 上照 app 里的 5 步做，按 Send one now。**iPhone 也只有这时候测得到。**
-5. 跑 `supabase/ops/reminders-cron.sql`。第二天 8:00 看有没有收到。
-6. 交一条测试反馈，看 admin 的手机有没有响；测试反馈要删，先问用户。
+已经并进 `2026-12-22-notion-sync.md` 最后的清单（第 2 步和 E 部分）。**这三件事只有那天测得到：** 验证码真的登录一次、真的 iPhone 收到通知、第二天 8:00 准时来。
 
 **关掉：** `select cron.unschedule('reminders');`

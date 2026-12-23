@@ -196,7 +196,7 @@
 - [ ] 看清楚：同步写进人员栏位时，Notion 会不会给每个人发"被指派"的通知。会的话，上线那天第一次写入前先请用户在三个 by 栏位关掉通知，写完再开。
 - [ ] 请用户打开模板里的 Assign to Production 按钮，看它用到哪些栏位；用到旧栏位就一起改成新的。
 - [ ] 量一量新建一页以后，模板多久才套好。慢过 5 分钟的话，模板自己的标题（`Mth - Reels - Topic`）可能盖掉真的名字，要先修。
-- [ ] 把下面上线清单的 5–11 在测试副本上排练一次，包括 `start.sql`、`dry`、`undo.sql` 和关掉同步。
+- [ ] 把下面上线清单的 6–12 在测试副本上排练一次，包括 `start.sql`、`dry`、`undo.sql` 和关掉同步。
 - [ ] 跟假的 Notion 行为不同的地方，先补测试再修。
 
 ### Task 10: 总检查
@@ -207,29 +207,37 @@
 
 ## 上线那天才做（跟第 2、4、5 份一起，要用户明确说可以）
 
-次序不能换。旧网页一次存整行，睡着的旧分页会把 Notion 刚改的内容写回旧的，所以**新网页先上、大家重新打开，才开同步**。工具在 `.superpowers/sdd/2026-12-22-notion-sync/pairing/`（只在这台 Mac，上线前不删）。Task 9 先在测试副本上把 5–11 整套排练一次。
+次序不能换。旧网页一次存整行，睡着的旧分页会把 Notion 刚改的内容写回旧的，所以**新网页先上、大家重新打开，才开同步**。工具在 `.superpowers/sdd/2026-12-22-notion-sync/pairing/`（只在这台 Mac，上线前不删）。Task 9 先在测试副本上把 6–12 整套排练一次。
 
-**A. 网页**
-1. 记下上线前每周的天数和完成数。套用 `20261222`、`20261223` 两份 migrations，跑 `supabase/tests/` 的 SQL 测试，`get_advisors` 没有新警告。同步是关的。
-2. 推新网页（`main`）。这时 Settings 的 Notion 一组写 `Not connected yet`，其他照常用。跟第 1 步的数字对一遍。
-3. 两位使用者把开着的 Schedule 分页（电脑和手机）全部关掉重开。看到新的样子才算。
+**A. 数据库和网页**
+1. 记下上线前每周的天数和完成数。照次序套用 `20261222`、`20261223`、`20261224`、`20261225` 四份 migrations，跑 `supabase/tests/` 的 SQL 测试（`base.sql` 不要跑），每份 Expected：`ALL PASS`；`get_advisors` 没有新警告。同步是关的。
+2. 部署函数 `reminders`，**JWT 检查要关**（`verify_jwt: false`，函数自己检查是谁）。没登录地问一次，Expected：401，内容是 `Sign in first`。
+3. 推新网页（`main`）。这时 Settings 的 Notion 一组写 `Not connected yet`，其他照常用。跟第 1 步的数字对一遍。换一个颜色，重新打开，颜色还在。
+4. 两位使用者把开着的 Schedule 分页（电脑和手机）全部关掉重开。看到新的样子才算。
 
 **B. 接上 Notion**
 
-4. 用户把 connection 加到真的 Content Calendar 和 Projects，把钥匙贴进 Supabase 的 Secrets 页，名字叫 `NOTION_KEY`。
-5. 用户同意后，在真的 Content Calendar 新增 9 个栏位。Shoot by、Edit by、Design by 是人员栏位，**人数选"没有上限"**；第一次写完之前先关掉这三个栏位的通知。
-6. 部署函数 `notion-sync`，**JWT 检查要关**（`verify_jwt: false`，定时器没有登录；函数自己检查是谁）。没登录地问一次，Expected：401，内容是 `Sign in first`。
+5. 用户把 connection 加到真的 Content Calendar 和 Projects，把钥匙贴进 Supabase 的 Secrets 页，名字叫 `NOTION_KEY`。
+6. 用户同意后，在真的 Content Calendar 新增 9 个栏位。Shoot by、Edit by、Design by 是人员栏位，**人数选"没有上限"**；第一次写完之前先关掉这三个栏位的通知。
+7. 部署函数 `notion-sync`，**JWT 检查要关**（`verify_jwt: false`，定时器没有登录；函数自己检查是谁）。没登录地问一次，Expected：401，内容是 `Sign in first`。
 
 **C. 配对和第一次同步（大约半小时，这段时间谁都不改 Schedule 和 Content Calendar）**
 
-7. 重新读两边：`read.sql` 的答案存成 `schedule.json`，Notion 的全部 page 存成 `notion.json`，`node data.mjs`。打开配对页，上次选过、两边都没变的已经带过来；用户选完剩下的，按"存成文件"。
-8. `node start.mjs <存出来的文件>`，得到 `start.sql` 和 `undo.sql`。用户看过总结、说可以，才跑 `start.sql`。它先存一份全部任务的副本，再写合并、拍摄卡、加进来的 page 和配对，也写好要同步哪个 Content Calendar。整份成功或整份不动；读资料以后有人改过，它会拒绝，回到第 7 步。同步还是关的。
-9. 跑 `dry`，把"会建几页、会改什么"列给用户看。不对就跑 `undo.sql`，回到第 7 步。
-10. 用户同意后，把 `enabled` 改成 true，手动跑第一次，再跑第二次。Expected：第二次什么都没写。用户在 Notion 和 Schedule 各看几条。
-11. 跑 `supabase/ops/notion-cron.sql`，看两次自动同步都没有问题。告诉大家可以改了，把通知开回来。
+8. 重新读两边：`read.sql` 的答案存成 `schedule.json`，Notion 的全部 page 存成 `notion.json`，`node data.mjs`。打开配对页，上次选过、两边都没变的已经带过来；用户选完剩下的，按"存成文件"。
+9. `node start.mjs <存出来的文件>`，得到 `start.sql` 和 `undo.sql`。用户看过总结、说可以，才跑 `start.sql`。它先存一份全部任务的副本，再写合并、拍摄卡、加进来的 page 和配对，也写好要同步哪个 Content Calendar。整份成功或整份不动；读资料以后有人改过，它会拒绝，回到第 8 步。同步还是关的。
+10. 跑 `dry`，把"会建几页、会改什么"列给用户看。不对就跑 `undo.sql`，回到第 8 步。
+11. 用户同意后，把 `enabled` 改成 true，手动跑第一次，再跑第二次。Expected：第二次什么都没写。用户在 Notion 和 Schedule 各看几条。
+12. 跑 `supabase/ops/notion-cron.sql`，看两次自动同步都没有问题。告诉大家可以改了，把通知开回来。
 
 **D. 之后**
 
-12. 用户同意后，把 Production Date 和 Production Team 从视图和 page 上藏起来。两周后没问题、用户点头，先存一份旧的值，再删。第 8 步的副本（`sm_backup`）那时也一起问。
+13. 用户同意后，把 Production Date 和 Production Team 从视图和 page 上藏起来。两周后没问题、用户点头，先存一份旧的值，再删。第 9 步的副本（`sm_backup`）那时也一起问。
+
+**E. 手机提醒（跟 B、C 无关，A 之后随时可以做）**
+
+14. 登录，按 `Show my code`，用另一个浏览器真的登录一次。不行的话，用 Google 登录的 Android 不受影响，iPhone 要先修好。
+15. 在一台真的 iPhone 上照 app 里的 5 步做，按 `Send one now`。
+16. 跑 `supabase/ops/reminders-cron.sql`。第二天 8:00 看有没有收到。
+17. 交一条测试反馈，看 admin 的手机有没有响。测试反馈要删，先问用户。
 
 **退回去的办法：** 把 `enabled` 改成 false，同步马上停，两边的资料都留在原地。第一次同步之前还可以跑 `undo.sql`，Schedule 完全回到写入前；有人改过以后它会拒绝，免得盖掉别人的工作。
