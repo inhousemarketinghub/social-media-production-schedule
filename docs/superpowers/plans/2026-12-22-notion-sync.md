@@ -220,6 +220,10 @@
 
 次序不能换。旧网页一次存整行，睡着的旧分页会把 Notion 刚改的内容写回旧的，所以**新网页先上、大家重新打开，才开同步**。工具在 `.superpowers/sdd/2026-12-22-notion-sync/pairing/`（只在这台 Mac，上线前不删）。Task 9 先在测试副本上把 6–12 整套排练一次。
 
+**做到哪里了（2026-12-23）：** 用户说"OK，上线"。1–3 做完：五份 migrations 套用了，五份测试在正式库 `ALL PASS`，网页上线，111 张卡、54 天、92 张完成，跟上线前一样。6 做完：9 个栏位加好，原有的 16 个没变。三个函数都装好了（7 和 21 提前做，同步的开关是关的）。等用户：4、5、8。
+
+**函数怎样部署：** Supabase 上只有一个 `index.ts`，它从 GitHub 的一个固定 commit 载入 `supabase/functions/<名字>/door.js`，所以跑的跟测过的一字不差。改了函数的代码：先推上 GitHub，再用新的 commit 编号重新部署，不然跑的还是旧的。
+
 **A. 数据库和网页**
 1. 记下上线前每周的天数和完成数。照次序套用 `20261222`、`20261223`、`20261224`、`20261225`、`20261226` 五份 migrations，跑 `supabase/tests/` 的 SQL 测试（`base.sql` 不要跑），每份 Expected：`ALL PASS`；`get_advisors` 没有新警告（`sm_notion_gone` 会有一条 "RLS enabled, no policy" 的提示，是故意的：谁都不能读，只有同步可以）。同步是关的。从这一步起，任何一张被删的卡片，数据库都自己留最后一版 30 天。
 2. 部署函数 `reminders`，**JWT 检查要关**（`verify_jwt: false`，函数自己检查是谁）。没登录地问一次，Expected：401，内容是 `Sign in first`。接着跑 `supabase/ops/reminders-cron.sql`：网页一上线，手机就可以打开提醒，闹钟要先在。没有手机打开时它什么都不做。
