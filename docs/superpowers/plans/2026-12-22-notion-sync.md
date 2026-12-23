@@ -74,6 +74,7 @@
 - `sm_notion_people(id text pk, name text, uses int, updated_at)`
 - `sm_notion_links(content_id text pk, page_id text unique, url text, state text in ('new','ok','trashed','lost'), base jsonb, saved_rows jsonb, trashed_by text in ('notion','schedule'), trashed_at, error text, synced_at)`。`saved_rows` 是删掉的那几行任务，Restore 用，30 天后清掉
 - `sm_notion_state(id int pk check (id = 1), enabled boolean default false, data_source_id text, props jsonb, templates jsonb, running_since timestamptz, last_ok_at timestamptz, last_error text, summary jsonb)`
+- `sm_notion_gone(id text pk, content_id, row jsonb, gone_at)`：每张被删的卡片的最后一版，由 `sm_tasks` 的触发器写，留 30 天，只有同步读得到。上次同步以后才改的东西，Restore 也找得回来。
 - `sm_notion_log(id bigint identity, at, content_id, field, side text in ('notion','schedule'), was, now)`，只留 90 天。
 - 函数 `sm_notion_lock() -> boolean`（没人在跑，或上一次已超过 3 分钟，才拿得到）、`sm_notion_unlock()`、`sm_notion_cron_ok(key text) -> boolean`；三个都只有 service_role 能叫。
 - 定时器另外放在 `supabase/ops/notion-cron.sql`，上线那天才跑。它自己生成一个随机暗号放进 Vault，不用人打。
@@ -220,7 +221,7 @@
 次序不能换。旧网页一次存整行，睡着的旧分页会把 Notion 刚改的内容写回旧的，所以**新网页先上、大家重新打开，才开同步**。工具在 `.superpowers/sdd/2026-12-22-notion-sync/pairing/`（只在这台 Mac，上线前不删）。Task 9 先在测试副本上把 6–12 整套排练一次。
 
 **A. 数据库和网页**
-1. 记下上线前每周的天数和完成数。照次序套用 `20261222`、`20261223`、`20261224`、`20261225`、`20261226` 五份 migrations，跑 `supabase/tests/` 的 SQL 测试（`base.sql` 不要跑），每份 Expected：`ALL PASS`；`get_advisors` 没有新警告。同步是关的。
+1. 记下上线前每周的天数和完成数。照次序套用 `20261222`、`20261223`、`20261224`、`20261225`、`20261226` 五份 migrations，跑 `supabase/tests/` 的 SQL 测试（`base.sql` 不要跑），每份 Expected：`ALL PASS`；`get_advisors` 没有新警告（`sm_notion_gone` 会有一条 "RLS enabled, no policy" 的提示，是故意的：谁都不能读，只有同步可以）。同步是关的。从这一步起，任何一张被删的卡片，数据库都自己留最后一版 30 天。
 2. 部署函数 `reminders`，**JWT 检查要关**（`verify_jwt: false`，函数自己检查是谁）。没登录地问一次，Expected：401，内容是 `Sign in first`。接着跑 `supabase/ops/reminders-cron.sql`：网页一上线，手机就可以打开提醒，闹钟要先在。没有手机打开时它什么都不做。
 3. 推新网页（`main`）。这时 Settings 的 Notion 一组写 `Not connected yet`，其他照常用。跟第 1 步的数字对一遍。换一个颜色，重新打开，颜色还在。
 4. 两位使用者把开着的 Schedule 分页（电脑和手机）全部关掉重开。看到新的样子才算。
@@ -260,6 +261,7 @@
 21. 部署函数 `mcp`，**JWT 检查要关**（`verify_jwt: false`，函数自己检查是谁）。没登录地问一次，Expected：401，带着 `resource_metadata` 的网址；打开那个网址，Expected：200，`resource` 跟函数的网址一字不差。
 22. Supabase → Authentication → OAuth Server：打开，authorization path 指向 `claude.html`（看清楚组出来的完整网址对不对，Site URL 本身已经带着一段路径），打开 Allow dynamic registration。
 23. 用户（admin）在 Profile 按 Link Claude → Add → Connect → Allow。Expected：回到 Claude，Profile 写 Connected。先问"这个星期有什么"，跟网页对一遍；再试加一条、改一条、打勾、取消打勾，每一样都到网页和 Notion 上看。试的那条要删，先问用户。
+24. 同一个 Claude 不要断线，用户在 Profile 按 Unlink Claude，再按 Link Claude 重新接。Expected：接好后能用；数据库的 `sm_current_role()` 认得新的登入（它看 `auth.sessions` 里那次登入的时间，要晚过 `asked_at`）。如果刚接好就一直说没有权限，先看 Claude 的登入里有没有 `session_id`，再看那一行的 `created_at`。
 24. 用另一个账号申请。Expected：批准前 Claude 只回答还在等批准；admin 有红点；批准后不用重接就能用；Turn off 以后马上不能用。接着在 Claude Duet 里问同一个问题。
 25. 等登入过期一次（大约一小时）再问，Claude 应该自己续上，不用重按 Allow。
 
