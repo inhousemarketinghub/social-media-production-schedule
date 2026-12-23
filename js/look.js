@@ -1,4 +1,4 @@
-/* My view: the part of Settings that belongs to one person. Colours, stage icons, the background and the calendar, at work as soon as they are changed.
+/* My view: the part of Settings that belongs to one person. Colours, stage icons, the background, the buddies and the calendar, at work as soon as they are changed.
    Rules: js/look-rules.js. Loaded before app.js, which asks it for a card's class and a stage's icon. */
 window.Look = (function () {
   const LR = window.LookRules, KEY = 'sm-look', line = d => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -51,7 +51,9 @@ window.Look = (function () {
     const own = mode !== 'clean' && look.bg.c1 === LR.DEFAULT.bg.c1 && look.bg.c2 === LR.DEFAULT.bg.c2, glow = t => mode === 'clean' ? 'none' : `radial-gradient(60% 50% at 0% 0%,rgba(${w[t][2].c.map(Math.round)},.2),transparent),radial-gradient(50% 50% at 100% 0%,rgba(${w[t][0].c.map(Math.round)},.22),transparent)`;
     return (own ? '' : `:root .scene{background:${glow('light')}}:root[data-theme=dark] .scene{background:${glow('dark')}}`) + `:root ${at}{--scene:${LR.rest(w, 'light', LR.CALM.light[k])}}:root[data-theme=dark] ${at}{--scene:${LR.rest(w, 'dark', LR.CALM.dark[k])}}`;
   }
-  function draw() { css.textContent = ground() + ['type', 'stage'].flatMap(g => Object.entries(look[g]).map(([k, v]) => { const p = LR.paint(v); return `.c-${g}-${k}{--c:${three(p.c)};--cd:${three(p.cd)}}`; })).join('\n'); }
+  /* The buddies are company: a mistake of theirs changes nothing here. */
+  const buddy = f => { try { return (window.Buddy && Buddy[f]()) || ''; } catch (e) { return ''; } };
+  function draw() { buddy('look'); css.textContent = ground() + ['type', 'stage'].flatMap(g => Object.entries(look[g]).map(([k, v]) => { const p = LR.paint(v); return `.c-${g}-${k}{--c:${three(p.c)};--cd:${three(p.cd)}}`; })).join('\n'); }
   /* A card's colour, as classes. */
   const cls = (g, k) => { const p = LR.paint(look[g][k]); return `c-${g}-${k}${p.glass ? ' glass' : ''}${p.deep ? ' deep' : ''}`; };
   const of = (type, stage) => look.by === 'stage' ? cls('stage', stage) : cls('type', type);
@@ -92,7 +94,7 @@ window.Look = (function () {
   function panel() {
     const g = look.by, seg = `<div class="seg" role="group" aria-label="Colour by"><i class="thumb" data-live></i>${[['type', 'Type'], ['stage', 'Stage']].map(([v, l]) => `<button type="button" data-by="${v}" class="${g === v ? 'on' : ''}" aria-pressed="${g === v}">${l}</button>`).join('')}</div>`;
     const colours = Object.keys(look[g]).map(k => { const id = g + '.' + k, v = look[g][k]; return `<button type="button" class="gr act lk-c" data-key="r:${id}" data-row="${id}" aria-expanded="${open === id}"><span class="gl">${(g === 'stage' ? STAGE : NAMES)[k]}</span><span class="gv"><small>${v === LR.GLASS ? 'Clear glass' : v}</small>${dot(v)}</span></button>` + (open === id ? picker(g, k) : ''); }).join('');
-    Motion.morph($('#setMine'), `<h4 class="gh">Cards</h4>${sample()}<div class="grp">${row('Colour by', seg)}${colours}</div>
+    Motion.morph($('#setMine'), `${buddy('panel')}<h4 class="gh">Cards</h4>${sample()}<div class="grp">${row('Colour by', seg)}${colours}</div>
       ${backdrop()}<h4 class="gh">Stage icons</h4><div class="grp"><div class="ict" role="group" aria-label="Stages">${LR.ICONS_FOR.map(k => `<button type="button" data-key="t:${k}" data-irow="${k}" class="${open === 'icon.' + k ? 'on' : ''}" aria-expanded="${open === 'icon.' + k}"><span>${icon(k)}</span><small>${SHORT[k]}</small></button>`).join('')}</div>${open.startsWith('icon.') ? icons(open.slice(5)) : ''}</div>
       <h4 class="gh">Calendar</h4><div class="grp">${row('Weeks to show', `<select id="lkWeeks">${WEEKS.map(([n, l]) => `<option value="${n}"${n === look.weeks ? ' selected' : ''}>${l}</option>`).join('')}</select>`, 'lkWeeks')}${row('Cover later weeks', `<span class="sw"><input type="checkbox" id="lkCover" ${look.cover ? 'checked' : ''}><i></i></span>`, 'lkCover')}</div>
       <p class="gf">Covered: silver dust lies over every week after this one. Click a week to see it, right-click it to cover it again.</p>
@@ -133,5 +135,5 @@ window.Look = (function () {
   /* where: '' is my own view, 'all' the settings everyone shares, or a row to open straight away, like 'type.reels'. */
   function show(where) { open = where && where !== 'all' ? where : ''; panel(); tab(where === 'all' ? 'all' : 'mine'); }
 
-  return { ICONS, WEEKS, start, show, tab, draw, cls, of, icon, stageColor, legend, weeksText, get: () => look, set: p => set({ ...look, ...p }, true), use, pull, cloud: cloudOf };
+  return { ICONS, WEEKS, start, show, panel, tab, draw, cls, of, icon, stageColor, legend, weeksText, get: () => look, set: p => set({ ...look, ...p }, true), use, pull, cloud: cloudOf };
 })();

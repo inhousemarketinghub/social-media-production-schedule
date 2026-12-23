@@ -3,13 +3,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
-const html = read('index.html'), app = read('js/app.js'), editor = read('js/editor.js'), feedback = read('js/feedback.js'), top = read('js/top.js'), notion = read('js/notion.js'), look = read('js/look.js'), calendar = read('js/calendar.js'), reminders = read('js/reminders.js'), template = read('js/template.js');
+const html = read('index.html'), app = read('js/app.js'), editor = read('js/editor.js'), feedback = read('js/feedback.js'), top = read('js/top.js'), notion = read('js/notion.js'), look = read('js/look.js'), calendar = read('js/calendar.js'), reminders = read('js/reminders.js'), template = read('js/template.js'), buddy = read('js/buddy.js');
 const local = [...html.matchAll(/(?:src|href)="((?:js|css)\/[^"?]+)(?:\?v=(\w+))?"/g)];
 
 test('scripts load in the order they need each other, and the app starts last', () => {
   const order = local.map(m => m[1]).filter(f => f.endsWith('.js'));
-  assert.deepEqual(order, ['js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/sea.js', 'js/look-rules.js', 'js/look.js', 'js/dust.js', 'js/app.js', 'js/top.js', 'js/editor.js', 'js/notion.js', 'js/calendar-rules.js', 'js/calendar.js', 'js/template-rules.js', 'js/template.js', 'js/reminders.js']);
-  assert.ok(html.indexOf('<script>boot()</script>') > html.indexOf('js/reminders.js'));
+  assert.deepEqual(order, ['js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/sea.js', 'js/buddy-rules.js', 'js/look-rules.js', 'js/look.js', 'js/dust.js', 'js/app.js', 'js/top.js', 'js/editor.js', 'js/notion.js', 'js/calendar-rules.js', 'js/calendar.js', 'js/template-rules.js', 'js/template.js', 'js/reminders.js', 'js/buddy-lines.js', 'js/buddy-bodies.js', 'js/buddy.js']);
+  assert.ok(html.indexOf('<script>boot()</script>') > html.indexOf('js/buddy.js'));
 });
 
 test('every local file exists and carries the same version, so nobody runs a mix of old and new', () => {
@@ -31,7 +31,7 @@ test('settings always go through withDefaults', () => {
 test('every fixed element the scripts look up is on the page', () => {
   const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
   /* Drawn by the scripts themselves. */
-  const drawn = new Set([...(app + editor + notion + look + calendar + template + reminders).matchAll(/\bid="([A-Za-z]\w*)"/g)].map(m => m[1]));
+  const drawn = new Set([...(app + editor + notion + look + calendar + template + reminders + buddy).matchAll(/\bid="([A-Za-z]\w*)"/g)].map(m => m[1]));
   const used = [...(app + editor + feedback + top + notion + look + calendar + template + reminders).matchAll(/(?:\$\('#|\$id\(')([A-Za-z]\w*)/g)].map(m => m[1]);
   assert.deepEqual([...new Set(used)].filter(id => !ids.has(id) && !drawn.has(id)), []);
 });
@@ -147,3 +147,20 @@ test('the chosen background reaches the Board, Calendar, To-do, Workload and the
   assert.match(css, /:root:is\(\[data-bg=still\],\[data-bg=clean\]\) \.sea\{display:none\}/); ['data-bgm', 'data-bgs'].forEach(a => assert.ok(look.includes(a), a));
 });
 test('a message with a button is as wide as its words: on a phone they were cut off', () => { assert.match(css, /\.toast\.act\{[^}]*width:max-content/); });
+
+/* ---------- the buddies ---------- */
+test('the buddies hear of every change of the schedule once it is saved, and of undo; what others change is not theirs to cheer', () => {
+  const commit = app.match(/async function commit\([\s\S]*?\n\}/)[0], step = app.match(/async function step\([\s\S]*?\n\}/)[0];
+  assert.match(commit, /const old = allTasks\(\), saving = write\(writes, dels, held\), now = allTasks\(\), ok = await saving;/); assert.match(commit, /if \(ok\) buddy\('saw', old, now\); else dropStep\(undoStack, e\);/); assert.match(step, /word === 'Undone'\) buddy\('on', 'undo'\)/);
+  assert.equal((app.match(/buddy\('saw'/g) || []).length, 1);
+});
+test('an error of the buddies never reaches the schedule or Settings', () => {
+  assert.match(app, /const buddy = \(f, \.\.\.a\) => \{ try \{ if \(window\.Buddy\) Buddy\[f\]\(\.\.\.a\); \} catch/); assert.doesNotMatch(app.replace(/const buddy = [^\n]+/, ''), /\bBuddy\b/); assert.doesNotMatch(editor + notion + calendar + template + reminders + top, /\bBuddy\./);
+});
+test('they come after signing in, when it is known who was chosen', () => { assert.match(app, /const view = Look\.use\(Look\.cloud\(sb, email\), session\.user\.id\);/); assert.match(app, /view\.then\(\(\) => buddy\('start', session\.user\.id\)\)/); assert.doesNotMatch(app.match(/function boot\(\)[^\n]+/)[0], /buddy/); });
+test('only the chosen figurines and only one fixed version of the library are fetched', () => { const bodies = read('js/buddy-bodies.js'); assert.match(bodies, /cdn\.jsdelivr\.net\/npm\/three@\d+\.\d+\.\d+\//); assert.doesNotMatch(html, /three@|buddies\//); assert.match(buddy, /B\.load\(team\(\)\)/); });
+test('what somebody types as a name is only ever text', () => {
+  const lines = buddy.split('\n').filter(l => /innerHTML|return `/.test(l)); assert.ok(lines.length >= 3);
+  /* Shown: through esc. Otherwise it only decides something. */
+  const uses = lines.flatMap(l => [...l.matchAll(/(.{0,12})(?:set\.names\[k\]|called\()(.{0,6})/g)]); assert.ok(uses.length >= 3); uses.forEach(m => assert.ok(/esc\($/.test(m[1]) || /^ \? ''/.test(m[2]), m[0]));
+});

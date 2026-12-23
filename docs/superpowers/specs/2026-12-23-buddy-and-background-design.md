@@ -17,7 +17,7 @@ The social media specialist works alone with the schedule all day. The buddies k
 - Talks: after everything, or only at big moments. Adding always counts as big. No line comes twice before all the others of its kind.
 - Jokes: after five minutes without a touch one of them wakes the person, once. Every 10 to 20 minutes one says something out of nowhere, only with Talks = after everything.
 - Care: water, a walk, looking far away, closed eyes for five minutes, stretching, wrists; about every hour or half hour, the one that waited longest. Lunch at 1:00 pm, going home at 6:00 pm, once a day. Breathing only in a week that is too full. "Later" brings it back after ten minutes. One at a time, never while a window or menu is open, while typing or dragging, or on a page nobody looks at. A break of ten minutes or more starts the count again.
-- Send home is for a while: B, the small paw at the edge, or the menu call them back. Off in Settings means no paw either.
+- Send home is for a while: B, the small paw at the edge, or the menu call them back. Off in Settings means no paw either, and B does nothing.
 - They never stand in the way of the schedule: if the 3D files or the library do not load, the page works as before.
 
 ## Decisions left to the builder

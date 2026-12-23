@@ -7,7 +7,7 @@ function page(answers) {
   const seen = [], timers = new Map(), on = {}; let n = 0, id = 0;
   const q = { select: () => q, eq: () => q, maybeSingle: async () => { const a = answers[Math.min(n++, answers.length - 1)]; if (a === 'throws') throw new Error('Failed to fetch'); return a; } }, ch = { on: () => ch, subscribe: () => ch };
   const ctx = { session: { user: { email: 'A@x.test', id: 'u1' } }, sb: { from: () => q, auth: { signOut: async o => { seen.push('out:' + ((o || {}).scope || 'everywhere')); } }, channel: () => ch }, showGate: v => seen.push('gate:' + v), gateMsg: t => seen.push(t), setSync() {}, reload: async () => true, render: () => seen.push('drawn'), toast() {}, canWrite: false, mode: '',
-    Look: { use() {}, cloud() {} }, Notion: { use() {}, cloud() {} }, Reminders: { start() {}, cloud() {} }, setTimeout: f => { timers.set(++id, f); return id; }, clearTimeout: i => timers.delete(i), addEventListener: (k, f) => { on[k] = f; }, removeEventListener: k => { delete on[k]; }, META: [], console };
+    Look: { use: async () => {}, cloud() {} }, buddy() {}, Notion: { use() {}, cloud() {} }, Reminders: { start() {}, cloud() {} }, setTimeout: f => { timers.set(++id, f); return id; }, clearTimeout: i => timers.delete(i), addEventListener: (k, f) => { on[k] = f; }, removeEventListener: k => { delete on[k]; }, META: [], console };
   ctx.window = ctx; vm.runInNewContext(code, ctx); const turn = () => new Promise(r => setImmediate(r));
   return { seen, run: async () => { await ctx.loadAll(); await turn(); }, later: async () => { const l = [...timers.values()]; timers.clear(); l.forEach(f => f()); await turn(); await turn(); }, back: async () => { on.online(); await turn(); await turn(); } };
 }

@@ -81,6 +81,9 @@ function toast(msg, ms = 2400, act) {
   clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms);
 }
 
+/* The buddies hear what was done. They are company: a mistake of theirs never reaches the schedule. */
+const buddy = (f, ...a) => { try { if (window.Buddy) Buddy[f](...a); } catch (e) { /* the schedule works without them */ } };
+
 /* A segmented control. items: [{v, l, logo}]. set: the ui key it changes. */
 function segHtml(items, cur, set) {
   return '<i class="thumb" data-live></i>' + items.map(i => `<button type="button" data-set="${set}" data-v="${esc(i.v)}" class="${String(cur) === String(i.v) ? 'on' : ''}" aria-pressed="${String(cur) === String(i.v)}">${i.logo || ''}${esc(i.l)}</button>`).join('');
@@ -154,7 +157,7 @@ async function step(from, to, word) {
   if (!ops.length) { updateUndoBtn(); toast('Someone else changed this since, so it was left as it is.', 3500); return; }
   if (writes.length || dels.length) jobs.push(() => write(writes, dels));
   const back = { label: e.label, ops }; to.push(back); undoBusy = true; toast(`${word}: ${e.label}`);
-  try { if (!(await Promise.all(jobs.map(j => j()))).every(Boolean)) { dropStep(to, back); from.push(e); } } finally { undoBusy = false; updateUndoBtn(); }
+  try { if (!(await Promise.all(jobs.map(j => j()))).every(Boolean)) { dropStep(to, back); from.push(e); } else if (word === 'Undone') buddy('on', 'undo'); } finally { undoBusy = false; updateUndoBtn(); }
 }
 const undo = () => step(undoStack, redoStack, 'Undone'), redo = () => step(redoStack, undoStack, 'Redone');
 
@@ -162,7 +165,8 @@ const undo = () => step(undoStack, redoStack, 'Undone'), redo = () => step(redoS
 async function commit(label, writes, dels = [], held) {
   if (!canWrite || (!writes.length && !dels.length)) return false;
   const was = id => clone(state.tasks[id]) || null, e = pushUndo(label, [...writes.map(w => ({ kind: 'task', id: w.id, was: was(w.id), now: clone(w) })), ...dels.map(id => ({ kind: 'task', id, was: was(id), now: null }))]);
-  const ok = await write(writes, dels, held); if (!ok) dropStep(undoStack, e);
+  const old = allTasks(), saving = write(writes, dels, held), now = allTasks(), ok = await saving;
+  if (ok) buddy('saw', old, now); else dropStep(undoStack, e);
   return ok;
 }
 /* The template and the settings are one value each. */
@@ -296,9 +300,9 @@ async function loadAll(again) {
   if (again) { gateMsg(''); showGate(false); }
   canWrite = me.role !== 'viewer'; mode = 'live'; setSync();
   if (window.Feedback) { try { Feedback.start({ role: me.role, email, uid: session.user.id }); } catch (e) { /* the schedule works without it */ } }
-  Look.use(Look.cloud(sb, email), session.user.id);
+  const view = Look.use(Look.cloud(sb, email), session.user.id);
   if (!await reload()) { toast('Could not load data. Reload the page.', 5000); return; }
-  render(); Notion.use(Notion.cloud(sb)); Reminders.start(Reminders.cloud(sb));
+  render(); Notion.use(Notion.cloud(sb)); Reminders.start(Reminders.cloud(sb)); view.then(() => buddy('start', session.user.id));
   sb.channel('sm-live')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'sm_tasks' }, p => {
       const gone = p.eventType === 'DELETE', id = (gone ? p.old : p.new).id, m = mine.get(id);

@@ -955,3 +955,45 @@ select.fbst{padding-right:22px;background-position:right 8px center}
   .mx-wrap:has(.tl){overflow:visible}
   #tplOv .off{display:none}
 }
+
+/* ================= Working Buddy ================= */
+/* Working Buddy: the little ones at the bottom right, and what they say. */
+#bd{position:fixed;inset:auto 0 0 0;height:0;z-index:44;pointer-events:none}
+#bd canvas{position:absolute;left:0;bottom:0;display:block;pointer-events:none}
+.bd-hit{position:absolute;left:0;bottom:0;padding:0;border:0;background:none;border-radius:46%;pointer-events:auto;cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent}
+.bd-hit:active{cursor:grabbing}.bd-hit:focus-visible{outline:2.5px solid var(--link);outline-offset:2px}
+body.drag .bd-hit{pointer-events:none}
+.bd-say{position:absolute;left:0;bottom:0;max-width:min(250px,calc(100vw - 28px));padding:7px 13px 8px;border-radius:17px;background:var(--thumb);box-shadow:var(--float);color:var(--text);font-size:14px;line-height:1.45;font-weight:600;text-wrap:balance;opacity:0;visibility:hidden;transform-origin:var(--tx,50%) calc(100% + 8px);transition:opacity .16s ease-out,visibility 0s .16s}
+.bd-say::after{content:"";position:absolute;left:calc(var(--tx,50%) - 8px);bottom:-6px;width:16px;height:16px;border-radius:3px 0 6px;background:var(--thumb);transform:rotate(45deg);clip-path:polygon(100% 0,100% 100%,0 100%)}
+.bd-say.show{opacity:1;visibility:visible;transition:opacity .12s ease-out,visibility 0s}
+.bd-say{box-sizing:border-box}.bd-say small{display:table;margin-bottom:1px;font-size:11.5px;font-weight:600;color:var(--muted)}
+.bd-say i{font-style:normal;opacity:0}
+.bd-say.angry{animation:bd-shake .42s linear 2}
+@keyframes bd-shake{0%,100%{translate:0}20%{translate:-3px 1px}40%{translate:3px -1px}60%{translate:-2px}80%{translate:2px}}
+@media (prefers-reduced-motion:reduce){.bd-say.angry{animation:none}}
+/* The page can always be scrolled so far that nobody stands on the last cards. */
+body.has-bd{padding-bottom:128px}
+/* ---------- choosing ---------- */
+.bd-who{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px 12px 12px}
+.bd-c{position:relative;display:grid;justify-items:center;align-content:start;gap:1px;min-width:0;padding:6px 4px 10px;border:0;border-radius:18px;background:rgb(120 140 136/.09);color:inherit;font:inherit;text-align:center;cursor:pointer;transition:background .2s,box-shadow .2s,transform .35s cubic-bezier(.32,1.4,.4,1)}
+.bd-c:hover{background:rgb(120 140 136/.16)}.bd-c:active{transform:scale(.96)}
+.bd-c img,.bd-c .ph0{width:100%;max-width:132px;aspect-ratio:1;display:block;object-fit:contain;transition:transform .5s cubic-bezier(.32,1.6,.4,1)}.bd-c:hover img{transform:translateY(-4px) scale(1.05)}
+.bd-c b{font-size:13.5px;font-weight:650;letter-spacing:-.01em}.bd-c b{white-space:nowrap}.bd-c em{margin:-1px 0 2px;font-style:normal;font-size:12px;font-weight:600;color:var(--muted)}.bd-c>i{position:absolute;top:7px;left:10px;font-style:normal;font-size:13px;color:var(--muted)}.bd-c small{font-size:11.5px;line-height:1.3;color:var(--muted)}
+.bd-c.on{background:rgb(255 255 255/.8);box-shadow:0 0 0 2px #0F766E,0 10px 22px -14px rgb(4 50 47/.7)}[data-theme=dark] .bd-c.on{background:rgb(255 255 255/.12);box-shadow:0 0 0 2px #7ED9C6}
+.bd-c.on::after{content:"";position:absolute;top:8px;right:8px;width:18px;height:18px;border-radius:50%;background:#0F766E url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.4 8.4l2.4 2.4 4.8-5.4'/%3E%3C/svg%3E") center/14px no-repeat}
+@media (max-width:560px){.bd-who{grid-template-columns:repeat(3,1fr)}}
+
+/* ---------- twelve to choose from, a name, and what they remind of ---------- */
+.bd-who{grid-template-columns:repeat(4,1fr)}@media (max-width:560px){.bd-who{grid-template-columns:repeat(3,1fr)}}
+.bd-f{width:34px;height:34px;object-fit:contain;margin:-6px 8px -6px -4px;vertical-align:middle}
+.gr .bd-n{width:min(190px,100%);padding:6px 10px;border:0;border-radius:10px;background:transparent;color:inherit;font:inherit;text-align:right}.gr .bd-n:hover{background:rgb(120 140 136/.09)}.gr .bd-n:focus{background:rgb(120 140 136/.12);outline:2.5px solid var(--link);outline-offset:0}.bd-n::placeholder{color:var(--muted);opacity:1}
+.bd-k{display:flex;flex-wrap:wrap;gap:6px;padding:4px 14px 14px 16px}.bd-k button{min-height:32px;padding:5px 12px;border:0;border-radius:999px;background:rgb(120 140 136/.1);color:var(--muted);font:inherit;font-size:13px;font-weight:550;cursor:pointer;transition:background .2s,color .2s,transform .35s cubic-bezier(.32,1.4,.4,1)}.bd-k button:active{transform:scale(.95)}.bd-k button.on{background:#0F766E;color:#fff}
+/* ---------- asking, counting, and a quiet page for closed eyes ---------- */
+.bd-ask{display:flex;justify-content:center;gap:6px;margin:7px 0 2px}.bd-ask button{min-width:58px;min-height:30px;padding:4px 13px;border:0;border-radius:999px;background:rgb(120 140 136/.16);color:inherit;font:inherit;font-size:13px;font-weight:650;cursor:pointer;pointer-events:auto}.bd-ask button:first-child:not(:only-child){background:#0F766E;color:#fff}.bd-ask button:active{transform:scale(.95)}.bd-ask button:focus-visible{outline:2.5px solid var(--link);outline-offset:2px}
+.bd-say.count{text-align:center;padding:9px 18px 10px}.bd-say.count b{display:block;min-width:74px;font-size:26px;line-height:1.15;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.bd-dim{position:fixed;inset:0;background:rgb(6 26 26/.62);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);opacity:0;pointer-events:none;transition:opacity 1.2s ease}#bd.dim .bd-dim{opacity:1;pointer-events:auto;cursor:pointer}
+@media (pointer:coarse){.bd-ask button,.bd-k button{min-height:40px}}
+/* ---------- sent home: a small tab at the edge calls them back ---------- */
+.bd-tab{position:fixed;right:0;bottom:26px;z-index:43;display:grid;place-items:center;width:34px;height:48px;padding:0 0 0 2px;border:0;border-radius:18px 0 0 18px;background:linear-gradient(168deg,var(--pop1),var(--pop2));-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);box-shadow:var(--float);color:var(--muted);cursor:pointer;visibility:hidden;transform:translateX(110%);transition:transform .45s cubic-bezier(.32,1.4,.4,1),visibility 0s .45s,color .2s}
+.bd-tab.show{visibility:visible;transform:none;transition:transform .5s cubic-bezier(.32,1.4,.4,1) .55s,visibility 0s .55s,color .2s}.bd-tab:hover{color:var(--text)}.bd-tab svg{width:20px;height:20px;fill:currentColor}.bd-tab:focus-visible{outline:2.5px solid var(--link);outline-offset:2px}
+@media (max-width:699px){.bd-tab{bottom:calc(150px + env(safe-area-inset-bottom,0px));width:38px;height:54px}}

@@ -1,0 +1,280 @@
+/* Working Buddy: up to three little ones at the bottom right. They walk about, watch what happens to the schedule and react to it
+   with a face, a movement and a line of text, make jokes, and look after the person. Bodies: buddy-bodies.js, words: buddy-lines.js,
+   what they react to and when they remind: buddy-rules.js. Who was chosen is part of My view (look.js). Loaded last. */
+window.Buddy = (function () {
+  const B = window.BuddyBodies, L = window.BuddyLines, BR = window.BuddyRules, TAU = Math.PI * 2, MAX = BR.MAX;
+  const lim = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), any = l => l[Math.floor(Math.random() * l.length)], between = (a, b) => a + Math.random() * (b - a), ease = u => u < .5 ? 2 * u * u : 1 - (2 - 2 * u) ** 2 / 2;
+  /* set: what this person chose. away: who was sent home for a while. mem: what they remember to know when it is time for a break.
+     The last two stay on this device, and are nobody else's: me says whose they are. */
+  let set = BR.clean(null), away = [], mem = BR.arrive(null, Date.now()), me = null, kept = 0; const DAY = 'sm-buddy', same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const store = () => { kept = Date.now(); try { localStorage.setItem(DAY, JSON.stringify({ me, away, mem })); } catch (e) { /* private mode */ } };
+  function recall() { let o = null; try { o = JSON.parse(localStorage.getItem(DAY) || 'null'); } catch (e) { /* a broken copy is no copy */ } if (!o || o.me !== me) o = {}; away = Array.isArray(o.away) ? o.away.filter(k => BR.KINDS.includes(k)) : []; mem = BR.arrive(o.mem, Date.now()); }
+  /* Everyone has a name of its own, until somebody gives it another one. */
+  const given = k => `${L[k].name} ${L[k].en}`, called = k => set.names[k] || given(k);
+
+  /* ---------- faces ---------- */
+  const FACE = {
+    calm: {}, happy: { arc: 1, mc: 1, mo: .55, mw: .9, blush: 1, browY: .04 }, excited: { lid: -.2, low: .1, mc: .9, mo: 1, mw: .92, blush: .9, browY: .09, brow: -.15, focus: .6 }, proud: { lid: .3, low: .3, mc: .9, mo: .36, mw: .7, blush: .4, lean: -.12, focus: 1 },
+    sad: { lid: .4, brow: -.8, mc: -1, mw: .55, armL: .06, armR: .06, sq: -.05, focus: 1 }, angry: { lid: .24, brow: .5, mc: -.6, grit: 1, mw: .88, blush: .9, armL: 1, armR: 1, focus: 1 }, surprised: { lid: -.2, mc: 0, mo: .95, mw: .42, browY: .13, brow: -.25, armL: .95, armR: .95, focus: 1, off: 1 },
+    cute: { arc: 1, mc: .8, mo: .34, mw: .62, blush: 1, tip: .12 }, wink: { wink: 1, mc: .9, mo: .35, mw: .8, blush: .7, tip: -.12, focus: 1 }, sleepy: { lid: 1, low: .5, mc: .1, mo: .18, mw: .35, tip: .1, lean: .1, armL: .1, armR: .1 },
+    /* The proper ones keep their face, more or less. */
+    stern: { lid: .3, brow: .12, mc: .35, mw: .7, blush: .3, focus: 1 }, blank: { lid: .3, mc: 0, mo: .3, mw: .28, brow: -.3, browY: .05 },
+  };
+  /* ---------- movements ----------
+     d: seconds. at(b): once at the start. run(b, s, u, g): s seconds in, u from 0 to 1, g is the pose to change. */
+  const jump = (b, v) => { if (b.y <= .001) { b.vy = v; b.vsq += v * .5; } }, MOVE = {
+    hop: { d: .62, at: b => jump(b, 5.4) }, nod: { d: .8, run: (b, s, u, g) => { g.lean += Math.max(0, Math.sin(s * 14)) * .22; } },
+    cheer: { d: 1.9, run: (b, s, u, g) => { g.armL = 2.7 + Math.sin(s * 17) * .3; g.armR = 2.7 - Math.sin(s * 17) * .3; if (u < .8) jump(b, 5); } },
+    spin: { d: .8, at: b => jump(b, 6.6), run: (b, s, u, g) => { b.spin = ease(u) * TAU; g.armL = g.armR = 1.5; } }, flip: { d: .84, at: b => jump(b, 8.4), run: (b, s, u, g) => { b.flip = -ease(lim(u * 1.06)) * TAU; g.armL = g.armR = .9; g.legL = g.legR = .7; } },
+    dance: { d: 2.7, run: (b, s, u, g) => { const k = Math.sin(s * 9); g.tip += k * .2; g.yaw = k * .35; g.armL = 1.5 + k; g.armR = 1.5 - k; g.legL = Math.max(0, k) * .6; g.legR = Math.max(0, -k) * .6; b.lift = Math.abs(k) * .14; } },
+    stomp: { d: 2, run: (b, s, u, g) => { const k = Math.sin(s * 15); g.legL = Math.max(0, k) * 1.1; g.legR = Math.max(0, -k) * 1.1; g.tip += k * .1; g.armL = 1.1 + k * .3; g.armR = 1.1 - k * .3; if (Math.sign(k) !== b.beat) { b.beat = Math.sign(k); b.vsq -= 1.5; puff(b); } } },
+    slump: { d: 3, run: (b, s, u, g) => { g.lean += .2 * lim(s * 3); g.sq -= .05; g.yaw = Math.sin(s * 2.2) * .2; if (s > b.drip) { b.drip = s + .55; tear(b); } } },
+    shake: { d: .8, run: (b, s, u, g) => { g.yaw = Math.sin(s * 22) * .45 * (1 - u); } }, wave: { d: 1.9, run: (b, s, u, g) => { g.armR = 2.5 + Math.sin(s * 13) * .4; g.tip -= .09; } }, stretch: { d: 1.8, run: (b, s, u, g) => { const k = Math.sin(u * Math.PI); g.armL = g.armR = .3 + 2.6 * k; g.sq += .09 * k; g.lean -= .1 * k; } },
+    photo: { d: 1.3, run: (b, s, u, g) => { g.armL = g.armR = 1.1; g.swL = g.swR = 1.1; if (u > .45 && !b.shot) { b.shot = true; b.flash = 1; b.vsq -= 1.2; } } }, sniff: { d: 1.5, run: (b, s, u, g) => { g.sniff = 1; g.lean += .18; g.yaw = Math.sin(s * 3) * .5; } }, giggle: { d: 1.1, run: (b, s, u, g) => { g.tip += Math.sin(s * 26) * .1; g.sq += Math.sin(s * 26) * .03; g.armL = g.armR = .7; } },
+    peek: { d: 2.4, run: (b, s, u, g) => { g.yaw = u < .2 || u > .85 ? 0 : 2.7 + (u > .5 && u < .72 ? -.9 : 0); } }, dash: { d: 9, at: b => { b.path = [P.w * .12, home(b)]; b.fast = true; }, run: (b, s, u, g) => { if (!b.path.length && b.tx === null) b.move = null; } },
+    /* the slow ones need a moment */
+    huh: { d: 1.35, run: (b, s, u, g) => { Object.assign(g, FACE.blank, { arc: 0, blush: 0, tip: .2 * Math.sin(Math.min(1, s * 3) * 1.57), yaw: s > .7 ? -.45 : .3 }); g.armL = .3; g.armR = s > .3 ? 2.75 + Math.sin(s * 16) * .12 : .3; } },
+    /* the fierce ones fight the air */
+    punch: { d: 1.5, run: (b, s, u, g) => { const k = Math.sin(s * 16); g.swL = 1.5 * Math.max(0, k); g.swR = 1.5 * Math.max(0, -k); g.armL = g.armR = .5; g.yaw = k * .4; g.lean += .12; b.lift = Math.abs(Math.sin(s * 8)) * .1; } },
+    rage: { d: 2.5, run: (b, s, u, g) => { g.armL = g.armR = 1.3 + Math.sin(s * 30) * .25; g.yaw = Math.sin(s * 34) * .1; g.sq += .05 * Math.sin(s * 28); if (u < .85) jump(b, 3.6); if (s > b.drip) { b.drip = s + .34; b.vsq -= 1; puff(b); } } },
+    /* an act */
+    bow: { d: 1.5, run: (b, s, u, g) => { const k = Math.sin(u * Math.PI); g.lean += .62 * k; g.swL = -.5 * k; g.armR = .3 + 1.5 * k; g.armL = .3 + 1.5 * k; } }, wiggle: { d: 1.7, run: (b, s, u, g) => { g.yaw = Math.PI; g.tip += Math.sin(s * 15) * .24; g.armL = g.armR = 1.9; } }, fright: { d: 1.4, at: b => jump(b, 6), run: (b, s, u, g) => { g.off = 1; g.armL = 2.6 + Math.sin(s * 34) * .2; g.armR = 2.6 - Math.sin(s * 34) * .2; } },
+    /* the sugar has to go somewhere */
+    zoom: { d: 2.2, at: b => { const h = home(b); b.path = [h - 120, h + 34, h - 90, h]; b.fast = true; }, run: (b, s, u, g) => { if (!b.path.length && b.tx === null && s > .4) b.move = null; } }, buzz: { d: 1.5, run: (b, s, u, g) => { g.yaw = Math.sin(s * 40) * .16; g.tip += Math.sin(s * 33) * .09; g.armL = 2.4 + Math.sin(s * 29) * .5; g.armR = 2.4 - Math.sin(s * 29) * .5; if (u < .8) jump(b, 2.9); } }, twirl: { d: 1.1, at: b => jump(b, 5.6), run: (b, s, u, g) => { b.spin = ease(u) * TAU * 2; g.armL = g.armR = 1.6; } },
+    /* the dragon: one nod, glasses straight, and then nobody looks */
+    approve: { d: 1.9, run: (b, s, u, g) => { g.lean += Math.max(0, Math.sin(s * 5)) * .26 * (u < .7 ? 1 : 0); g.armL = .08; g.armR = u > .62 ? 2.3 : .08; g.swR = u > .62 ? .9 : 0; g.fix = u > .72 ? 1 : 0; } }, secret: { d: 3.4, run: (b, s, u, g) => { const k = Math.sin(s * 10); Object.assign(g, FACE.happy); g.tip += k * .3; g.yaw = Math.sin(s * 5) * .7; g.armL = 1.6 + k * 1.1; g.armR = 1.6 - k * 1.1; g.legL = Math.max(0, k) * .9; g.legR = Math.max(0, -k) * .9; b.lift = Math.abs(k) * .22; g.sq += Math.abs(k) * .08; } }, ahem: { d: 1.2, run: (b, s, u, g) => { Object.assign(g, FACE.calm); g.arc = 0; g.lx = u < .5 ? -1 : 1; g.armL = .08; g.armR = 2.2; g.swR = 1; g.fix = 1; } },
+    /* the nine others, each with a habit */
+    nibble: { d: 1.4, run: (b, s, u, g) => { const k = Math.sin(s * 34); g.armL = g.armR = 1.95; g.lean += .06 + k * .035; g.mo = .3 + k * .22; g.mw = .4; g.arc = 0; } },
+    sway: { d: 3, run: (b, s, u, g) => { const k = Math.sin(s * 2.1 * 1.5); g.tip += k * .2; g.sq += Math.abs(k) * .03; g.mo = .18 + .14 * Math.sin(s * 7); g.armL = .5 + k * .3; g.armR = .5 - k * .3; } },
+    slither: { d: 2.3, run: (b, s, u, g) => { const k = s * 6.4; g.tip += Math.sin(k) * .26; g.yaw = Math.cos(k) * .6; g.sq += Math.sin(k * 2) * .05; g.armL = .7 + Math.sin(k) * .6; g.armR = .7 - Math.sin(k) * .6; } },
+    gallop: { d: 1.8, run: (b, s, u, g) => { const k = Math.sin(s * 24); g.legL = k * 1.2; g.legR = -k * 1.2; g.swL = -k * 1.1; g.swR = k * 1.1; g.lean += .16; g.yaw = -.7; b.lift = Math.abs(Math.cos(s * 24)) * .2; } },
+    doze: { d: 3.2, run: (b, s, u, g) => { if (u < .68) { Object.assign(g, { arc: 0, lid: 1, mo: .14, mw: .34, armL: .1, armR: .1 }); g.lean += .34 * ease(u / .68); } else { if (!b.shot) { b.shot = true; jump(b, 3.6); } Object.assign(g, { arc: 0, lid: -.2, mo: .7, mw: .4, browY: .1, armL: 1, armR: 1 }); } } },
+    swagger: { d: 2.4, run: (b, s, u, g) => { const n = Math.floor(u * 3); if (n !== b.beat) { b.beat = n; b.vsq -= 1.4; } g.yaw = [-.6, .6, 0][n] || 0; g.tip += [.16, -.16, 0][n] || 0; g.armL = [.9, 2.3, 2.4][n]; g.armR = [2.3, .9, 2.4][n]; g.lean -= .1; } },
+    crow: { d: 2, run: (b, s, u, g) => { if (u < .24) { g.lean += .4 * u / .24; g.sq -= .08; g.mo = 0; } else { const k = Math.sin(s * 42); g.arc = 0; g.lean -= .3; g.sq += .1; g.mo = 1; g.mw = .8; g.grit = 0; g.lid = .5; g.armL = g.armR = 1.5 + k * .5; g.yaw = k * .06; if (s > b.drip) { b.drip = s + .5; puff(b); } } } },
+    wag: { d: 1.7, run: (b, s, u, g) => { g.wag = 1; g.yaw = Math.sin(s * 21) * .2; g.tip += Math.sin(s * 10.5) * .07; g.armL = g.armR = 1.5 + Math.sin(s * 21) * .3; if (u < .8) jump(b, 2.7); } },
+    roll: { d: 1.15, at: b => jump(b, 5.2), run: (b, s, u, g) => { b.roll = -ease(u) * TAU; g.armL = g.armR = 1.2; g.legL = g.legR = .5; } },
+    /* looking after somebody: it always does the thing itself, first */
+    sip: { d: 4.4, run: (b, s, u, g) => { const k = lim(Math.sin(lim(u * 1.15 - .1) * Math.PI) * 2.2); g.cup = u < .94 ? 1 : 0; g.armR = 2.05; g.armL = .4; g.sip = k; g.tip += .1 * k; g.lean -= .1 * k; if (k > .6) { g.arc = 1; g.mw = .3; g.mo = .3 + .12 * Math.sin(s * 11); g.sq += .018 * Math.sin(s * 11); } } },
+    munch: { d: 4.4, run: (b, s, u, g) => { g.bowl = u < .94 ? 1 : 0; g.armR = 1.95; g.armL = 1.2 + Math.max(0, Math.sin(s * 6)) * .8; g.arc = 1; g.mw = .5; g.mo = .2 + .2 * Math.abs(Math.sin(s * 9)); g.lean += .06 * Math.sin(s * 6); } },
+    march: { d: 9, at: b => { const h = home(b); b.path = [h - (P.phone ? 60 : 130), h]; b.fast = false; }, run: (b, s, u, g) => { if (!b.path.length && b.tx === null && s > .4) b.move = null; } },
+    gaze: { d: 6, run: (b, s, u, g) => { g.arc = 0; g.yaw = -.85; g.lx = -1; g.ly = .8; g.armR = .3; g.armL = 2.05; g.lean -= .06; g.mo = .2; g.mw = .4; } },
+    wrist: { d: 3, run: (b, s, u, g) => { const k = Math.sin(s * 15); g.armL = 1.25 + k * .4; g.armR = 1.25 + k * .4; g.swL = 1 + Math.cos(s * 15) * .5; g.swR = 1 + Math.cos(s * 15) * .5; } },
+    breathe: { d: 24, run: (b, s, u, g) => { const k = .5 - .5 * Math.cos(s / 8 * TAU); g.arc = 0; g.lid = 1; g.sq += .1 * k - .03; g.armL = g.armR = .2 + 1.5 * k; g.lean -= .07 * k; g.mw = .3; g.mo = k > .5 ? .05 : .32; } },
+    look: { d: 1.8, run: (b, s, u, g) => { g.yaw = Math.sin(u * TAU) * .7; } },
+  };
+  /* What each event does to everyone, and what each does in its own way. [face, movements, extra] */
+  const ACT = { hi: ['happy', ['wave']], add: ['excited', ['hop', 'nod']], done: ['happy', ['cheer'], 'confetti'], all: ['excited', ['flip', 'dash', 'dance'], 'party'], late: ['proud', ['spin', 'nod'], 'confetti'], del: ['sad', ['slump']], undo: ['surprised', ['spin']], later: ['proud', ['nod', 'stretch']], sooner: ['surprised', ['hop']], edit: ['wink', ['nod']], heavy: ['angry', ['stomp']], poke: ['cute', ['giggle'], 'hearts'], land: ['happy', []], idle: ['surprised', ['hop', 'wave']], rest: ['cute', ['stretch']], wake: ['surprised', ['hop', 'shake']], well: ['cute', ['hop', 'giggle'], 'hearts'],
+    'care-water': ['happy', ['sip']], 'care-walk': ['happy', ['march', 'wave']], 'care-far': ['calm', ['gaze']], 'care-eyes': ['sleepy', ['stretch']], 'care-stretch': ['cute', ['stretch', 'stretch']], 'care-wrist': ['happy', ['wrist']], 'care-lunch': ['happy', ['munch']], 'care-breath': ['cute', ['stretch']], 'care-home': ['happy', ['wave', 'hop']] };
+  const OWN = {
+    rat: { idle: ['surprised', ['peek', 'hop']], hi: ['wink', ['nibble', 'wave']], add: ['surprised', ['peek']], done: ['excited', ['nibble', 'twirl'], 'confetti'], all: ['excited', ['twirl', 'dash', 'dance'], 'party'], del: ['sad', ['look', 'slump']], undo: ['wink', ['twirl']], edit: ['wink', ['nibble']], heavy: ['angry', ['shake', 'stomp']], late: ['wink', ['nibble', 'hop'], 'confetti'] },
+    ox: { idle: ['sleepy', ['sway']], hi: ['cute', ['sway']], add: ['happy', ['hop', 'sway']], done: ['happy', ['sway', 'cheer'], 'confetti'], all: ['happy', ['sway', 'cheer', 'sway'], 'party'], late: ['happy', ['sway'], 'confetti'], undo: ['cute', ['sway']], sooner: ['surprised', ['huh']], heavy: ['sad', ['slump']], later: ['cute', ['sway']] },
+    snake: { idle: ['stern', ['shake', 'nod']], hi: ['stern', ['bow']], add: ['proud', ['hop', 'nod', 'slither']], done: ['proud', ['slither'], 'confetti'], all: ['excited', ['slither', 'twirl', 'slither'], 'party'], late: ['proud', ['slither'], 'confetti'], undo: ['stern', ['shake']], edit: ['proud', ['nod']], heavy: ['angry', ['shake', 'slither']], poke: ['wink', ['slither'], 'hearts'], sooner: ['proud', ['slither']], land: ['stern', ['shake']] },
+    horse: { idle: ['surprised', ['fright', 'gallop']], hi: ['excited', ['gallop', 'wave']], add: ['excited', ['zoom']], done: ['excited', ['gallop', 'spin'], 'confetti'], all: ['excited', ['gallop', 'dash', 'flip', 'twirl'], 'party'], late: ['excited', ['gallop', 'cheer'], 'confetti'], undo: ['excited', ['spin', 'gallop']], later: ['excited', ['gallop']], sooner: ['excited', ['buzz', 'gallop']], edit: ['excited', ['hop']], heavy: ['angry', ['gallop', 'stomp']], poke: ['excited', ['giggle', 'gallop'], 'hearts'], pick: ['excited', []], land: ['excited', ['cheer']], wake: ['surprised', ['fright', 'gallop']] },
+    goat: { idle: ['sleepy', ['doze']], hi: ['sleepy', ['doze']], add: ['surprised', ['hop', 'doze']], done: ['cute', ['sway'], 'confetti'], all: ['happy', ['cheer', 'sway', 'doze'], 'party'], late: ['cute', ['doze'], 'confetti'], undo: ['surprised', ['hop']], later: ['sleepy', ['stretch']], sooner: ['surprised', ['fright']], heavy: ['sad', ['slump']], edit: ['cute', ['sway']] },
+    monkey: { idle: ['surprised', ['look', 'hop']], hi: ['proud', ['swagger']], add: ['proud', ['swagger']], done: ['proud', ['swagger', 'spin'], 'confetti'], all: ['excited', ['flip', 'dash', 'bow'], 'party'], late: ['proud', ['swagger'], 'confetti'], del: ['surprised', ['shake', 'look']], undo: ['proud', ['twirl']], edit: ['proud', ['swagger']], heavy: ['angry', ['shake', 'stomp']], poke: ['proud', ['swagger'], 'hearts'], land: ['proud', ['bow']] },
+    rooster: { idle: ['angry', ['crow', 'hop']], hi: ['angry', ['crow']], add: ['angry', ['stomp']], done: ['proud', ['crow', 'hop'], 'confetti'], all: ['excited', ['crow', 'dash', 'crow'], 'party'], late: ['proud', ['crow'], 'confetti'], undo: ['proud', ['nod']], sooner: ['excited', ['crow']], heavy: ['angry', ['rage', 'crow']], poke: ['cute', ['shake'], 'hearts'], land: ['angry', ['stomp']], wake: ['angry', ['crow']] },
+    dog: { idle: ['excited', ['hop', 'wag']], hi: ['excited', ['wag', 'wag']], add: ['excited', ['wag']], done: ['excited', ['wag', 'spin'], 'confetti'], all: ['excited', ['wag', 'dash', 'twirl', 'wag'], 'party'], late: ['excited', ['wag'], 'confetti'], del: ['sad', ['sniff', 'slump']], undo: ['excited', ['wag']], later: ['happy', ['wag']], sooner: ['excited', ['wag']], edit: ['happy', ['wag']], heavy: ['angry', ['shake', 'stomp']], poke: ['cute', ['wag'], 'hearts'], land: ['excited', ['wag']], wake: ['excited', ['wag']], well: ['excited', ['wag'], 'hearts'] },
+    pig: { idle: ['surprised', ['fright', 'sniff']], hi: ['happy', ['sniff', 'wave']], add: ['excited', ['sniff', 'hop']], done: ['happy', ['roll', 'cheer'], 'confetti'], all: ['excited', ['roll', 'dash', 'roll', 'dance'], 'party'], late: ['happy', ['roll'], 'confetti'], undo: ['surprised', ['sniff', 'hop']], edit: ['happy', ['twirl']], heavy: ['surprised', ['fright', 'slump']], poke: ['cute', ['giggle'], 'hearts'], land: ['cute', ['roll']] },
+    tiger: { idle: ['angry', ['stomp', 'punch']], hi: ['proud', ['punch']], add: ['angry', ['punch']], done: ['proud', ['punch', 'hop'], 'confetti'], all: ['excited', ['rage', 'dash', 'flip'], 'party'], late: ['proud', ['stomp'], 'confetti'], heavy: ['angry', ['rage', 'stomp']], sooner: ['angry', ['punch']], poke: ['cute', ['shake'], 'hearts'], land: ['angry', ['stomp']], rest: ['angry', ['stomp']], undo: ['proud', ['nod']] },
+    rabbit: { idle: ['blank', ['huh', 'hop']], add: ['surprised', ['hop', 'huh', 'hop']], done: ['happy', ['huh', 'cheer'], 'confetti'], all: ['happy', ['huh', 'cheer', 'dance'], 'party'], late: ['happy', ['nod', 'hop'], 'confetti'], undo: ['surprised', ['huh']], sooner: ['surprised', ['huh', 'hop']], edit: ['happy', ['huh']], pick: ['blank', []] },
+    dragon: { idle: ['stern', ['ahem', 'bow']], hi: ['stern', ['bow']], add: ['proud', ['hop', 'approve']], done: ['stern', ['approve'], 'confetti'], all: ['stern', ['approve', 'secret', 'ahem'], 'party'], late: ['stern', ['approve', 'bow'], 'confetti'], undo: ['stern', ['approve']], later: ['stern', ['approve']], edit: ['stern', ['nod']], poke: ['stern', ['ahem'], 'hearts'], land: ['stern', ['ahem']], rest: ['stern', ['stretch']], heavy: ['angry', ['shake', 'stomp']] },
+  };
+  /* What they do when nobody looks, and how fast they walk. */
+  const TOY = { rat: ['nibble', 'peek', 'sniff'], ox: ['sway', 'stretch', 'sniff'], tiger: ['punch', 'stomp', 'shake'], rabbit: ['huh', 'sniff', 'stretch'], dragon: ['approve', 'secret', 'ahem'], snake: ['slither', 'look', 'nod'], horse: ['gallop', 'zoom', 'buzz'], goat: ['doze', 'stretch', 'sway'], monkey: ['swagger', 'dance', 'look'], rooster: ['crow', 'stomp', 'look'], dog: ['wag', 'sniff', 'twirl'], pig: ['roll', 'sniff', 'giggle'] };
+  const JOKER = { rat: 'wink', ox: 'cute', tiger: 'proud', rabbit: 'blank', dragon: 'stern', snake: 'stern', horse: 'excited', goat: 'sleepy', monkey: 'proud', rooster: 'angry', dog: 'excited', pig: 'happy' };
+  const PACE = { rat: 88, ox: 34, tiger: 96, rabbit: 40, dragon: 54, snake: 62, horse: 124, goat: 36, monkey: 78, rooster: 84, dog: 104, pig: 58 };
+
+  /* ---------- the stage ---------- */
+  const P = { w: 0, h: 0, s: 40, floor: 12, phone: false }, LOW = 270; let el = null, canvas, say, ren, scene, cam, crew = [], bits = [], raf = 0, last = 0, clock = 0, frame = 0, mouse = { x: 0, y: 0, at: 0 }, starting = null, failed = false, shades;
+  const home = b => { const i = crew.indexOf(b), n = crew.length, wide = P.phone ? 84 : 106; return P.w - (P.phone ? 50 : 60) - (n - 1 - i) * wide; }, roam = b => { const r = P.phone ? 34 : 110 / crew.length + 30; return lim(home(b) + between(-r * 1.6, r * .5), 60, P.w - 54); };
+  function fit(high) {
+    P.w = document.documentElement.clientWidth; P.phone = innerWidth < 700; P.s = P.phone ? 34 : 40; P.floor = P.phone ? 82 : 12; P.h = high ? innerHeight : Math.min(LOW, innerHeight);
+    ren.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); ren.setSize(P.w, P.h); Object.assign(cam, { left: 0, right: P.w / P.s, bottom: -P.floor / P.s, top: (P.h - P.floor) / P.s }); cam.updateProjectionMatrix();
+  }
+  async function stage() {
+    await B.load([]); const T = B.T; canvas = document.createElement('canvas'); ren = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' }); el = document.createElement('div'); el.id = 'bd'; canvas.setAttribute('aria-hidden', 'true'); say = document.createElement('div'); say.className = 'bd-say'; say.setAttribute('role', 'status'); const veil = document.createElement('div'); veil.className = 'bd-dim'; el.append(veil, canvas, say); document.body.append(el);
+    scene = B.studio(ren); cam = new T.OrthographicCamera(0, 1, 1, 0, -30, 30); cam.rotation.x = -.13; fit();
+    const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, 'rgba(4,40,38,.42)'); g.addColorStop(.5, 'rgba(4,40,38,.2)'); g.addColorStop(1, 'rgba(4,40,38,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); shades = new T.CanvasTexture(c);
+    const heart = new T.Shape(); heart.moveTo(0, -.12); heart.bezierCurveTo(-.2, .02, -.13, .16, 0, .07); heart.bezierCurveTo(.13, .16, .2, .02, 0, -.12); GEO = { paper: new T.PlaneGeometry(.1, .16), heart: new T.ShapeGeometry(heart), drop: new T.SphereGeometry(.055, 14, 10), puff: new T.SphereGeometry(.13, 16, 12) };
+    addEventListener('resize', () => fit(P.h > LOW)); addEventListener('pointermove', e => { mouse = { x: e.clientX, y: e.clientY, at: clock }; }, { passive: true });
+  }
+  let GEO = null;
+  function join(kind, quiet) {
+    const T = B.T, r = B.build(kind), b = { kind, r, x: 0, y: 0, vx: 0, vy: 0, sq: 0, vsq: 0, yaw: 0, spin: 0, flip: 0, roll: 0, lift: 0, flash: 0, face: 'calm', until: 0, move: null, moves: [], tx: null, path: [], fast: false, next: 2, blink: 2, step: 0, wob: { x: 0, y: 0, vx: 0, vy: 0 }, cur: { ...B.REST, ...r.base }, beat: 0, drip: 0 };
+    b.shade = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: shades, transparent: true, depthWrite: false })); b.shade.renderOrder = -1; scene.add(b.shade, r.root);
+    b.hit = document.createElement('button'); b.hit.type = 'button'; b.hit.className = 'bd-hit'; b.hit.setAttribute('aria-label', `${called(kind)}, your Working Buddy`); el.append(b.hit); hands(b); crew.push(b); b.x = P.w + 70; b.path = [home(b)]; b.fast = true; if (!quiet) setTimeout(() => feel(b, 'hi', {}, true), 1100); return b;
+  }
+  function leave(b) { crew = crew.filter(x => x !== b); scene.remove(b.r.root, b.shade); b.r.free(); b.hit.remove(); if (speaker === b) hush(); }
+  /* A phone has room for one: the first that was chosen. */
+  const small = matchMedia('(max-width:699px)'), chosen = () => set.who.slice(0, small.matches ? 1 : MAX), team = () => chosen().filter(k => !away.includes(k)); small.addEventListener('change', () => sync(true));
+  /* ---------- going home for a while ----------
+     Sent home is not the same as not chosen: they come back with B, with the little tab at the edge, or from the menu. */
+  let tab = null; const keys = matchMedia('(hover:hover)');
+  function flap() {
+    if (!tab) { tab = document.createElement('button'); tab.type = 'button'; tab.className = 'bd-tab'; tab.setAttribute('aria-label', 'Call your buddies back'); tab.title = 'Call your buddies back (B)'; tab.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><ellipse cx="4.4" cy="9.4" rx="1.9" ry="2.4"/><ellipse cx="8" cy="5.4" rx="1.9" ry="2.5"/><ellipse cx="12.4" cy="5.4" rx="1.9" ry="2.5"/><ellipse cx="15.9" cy="9.4" rx="1.9" ry="2.4"/><path d="M10.2 9.4c2.4 0 4.9 2.7 4.9 5.1 0 1.6-1.2 2.4-2.6 2.2-.9-.1-1.5-.4-2.3-.4s-1.4.3-2.3.4c-1.4.2-2.6-.6-2.6-2.2 0-2.4 2.5-5.1 4.9-5.1z"/></svg>'; tab.onclick = back; document.body.append(tab); }
+    tab.classList.toggle('show', set.on && chosen().length > 0 && !team().length);
+  }
+  function back() { const t = document.querySelector('#toast.act'); if (t && t.textContent.includes('went home')) t.classList.remove('show'); away = []; store(); sync(); }
+  function send(l) {
+    if (caring && (l.length > 1 || caring.b.kind === l[0] || crew.length === 1)) rested(true); const name = l.length > 1 ? 'Your buddies' : set.names[l[0]] || L[l[0]].name; away = [...new Set([...away, ...l])]; store(); hush();
+    /* They run off the page the way they came. */
+    crew.filter(b => l.includes(b.kind)).forEach(b => { b.asleep = false; b.face = 'happy'; b.until = 1e9; b.moves = []; b.move = null; b.tx = null; b.path = [P.w + 90]; b.fast = true; b.next = clock + 9; }); setTimeout(sync, Motion.calm() ? 0 : 760, true);
+    toast(`${name} went home`, 4200, { label: keys.matches ? 'Call back (B)' : 'Call back', run: back });
+  }
+  /* Switched off in Settings, or nobody chosen: then there is nobody to call either. */
+  const toggle = () => { if (!me || !set.on || !chosen().length) return; if (chosen().some(k => away.includes(k))) back(); else send(chosen()); };
+  const inField = () => { const a = document.activeElement; return !!a && (a.isContentEditable || (['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName) && a.type !== 'checkbox')); };
+  document.addEventListener('keydown', e => {
+    if ((e.code !== 'KeyB' && e.key.toLowerCase() !== 'b') || e.repeat || e.metaKey || e.ctrlKey || e.altKey || composing(e) || topOv() || inField()) return;
+    if (menuFor) { if (!menuFor.classList.contains('bd-hit')) return; closeMenu(); } if (!me || !set.on || !chosen().length) return; e.preventDefault(); toggle();
+  });
+  /* After a change in Settings, and at the start: whoever should be here comes, the others leave. */
+  async function sync(quiet) {
+    const none = () => !me || !set.on || !team().length; flap(); if (none()) { document.body.classList.remove('has-bd'); if (caring) rested(true); crew.slice().forEach(leave); if (ren) ren.clear(); cancelAnimationFrame(raf); raf = 0; return; }
+    try { await (starting = starting || stage()); failed = false; } catch (e) { starting = null; failed = true; document.body.classList.remove('has-bd'); return; }
+    const was = crew.map(b => b.kind).join(); crew.slice().forEach(b => { if (!team().includes(b.kind)) leave(b); }); try { await B.load(team()); } catch (e) { toast('Could not fetch your buddy. Check your connection.', 3200); }
+    /* Settings may have changed while they were on their way. */
+    if (none()) return; crew.slice().forEach(b => { if (!team().includes(b.kind)) leave(b); });
+    crew.forEach(b => b.hit.setAttribute('aria-label', `${called(b.kind)}, your Working Buddy`)); team().filter(B.has).forEach((k, i) => { if (!crew.some(b => b.kind === k)) join(k, quiet || i > 0); }); crew.sort((a, b) => set.who.indexOf(a.kind) - set.who.indexOf(b.kind)); if (was !== crew.map(b => b.kind).join()) crew.forEach(b => { if (!b.held) { b.tx = null; b.path = [home(b)]; } }); document.body.classList.toggle('has-bd', crew.length > 0); if (!raf && crew.length) { last = 0; raf = requestAnimationFrame(tick); }
+  }
+  /* After signing in. id: whose buddies they are. */
+  function start(id) { me = id || 'me'; recall(); set = Look.get().buddy; store(); return sync(); }
+  /* My view changed, here or on another device. */
+  function look() { const next = Look.get().buddy; if (same(next, set)) return; set = next; if (me) return sync(); }
+
+  /* ---------- small things in the air ---------- */
+  const PAPER = ['#70D4E5', '#F692BE', '#F7D368', '#84DA8E', '#E8674A', '#BCA8E6'];
+  function bit(kind, x, y, z, o) { if (bits.length > 160) return; const T = B.T, m = new T.Mesh(GEO[kind], new T.MeshBasicMaterial({ color: o.color, side: T.DoubleSide, transparent: true, opacity: o.a ?? 1 })); m.position.set(x, y, z); scene.add(m); bits.push({ m, vx: 0, vy: 0, g: 0, spin: 0, grow: 0, life: 1, a: 1, t: 0, ...o }); }
+  const paper = (b, n, wide = 1) => { if (Motion.calm()) return; for (let i = 0; i < n; i++) bit('paper', b.x / P.s, b.y + 1.6, 1.4, { color: any(PAPER), vx: between(-3.4, 3.4) * wide, vy: between(4, 8.6), g: 9.5, drag: 1.5, spin: between(4, 12), life: between(1.5, 2.5) }); };
+  const hearts = b => { if (Motion.calm()) return; for (let i = 0; i < 5; i++) setTimeout(() => bit('heart', b.x / P.s + between(-.7, .7), b.y + between(1.5, 2.1), 1.5, { color: any(['#FF6F91', '#FF9BB3']), vy: between(.9, 1.5), vx: between(-.2, .2), sway: 1, life: 1.5 }), i * 130); };
+  const tear = b => { if (!Motion.calm()) bit('drop', b.x / P.s + any([-.64, .64]), b.y + 1.24, 1.3, { color: '#7CC7F2', a: .9, vx: between(-.25, .25), g: 5, vy: .4, life: .75 }); };
+  const puff = b => { if (!Motion.calm()) [-1, 1].forEach(s => bit('puff', b.x / P.s + s * .98, b.y + 1.9, .6, { color: '#FFFFFF', a: .75, vx: s * 1.5, vy: .9, grow: 1.6, life: .6 })); };
+  function drift(dt) {
+    bits = bits.filter(p => { p.t += dt; if (p.t >= p.life) { scene.remove(p.m); p.m.material.dispose(); return false; } p.vy -= p.g * dt; if (p.drag) { p.vx *= 1 - p.drag * dt; p.vy = Math.max(p.vy, -2.4); } p.m.position.x += (p.vx + (p.sway ? Math.sin(p.t * 6) * .5 : 0)) * dt; p.m.position.y += p.vy * dt; p.m.rotation.x += p.spin * dt; p.m.rotation.y += p.spin * .7 * dt; if (p.grow) p.m.scale.addScalar(p.grow * dt); p.m.material.opacity = p.a * lim((p.life - p.t) / (p.life * .35)); return true; });
+  }
+
+  /* ---------- talking: one at a time, letter by letter ---------- */
+  const short = s => { let n = 0, out = ''; for (const c of s) { n += c > '\u2E7F' ? 2 : 1; if (n > 17) return out.replace(/[\s:,(（·-]+$/, '') + '…'; out += c; } return out; };
+  let speaker = null, typed = 0, off = 0, told = {}, caring = null;
+  const hush = () => { if (caring && !caring.till) caring = null; clearInterval(typed); clearTimeout(off); say.classList.remove('show'); speaker = null; };
+  function talk(b, e, o = {}) {
+    const all = e.startsWith('care-') ? L[b.kind].care[e.slice(5)] : L[b.kind][e]; if (!all || !crew.includes(b)) return; const key = b.kind + e, { line: raw, had } = BR.pick(all, told[key] || [], !!o.t, Math.random); told[key] = had; hush(); speaker = b;
+    const text = raw.replace('{n}', o.t ? short(nameOf(o.t)) : '').replace('{d}', o.d || ''), w = [...text]; say.className = 'bd-say show' + (e === 'heavy' && b.face === 'angry' && !Motion.calm() ? ' angry' : ''); say.innerHTML = (crew.length > 1 ? `<small>${esc(called(b.kind))}</small>` : '') + '<span></span><i></i>' + (o.ask || ''); const [on, rest] = say.querySelectorAll('span,i'); let n = Motion.calm() ? w.length : 1;
+    const put = () => { on.textContent = w.slice(0, n).join(''); rest.textContent = w.slice(n).join(''); }; put(); if (n < w.length) typed = setInterval(() => { n++; put(); if (n >= w.length) clearInterval(typed); }, 42);
+    /* As wide as its text, not wider. */
+    say.getAnimations().forEach(a => a.cancel()); say.style.width = ''; say.style.left = '0px'; const range = document.createRange(); range.selectNodeContents(say); const box = [...range.getClientRects()], wide = Math.max(...box.map(r => r.right)) - Math.min(...box.map(r => r.left)); if (wide > 0) say.style.width = Math.ceil(wide) + 31 + 'px';
+    if (!Motion.calm()) say.animate([{ transform: say.style.transform + ' scale(.5)' }, { transform: say.style.transform + ' scale(1)' }], { duration: 420, easing: 'cubic-bezier(.3,1.5,.45,1)' }); off = setTimeout(hush, o.ask ? 30000 : 1900 + w.length * 130);
+  }
+  /* The bubble stays above its head and inside the window; only its tip follows further. */
+  function follow() { if (!speaker) return; const w = say.offsetWidth, x = lim(speaker.x - w / 2, 12, P.w - w - 12); say.style.left = x + 'px'; say.style.setProperty('--tx', lim(speaker.x - x, 24, w - 24) + 'px'); say.style.bottom = Math.min(innerHeight - say.offsetHeight - 10, P.floor + (speaker.y + speaker.lift + speaker.r.h) * P.s + 16) + 'px'; }
+
+  /* ---------- feeling something ---------- */
+  function feel(b, e, o = {}, speak) {
+    const [face, moves, more] = (OWN[b.kind] || {})[e] || (e === 'chat' ? [JOKER[b.kind], [any(TOY[b.kind])]] : ACT[e]) || ['calm', []]; b.asleep = false; b.face = face; b.until = clock + (e === 'del' ? 3.4 : e === 'all' ? 9 : 5); b.moves = Motion.calm() ? [] : moves.slice(); b.move = null; b.next = clock + 7; if (!moves.includes('dash')) { b.path = []; b.tx = null; if (b.x > P.w - 60) { b.path = [home(b)]; b.fast = true; } }
+    if (more === 'confetti') paper(b, 26); if (more === 'party') { paper(b, 60, 1.7); [900, 1900, 3000].forEach(ms => setTimeout(() => crew.includes(b) && paper(b, 34, 1.5), ms)); } if (more === 'hearts') hearts(b); if (e === 'del') setTimeout(() => { if (b.face === 'sad' && clock > b.until - .6) { b.face = 'cute'; b.until = clock + 2; b.moves = Motion.calm() ? [] : ['hop']; } }, 3200); if (speak) talk(b, e, o);
+  }
+  /* Everyone reacts, one of them says something. What came after wins: nobody reacts late to the thing before. */
+  let turn = 0;
+  function on(e, o = {}) { if (!crew.length) return; const nth = ++turn, lead = any(crew.filter(b => !b.held)) || crew[0]; crew.forEach(b => { if (b.held) return; const mine = b === lead; setTimeout(() => nth === turn && crew.includes(b) && feel(b, e, o, mine && (set.talk === 'all' || BR.BIG.includes(e))), mine ? 0 : between(120, 420)); }); }
+  function saw(before, after) { const x = crew.length && BR.eventOf(before, after, { today: today(), cap: capDays() }); if (x) on(x.e, x); }
+
+  /* ---------- looking after the person ----------
+     It does the thing itself first, then asks. Two answers: do it, or not now. No answer: it lets go by itself. */
+  const CARE = { water: 'Drink water', walk: 'Walk a bit', far: 'Look far away', eyes: 'Rest your eyes', stretch: 'Stretch', wrist: 'Loosen your wrists', lunch: 'Lunch', breath: 'Breathe', home: 'Time to go home' }, SECS = { far: 20, eyes: 300, breath: 24 };
+  function care(k) {
+    const up = awake(); if (!up.length) return; if (caring) rested(true); const b = any(up), nth = ++turn; up.forEach(x => feel(x, 'care-' + k, {}));
+    talk(b, 'care-' + k, { ask: `<div class="bd-ask"><button type="button" data-care="yes">${SECS[k] ? '开始' : '好了'}</button><button type="button" data-care="later">等下</button></div>` }); caring = { k, b, nth }; mem = BR.cared(mem, k, Date.now()); store();
+  }
+  /* Some of it takes a while: the buddies do it together with the person, and count. */
+  function begin() {
+    const c = caring, b = c.b, k = c.k; c.till = Date.now() + SECS[k] * 1000; if (k === 'eyes') { crew.forEach(nap); el.classList.add('dim'); } else crew.forEach(x => { x.face = 'calm'; x.until = 1e9; x.path = []; x.tx = null; x.moves = Motion.calm() ? [] : k === 'far' ? ['gaze', 'gaze', 'gaze', 'gaze'] : ['breathe']; x.move = null; });
+    clearInterval(typed); clearTimeout(off); speaker = b; say.className = 'bd-say show count'; say.style.width = ''; say.innerHTML = '<b></b><div class="bd-ask"><button type="button" data-care="stop">停</button></div>'; const t = say.firstChild, from = Date.now();
+    const show = () => { const left = Math.max(0, Math.ceil((c.till - Date.now()) / 1000)), s = (Date.now() - from) / 1000; t.textContent = k === 'breath' ? (s % 8 < 4 ? '吸……' : '呼……') : left >= 60 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : left; if (!left) rested(); }; c.tick = setInterval(show, 200); show();
+  }
+  function rested(cut) { const c = caring; if (!c) return; clearInterval(c.tick); caring = null; el.classList.remove('dim'); hush(); crew.forEach(x => { x.asleep = false; x.moves = []; x.move = null; x.face = 'calm'; x.until = clock; }); if (!cut) praise(c.b); }
+  const praise = b => { const x = crew.includes(b) ? b : crew[0]; if (x) crew.forEach(y => feel(y, 'well', {}, y === x)); };
+  document.addEventListener('click', e => { if (!caring || !el) return; const a = e.target.closest && e.target.closest('[data-care]'), v = a && a.dataset.care; if (v === 'yes') { if (SECS[caring.k]) begin(); else { const b = caring.b; caring = null; praise(b); } } else if (v === 'later') { const b = caring.b; mem = BR.later(mem, caring.k, Date.now()); store(); caring = null; hush(); crew.forEach(x => { if (x === b) feel(x, 'poke', {}); else { x.moves = []; x.move = null; x.path = []; x.tx = null; x.until = clock; } }); } else if (v === 'stop' || e.target.classList.contains('bd-dim')) rested(true); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && caring && caring.till) { e.stopPropagation(); rested(true); } }, true);
+
+  /* ---------- nobody asked ----------
+     care: when it is time, see buddy-rules.js. idle: nothing was touched for five minutes. Said once, then quiet until somebody is back.
+     chat: now and then, only to a person who is there and wants to hear everything. None of it while a window or a menu is open, while
+     something is typed or dragged, while they look after somebody, on a page nobody looks at, or from one that sleeps. */
+  const WAIT = { idle: 300, chat: [600, 1200], look: 5 }; let touched = Date.now(), still = touched, wrote = 0, nudged = false, joke = 0; const awake = () => crew.filter(b => !b.asleep && !b.held);
+  ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(n => addEventListener(n, () => { touched = still = Date.now(); nudged = false; if (n === 'keydown' && inField()) wrote = touched; }, { passive: true, capture: true }));
+  const busy = now => !!(topOv() || menuFor || speaker || now - wrote < 15000 || document.body.classList.contains('drag'));
+  /* This week holds more than fits. */
+  const full = () => { const n = nowWeek(); return SR.selfDays(allTasks().filter(t => t.month === n.ym && t.week === n.w)) > capDays(); };
+  function idle() { const l = awake(), b = any(l); if (b) l.forEach(x => feel(x, 'idle', {}, x === b)); }
+  function chat() { const b = any(awake()); if (b) feel(b, 'chat', {}, true); }
+  function watch() {
+    if (!me) return; const now = Date.now(); if (!joke) joke = now + between(...WAIT.chat) * 1000; if (touched > mem.touched) { mem = BR.touch(mem, touched); if (now - kept > 30000) store(); }
+    if (document.hidden || caring) { still = now; return; } if (busy(now) || !awake().length) return;
+    const k = BR.careDue(mem, now, set, { full: full() }); if (k) return care(k);
+    if (!nudged && now - still > WAIT.idle * 1000) { nudged = true; idle(); } else if (now > joke && now - touched < 60000) { joke = 0; if (set.talk === 'all') chat(); }
+  }
+  setInterval(watch, WAIT.look * 1000);
+  addEventListener('online', () => { if (me) sync(true); });
+  /* Another tab may have reminded meanwhile, or sent them home. */
+  document.addEventListener('visibilitychange', () => { if (!me) return; if (document.hidden) store(); else { touched = still = Date.now(); recall(); sync(true); } });
+
+  /* ---------- hands: stroke, carry, right-click ---------- */
+  function hands(b) {
+    let from = null, far = false, hold = 0; const h = b.hit;
+    h.addEventListener('pointerdown', e => { if (e.button) return; h.setPointerCapture(e.pointerId); from = { x: e.clientX, y: e.clientY, dx: e.clientX - b.x, dy: innerHeight - e.clientY - P.floor - b.y * P.s }; far = false; if (e.pointerType !== 'mouse') hold = setTimeout(() => { if (from && !far) { from = null; menu(b, e.clientX, e.clientY); } }, 550); });
+    h.addEventListener('pointermove', e => {
+      if (!from) return; if (!far && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 6) return; if (!far) { far = true; clearTimeout(hold); b.held = true; b.asleep = false; b.face = ((OWN[b.kind].pick || [])[0]) || 'surprised'; b.until = 1e9; b.moves = []; b.move = null; b.path = []; b.tx = null; fit(true); talk(b, 'pick'); }
+      const x = lim(e.clientX - from.dx, 40, P.w - 40), y = Math.max(0, (innerHeight - e.clientY - P.floor - from.dy) / P.s); b.vx = b.vx * .7 + (x - b.x) * 12 * .3; b.x = x; b.y = y; b.vy = 0;
+    });
+    const end = e => { clearTimeout(hold); if (!from) return; from = null; if (far) { b.held = false; b.fell = b.y > .6; b.vx = lim(b.vx, -900, 900); b.until = clock + 1.2; } else if (e.type === 'pointerup') feel(b, 'poke', {}, true); };
+    h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end); h.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); feel(b, 'poke', {}, true); } });
+    h.addEventListener('contextmenu', e => { e.preventDefault(); if (e.pointerType !== 'touch') { const r = h.getBoundingClientRect(); menu(b, e.clientX || r.left + 20, e.clientY || r.top + 20); } });
+  }
+  function rename(k) { openSettings(null, 'mine'); setTimeout(() => { const n = document.getElementById('bdn-' + k); if (n) { n.scrollIntoView({ block: 'center' }); n.focus(); n.select(); } }, 450); }
+  function menu(b, x, y) { openMenu(b.hit, [{ v: 'name', l: 'Rename' }, { v: 'who', l: 'Choose buddies' }, { v: 'nap', l: b.asleep ? 'Wake up' : 'Take a nap' }, ...(away.some(k => chosen().includes(k)) ? [{ v: 'back', l: 'Call the others back', hint: 'B', cls: 'sep' }, { v: 'home', l: 'Send home' }] : crew.length > 1 ? [{ v: 'home', l: 'Send home', cls: 'sep' }, { v: 'all', l: 'Send everyone home', hint: 'B' }] : [{ v: 'home', l: 'Send home', hint: 'B', cls: 'sep' }])], { at: { x, y }, pick: v => { if (v === 'name') rename(b.kind); if (v === 'who') { openSettings(null, 'mine'); setTimeout(() => { const n = document.querySelector('.bd-who'); if (n) n.scrollIntoView({ block: 'center' }); }, 450); } if (v === 'nap') { if (b.asleep) feel(b, 'wake', {}, true); else nap(b); } if (v === 'home') send([b.kind]); if (v === 'all') send(chosen()); if (v === 'back') back(); } }); }
+  const nap = b => { b.asleep = true; b.face = 'sleepy'; b.until = 1e9; b.moves = []; b.move = null; b.path = []; b.tx = null; if (speaker === b) hush(); };
+
+  /* ---------- every frame ---------- */
+  const SLOW = new Set(['lid', 'low', 'brow', 'browY', 'mw', 'mc', 'mo', 'blush', 'glow', 'lx', 'ly']);
+  function live(b, dt) {
+    const calm = Motion.calm(), r = b.r; if (clock > b.until) { b.face = 'calm'; b.until = 1e9; } const g = { ...B.REST, ...r.base, ...FACE[b.face] }; b.lift = 0;
+    /* one movement after the other */
+    if (!b.move && b.moves.length && !b.held) { b.move = b.moves.shift(); b.since = clock; b.shot = false; b.drip = .3; b.beat = -1; b.spin = b.flip = b.roll = 0; const m = MOVE[b.move]; if (m.at) m.at(b); }
+    if (b.move) { const m = MOVE[b.move], s = clock - b.since; if (s >= m.d) { b.move = null; b.spin = b.flip = b.roll = 0; } else if (m.run) m.run(b, s, s / m.d, g); }
+    /* on its own: a few steps, or something it likes to do */
+    if (!b.move && !b.moves.length && !b.held && !b.asleep && b.tx === null && !b.path.length && clock > b.next && !calm) { b.next = clock + between(4, 9); const c = Math.random(); if (c < .55) b.path = [roam(b)]; else if (c < .8) b.moves = [any(TOY[b.kind])]; else b.moves = [any(['hop', 'look', 'stretch'])]; if (['tiger', 'horse', 'dog'].includes(b.kind) && c < .2) b.fast = true; }
+    if (b.tx === null && b.path.length) b.tx = b.path.shift();
+    if (b.tx !== null && !b.held) {
+      const d = b.tx - b.x, top = b.fast ? (P.phone ? 330 : 560) : PACE[b.kind], v = calm ? 1e5 : Math.min(top, 60 + Math.abs(d) * 3.2), go = Math.sign(d) * Math.min(Math.abs(d), v * dt); b.x += go; b.vx = dt ? go / dt : 0; b.step += Math.abs(go) / (b.fast ? 26 : 13); const k = Math.sin(b.step), amp = b.fast ? 1.05 : .6;
+      g.yaw = Math.sign(d) * (b.fast ? 1.15 : .95); g.legL = k * amp; g.legR = -k * amp; g.swL = -k * amp * .9; g.swR = k * amp * .9; g.lean += b.fast ? .2 : .05; g.tip += Math.cos(b.step) * .06; b.lift = Math.abs(Math.cos(b.step)) * (b.fast ? .16 : .07);
+      if (Math.abs(b.tx - b.x) < .8) { b.tx = null; if (!b.path.length) { b.fast = false; b.next = clock + between(2.5, 6); } }
+    } else if (!b.held && Math.abs(b.vx) > 1 && b.y > 0) { b.x = lim(b.x + b.vx * dt, 40, P.w - 40); } else if (!b.held) b.vx = 0;
+    /* gravity, and the soft landing */
+    if (b.held) { const k = Math.sin(clock * 20); g.armL = 2.2 + k * .5; g.armR = 2.2 - k * .5; g.legL = k * .7; g.legR = -k * .7; g.tip += lim(-b.vx * .0016, -.6, .6); b.vx *= 1 - 5 * dt; }
+    else if (b.y > 0 || b.vy > 0) { b.vy -= 21 * dt; b.y += b.vy * dt; if (b.y <= 0) { b.vsq -= lim(-b.vy * .42, 0, 6); b.y = 0; const hard = -b.vy; b.vy = b.fell && hard > 7 ? hard * .32 : 0; if (b.fell && !b.vy) { b.fell = false; feel(b, 'land', {}, true); b.path = [roam(b)]; if (!crew.some(c => c.held)) fit(false); } } }
+    b.vsq += (-190 * b.sq - 13 * b.vsq) * dt; b.sq = lim(b.sq + b.vsq * dt, -.3, .3); g.sq += b.sq; if (b.asleep) g.sq += Math.sin(clock * 1.8) * .025; else g.sq += Math.sin(clock * 2.3 + b.r.w * 9) * .009;
+    /* ears, leaf and lamp come after the body */
+    const w = b.wob; w.vx += (-120 * (w.x - lim(b.vx * .0016, -.9, .9)) - 7 * w.vx) * dt; w.x += w.vx * dt; w.vy += (-150 * (w.y - lim(-b.vy * .07, -.7, .7)) - 7 * w.vy) * dt; w.y += w.vy * dt;
+    /* eyes: they follow the pointer, and blink */
+    if (!b.asleep) { g.lx = b.tx !== null ? 0 : lim((mouse.x - b.x) / 420, -1, 1); g.ly = lim((innerHeight - mouse.y - P.floor - 1.4 * P.s) / 420, -.8, 1); if (g.yaw === 0) g.yaw = g.lx * .28; } if (clock > b.blink) { if (clock > b.blink + .13) b.blink = clock + between(1.8, 5); else if (!g.arc) g.lid = Math.max(g.lid, 1); }
+    const c = b.cur; for (const k in g) if (typeof g[k] === 'number') { const f = k === 'arc' || k === 'wink' ? 1 : 1 - Math.exp(-dt * (k === 'lid' ? 34 : k === 'yaw' ? 11 : SLOW.has(k) ? 13 : 24)); c[k] += (g[k] - c[k]) * f; } c.lamp = g.lamp; b.flash *= Math.exp(-dt * 7);
+    r.root.position.x = b.x / P.s; r.pose({ ...c, y: b.y + b.lift, yaw: c.yaw + b.spin, flip: b.flip, roll: b.roll, flash: b.flash }, clock, w); const up = b.y + b.lift; b.shade.position.set(b.x / P.s, .03, -2); b.shade.scale.set(2.3 * r.w / (1 + up * .16), .5 / (1 + up * .16), 1); b.shade.material.opacity = 1 / (1 + up * .9);
+    const hw = r.w * 1.7 * P.s, hh = r.h * P.s; b.hit.style.cssText = `width:${hw}px;height:${hh}px;transform:translate(${b.x - hw / 2}px,${-(P.floor + up * P.s)}px)`;
+  }
+  function tick(now) {
+    raf = requestAnimationFrame(tick); if (document.hidden) { last = 0; return; } const dt = last ? Math.min(.05, (now - last) / 1000) : .016; frame++;
+    /* Nothing much going on: every second frame is enough. */
+    if (frame % 2 && !bits.length && crew.every(b => !b.move && !b.held && b.tx === null && b.y === 0)) return; last = now; clock += dt; crew.forEach(b => live(b, dt)); drift(dt); follow(); { const at = crew.map(b => b.x / P.s); if (at.length) scene.userData.cover(Math.min(...at), Math.max(...at)); } ren.render(scene, cam);
+  }
+
+  /* ---------- Settings, under My view ---------- */
+  function change(o) { Look.set({ buddy: { ...set, ...o } }); if (document.querySelector('#setOv.show')) Look.panel(); }
+  function panel() {
+    const row = (label, body, id) => `<div class="gr"><label for="${id}">${label}</label><div class="gv">${body}</div></div>`;
+    return `<h4 class="gh" data-key="bdh">Working Buddy</h4><div class="grp" data-key="bdg">${row('Show at the bottom right', `<span class="sw"><input type="checkbox" id="bdOn" ${set.on ? 'checked' : ''}><i></i></span>`, 'bdOn')}<div class="bd-who" role="group" aria-label="Who">${BR.KINDS.map(k => { const on = set.who.includes(k); return `<button type="button" class="bd-c${on ? ' on' : ''}" data-bd="${k}" aria-pressed="${on}"><img src="${B.picture(k)}" alt="" width="132" height="132" loading="lazy"><i>${L[k].sex}</i><b>${esc(set.names[k] || L[k].name)}</b>${set.names[k] ? '' : `<em>${L[k].en}</em>`}<small>${L[k].about}</small></button>`; }).join('')}</div>${set.who.map(k => row(`<img class="bd-f" src="${B.picture(k)}" alt="">Name`, `<input id="bdn-${k}" data-bdn="${k}" class="bd-n" maxlength="${BR.NAME}" autocomplete="off" placeholder="${given(k)}" value="${esc(set.names[k] || '')}">`, 'bdn-' + k)).join('')}${row('Talks', `<select id="bdTalk"><option value="all"${set.talk === 'all' ? ' selected' : ''}>After everything you do</option><option value="big"${set.talk === 'big' ? ' selected' : ''}>Only at big moments</option></select>`, 'bdTalk')}${row('Looks after you', `<select id="bdCare">${[['hour', 'About every hour'], ['half', 'About every half hour'], ['off', 'Not at all']].map(([v, l]) => `<option value="${v}"${set.care === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`, 'bdCare')}${set.care === 'off' ? '' : `<div class="bd-k" role="group" aria-label="What it reminds you of">${Object.entries(CARE).map(([k, l]) => `<button type="button" data-bdk="${k}" class="${set.skip.includes(k) ? '' : 'on'}" aria-pressed="${!set.skip.includes(k)}">${l}</button>`).join('')}</div>`}</div><p class="gf" data-key="bdf">${failed ? (B.T ? 'This browser cannot show them.' : 'Could not load them. Check the internet, then reload the page.') : 'Choose up to three. Leave a name empty to use its own. Click one to stroke it, drag it to carry it, right-click it for more.' + (keys.matches ? ' Press B to send them home or call them back.' : '')}</p>`;
+  }
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-bd]'); if (!b) return; const k = b.dataset.bd, has = set.who.includes(k); if (!has && set.who.length >= MAX) { toast('Three at a time. Tap one of them to send it home first.', 3200); return; } away = away.filter(x => x !== k); store(); change({ on: true, who: has ? set.who.filter(x => x !== k) : [...set.who, k] }); });
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-bdk]'); if (!b) return; const k = b.dataset.bdk; change({ skip: set.skip.includes(k) ? set.skip.filter(x => x !== k) : [...set.skip, k] }); });
+  document.addEventListener('change', e => { const n = e.target.dataset && e.target.dataset.bdn; if (n) { const v = e.target.value.trim(), names = { ...set.names }; if (v && v !== given(n)) names[n] = v; else delete names[n]; change({ names }); } if (e.target.id === 'bdCare') change({ care: e.target.value }); if (e.target.id === 'bdOn') { away = []; store(); change({ on: e.target.checked, who: set.who.length ? set.who : BR.DEFAULT.who }); } if (e.target.id === 'bdTalk') change({ talk: e.target.value }); });
+  return { start, look, on, saw, panel, toggle, care, idle, chat, watch, WAIT, get: () => ({ ...set, away, mem }), crew: () => crew.map(b => ({ kind: b.kind, x: Math.round(b.x), y: +b.y.toFixed(2), face: b.face, move: b.move, asleep: !!b.asleep })), says: () => speaker ? say.innerText : '' };
+})();

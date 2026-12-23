@@ -1,0 +1,89 @@
+/* Working Buddy: what it reacts to, which line it says, when it looks after somebody, and what is stored. */
+const test = require('node:test'), assert = require('node:assert/strict'), BR = require('../js/buddy-rules.js'), LINES = require('../js/buddy-lines.js'), LR = require('../js/look-rules.js');
+const D = BR.DEFAULT, MIN = 60000, at = (h, m = 0, d = 23) => new Date(2026, 11, d, h, m).getTime();
+
+/* ---------- what is stored ---------- */
+test('a new account starts with the tiger, talking after everything, caring about every hour', () => {
+  for (const raw of [null, undefined, 5, 'x', [], {}]) assert.deepEqual(BR.clean(raw), D); assert.deepEqual(D, { on: true, who: ['tiger'], talk: 'all', care: 'hour', skip: [], names: {} });
+});
+test('what was chosen stays: up to three, each once, only ones that exist', () => {
+  assert.deepEqual(BR.clean({ who: ['pig', 'pig', 'shrek', 'dog', 'rat', 'ox'] }).who, ['pig', 'dog', 'rat']); assert.deepEqual(BR.clean({ who: [] }).who, []); assert.deepEqual(BR.clean({ who: ['constructor'] }).who, ['tiger']); assert.deepEqual(BR.clean({ who: 'dog' }).who, ['tiger']);
+  const v = BR.clean({ on: false, talk: 'big', care: 'half', skip: ['eyes', 'x', 'eyes'], names: { dog: '  Milo  ', cat: 'No', ox: '', pig: 7, tiger: 'A very long name indeed' }, more: 1 });
+  assert.deepEqual(v, { on: false, who: ['tiger'], talk: 'big', care: 'half', skip: ['eyes'], names: { dog: 'Milo', tiger: 'A very long' } }); assert.deepEqual(BR.clean(v), v);
+});
+test('a name is cut at twelve signs without breaking one in half', () => { assert.equal([...BR.clean({ names: { dog: '🐶'.repeat(20) } }).names.dog].length, 12); });
+test('it is part of My view, so it goes with the account', () => {
+  assert.deepEqual(LR.withDefaults(null, {}).buddy, D); assert.deepEqual(LR.withDefaults({ buddy: { who: ['dog'], names: { dog: '<b>' } } }, {}).buddy, { ...D, who: ['dog'], names: { dog: '<b>' } });
+});
+
+/* ---------- what just happened ---------- */
+const T = (id, o = {}) => ({ id, cid: 'c' + id, stage: 'edit', item: 'Reels', title: 'T' + id, brand: 'x', month: '2026-12', week: 3, days: 1, owner: 'personal', done: false, shot: false, workDate: '2026-12-23', date: '', ...o });
+const what = (before, after, o = {}) => { const x = BR.eventOf(before, after, { today: '2026-12-23', cap: 5, ...o }); return x && [x.e, x.t && x.t.id]; };
+test('added, deleted, changed, or nothing at all', () => {
+  const a = T('a'), b = T('b'); assert.deepEqual(what([a], [a, b]), ['add', 'b']); assert.deepEqual(what([a, b], [a]), ['del', 'b']); assert.deepEqual(what([a], [{ ...a, title: 'New' }]), ['edit', 'a']); assert.equal(what([a], [a]), null); assert.equal(what([a], [{ ...a }]), null);
+});
+test('finished: one of several, one that was late, and the last one of today', () => {
+  const a = T('a'), b = T('b'), late = T('l', { workDate: '2026-12-21' }), done = t => ({ ...t, done: true });
+  assert.deepEqual(what([a, b], [done(a), b]), ['done', 'a']); assert.deepEqual(what([late, b], [done(late), b]), ['late', 'l']); assert.deepEqual(what([a, T('n', { workDate: '2026-12-29', week: 4 })], [done(a), T('n', { workDate: '2026-12-29', week: 4 })]), ['all', 'a']); assert.deepEqual(what([done(a), b], [a, b]), ['undo', 'a']);
+});
+test('moved to later or to sooner', () => { const a = T('a'), to = workDate => ({ ...a, workDate }); assert.deepEqual(what([a], [to('2026-12-24')]), ['later', 'a']); assert.deepEqual(what([a], [to('2026-12-22')]), ['sooner', 'a']); });
+test('a week that gets too full is what counts, but only when it happens, not on every change after it', () => {
+  const l = [1, 2, 3, 4, 5].map(n => T('w' + n)), six = T('w6'); assert.deepEqual(what(l, [...l, six]), ['heavy', 'w6']); assert.equal(BR.eventOf(l, [...l, six], { today: '2026-12-23', cap: 5 }).d, 6); assert.deepEqual(what([...l, six], [...l, six, T('w7')]), ['add', 'w7']);
+});
+test('adding speaks in both settings, small changes only with "after everything"', () => { assert.ok(BR.BIG.includes('add')); assert.ok(!BR.BIG.includes('edit') && !BR.BIG.includes('chat')); });
+
+/* ---------- the words ---------- */
+const letters = s => [...s.replace('{n}', '').replace('{d}', '3')].filter(c => /[\p{L}\p{N}]/u.test(c)).length;
+test('all twelve have a Chinese and an English name, and something to say about everything', () => {
+  assert.deepEqual(Object.keys(LINES), BR.KINDS); const names = BR.KINDS.flatMap(k => [LINES[k].name, LINES[k].en]); assert.equal(new Set(names).size, 24); assert.deepEqual([LINES.tiger.name, LINES.dog.name, LINES.dog.en], ['大猫', '布丁', 'Pudding']);
+  for (const k of BR.KINDS) { for (const e of BR.EVENTS) assert.ok(LINES[k][e].length >= 1, `${k} ${e}`); for (const c of BR.CARES) assert.ok(LINES[k].care[c].length >= 1, `${k} ${c}`); assert.ok(LINES[k].idle.length >= 3 && LINES[k].chat.length >= 4, k); }
+});
+test('every line is short enough to read in passing, and nobody repeats somebody else', () => {
+  const seen = new Set(); for (const k of BR.KINDS) for (const [e, l] of [...BR.EVENTS.map(e => [e, LINES[k][e]]), ...BR.CARES.map(c => [c, LINES[k].care[c]])]) l.forEach(s => { assert.ok(letters(s) <= (e === 'idle' || e === 'chat' ? 11 : 9), `${k} ${e} ${s}`); assert.ok(!seen.has(s), s); seen.add(s); });
+  assert.ok(seen.size > 600); assert.ok(seen.has('起来别睡了！老板在后面！'));
+});
+test('no line twice before all the others were said, and never the same one twice in a row', () => {
+  let had = [], out = []; for (let i = 0; i < 40; i++) { const r = BR.pick(['a', 'b', 'c', 'd'], had, false, () => .99); out.push(r.line); had = r.had; }
+  for (let i = 0; i < 40; i += 4) if (i) assert.notEqual(out[i], out[i - 1]); assert.equal(new Set(out.slice(0, 4)).size, 4); assert.equal(new Set(out).size, 4); out.forEach((x, i) => i && assert.notEqual(x, out[i - 1]));
+  assert.equal(BR.pick(['only'], ['only'], false, Math.random).line, 'only');
+});
+test('a line with a name in it is only said when there is a name', () => {
+  for (let i = 0; i < 30; i++) assert.equal(BR.pick(['{n} done', 'done'], [], false, Math.random).line, 'done'); assert.equal(BR.pick(['{n} done'], [], false, Math.random).line, '{n} done');
+});
+
+/* ---------- looking after somebody ---------- */
+/* A working day: somebody is there from one hour to another, and answers "done" each time. */
+function day(set, from, to, o = {}) {
+  let m = BR.arrive(null, from); const out = []; for (let t = from; t <= to; t += MIN) { const here = !(o.away || []).some(([a, b]) => t >= a && t < b); if (here) m = BR.touch(m, t); const k = here && !(o.busy && o.busy(t)) ? BR.careDue(m, t, BR.clean(set), { full: o.full }) : null; if (k) { out.push([k, t]); m = BR.cared(m, k, t); } } return out;
+}
+test('about every hour one thing, a different one each time, the first one not before an hour has passed', () => {
+  const l = day({ care: 'hour' }, at(9), at(12, 55)); assert.deepEqual(l.map(x => x[1]), [at(10), at(11), at(12)]); assert.equal(new Set(l.map(x => x[0])).size, 3); assert.ok(l.every(x => !['lunch', 'home', 'breath'].includes(x[0])));
+  assert.equal(day({ care: 'half' }, at(9), at(11)).length, 4); assert.equal(day({ care: 'off' }, at(9), at(20)).length, 0);
+});
+test('over a whole day everything gets its turn, water most often', () => {
+  const l = day({ care: 'half' }, at(9), at(17, 59)).map(x => x[0]), n = k => l.filter(x => x === k).length; for (const k of ['water', 'walk', 'far', 'eyes', 'stretch', 'wrist']) assert.ok(n(k) >= 1, k + ' ' + l); assert.ok(n('water') >= n('eyes') && n('water') >= 3, String(l)); l.forEach((k, i) => i && assert.notEqual(k, l[i - 1]));
+});
+test('lunch at one and going home at six, once each', () => {
+  const l = day({ care: 'hour' }, at(9), at(20)); assert.deepEqual(l.filter(x => x[0] === 'lunch').map(x => x[1]), [at(13)]); assert.deepEqual(l.filter(x => x[0] === 'home').map(x => x[1]), [at(18)]);
+  /* Opened in the afternoon: too late for lunch. After six: it lets the person settle for a moment. */
+  assert.ok(!day({ care: 'hour' }, at(15, 30), at(17)).some(x => x[0] === 'lunch')); assert.ok(day({ care: 'hour' }, at(19), at(19, 20)).some(x => x[0] === 'home' && x[1] > at(19)));
+});
+test('the next day lunch and home come again', () => { let m = BR.cared(BR.arrive(null, at(13)), 'lunch', at(13)); m = BR.touch(m, at(13, 0, 24)); m = BR.touch(m, at(13, 5, 24)); assert.equal(BR.careDue(m, at(13, 5, 24), D, {}), 'lunch'); });
+test('what somebody does not want to hear about is left out', () => {
+  const l = day({ care: 'half', skip: ['water', 'lunch', 'home', 'eyes'] }, at(9), at(19)).map(x => x[0]); assert.ok(l.length > 5); assert.ok(!l.some(k => ['water', 'lunch', 'home', 'eyes'].includes(k))); assert.equal(day({ care: 'half', skip: BR.CARES }, at(9), at(19)).length, 0);
+});
+test('breathing only in a week that is too full', () => { assert.ok(!day({ care: 'half' }, at(9), at(17)).some(x => x[0] === 'breath')); assert.ok(day({ care: 'half' }, at(9), at(17), { full: true }).some(x => x[0] === 'breath')); });
+test('"later" brings the same thing back after ten minutes', () => {
+  let m = BR.arrive(null, at(9)); for (let t = at(9); t <= at(10); t += MIN) m = BR.touch(m, t); const k = BR.careDue(m, at(10), D, {}); m = BR.later(m, k, at(10)); const seen = []; for (let t = at(10); t < at(10, 30); t += MIN) { m = BR.touch(m, t); const x = BR.careDue(m, t, D, {}); if (x) { seen.push([x, t]); m = BR.cared(m, x, t); } } assert.deepEqual(seen, [[k, at(10, 10)]]);
+  /* Switched off in the meantime: it stays away. */
+  m = BR.later(BR.arrive(null, at(9)), 'water', at(9)); m = BR.touch(m, at(9, 5)); assert.equal(BR.careDue(BR.touch(m, at(9, 11)), at(9, 11), BR.clean({ skip: ['water'] }), {}), null);
+});
+test('a real break starts the count again: nobody is told to rest on coming back', () => {
+  const l = day({ care: 'hour' }, at(9), at(12), { away: [[at(9, 40), at(10, 5)]] }); assert.equal(l[0][1], at(11, 5));
+  /* A glance somewhere else is not a break. */
+  assert.equal(day({ care: 'hour' }, at(9), at(10, 30), { away: [[at(9, 20), at(9, 26)]] })[0][1], at(10));
+});
+test('nothing while somebody is busy, and only one thing when the moment comes', () => { const l = day({ care: 'hour' }, at(9), at(10, 50), { busy: t => t < at(10, 20) }); assert.deepEqual(l.map(x => x[1]), [at(10, 20)]); });
+test('nothing to somebody who is not there', () => { const m = BR.arrive(null, at(9)); assert.equal(BR.careDue(m, at(11), D, {}), null); });
+test('a broken memory on the device is a fresh start', () => { for (const raw of [null, 'x', [], { since: 'a', last: 4 }, { since: at(23), touched: at(23) }]) { const m = BR.arrive(raw, at(9)); assert.equal(m.since, at(9)); assert.equal(BR.careDue(m, at(9), D, {}), null); } });
+test('loaded again in the middle of the work: the count goes on', () => { let m = BR.arrive(null, at(9)); for (let t = at(9); t <= at(9, 50); t += MIN) m = BR.touch(m, t); m = BR.arrive(JSON.parse(JSON.stringify(m)), at(9, 52)); for (let t = at(9, 52); t <= at(10); t += MIN) m = BR.touch(m, t); assert.ok(BR.careDue(m, at(10), D, {})); });

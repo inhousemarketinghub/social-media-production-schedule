@@ -8,7 +8,7 @@ function page(kept, broken) {
   const ctx = { LookRules: LR, Sea: { use: (w, moves) => water.push([!!w, moves]), html: () => '', wake() {} }, Motion: { morph() {}, thumbs() {} }, toast: t => said.push(t), render: () => { drawn++; }, setTimeout: f => timers.push(f), clearTimeout: n => { timers[n - 1] = null; },
     document: { documentElement: root, head: { appendChild: n => n }, createElement: () => ({}), querySelector: () => null }, localStorage: { getItem: k => { if (broken) throw new Error('private'); return box.get(k) ?? null; }, setItem: (k, v) => { if (broken) throw new Error('private'); box.set(k, v); } } };
   ctx.window = ctx; vm.runInNewContext(code, ctx); const L = ctx.Look;
-  return { L, said, water, root, drawn: () => drawn, weeks: () => L.get().weeks, kept: () => JSON.parse(box.get('sm-look')), wait: async () => { timers.splice(0).forEach(f => f && f()); await turn(); await turn(); } };
+  return { L, ctx, said, water, root, drawn: () => drawn, weeks: () => L.get().weeks, kept: () => JSON.parse(box.get('sm-look')), wait: async () => { timers.splice(0).forEach(f => f && f()); await turn(); await turn(); } };
 }
 /* The account's row in the database. */
 const cloud = (value = null, o = {}) => { const c = { value, at: '2026-12-01T00:00:00+00:00', saves: 0, down: false, load: async () => { if (c.down) throw new Error('offline'); if (o.gate) await o.gate; return c.value && { value: plain(c.value), at: c.at }; }, save: async (v, at) => { c.saves++; if (c.down) throw new Error('offline'); if (c.slow) await c.slow; c.value = plain(v); c.at = at; } }; return c; };
@@ -51,3 +51,8 @@ test('the background follows the choice: moving, at rest, or none', async () => 
   p.L.set({ bg: { mode: 'waves', c1: 'glass', c2: 'glass', c3: 'glass' } }); assert.equal(p.root.dataset.bg, 'clean');
 });
 test('the background goes with the account to the other devices', async () => { const p = page(), c = cloud({ bg: { mode: 'still', c1: '#FFB08A' } }); await p.L.use(c, 'a'); assert.deepEqual([p.root.dataset.bg, p.L.get().bg.c1], ['still', '#FFB08A']); });
+
+test('the buddies are told when the view changes, and a mistake of theirs does not stop it', async () => {
+  const p = page(), heard = []; p.ctx.window.Buddy = { look: () => { heard.push(p.L.get().buddy.who.join()); throw new Error('oops'); }, panel: () => { throw new Error('oops'); } };
+  p.L.set({ buddy: { ...LR.DEFAULT.buddy, who: ['dog', 'pig'] } }); assert.deepEqual(heard, ['dog,pig']); await p.L.use(cloud({ buddy: { who: ['ox'] } }), 'b'); assert.equal(heard.at(-1), 'ox'); p.L.panel();
+});
