@@ -107,7 +107,28 @@ test('a second shoot on a day that has one: how long the whole day takes has to 
 test('a posting before its editing is saved, with a word about it', async () => { const x = world(), r = await x.call('change_content', { content_id: 'c1', version: await x.version('c1'), steps: [{ stage: 'Editing', day: '2026-12-30' }] }); assert.equal(r.bad, false); assert.match(r.v.warnings.join(), /Posting is before Editing/); });
 test('a task for all projects is called that', async () => { const x = world({ rows: [row('p1', 'c5', 'pre', { item: 'Content Planning', title: '', brand: 'all', post_date: null })] }); assert.equal((await x.call('show_schedule', { project: 'DC' })).v.cards[0].project, 'All projects'); });
 test('nothing to change is said, and nothing is written', async () => { const x = world(), r = await x.call('change_content', { content_id: 'c1', version: await x.version('c1'), name: 'Ep 2: Sofa' }); assert.match(r.t, /already/); assert.equal(x.writes().length, 0); });
-test('the database refuses or breaks: a plain word, without keys or addresses', async () => { const x = world(); x.s.fail = m => m === 'PATCH'; const r = await x.call('tick', { content_id: 'c1', stage: 'Editing', done: true }); assert.equal(r.bad, true); assert.match(r.t, /not saved/i); assert.doesNotMatch(r.t, /sb_|supabase/); });
+test('the database refuses or breaks: a plain word, without keys or addresses', async () => { const x = world(); x.s.fail = m => m === 'PATCH'; const r = await x.call('tick', { content_id: 'c1', stage: 'Editing', done: true }); assert.equal(r.bad, true); assert.match(r.t, /not certain what was saved/i); assert.doesNotMatch(r.t, /sb_|supabase/); });
+
+/* ---------- found by the check before the launch ---------- */
+const edit = async (x, a, cid = 'c1') => x.call('change_content', { content_id: cid, version: await x.version(cid), ...a });
+test('a task for all projects is changed in Schedule itself: here it would be split over the projects', async () => {
+  const x = world({ rows: [row('p1', 'c5', 'pre', { item: 'Content Planning', title: '', brand: 'all', post_date: null }), ...sofa()] }), r = await edit(x, { steps: [{ stage: 'Pre-production', note: 'x' }] }, 'c5'); assert.equal(r.bad, true); assert.match(r.t, /all projects[\s\S]*Schedule itself/); assert.equal(x.writes().length, 0);
+});
+test('two cards for one stage: which of them is ticked has to be said', async () => {
+  const x = world({ rows: [...sofa(), row('s4', 'c1', 'edit', { week: 4 })] }), a = { content_id: 'c1', stage: 'Editing', done: true }, r = await x.call('tick', a); assert.equal(r.bad, true); assert.match(r.t, /2 cards for Editing[\s\S]*s2[\s\S]*s4/); assert.equal(x.writes().length, 0);
+  assert.equal((await x.call('tick', { ...a, card_id: 's4' })).bad, false); assert.deepEqual([x.get('s2').done, x.get('s4').done], [false, true]); const o = await x.call('tick', { ...a, card_id: 'l1' }); assert.equal(o.bad, true); assert.match(o.t, /no such card/i); assert.equal((await x.call('tick', { ...a, stage: 'Posting', card_id: 's3' })).bad, false);
+});
+test('a shoot leaves a day it shared: its days have to be said, and the others hear that theirs are gone', async () => {
+  const d = '2026-12-29', x = world({ rows: [row('a1', 'c1', 'shoot', { week: 4, work_date: d, days: 1 }), row('o1', 'c9', 'shoot', { title: 'Other', week: 4, work_date: d, days: 1 })] }), steps = [{ stage: 'Shooting', day: '2026-12-30' }], r = await edit(x, { steps });
+  assert.equal(r.bad, true); assert.match(r.t, /how many days/i); assert.equal(x.writes().length, 0); const ok = await edit(x, { steps: [{ ...steps[0], days: 0.5 }] }); assert.equal(ok.bad, false, ok.t); assert.deepEqual([x.get('a1').days, x.get('o1').days], [0.5, 0]); assert.match(ok.v.warnings.join(), /Other[\s\S]*days/);
+  const y = world({ rows: [row('a1', 'c1', 'shoot', { week: 4, work_date: d, days: 1 }), row('o1', 'c9', 'shoot', { title: 'Other', week: 4, work_date: d, days: 1 })] }), away = await edit(y, { steps: [{ stage: 'Shooting', done_by: ['Mo Tan'] }] }); assert.equal(away.bad, false, away.t); assert.match(away.v.warnings.join(), /Other/, 'somebody else films it: only the other card needs its days');
+});
+test('an empty day takes the day off and leaves the week', async () => { const x = world(), r = await edit(x, { steps: [{ stage: 'Editing', day: '' }] }); assert.equal(r.bad, false, r.t); assert.deepEqual([x.get('s2').work_date, x.get('s2').month, x.get('s2').week], [null, '2026-12', 3]); const y = world(); await edit(y, { steps: [{ stage: 'Editing', day: '', month: '2026-12', week: 4 }] }); assert.deepEqual([y.get('s2').work_date, y.get('s2').week], [null, 4]); });
+test('the same name in Notion and under Others: the person in Notion is meant', async () => { const x = world({ rows: [...sofa(), row('z1', 'c8', 'edit', { owner: 'outsource', people: ['other:Mo Tan'] })] }), r = await edit(x, { steps: [{ stage: 'Editing', done_by: ['Mo Tan'] }] }); assert.equal(r.bad, false, r.t); assert.deepEqual(x.get('s2').people, [MO]); });
+test('only half of it was saved: asking for the same again does the rest', async () => {
+  const x = world({ rows: sofa() }); let n = 0; x.s.fail = m => m === 'PATCH' && ++n > 1; const a = { name: 'Big sofa', post_date: '' }, r = await edit(x, a); assert.equal(r.bad, true); assert.match(r.t, /not certain what was saved/i); assert.deepEqual(['s1', 's2', 's3'].map(i => x.get(i).title), ['Big sofa', 'Ep 2: Sofa', 'Ep 2: Sofa']);
+  x.s.fail = null; const again = await edit(x, a); assert.equal(again.bad, false, again.t); assert.ok(['s1', 's2', 's3'].every(i => x.get(i).title === 'Big sofa' && !x.get(i).post_date));
+});
 
 /* ---------- files ---------- */
 test('its copies are the same as the originals, and the stages are called what the page calls them', () => {

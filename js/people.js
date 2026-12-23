@@ -4,13 +4,15 @@
 window.People = (function () {
   const LINKED = ['view', 'edit'], SCHEDULE = [['admin', 'Admin'], ['editor', 'Can edit'], ['viewer', 'View only'], ['off', 'Remove']];
   /* list: everybody, null while it could not be read. mine: my own Claude: no, ask, view or edit. seen: who asked before, told once. */
-  let src = null, me = null, list = null, mine = 'no', seen = new Set(), turn = 0, saving = 0, err = '', typed = '', role = 'editor';
+  let src = null, me = null, list = null, mine = 'no', seen = new Set(), turn = 0, saving = 0, before = Promise.resolve(), err = '', typed = '', role = 'editor';
   const can = () => !!me && me.admin, waiting = () => (list || []).filter(p => p.claude === 'ask'), name = p => p.name || p.email, find = m => list.find(p => p.email === m);
 
   function cloud(sb) {
-    const ok = ({ data, error }) => { if (error) throw error; return data; }, one = r => { if (!ok(r).length) throw new Error('Nothing was changed'); }, access = (email, v) => sb.from('sm_claude_access').update({ access: v }).eq('email', email).select('email');
+    const ok = ({ data, error }) => { if (error) throw error; return data; }, one = r => { if (!ok(r).length) throw new Error('Nothing was changed'); }, access = (email, v, was) => { const q = sb.from('sm_claude_access').update({ access: v }).eq('email', email); return (was ? q.eq('access', was) : q).select('email'); };
     return {
       list: async () => ok(await sb.rpc('sm_people')), role: async (email, v) => one(await sb.from('sm_allowed_users').update({ role: v }).eq('email', email).select('email')), claude: async (email, v) => one(await access(email, v)),
+      /* Only somebody who is still waiting gets an answer, and lowering never opens what was turned off a moment ago. */
+      answer: async (email, v) => ok(await access(email, v, 'ask')).length > 0, lower: async email => { ok(await access(email, 'view', 'edit')); },
       /* Somebody who was taken off before comes back with what they had set up, but not with their Claude. */
       add: async (email, v) => { ok(await access(email, 'no')); one(await sb.from('sm_allowed_users').upsert({ email, role: v }).select('email')); },
       mine: async email => { const r = ok(await sb.from('sm_claude_access').select('access').eq('email', email).maybeSingle()); return r ? r.access : 'no'; }, leave: async () => { ok(await sb.rpc('sm_claude_leave')); },
@@ -45,18 +47,19 @@ window.People = (function () {
   function open(from) { err = ''; draw(); openOv('#pplOv', from); load(); }
 
   /* ---------- changes: shown at once, taken back when they could not be saved ---------- */
+  /* One write after the other: of two choices in a row the last one has to be the one that stays. */
   async function save(change, write) {
-    const was = list; list = structuredClone(list); change(list); saving++; show(); let ok = true; try { await write(); } catch (e) { ok = false; list = was; toast('Not saved. Check the internet and try again.', 4500); }
-    saving--; show(); await load(); return ok;
+    const was = list, mine = before; let next; before = new Promise(r => { next = r; }); list = structuredClone(list); change(list); saving++; show(); await mine; let ok = true; try { await write(); } catch (e) { ok = false; list = was; toast('Not saved. Check the internet and try again.', 4500); }
+    next(); saving--; show(); await load(); return ok;
   }
   const put = (m, o, write) => save(l => Object.assign(l.find(p => p.email === m), o), write), undo = run => ({ label: 'Undo', run });
   async function setRole(m, v) {
     const p = find(m), was = p.role, lower = v === 'viewer' && p.claude === 'edit';
     if (v === 'off') { if (await save(l => l.splice(l.findIndex(x => x.email === m), 1), () => src.role(m, 'off'))) toast(`${name(p)} cannot open Schedule any more.`, 6000, undo(() => save(l => l.push(p), () => src.role(m, was)))); return; }
-    await put(m, { role: v, ...(lower ? { claude: 'view' } : {}) }, async () => { await src.role(m, v); if (lower) await src.claude(m, 'view'); });
+    await put(m, { role: v, ...(lower ? { claude: 'view' } : {}) }, async () => { await src.role(m, v); if (lower) await src.lower(m); });
   }
   async function setClaude(m, v) { const p = find(m), was = p.claude; if (await put(m, { claude: v }, () => src.claude(m, v)) && v === 'no') toast(`Claude is off for ${name(p)}.`, 6000, undo(() => put(m, { claude: was }, () => src.claude(m, was)))); }
-  async function answer(m, yes) { const p = find(m); if (!p) return; const v = !yes ? 'no' : p.role === 'viewer' ? 'view' : 'edit'; if (await put(m, { claude: v }, () => src.claude(m, v))) toast(yes ? `${name(p)} can use Schedule in Claude now.` : 'Not approved.', 3500); }
+  async function answer(m, yes) { const p = find(m); if (!p) return; const v = !yes ? 'no' : p.role === 'viewer' ? 'view' : 'edit'; let there = false; if (await put(m, { claude: v }, async () => { there = await src.answer(m, v); })) toast(!there ? 'This request is gone, so nothing was changed.' : yes ? `${name(p)} can use Schedule in Claude now.` : 'Not approved.', 3500); }
   async function add() {
     const m = typed.trim().toLowerCase(); err = !/^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(m) ? 'Type the full email.' : m === me.email || find(m) ? 'This person is already here.' : ''; if (err) { draw(); $('#ppMail').focus(); return; }
     const t = typed, r = role; typed = ''; if (await save(l => l.push({ email: m, role: r, name: '', signed_in: false, claude: 'no' }), () => src.add(m, r))) toast('Added.', 2500); else { typed = t; show(); }

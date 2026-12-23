@@ -40,7 +40,7 @@ export function makeDoor({ env, fetch, now = Date.now, uid = () => 't' + Date.no
     const tools = role ? makeTools({ rest, now, uid }) : null;
     const run = async (tool, args) => {
       if (!role) return { bad: true, say: WAITING }; if (!tool.annotations.readOnlyHint && role === 'viewer') return { bad: true, say: LOOKS };
-      try { return await tools(tool.name, args); } catch (e) { return { bad: true, say: tool.annotations.readOnlyHint ? 'The schedule could not be read. Try again in a minute.' : 'Not saved: the schedule could not be reached. Look at it again before you try once more.' }; }
+      try { return await tools(tool.name, args); } catch (e) { return { bad: true, say: tool.annotations.readOnlyHint ? 'The schedule could not be read. Try again in a minute.' : 'The schedule could not be reached, so it is not certain what was saved. Look at the content again, tell the person, and then ask for the same once more if something is missing.' }; }
     };
     if (Array.isArray(body)) { const out = []; for (const m of body.slice(0, 20)) { const a = await answer(m, run); if (a) out.push(a); } return out.length ? json(out) : new Response(null, { status: 202 }); }
     const a = await answer(body, run); return !a ? new Response(null, { status: 202 }) : json(a, a.error && a.error.code === -32600 ? 400 : 200);

@@ -16,9 +16,10 @@
   const service = async (token, action) => fetch(door + (action ? '/consent' : ''), { method: action ? 'POST' : 'GET', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, ...(action ? { body: JSON.stringify({ action }) } : {}) });
   const away = () => { say('Schedule could not be reached', 'Check your connection, then try again.', '<button class="btn wide" id="again">Try again</button>'); $('again').onclick = start; }, one = async q => { const { data, error } = await q; if (error) throw error; return data; };
 
+  async function google() { tab(s => s.setItem(KEEP, id)); const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } }); if (error) away(); }
   function signIn() {
-    say('Sign in to Schedule first', 'Use the Google account that is on the access list.', '<button class="btn ink wide" id="google">${GOOGLE}Continue with Google</button><p class="al-foot" id="note" role="status"></p>');
-    $('google').onclick = async () => { tab(s => s.setItem(KEEP, id)); const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } }); if (error) away(); };
+    say('Sign in to Schedule first', 'Use the Google account that is on the access list.', `<button class="btn ink wide" id="google">${GOOGLE}Continue with Google</button><p class="al-foot" id="note" role="status"></p>`);
+    $('google').onclick = google;
   }
   function question({ token, email, role, back }, wrong = '') {
     const can = ['See the schedule and what is due', ...(role === 'viewer' ? [] : ['Add contents and change cards', 'Tick what is done'])]; let busy = false;
@@ -46,7 +47,10 @@
       if (!r.ok) { if (r.status >= 500 || r.status === 429) away(); else { tab(s => s.removeItem(KEEP)); say('This request has ended', 'Press Connect in Claude once more.'); } return; }
       const d = await r.json(), back = d.authorization_id ? '' : d.redirect_url; if (!toClaude(back || d.redirect_uri)) { say('Only Claude can connect here', 'Another app asked to use Schedule. Nothing was allowed.'); return; }
       const [me, own] = await Promise.all([one(sb.from('sm_allowed_users').select('role').eq('email', email).maybeSingle()), one(sb.from('sm_claude_access').select('access').eq('email', email).maybeSingle())]);
-      if (!me || !['admin', 'editor', 'viewer'].includes(me.role)) { say('This account cannot open Schedule', 'Ask the admin to add you.'); return; }
+      if (!me || !['admin', 'editor', 'viewer'].includes(me.role)) {
+        say('This account cannot open Schedule', `You signed in as ${esc(email)}, which is not on the access list. Use another account, or ask the admin to add this one.`, '<button class="btn ink wide" id="other">Use another account</button><p class="al-foot" role="status">If Claude is still not connected after that, press Connect in Claude once more.</p>');
+        $('other').onclick = async () => { await sb.auth.signOut({ scope: 'local' }); google(); }; return;
+      }
       if (back && own && own.access !== 'no') { tab(s => s.removeItem(KEEP)); location.assign(back); return; }
       question({ token, email, role: me.role, back });
     } catch (e) { away(); }

@@ -10,6 +10,8 @@ function page({ admin = true, list = LIST(), mine = 'no', email = admin ? 'boss@
     down: false, tell: null, table: list, own: mine, list: async () => { asked.push(['list']); if (cloud.down) throw new Error('away'); return plain(cloud.table).filter(p => p.role !== 'off'); }, mine: async e => { asked.push(['mine', e]); return cloud.own; },
     write: (what, ...a) => { asked.push([what, ...a]); if (cloud.down) throw new Error('away'); }, find: e => cloud.table.find(p => p.email === e),
     role: async (e, r) => { cloud.write('role', e, r); cloud.find(e).role = r; }, claude: async (e, a) => { cloud.write('claude', e, a); cloud.find(e).claude = a; },
+    /* As the database does it: only somebody who is waiting, only from edit to view. */
+    answer: async (e, a) => { cloud.write('answer', e, a); const p = cloud.find(e), there = p.claude === 'ask'; if (there) p.claude = a; return there; }, lower: async e => { cloud.write('lower', e); const p = cloud.find(e); if (p.claude === 'edit') p.claude = 'view'; },
     add: async (e, r) => { cloud.write('add', e, r); cloud.table.push(row(e, r)); }, leave: async () => { cloud.write('leave'); cloud.own = 'no'; }, hear: f => { cloud.tell = f; },
   };
   const ctx = { $: s => nodes[s] = nodes[s] || node(), esc: s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), Motion: { morph: (el, h) => { el.innerHTML = h; } }, toast: (t, ms, act) => said.push([t, act]), openOv: id => ctx.$(id).classList.toggle('show', true), Profile: { look: () => { looked.n++; } }, structuredClone, console };
@@ -32,16 +34,16 @@ test('the window: who waits on top, the own line fixed, every other with both ki
 });
 test('nobody waits: no headline for it, and no dot', async () => { const p = page({ list: LIST().filter(x => x.claude !== 'ask') }); await p.start(); p.P.open(); assert.doesNotMatch(p.html(), /Waiting for you|Everyone/); assert.equal(p.dot(), false); });
 test('Approve gives what the person has themself; Decline gives nothing', async () => {
-  const p = page(); await p.start(); p.P.open(); p.clear(); await p.press('yes', 'ben@x.test'); assert.deepEqual(plain(p.writes()), [['claude', 'ben@x.test', 'edit']]); assert.equal(p.said[0][0], 'Ben <b>Ong</b> can use Schedule in Claude now.'); assert.equal(p.dot(), false); assert.deepEqual(p.chosen('ben@x.test'), ['Can edit', 'Can edit']);
-  const q = page({ list: [row('boss@x.test', 'admin'), row('cat@x.test', 'viewer', 'ask', 'Cat')] }); await q.start(); q.P.open(); q.clear(); await q.press('yes', 'cat@x.test'); assert.deepEqual(plain(q.writes()), [['claude', 'cat@x.test', 'view']]);
-  const r = page(); await r.start(); r.P.open(); r.clear(); await r.press('no', 'ben@x.test'); assert.deepEqual(plain(r.writes()), [['claude', 'ben@x.test', 'no']]); assert.match(r.line('ben@x.test'), /Not linked/);
+  const p = page(); await p.start(); p.P.open(); p.clear(); await p.press('yes', 'ben@x.test'); assert.deepEqual(plain(p.writes()), [['answer', 'ben@x.test', 'edit']]); assert.equal(p.said[0][0], 'Ben <b>Ong</b> can use Schedule in Claude now.'); assert.equal(p.dot(), false); assert.deepEqual(p.chosen('ben@x.test'), ['Can edit', 'Can edit']);
+  const q = page({ list: [row('boss@x.test', 'admin'), row('cat@x.test', 'viewer', 'ask', 'Cat')] }); await q.start(); q.P.open(); q.clear(); await q.press('yes', 'cat@x.test'); assert.deepEqual(plain(q.writes()), [['answer', 'cat@x.test', 'view']]);
+  const r = page(); await r.start(); r.P.open(); r.clear(); await r.press('no', 'ben@x.test'); assert.deepEqual(plain(r.writes()), [['answer', 'ben@x.test', 'no']]); assert.match(r.line('ben@x.test'), /Not linked/);
 });
 test('Remove is one word away from undone: the role changes, nothing else', async () => {
   const p = page(); await p.start(); p.P.open(); p.clear(); await p.choose('role', 'ana@x.test', 'off'); assert.deepEqual(plain(p.writes()), [['role', 'ana@x.test', 'off']]); assert.equal(p.line('ana@x.test'), ''); const [text, act] = p.said[0]; assert.equal(text, 'Ana Lee cannot open Schedule any more.'); assert.equal(act.label, 'Undo');
   p.clear(); act.run(); await rest(); await rest(); assert.deepEqual(plain(p.writes()), [['role', 'ana@x.test', 'editor']]); assert.deepEqual(p.chosen('ana@x.test'), ['Can edit', 'Can edit']);
 });
 test('View only lowers their Claude too; Turn off can be undone', async () => {
-  const p = page(); await p.start(); p.P.open(); p.clear(); await p.choose('role', 'ana@x.test', 'viewer'); assert.deepEqual(plain(p.writes()), [['role', 'ana@x.test', 'viewer'], ['claude', 'ana@x.test', 'view']]); assert.deepEqual(p.chosen('ana@x.test'), ['View only', 'View only']);
+  const p = page(); await p.start(); p.P.open(); p.clear(); await p.choose('role', 'ana@x.test', 'viewer'); assert.deepEqual(plain(p.writes()), [['role', 'ana@x.test', 'viewer'], ['lower', 'ana@x.test']]); assert.deepEqual(p.chosen('ana@x.test'), ['View only', 'View only']);
   p.clear(); await p.choose('claude', 'ana@x.test', 'no'); assert.equal(p.said[0][0], 'Claude is off for Ana Lee.'); p.said[0][1].run(); await rest(); await rest(); assert.deepEqual(plain(p.writes()), [['claude', 'ana@x.test', 'no'], ['claude', 'ana@x.test', 'view']]);
 });
 test('adding: a full address that is not there yet, in small letters; what was typed wrong stays to be corrected', async () => {
@@ -61,3 +63,13 @@ test('my own Claude: approved shows up by itself, and leaving is told', async ()
   const p = page({ admin: false, mine: 'ask' }); await p.start(); p.cloud.own = 'edit'; p.looked.n = 0; await p.cloud.tell(); assert.equal(p.P.claude(), 'edit'); assert.ok(p.looked.n); assert.equal(await p.P.leave(), true); assert.equal(p.P.claude(), 'no'); p.cloud.down = true; assert.equal(await p.P.leave(), false);
 });
 test('without a sign-in nothing is asked and nothing breaks', () => { const p = page(); assert.equal(p.P.claude(), 'no'); assert.equal(p.P.asks(), 0); assert.doesNotThrow(() => p.P.load()); });
+
+/* ---------- found by the check before the launch ---------- */
+test('Approve on a request that is gone by now gives nothing, and says so', async () => {
+  const p = page(); await p.start(); p.P.open(); p.clear(); p.cloud.find('ben@x.test').claude = 'no'; await p.press('yes', 'ben@x.test'); assert.equal(p.cloud.find('ben@x.test').claude, 'no'); assert.equal(p.said[0][0], 'This request is gone, so nothing was changed.'); assert.match(p.line('ben@x.test'), /Not linked/);
+});
+test('View only never opens a Claude again that was turned off a moment ago', async () => { const p = page(); await p.start(); p.P.open(); p.cloud.find('ana@x.test').claude = 'no'; await p.choose('role', 'ana@x.test', 'viewer'); assert.equal(p.cloud.find('ana@x.test').claude, 'no'); assert.equal(p.cloud.find('ana@x.test').role, 'viewer'); });
+test('two changes right after each other are written in that order', async () => {
+  const p = page(); await p.start(); p.P.open(); p.clear(); const done = [], slow = f => async (...a) => { const first = !done.length && !slow.used; slow.used = true; if (first) for (let i = 0; i < 9; i++) await rest(); done.push(a.slice(1).join()); return f(...a); }; p.cloud.role = slow(p.cloud.role);
+  p.choose('role', 'cat@x.test', 'editor'); await p.choose('role', 'cat@x.test', 'viewer'); for (let i = 0; i < 20; i++) await rest(); assert.deepEqual(done, ['editor', 'viewer']); assert.equal(p.cloud.find('cat@x.test').role, 'viewer'); assert.equal(p.chosen('cat@x.test')[0], 'View only');
+});
