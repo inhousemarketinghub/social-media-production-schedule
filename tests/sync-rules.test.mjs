@@ -299,6 +299,11 @@ test('a delete that got only halfway keeps the tasks that are gone already', () 
 test('a page that could not be made last time is made now', () => {
   assert.equal(one(run({ rows: reel(), links: [{ content_id: 'c1', page_id: null, state: 'new', base: null, error: 'Notion had a problem' }] })).kind, 'create');
 });
+/* On 2026-12-23 five old contents were left out of the first pairing on purpose. Their links say so with a time far ahead: "asked for" in 2099. */
+test('a content that was left out on purpose never gets a page; without its link it would', () => {
+  const link = { content_id: 'c1', page_id: null, url: null, state: 'new', base: Y.baseOf(Y.scheduleSide(tasks(reel()), settings), { status: '', ticks: '', wrote: '' }, tasks(reel())), saved_rows: null, trashed_by: null, trashed_at: null, error: null, synced_at: '2099-01-01T00:00:00+00:00' };
+  assert.equal(one(run({ rows: reel() })).kind, 'create'); for (const now of [NOW, '2031-12-22T10:00:00.000Z']) assert.deepEqual(everything({ rows: reel(), links: [link], now }).items, []);
+});
 test('which pages have to be asked for one by one', () => {
   const l = [linkOf(reel()), linkOf(reel(), { content_id: 'c2', page_id: id(902), state: 'lost' }), linkOf(reel(), { content_id: 'c3', page_id: id(903), state: 'trashed' }), linkOf(reel(), { content_id: 'c4', page_id: id(904) })];
   assert.deepEqual(Y.missing(l, [pageOf(reel(), {}, { id: id(904) })]), [id(901), id(902)]);
