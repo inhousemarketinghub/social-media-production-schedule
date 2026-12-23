@@ -364,10 +364,11 @@ function metaTags(t, o) {
   if (F.rank && rankMap[t.cid]) out.push(`<span class="tg">${rankMap[t.cid]}</span>`);
   return out.join('');
 }
-function cardHtml(t, o) {
-  const done = SR.stageDone(t), meta = metaTags(t, o), note = ui.card.note && t.note ? `<div class="tk-note">${esc(t.note)}</div>` : '';
+/* Every card is drawn the same way: the circle in front of the name, the day below it. */
+function cardHtml(t) {
+  const done = SR.stageDone(t), meta = metaTags(t, {}), note = ui.card.note && t.note ? `<div class="tk-note">${esc(t.note)}</div>` : '';
   const label = t.stage === 'shoot' ? 'Shot' : 'Done';
-  return `<div class="tk ${Look.of(itemType(t.item), t.stage)}${t.owner === 'outsource' && t.stage !== 'post' ? ' out' : ''}${doneCls(done)}" data-key="t:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="${t.stage}" data-c="${esc(t.cid)}" role="button" tabindex="0"><div class="tk-top">${o.check ? tickHtml('stage', done, label) : ''}${logoHtml(brandOf(t.brand))}<span class="tk-name"><span class="tx">${esc(nameOf(t))}</span></span></div>${meta ? `<div class="tk-meta">${meta}</div>` : ''}${note}</div>`;
+  return `<div class="tk ${Look.of(itemType(t.item), t.stage)}${t.owner === 'outsource' && t.stage !== 'post' ? ' out' : ''}${doneCls(done)}" data-key="t:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="${t.stage}" data-c="${esc(t.cid)}" role="button" tabindex="0"><div class="tk-top">${tickHtml('stage', done, label)}${logoHtml(brandOf(t.brand))}<span class="tk-name"><span class="tx">${esc(nameOf(t))}</span></span></div>${meta ? `<div class="tk-meta">${meta}</div>` : ''}${note}</div>`;
 }
 /* Shoots of one day: one box, one line per content. The title acts for the whole day, hidden lines included. */
 function dayHtml(b) {
@@ -375,14 +376,19 @@ function dayHtml(b) {
   return `<div class="day${f.owner === 'outsource' ? ' out' : ''}" data-key="d:${b.key}" data-leave><div class="hd" data-day="${b.key}" title="Drag to move the whole day">${tickHtml('day', b.all.every(SR.isShot), 'All shot')}${one ? logoHtml(brandOf(f.brand)) : ''}<b>${SR.dayShort(b.date)}</b>${daysTag({ ...f, days })}${hid ? `<span class="tg" title="Hidden by a filter">+${hid}</span>` : ''}${whoTag(f)}</div>`
     + b.members.map((t, i) => `<div class="ditem ${Look.of(itemType(t.item), 'shoot')}${doneCls(SR.isShot(t))}" style="--n:${i}" data-key="t:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="shoot" data-c="${esc(t.cid)}" role="button" tabindex="0">${tickHtml('stage', SR.isShot(t), 'Shot')}${one ? '' : logoHtml(brandOf(t.brand))}<b><span class="tx">${esc(nameOf(t))}</span></b></div>`).join('') + '</div>';
 }
-/* title: instead of the day it is due. */
+/* One content to hand over is a card like any other, only lighter. Two or more share the day, so it stands on top of a box.
+   title: instead of the day it is due, always in a box. */
 function assetHtml(b, title) {
-  const one = b.items.every(i => i.shoot.brand === b.items[0].shoot.brand);
-  return `<div class="abox${b.late ? ' late' : ''}" data-key="a:${b.key}" data-leave><div class="hd">${one ? logoHtml(brandOf(b.items[0].shoot.brand)) : ''}${title || (b.late ? 'Late · Was due ' : 'Due ') + SR.dayShort(b.due)}</div>`
+  const one = b.items.every(i => i.shoot.brand === b.items[0].shoot.brand), when = (b.late ? 'Late · Was due ' : 'Due ') + SR.dayShort(b.due);
+  if (!title && b.items.length === 1) {
+    const t = b.items[0].shoot, on = !!state.tasks[t.id] && state.tasks[t.id].done;
+    return `<div class="tk due ${Look.of(itemType(t.item), 'shoot')}${doneCls(on)}" data-key="a:${b.key}" data-leave data-id="${esc(t.id)}" data-k="asset" data-c="${esc(t.cid)}" role="button" tabindex="0"><div class="tk-top">${tickHtml('asset', on, 'Assets handed over')}${logoHtml(brandOf(t.brand))}<span class="tk-name"><span class="tx">${esc(nameOf(t))}</span></span></div><div class="tk-meta"><span${b.late ? ' class="tg late"' : ''}>${when}</span></div></div>`;
+  }
+  return `<div class="abox${b.late ? ' late' : ''}" data-key="a:${b.key}" data-leave><div class="hd">${one ? logoHtml(brandOf(b.items[0].shoot.brand)) : ''}${title || when}</div>`
     + b.items.map(({ shoot: t }) => { const on = !!state.tasks[t.id] && state.tasks[t.id].done; return `<div class="aitem ${Look.of(itemType(t.item), 'shoot')}${doneCls(on)}" data-key="s:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="asset" data-c="${esc(t.cid)}" role="button" tabindex="0">${tickHtml('asset', on, 'Assets handed over')}${one ? '' : logoHtml(brandOf(t.brand))}<b><span class="tx">${esc(nameOf(t))}</span></b></div>`; }).join('') + '</div>';
 }
 const assetsIn = (ym, w) => assets.boxes.filter(b => b.ym === ym && b.w === w).map(b => ({ ...b, items: b.items.filter(i => visible(i.shoot, true)) })).filter(b => b.items.length).map(b => assetHtml(b)).join('');
-const cardsHtml = (list, o) => SR.dayBoxes(list, allTasks()).map(e => e.t ? cardHtml(e.t, o) : dayHtml(e)).join('');
+const cardsHtml = list => SR.dayBoxes(list, allTasks()).map(e => e.t ? cardHtml(e.t) : dayHtml(e)).join('');
 const settled = t => SR.stageDone(t) && !linger.has(t.id) ? 1 : 0;
 const cardSort = (a, b) => (a.workDate || '9').localeCompare(b.workDate || '9') || (a.date && b.date ? a.date.localeCompare(b.date) : 0) || itemSort(a.item, b.item) || a.brand.localeCompare(b.brand) || a.id.localeCompare(b.id);
 
@@ -468,7 +474,7 @@ function weeksHtml(specs, pool, all, cap) {
     const secs = STAGES.map(st => {
       const l = list.filter(t => t.stage === st.id).sort((a, b) => settled(a) - settled(b) || cardSort(a, b));
       const as = st.id === 'shoot' ? assetsIn(sp.m, sp.w) : '', d = SR.selfDays(l);
-      return (l.length ? `<div class="st" data-key="st:${st.id}"><h5>${Look.icon(st.id)}${st.name}<span class="dd">${st.id === 'post' ? l.length + ' to post' : d ? d + 'd' : ''}</span></h5><div class="stack">${cardsHtml(l, { check: true })}</div></div>` : '')
+      return (l.length ? `<div class="st" data-key="st:${st.id}"><h5>${Look.icon(st.id)}${st.name}<span class="dd">${st.id === 'post' ? l.length + ' to post' : d ? d + 'd' : ''}</span></h5><div class="stack">${cardsHtml(l)}</div></div>` : '')
         + (as ? `<div class="st" data-key="st:asset"><h5>${Look.icon('asset')}Assets</h5><div class="stack">${as}</div></div>` : '');
     }).join('');
     return `<section class="wk drop${now ? ' now' : ''}" data-key="w:${sp.m}:${sp.w}" data-m="${sp.m}" data-w="${sp.w}">${Sea.html(24, 48)}${addHtml(sp.m, sp.w)}<h3>${sp.grp !== 'this' ? monthShort(sp.m) + ' ' : ''}W${sp.w}<small>${weekRange(sp.m, sp.w)}</small>${now ? '<span class="tag-now">This week</span>' : ''}</h3><div class="load"><i class="${over ? 'over' : used >= cap * .9 ? 'warn' : ''}" style="width:${Math.min(100, used / cap * 100)}%"></i></div><div class="cap"><b class="${over ? 'over' : ''}">${used}</b> of ${cap} self days${every.length ? ` · ${every.filter(SR.stageDone).length}/${every.length} done` : ''}</div>${secs || `<div class="none">${every.length ? 'All done' : 'Nothing this week'}</div>`}</section>`;
@@ -482,7 +488,7 @@ function matrixHtml(rows, pool) {
     return h + `<tr class="${now ? 'now' : ''}${r.grp !== 'this' ? ' other' : ''}" data-key="r:${r.m}:${r.w}"><td>W${r.w}<span class="r">${weekRange(r.m, r.w)}</span></td>` + cols.map(s => {
       if (s.id === 'asset') return `<td class="as"><div class="dsum"></div><div class="stack">${assetsIn(r.m, r.w)}</div></td>`;
       const l = pool.filter(t => t.month === r.m && t.week === r.w && t.stage === s.id).sort(cardSort), d = SR.selfDays(l);
-      return `<td class="drop" data-m="${r.m}" data-w="${r.w}" data-s="${s.id}">${addHtml(r.m, r.w, s.id)}<div class="dsum">${d ? `<b>${d}</b> day(s)` : ''}</div><div class="stack">${cardsHtml(l, {})}</div></td>`;
+      return `<td class="drop" data-m="${r.m}" data-w="${r.w}" data-s="${s.id}">${addHtml(r.m, r.w, s.id)}<div class="dsum">${d ? `<b>${d}</b> day(s)` : ''}</div><div class="stack">${cardsHtml(l)}</div></td>`;
     }).join('') + '</tr>';
   }).join('') + '</tbody></table></div></div>';
 }
@@ -639,7 +645,7 @@ root.addEventListener('touchmove', e => { if (dragging && e.cancelable) e.preven
    With a mouse it lifts as soon as it is moved, with a finger once it is held: a swipe still scrolls. */
 root.addEventListener('pointerdown', e => {
   if (e.button || e.ctrlKey || !e.isPrimary || !canWrite || dragging || e.target.closest('.tick,button')) return;
-  const head = e.target.closest('.day .hd'), el = e.target.closest('.ditem,.tk') || (head && head.closest('.day')); if (!el) return;
+  const head = e.target.closest('.day .hd'), el = e.target.closest('.ditem,.tk:not([data-k="asset"])') || (head && head.closest('.day')); if (!el) return;
   /* A step of the template moves within its own line, from one column to another. */
   const { line } = el.dataset, col = Number(el.dataset.col), ids = head ? dayTasks(head.dataset.day).map(t => t.id) : [el.dataset.id], src = line ? { stage: el.dataset.k } : state.tasks[ids[0]]; if (!src) return;
   const touch = !mouse(e); let x0 = e.clientX, y0 = e.clientY, fly = null, moved = false, hold = 0, sp, home, x = x0, y = y0, lean = 0, still = 0, hot = null, pan = 0;

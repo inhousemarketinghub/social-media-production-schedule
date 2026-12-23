@@ -112,3 +112,30 @@ test('two Assets boxes in one week each say when they are due', () => {
   const html = draw({ boxes: [box('2026-12-24', 'a'), box('2026-12-25', 'b')] }, { tasks: {} });
   assert.match(html, /Due 2026-12-24/); assert.match(html, /Due 2026-12-25/);
 });
+
+/* One rule for every card: the circle in front of the name, the day below it. Only a day that is shared stands on top. */
+const between = (from, to) => { const a = app.indexOf(from), b = app.indexOf(to, a); assert.ok(a > 0 && b > a, from); return app.slice(a, b); };
+const drawCards = (run, given = {}) => new Function('assets', 'state', `const visible = () => true, logoHtml = () => '[logo]', brandOf = () => ({}), allTasks = () => [], ui = { card: { day: true } }, weekName = String, whoTag = () => '', daysTag = () => '', early = new Map(), rankMap = {}, stageOf = () => ({}), dayMonth = String, monthShort = String,
+  SR = { dayShort: d => d, stageDone: () => false, dayBoxes: l => l.map(t => ({ t })) }, esc = String, Look = { of: () => 'c-reels' }, itemType = String, doneCls = on => on ? ' done' : '', tickHtml = (what, on, label) => '[tick ' + what + ' ' + label + ']', nameOf = t => 'Name ' + t.id; ${between('function metaTags(', '/* Shoots of one day')} ${between('function assetHtml(', 'const settled =')} return ${run};`)({ boxes: [], missing: new Set(), ...given }, { tasks: {} });
+const due = (n, more) => ({ key: 'k', ym: '2026-12', w: 4, due: 'Fri 25', late: false, items: ['a', 'b'].slice(0, n).map(id => ({ shoot: { id, cid: 'c' + id, brand: 'x', item: 'Reels' } })), ...more });
+const inOrder = (html, ...bits) => bits.reduce((at, b) => { const i = html.indexOf(b, at); assert.ok(i >= 0, `${b} in its place: ${html}`); return i; }, 0);
+
+test('a card on the Board and in the To-do has its circle in front and its day below the name', () => {
+  const html = drawCards(`cardsHtml([{ id: 'a', cid: 'ca', stage: 'edit', workDate: 'Tue 22', item: 'Reels', brand: 'x' }])`);
+  inOrder(html, '[tick stage Done]', '[logo]', 'Name a', 'tk-meta', 'Tue 22');
+  assert.equal((app.match(/\$\{cardsHtml\(l\)\}/g) || []).length, 2, 'both views draw the same card');
+});
+test('one Assets to hand over is a card like the others, two share the day on top', () => {
+  const one = drawCards(`assetsIn('2026-12', 4)`, { boxes: [due(1)] }); assert.doesNotMatch(one, /abox/); assert.match(one, /class="tk due c-reels"[^>]*data-key="a:k"[^>]*data-id="a" data-k="asset" data-c="ca"/);
+  inOrder(one, '[tick asset Assets handed over]', '[logo]', 'Name a', 'tk-meta', 'Due Fri 25');
+  const two = drawCards(`assetsIn('2026-12', 4)`, { boxes: [due(2)] }); assert.match(two, /class="abox"/); inOrder(two, 'Due Fri 25', '[tick asset', 'Name a', '[tick asset', 'Name b');
+});
+test('one Assets that is late says so in red, below its name', () => {
+  inOrder(drawCards(`assetsIn('2026-12', 4)`, { boxes: [due(1, { late: true })] }), 'Name a', 'tk-meta', '<span class="tg late">Late · Was due Fri 25</span>');
+});
+test('the Calendar keeps its own Assets box, also for one', () => {
+  const html = drawCards(`assetHtml(assets.boxes[0], 'Assets due')`, { boxes: [due(1)] }); assert.match(html, /class="abox"/); inOrder(html, 'Assets due', 'Name a');
+});
+test('an Assets card stays in its week: it cannot be dragged', () => {
+  assert.match(app, /closest\('\.ditem,\.tk:not\(\[data-k="asset"\]\)'\)/);
+});
