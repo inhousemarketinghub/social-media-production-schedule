@@ -20,8 +20,28 @@ window.Look = (function () {
     clip: ['Paper clip', '<path d="M12.8 7.4l-5 5a2.9 2.9 0 01-4.1-4.1l5.3-5.3a1.9 1.9 0 012.7 2.7L6.5 11a.9.9 0 01-1.3-1.3l4.7-4.7"/>'], calendar: ['Calendar', '<rect x="2.4" y="3.4" width="11.2" height="10" rx="2"/><path d="M2.6 6.8h10.8M5.4 1.9v2.6M10.6 1.9v2.6"/>'],
   };
   const NAMES = { reels: 'Reels', post: 'Post', general: 'General' }, STAGE = { pre: 'Pre-production', shoot: 'Shooting', edit: 'Editing', design: 'Designing', post: 'Posting', asset: 'Assets' }, SHORT = { ...STAGE, pre: 'Pre-prod', shoot: 'Shoot', edit: 'Edit', design: 'Design', post: 'Post' };
-  let look = LR.withDefaults(null, ICONS), open = '', keep = null, timer = 0; const css = document.head.appendChild(document.createElement('style')), $ = s => document.querySelector(s);
-  try { look = LR.withDefaults(JSON.parse(localStorage.getItem(KEY) || 'null'), ICONS); } catch (e) { /* a broken copy falls back to the defaults */ }
+  let look = LR.withDefaults(null, ICONS), open = '', timer = 0; const css = document.head.appendChild(document.createElement('style')), $ = s => document.querySelector(s);
+
+  /* ---------- kept with the account ----------
+     The row in the database is the real one. This device keeps a copy, whose it is, and whether it was saved: the page has its colours
+     before the database answers, and a change made without a connection is saved the next time. */
+  let cloud = null, who = '', saved = true, busy = false, told = false;
+  try { const c = JSON.parse(localStorage.getItem(KEY) || 'null') || {}; who = c.who || ''; saved = c.saved !== false; look = LR.withDefaults(c.look, ICONS); } catch (e) { /* a broken copy falls back to the defaults */ }
+  const note = () => { try { localStorage.setItem(KEY, JSON.stringify({ who, saved, look })); } catch (e) { /* private mode */ } };
+  const cloudOf = (sb, mail) => { const email = mail.toLowerCase(), row = () => sb.from('sm_user_settings'); return {
+    load: async () => { const { data, error } = await row().select('value').eq('email', email).maybeSingle(); if (error) throw error; return data && data.value; },
+    save: async value => { const { error } = await row().upsert({ email, value, updated_at: new Date().toISOString() }); if (error) throw error; } }; };
+  /* One after the other, so an older choice never arrives last. */
+  async function push() {
+    if (busy || !cloud) return; busy = true;
+    try { while (!saved) { const was = look; await cloud.save(was); told = false; if (was === look) { saved = true; note(); } } } catch (e) { if (!told) toast('Your view is on this device only for now. It is saved to your account as soon as that works.', 5000); told = true; }
+    busy = false;
+  }
+  function fresh(v) { const next = LR.withDefaults(v, ICONS); if (JSON.stringify(next) === JSON.stringify(look)) return; look = next; draw(); if ($('#setOv.show')) panel(); render(); }
+  /* What the account has now. A change that is not saved yet is newer. */
+  async function pull() { if (!cloud) return; let v; try { v = await cloud.load(); } catch (e) { return; } if (!saved) { await push(); return; } fresh(v); note(); }
+  /* After signing in. id: whose view it is. What someone else left on this computer is not theirs. */
+  function use(c, id) { cloud = c; if (who !== id) { who = id; saved = true; fresh(null); note(); } return pull(); }
 
   /* ---------- what the rest of the page asks for ---------- */
   const three = c => c.join(' '), group = () => look[look.by];
@@ -35,8 +55,7 @@ window.Look = (function () {
   const legend = () => Object.keys(group()).map(k => ({ cls: cls(look.by, k), name: (look.by === 'stage' ? STAGE : NAMES)[k] }));
 
   function set(next, still) {
-    look = LR.withDefaults(next, ICONS); draw(); try { localStorage.setItem(KEY, JSON.stringify(look)); } catch (e) { /* private mode */ }
-    clearTimeout(timer); if (keep) timer = setTimeout(() => keep(look), 600); if (!still) panel(); render();
+    look = LR.withDefaults(next, ICONS); saved = false; draw(); note(); clearTimeout(timer); timer = setTimeout(push, 600); if (!still) panel(); render();
   }
   const put = (g, k, v, still) => set({ ...look, [g]: { ...look[g], [k]: v } }, still);
 
@@ -94,8 +113,8 @@ window.Look = (function () {
     box.addEventListener('keydown', e => { const m = e.target.matches('[data-pad]') && { ArrowLeft: [-4, 0], ArrowRight: [4, 0], ArrowUp: [0, .03], ArrowDown: [0, -.03] }[e.key]; if (!m) return; e.preventDefault(); const v = look[at()[0]][at()[1]], h = LR.toHsl(v === LR.GLASS ? '#FFFFFF' : v); put(...at(), LR.fromHsl((h.h + m[0] + 360) % 360, 1, Math.max(.02, Math.min(.98, h.l + m[1])))); });
   }
   function tab(v) { $('#setMine').hidden = v !== 'mine'; $('#setAll').hidden = $('#setFootAll').hidden = v !== 'all'; $('#setFootMine').hidden = v !== 'mine'; $('#setTabs').querySelectorAll('[data-tab]').forEach(b => { const on = b.dataset.tab === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); Motion.thumbs($('#setOv')); $('#setOv .sh-b').scrollTop = 0; }
-  /* where: '' or a row to open straight away, like 'type.reels'. */
-  function show(where) { open = where || ''; if (open.startsWith('stage.') || open.startsWith('type.')) look = { ...look, by: at()[0] }; panel(); tab('mine'); }
+  /* where: '' is my own view, 'all' the settings everyone shares, or a row to open straight away, like 'type.reels'. */
+  function show(where) { open = where && where !== 'all' ? where : ''; panel(); tab(where === 'all' ? 'all' : 'mine'); }
 
-  return { ICONS, WEEKS, start, show, tab, draw, cls, of, icon, stageColor, legend, weeksText, get: () => look, set: p => set({ ...look, ...p }, true), use(v, save) { keep = save; look = LR.withDefaults(v, ICONS); draw(); } };
+  return { ICONS, WEEKS, start, show, tab, draw, cls, of, icon, stageColor, legend, weeksText, get: () => look, set: p => set({ ...look, ...p }, true), use, pull, cloud: cloudOf };
 })();

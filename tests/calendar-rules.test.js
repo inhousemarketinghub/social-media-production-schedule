@@ -48,26 +48,29 @@ test('dropped at the top of a week: only the week is known again', () => {
   assert.deepEqual([get(p, 'p').date, get(p, 'e').date, p.dateCleared], ['', '', true]); assert.deepEqual(CR.planLoose(['e'], '2026-12', 3, [T('e', 'edit')]).writes, []);
 });
 
-const open = (l, o = {}) => CR.agenda(l, o.boxes || [], { ym: '2026-12', today: TODAY, ...o }), show = s => [s.kind, s.date || s.w || '', ids(s.tasks)];
-test('the list on a phone: what is late, today, the rest of this week, then day by day', () => {
-  const l = [T('late', 'edit', { workDate: '2026-12-22' }), T('old', 'design', { week: 2 }), T('missed', 'post', { date: '2026-12-21' }), T('now', 'edit', { workDate: TODAY }), T('some', 'edit'), T('fri', 'post', { date: '2026-12-25' }), T('w4', 'edit', { week: 4 }), T('ny', 'post', { date: '2027-01-02', week: 4 })];
-  const a = open(l); assert.deepEqual(a.list.map(show), [['late', '', ['old', 'missed', 'late']], ['day', TODAY, ['now']], ['week', 3, ['some']], ['day', '2026-12-25', ['fri']], ['week', 4, ['w4']], ['day', '2027-01-02', ['ny']]]); assert.deepEqual(a.earlier, []);
+test('how many weeks: the whole month, or a few from this week on', () => {
+  const mon = (ym, n, today = TODAY) => CR.rows(ym, n, today).map(r => r.days[0]);
+  assert.deepEqual(mon('2026-12', 0), CR.grid('2026-12').map(r => r.days[0])); assert.deepEqual(mon('2026-12', 3), ['2026-12-21', '2026-12-28', '2027-01-04']); assert.deepEqual(CR.rows('2026-12', 3, TODAY).map(r => [r.ym, r.w]), [['2026-12', 3], ['2026-12', 4], ['2027-01', 1]]);
+  assert.deepEqual(mon('2027-02', 2), ['2027-02-01', '2027-02-08'], 'another month starts at its first week'); assert.deepEqual(mon('2026-12', 1, '2026-12-27'), ['2026-12-21'], 'Sunday still belongs to its week');
 });
-test('today is always there, also with nothing on it', () => assert.deepEqual(open([]).list.map(show), [['day', TODAY, []]]));
-test('finished work of earlier days is not late: it waits behind a button', () => {
-  const l = [T('d', 'edit', { workDate: '2026-12-22', done: true }), T('w', 'edit', { week: 2, done: true })], a = open(l); assert.deepEqual(a.list.map(show), [['day', TODAY, []]]); assert.deepEqual(a.earlier.map(show), [['week', 2, ['w']], ['day', '2026-12-22', ['d']]]);
+test('a week of which nothing has begun is a later one', () => { const later = CR.rows('2026-12', 0, TODAY).filter(r => CR.isLater(r, TODAY)); assert.deepEqual(later.map(r => r.days[0]), ['2026-12-28']); assert.equal(CR.isLater(CR.rows('2026-12', 1, '2026-12-21')[0], '2026-12-21'), false); });
+test('the lines of a week come out even', () => {
+  const lines = (n, max) => { const k = CR.even(n, max), out = []; for (let i = n; i > 0; i -= k) out.push(Math.min(i, k)); return out; };
+  assert.deepEqual([6, 7, 8, 9, 10, 12, 13].map(n => lines(n, 6)), [[6], [4, 3], [4, 4], [5, 4], [5, 5], [6, 6], [5, 5, 3]]); assert.deepEqual([1, 3].map(n => CR.even(n, 6)), [4, 4], 'a few do not get stretched'); assert.deepEqual([CR.even(5, 3), CR.even(1, 3), CR.even(0, 6)], [3, 3, 4]);
 });
-test('near the end of a month the list goes on for two weeks', () => {
-  const l = [T('a', 'post', { date: '2027-01-12', month: '2027-01', week: 2 }), T('b', 'post', { date: '2027-01-14', month: '2027-01', week: 2 }), T('c', 'edit', { month: '2027-01', week: 2 })];
-  assert.deepEqual(open(l, { today: '2026-12-30' }).list.map(show), [['day', '2026-12-30', []], ['week', 2, ['c']], ['day', '2027-01-12', ['a']]]);
+
+const soon = (l, o = {}) => CR.soon(l, o.boxes || [], o.today || TODAY), all = s => [s.late, s.today, s.tomorrow, s.week].map(x => ids(x.tasks));
+test('first on a phone: late, today, tomorrow, and what is left of this week', () => {
+  const l = [T('fri', 'post', { date: '2026-12-25' }), T('some', 'edit'), T('late', 'edit', { workDate: '2026-12-22' }), T('old', 'design', { week: 2 }), T('missed', 'post', { date: '2026-12-21' }), T('now', 'edit', { workDate: TODAY }), T('thu', 'edit', { workDate: '2026-12-24' }), T('w4', 'edit', { week: 4 }), T('ny', 'post', { date: '2027-01-02' })];
+  assert.deepEqual(all(soon(l)), [['old', 'missed', 'late'], ['now'], ['thu'], ['fri', 'some']]); assert.deepEqual([soon(l).today.date, soon(l).tomorrow.date, soon(l).week.w], [TODAY, '2026-12-24', 3]);
 });
-test('late work from long ago is there too, whatever month it was in', () => assert.deepEqual(open([T('x', 'edit', { month: '2026-10', week: 1 })]).list[0].tasks.map(t => t.id), ['x']));
-test('another month: all its days, nothing is called late', () => {
-  const l = [T('a', 'edit', { workDate: '2027-01-05', month: '2027-01', week: 1 }), T('late', 'edit', { workDate: '2026-12-22' })]; assert.deepEqual(open(l, { ym: '2027-01' }).list.map(show), [['day', '2027-01-05', ['a']]]);
+test('finished work is never late; done today it still stands on today', () => assert.deepEqual(all(soon([T('d', 'edit', { workDate: '2026-12-22', done: true }), T('t', 'edit', { workDate: TODAY, done: true })])), [[], ['t'], [], []]));
+test('late work from long ago is there too, whatever month it was in', () => assert.deepEqual(all(soon([T('x', 'edit', { month: '2026-10', week: 1 })]))[0], ['x']));
+test('at the end of a week tomorrow is already the next one, and nothing is said twice', () => {
+  const l = [T('mon', 'edit', { workDate: '2026-12-28', week: 4 }), T('w4', 'edit', { week: 4 }), T('w3', 'edit')]; assert.deepEqual(all(soon(l, { today: '2026-12-27' })), [[], [], ['mon'], ['w3']]);
 });
-test('assets stand on the day they are due, late ones on top', () => {
-  const box = (key, due) => ({ key, due, items: [{}] }), a = open([], { boxes: [box('x', '2026-12-25'), box('y', '2026-12-18')] });
-  assert.deepEqual(a.list.map(s => [s.kind, s.date || '', s.boxes.map(b => b.key)]), [['late', '', ['y']], ['day', TODAY, []], ['day', '2026-12-25', ['x']]]);
+test('assets stand where they are due', () => {
+  const box = (key, due) => ({ key, due, items: [{}] }), s = soon([], { boxes: [box('a', '2026-12-18'), box('b', TODAY), box('c', '2026-12-24'), box('d', '2026-12-25'), box('e', '2026-12-29')] }); assert.deepEqual([s.late, s.today, s.tomorrow, s.week].map(x => x.boxes.map(b => b.key)), [['a'], ['b'], ['c'], ['d']]);
 });
 test('late: its day has passed, or its whole week has, and it is not finished', () => {
   const L = (o, st = 'edit') => CR.isLate(T('x', st, o), TODAY);

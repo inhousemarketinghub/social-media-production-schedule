@@ -3,13 +3,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
-const html = read('index.html'), app = read('js/app.js'), editor = read('js/editor.js'), feedback = read('js/feedback.js'), top = read('js/top.js'), notion = read('js/notion.js');
+const html = read('index.html'), app = read('js/app.js'), editor = read('js/editor.js'), feedback = read('js/feedback.js'), top = read('js/top.js'), notion = read('js/notion.js'), look = read('js/look.js'), calendar = read('js/calendar.js'), reminders = read('js/reminders.js');
 const local = [...html.matchAll(/(?:src|href)="((?:js|css)\/[^"?]+)(?:\?v=(\w+))?"/g)];
 
 test('scripts load in the order they need each other, and the app starts last', () => {
   const order = local.map(m => m[1]).filter(f => f.endsWith('.js'));
-  assert.deepEqual(order, ['js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/sea.js', 'js/app.js', 'js/top.js', 'js/editor.js', 'js/notion.js']);
-  assert.ok(html.indexOf('<script>boot()</script>') > html.indexOf('js/notion.js'));
+  assert.deepEqual(order, ['js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/sea.js', 'js/look-rules.js', 'js/look.js', 'js/dust.js', 'js/app.js', 'js/top.js', 'js/editor.js', 'js/notion.js', 'js/calendar-rules.js', 'js/calendar.js', 'js/reminders.js']);
+  assert.ok(html.indexOf('<script>boot()</script>') > html.indexOf('js/reminders.js'));
 });
 
 test('every local file exists and carries the same version, so nobody runs a mix of old and new', () => {
@@ -31,8 +31,8 @@ test('settings always go through withDefaults', () => {
 test('every fixed element the scripts look up is on the page', () => {
   const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
   /* Drawn by the scripts themselves. */
-  const drawn = new Set([...(app + editor + notion).matchAll(/\bid="([A-Za-z]\w*)"/g)].map(m => m[1]));
-  const used = [...(app + editor + feedback + top + notion).matchAll(/(?:\$\('#|\$id\(')([A-Za-z]\w*)/g)].map(m => m[1]);
+  const drawn = new Set([...(app + editor + notion + look + calendar + reminders).matchAll(/\bid="([A-Za-z]\w*)"/g)].map(m => m[1]));
+  const used = [...(app + editor + feedback + top + notion + look + calendar + reminders).matchAll(/(?:\$\('#|\$id\(')([A-Za-z]\w*)/g)].map(m => m[1]);
   assert.deepEqual([...new Set(used)].filter(id => !ids.has(id) && !drawn.has(id)), []);
 });
 
@@ -83,4 +83,17 @@ test('Notion on the page: status, what was deleted, the choice when many were de
 });
 test('every task and every link is read, not only the first thousand', () => {
   assert.match(app, /SR\.readAll\(last => \{ const q = sb\.from\('sm_tasks'\)/); assert.doesNotMatch(app, /from\('sm_tasks'\)\.select\('\*'\)[,;)]/); assert.match(notion, /SR\.readAll\(/);
+});
+
+test('the ways to look at the schedule: Calendar for the schedule only, the template has no days', () => {
+  const at = n => app.match(new RegExp(`\\b${n} = \\[(.*?)\\](?:, SUBS|;)`))[1]; assert.deepEqual([...at('TPL_SUBS').matchAll(/l: '([^']+)'/g)].map(m => m[1]), ['To-do', 'Board', 'Workload']); assert.match(at('SUBS'), /v: 'cal', l: 'Calendar'/);
+});
+test('My view goes with the account, and the page asks again when it is opened again', () => {
+  assert.match(app, /Look\.use\(Look\.cloud\(sb, email\), session\.user\.id\)/); assert.match(app, /async function catchUp\(\)[^\n]*Look\.pull\(\)/); assert.match(look, /from\('sm_user_settings'\)/);
+});
+test('from a Notion message to its place in Settings: the page for everyone is in front', () => {
+  assert.match(notion, /openSettings\(\$\('#meBtn'\), 'all'\)/); const all = html.match(/id="setAll"[\s\S]*?<footer/)[0]; ['nHead', 'nIssues', 'projRows'].forEach(id => assert.ok(all.includes(`id="${id}"`), id));
+});
+test('phone reminders: an app for the Home Screen, and the helper that shows a message', () => {
+  assert.match(html, /<link rel="manifest" href="manifest\.webmanifest">/); assert.match(html, /<link rel="apple-touch-icon"[^>]*href="apple-touch-icon\.png">/); assert.match(reminders, /serviceWorker\.register\('sw\.js'\)/); assert.match(app, /async function signOut\(\) \{ await Reminders\.leave\(\); await sb\.auth\.signOut\(\{ scope: 'local' \}\)/);
 });

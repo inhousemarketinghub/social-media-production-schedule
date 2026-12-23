@@ -285,7 +285,7 @@ async function reload() {
   loadedAt = Date.now(); return true;
 }
 /* The live channel sleeps when the laptop does, or the network is gone: catch up as soon as it is back. */
-async function catchUp() { if (mode === 'live' && session && await reload()) { renderSoon(); Notion.load(); } }
+async function catchUp() { if (mode === 'live' && session && await reload()) { renderSoon(); Notion.load(); Look.pull(); } }
 /* Only here: signing out on the computer must not sign the phone out. */
 async function signOut() { await Reminders.leave(); await sb.auth.signOut({ scope: 'local' }); location.reload(); }
 async function loadAll() {
@@ -294,6 +294,7 @@ async function loadAll() {
   if (e0 || !me) { showGate(true); gateMsg('This email is not on the access list. Ask Josiah to add you.', 'err'); await sb.auth.signOut(); return; }
   canWrite = me.role !== 'viewer'; mode = 'live'; setSync();
   if (window.Feedback) { try { Feedback.start({ role: me.role, email, uid: session.user.id }); } catch (e) { /* the schedule works without it */ } }
+  Look.use(Look.cloud(sb, email), session.user.id);
   if (!await reload()) { toast('Could not load data. Reload the page.', 5000); return; }
   render(); Notion.use(Notion.cloud(sb)); Reminders.start(Reminders.cloud(sb));
   sb.channel('sm-live')

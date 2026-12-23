@@ -16,31 +16,31 @@ function page(over = {}) {
   const ctx = {
     $: s => (nodes[s] = nodes[s] || node()), document: { ...node(), documentElement: { getAttribute: () => 'light' } }, innerWidth: 1280, addEventListener() {}, requestAnimationFrame: f => f(),
     ui: { view: 'schedule', sub: 'week', tplSub: 'week', capAxis: 'stage', owner: 'personal', brand: 'dc', type: 'all', status: 'open', months: ['2026-12'], weeksWeek: [], weeksMatrix: [], tplWeeks: [1, 2] },
-    session: { user: { email: 'someone@example.com' } }, Motion: { thumbs() {} }, Feedback: { open: call('feedback') }, weeksLabel: () => 'This month',
+    session: { user: { email: 'someone@example.com' } }, Motion: { thumbs() {} }, Feedback: { open: call('feedback') }, Reminders: { open: call('phone') }, Look: { WEEKS: [[0, 'Whole month'], [1, '1 week'], [2, '2 weeks']], get: () => LOOK, weeksText: () => 'Whole month', set: o => Object.assign(LOOK, o) }, weeksLabel: () => 'This month',
     /* Copied: lists made in the other context never count as equal here. */
     openMenu: (b, items, opt) => menus.push({ items: [...items], pick: opt.pick }), closeMenu() {}, hidePop() {}, topOv: () => null, render: call('render'),
     openSettings: call('settings'), openWeeks: call('weeks'), openFields: call('fields'), flipTheme: call('theme'), signOut: call('out'), ...over,
   };
   vm.runInNewContext(code, ctx);
   const press = id => { nodes[id].onclick({ currentTarget: nodes[id] }); return menus.pop(); };
-  return { ctx, nodes, said, press };
+  return { ctx, nodes, said, press, menu: () => menus.pop() };
 }
-const names = m => m.items.map(i => i.l);
+const names = m => m.items.map(i => i.l), LOOK = { weeks: 0, cover: false };
 
 test('the account menu opens Settings and Feedback, switches the theme and signs out', () => {
   const p = page(), m = p.press('#meBtn');
-  assert.deepEqual(names(m), ['Settings', 'Feedback', 'Dark mode', 'Sign out']);
-  assert.equal(m.items[3].hint, 'someone@example.com');
+  assert.deepEqual(names(m), ['Settings', 'Phone reminders', 'Feedback', 'Dark mode', 'Sign out']);
+  assert.equal(m.items[4].hint, 'someone@example.com');
   m.items.forEach(i => m.pick(i.v));
-  assert.deepEqual(p.said.map(s => s[0]), ['settings', 'feedback', 'theme', 'out']);
+  assert.deepEqual(p.said.map(s => s[0]), ['settings', 'phone', 'feedback', 'theme', 'out']);
 });
 test('nobody signed in: there is nothing to sign out of', () => {
-  assert.deepEqual(names(page({ session: null }).press('#meBtn')), ['Settings', 'Feedback', 'Dark mode']);
+  assert.deepEqual(names(page({ session: null }).press('#meBtn')), ['Settings', 'Phone reminders', 'Feedback', 'Dark mode']);
 });
 test('Feedback shows how many are new', () => {
   const p = page(); p.ctx.$('#fbCount').textContent = 3;
-  assert.equal(p.press('#meBtn').items[1].hint, '3 new');
-  p.nodes['#fbCount'].hidden = true; assert.equal(p.press('#meBtn').items[1].hint, '');
+  assert.equal(p.press('#meBtn').items[2].hint, '3 new');
+  p.nodes['#fbCount'].hidden = true; assert.equal(p.press('#meBtn').items[2].hint, '');
 });
 
 test('View holds the weeks and the card fields', () => {
@@ -53,7 +53,12 @@ test('View on the template: only its own weeks', () => {
   const m = p.press('#viewBtn'); assert.deepEqual(names(m), ['Weeks to show']); assert.equal(m.items[0].hint, '2 chosen');
   m.pick('weeks'); assert.deepEqual(p.said, [['weeks', true]]);
 });
-test('View on Capacity: rows by stage or by week', () => {
+test('View on the calendar: how many weeks, covering the later ones, the card fields', () => {
+  const p = page(); p.ctx.ui.sub = 'cal'; const m = p.press('#viewBtn'); assert.deepEqual(m.items.map(i => [i.l, i.hint]), [['Weeks to show', 'Whole month'], ['Cover later weeks', 'Off'], ['Card fields', undefined]]);
+  m.pick('cover'); assert.equal(LOOK.cover, true); assert.equal(p.press('#viewBtn').items[1].hint, 'On'); m.pick('fields'); assert.deepEqual(p.said, [['fields']]);
+  m.pick('weeks'); const w = p.menu(); assert.deepEqual(w.items.map(i => i.hint), ['✓', '', '']); w.pick('2'); assert.equal(LOOK.weeks, 2);
+});
+test('View on Workload: rows by stage or by week', () => {
   const p = page(); p.ctx.ui.sub = 'capacity';
   const m = p.press('#viewBtn'); assert.deepEqual(names(m), ['Rows by stage', 'Rows by week']); assert.deepEqual(m.items.map(i => i.hint), ['✓', '']);
   m.pick('week'); assert.equal(p.ctx.ui.capAxis, 'week'); assert.deepEqual(p.said, [['render']]);

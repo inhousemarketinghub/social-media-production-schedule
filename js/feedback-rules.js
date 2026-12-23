@@ -29,7 +29,7 @@
     none: 'Nothing yet.',
     filterAll: 'All',
   };
-  const SUB_LABEL = { week: 'By week', matrix: 'Matrix', capacity: 'Capacity' };
+  const SUB_LABEL = { week: 'To-do', matrix: 'Board', cal: 'Calendar', capacity: 'Workload' };
 
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const pad = n => String(n).padStart(2, '0');

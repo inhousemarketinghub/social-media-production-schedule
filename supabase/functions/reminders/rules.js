@@ -28,13 +28,13 @@ function list(names, room, and, more) {
 const WORDS = {
   en: {
     stage: { pre: 'Plan', shoot: 'Shoot', edit: 'Edit', design: 'Design', post: 'Post' }, assets: 'Assets', risk: 'Risk', chase: 'Chase', late: 'Late', week: 'Week', and: ', ', more: ' and more',
-    title: { today: n => `${n} today`, risk: n => `${n} at risk`, late: n => `${n} late`, week: n => `${n} this week` }, when: (d, today) => d === today ? 'today' : d === SR.addDays(today, 1) ? 'tomorrow' : 'in 2 days',
-    early: (when, open) => ` posts ${when}, no ${open} yet`, brief: when => ` shoots ${when}, still Planning`, due: stage => ` · ${stage} due tomorrow`, feedback: kind => `New feedback: ${kind}`, works: 'Reminders work', nothing: 'There is nothing to remind you of today.',
+    title: { today: n => `${n} today`, risk: n => `${n} at risk`, late: n => `${n} late`, week: n => `${n} this week` }, when: (d, today) => d === today ? 'today' : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][weekday(d)],
+    early: (when, open) => ` · no ${open}, posts ${when}`, brief: when => ` · Planning, shoots ${when}`, due: (stage, when) => ` · ${stage} due ${when}`, feedback: kind => `New feedback: ${kind}`, works: 'Reminders work', nothing: 'There is nothing to remind you of today.',
   },
   zh: {
     stage: { pre: '前期', shoot: '拍摄', edit: '剪辑', design: '设计', post: '发布' }, assets: '素材', risk: '注意', chase: '催交', late: '迟了', week: '这周', and: '、', more: ' 等',
     title: { today: n => `今天 ${n} 件`, risk: n => `注意 ${n} 件`, late: n => `迟了 ${n} 件`, week: n => `这周 ${n} 件` }, when: (d, today) => d === today ? '今天' : d === SR.addDays(today, 1) ? '明天' : '后天',
-    early: (when, open) => ` ${when}发，${open}没好`, brief: when => ` ${when}拍，还在 Planning`, due: stage => ` · ${stage}明天交`, feedback: kind => `新反馈：${kind}`, works: '提醒开好了', nothing: '今天没有要提醒的事。',
+    early: (when, open) => ` ${when}发，${open}没好`, brief: when => ` ${when}拍，还在 Planning`, due: (stage, when) => ` · ${stage}${when}交`, feedback: kind => `新反馈：${kind}`, works: '提醒开好了', nothing: '今天没有要提醒的事。',
   },
 };
 
@@ -45,15 +45,19 @@ export function morning({ tasks, today, people, settings, status, lang = 'en' })
   const open = tasks.filter(t => !SR.stageDone(t)), left = new Set(open), by = (a, b) => SR.STAGE_ORDER.indexOf(a.stage) - SR.STAGE_ORDER.indexOf(b.stage) || CR.until(a).localeCompare(CR.until(b)) || name(a).localeCompare(name(b));
   /* rows: what one kind says, count: how many things that are. */
   const out = { risk: [], today: [], late: [], week: [] }, count = { risk: 0, today: 0, late: 0, week: 0 };
-  const say = (kind, sign, word, l, tail = '') => { const head = `${SIGN[sign]} ${word}${GAP}`; out[kind].push(head + list(tail && l.length === 1 ? l.map(tiny) : l, ROOM - wide(head) - wide(tail), w.and, w.more) + tail); };
+  /* person: who does it, said only when that costs no letter of what it is about. */
+  const say = (kind, sign, word, l, tail = '', person = '') => {
+    const head = `${SIGN[sign]} ${word}${GAP}`, short = tail && l.length === 1 ? l.map(tiny) : l, room = ROOM - wide(head) - wide(tail), who = person && ` (${person})`;
+    out[kind].push(head + (who && wide(short.join(w.and)) + wide(who) <= room ? short.join(w.and) + tail + who : list(short, room, w.and, w.more) + tail));
+  };
   /* Takes what fits out of the list, so nothing is said twice. Shoots of one day are one thing. */
   const take = (kind, fits, order = by) => { const l = open.filter(t => left.has(t) && fits(t)).sort(order), boxes = new Map(); l.forEach(t => { left.delete(t); const k = (t.stage === 'shoot' && SR.dayKey(t)) || t.id; boxes.set(k, [...(boxes.get(k) || []), t]); }); count[kind] += boxes.size; return [...boxes.values()]; };
   const before = t => t.stage === 'post' ? open.filter(x => x.cid === t.cid && x.stage !== 'post').sort(by) : [];
   take('risk', t => t.stage === 'post' && t.date >= today && t.date <= soon && before(t).length > 0, (a, b) => a.date.localeCompare(b.date) || by(a, b)).forEach(([t]) => say('risk', 'risk', w.risk, [name(t)], w.early(w.when(t.date, today), w.stage[before(t)[0].stage])));
   take('risk', t => t.stage === 'shoot' && t.workDate >= today && t.workDate <= soon && status[t.cid] === PLANNING).forEach(b => say('risk', 'risk', w.risk, names(b), w.brief(w.when(b[0].workDate, today))));
-  take('risk', t => t.owner === 'outsource' && t.stage !== 'post' && t.workDate === tomorrow).forEach(b => say('risk', 'chase', w.chase, names(b), w.due(w.stage[b[0].stage]) + (who(b[0]) ? ` (${who(b[0])})` : '')));
+  take('risk', t => t.owner === 'outsource' && t.stage !== 'post' && t.workDate === tomorrow).forEach(b => say('risk', 'chase', w.chase, names(b), w.due(w.stage[b[0].stage], w.when(b[0].workDate, today)), who(b[0])));
   const now = take('today', t => CR.dayOf(t) === today);
-  ['post', ...SR.STAGE_ORDER.filter(s => s !== 'post')].forEach(s => { const l = now.filter(b => b[0].stage === s); if (l.length) say('today', s, w.stage[s], l.flatMap(names), l.length === 1 && who(l[0][0]) ? ` (${who(l[0][0])})` : ''); });
+  ['post', ...SR.STAGE_ORDER.filter(s => s !== 'post')].forEach(s => { const l = now.filter(b => b[0].stage === s); if (l.length) say('today', s, w.stage[s], l.flatMap(names), '', l.length === 1 ? who(l[0][0]) : ''); });
   const boxes = SR.assetBoxes(tasks, { lead: settings.assetLead, workDays: settings.workDays, today }), shot = b => names(b.items.map(i => i.shoot));
   const due = boxes.filter(b => b.due === today); if (due.length) { count.today += due.length; say('today', 'assets', w.assets, due.flatMap(shot)); }
   /* Late is news the morning after. Repeated every day nobody would read it, so older things come back on Monday and Thursday only. */

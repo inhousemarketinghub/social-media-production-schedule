@@ -105,7 +105,7 @@ window.Notion = (function () {
     const rows = list.map(l => (l.saved_rows || []).map(SR.rowToTask)).filter(l => l.length); if (!rows.length) return;
     toast('Deleted in Notion · ' + (rows.length === 1 ? nameOf(rows[0][0]) : many(rows.length)), 9000, { label: 'View', run: () => { shown.clear(); rows.forEach(r => shown.add(r[0].cid)); $id('nTrash')._html = null; toSettings('nTrash'); } });
   }
-  function toSettings(id) { openSettings($('#meBtn')); setTimeout(() => $id(id).scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }), 260); }
+  function toSettings(id) { openSettings($('#meBtn'), 'all'); setTimeout(() => $id(id).scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }), 260); }
 
   /* ---------- many deleted at once: somebody has to say so ---------- */
   function reviewRows() {
