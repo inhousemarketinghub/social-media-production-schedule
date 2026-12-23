@@ -3,9 +3,9 @@
 (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./schedule-rules.js'), () => require('./calendar-rules.js')); else root.BuddyRules = make(root.ScheduleRules, () => root.CalendarRules); })(globalThis, function (SR, calendar) {
   /* The twelve, in the order of the years. */
   const KINDS = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'goat', 'monkey', 'rooster', 'dog', 'pig'], MAX = 3, NAME = 12, MIN = 60000;
-  const EVENTS = ['hi', 'add', 'done', 'all', 'late', 'del', 'undo', 'later', 'sooner', 'edit', 'heavy', 'poke', 'pick', 'land', 'wake', 'well', 'idle', 'chat'];
+  const EVENTS = ['hi', 'add', 'done', 'all', 'late', 'del', 'undo', 'later', 'sooner', 'edit', 'heavy', 'poke', 'pick', 'fly', 'land', 'wake', 'well', 'idle', 'chat'];
   /* These are said even to somebody who wants to hear little. */
-  const BIG = ['hi', 'add', 'done', 'all', 'late', 'heavy', 'del', 'poke', 'pick', 'land', 'wake', 'well', 'idle'];
+  const BIG = ['hi', 'add', 'done', 'all', 'late', 'heavy', 'del', 'poke', 'pick', 'fly', 'land', 'wake', 'well', 'idle'];
   /* What it reminds of, and after how many minutes each is wanted again: only the order comes from this, not how often something is said. */
   const NEED = { water: 100, walk: 120, far: 110, eyes: 170, stretch: 130, wrist: 140, lunch: 0, breath: 120, home: 0 }, CARES = Object.keys(NEED);
 
@@ -70,5 +70,21 @@
   const cared = (m, k, now) => ({ ...m, shown: now, last: { ...m.last, [k]: now }, snooze: null, ...(k === 'lunch' || k === 'home' ? { [k]: dayKey(now) } : {}) });
   const later = (m, k, now) => ({ ...m, snooze: { k, at: now + AGAIN } });
 
-  return { KINDS, MAX, NAME, EVENTS, BIG, CARES, DEFAULT, clean, eventOf, pick, arrive, touch, careDue, cared, later };
+  /* ---------- moving about, in px and seconds ----------
+     Nobody stands in the way of the work: a stroll is short, and from anywhere else they run home. walk: a buddy's own speed, back: on the way home. */
+  const stroll = (walk, r) => { const far = Math.max(40, Math.min(90, walk * 1.6)); return far * (.5 + .5 * r); };
+  const pace = (d, o) => d > 100 || o.fast ? Math.max(o.run, d / 1.3) : o.back ? Math.max(o.walk, 110) : o.walk;
+  /* How far in dt seconds. It slows down before it is there. */
+  const stride = (rest, top, dt) => Math.min(rest, Math.min(top, 60 + rest * 3.2) * dt);
+
+  /* ---------- the take-off ----------
+     Held for longer than a click (HOLD, ms) it gets ready, and goes when it is let go: push is how hard, 0 to 1. */
+  const HOLD = 380, push = ms => ms < HOLD ? 0 : Math.min(1, .4 + .6 * (ms - HOLD) / 1200), UP = .8;
+  /* Where it is s seconds later, and how far the parachute is open. high: the top, in the buddies' own measure. */
+  function flight(s, high) {
+    if (s < UP) return { y: high * (1 - (1 - s / UP) ** 3), up: true, open: 0, done: false };
+    const long = Math.min(3.6, 1.5 + high / 8), u = Math.min(1, (s - UP) / long), k = .12, fall = x => x - k * (1 - Math.exp(-x / k));
+    return { y: Math.max(0, high * (1 - fall(u) / fall(1))), up: false, open: Math.min(1, (s - UP) / .35), done: u >= 1 };
+  }
+  return { HOLD, stroll, pace, stride, push, flight, KINDS, MAX, NAME, EVENTS, BIG, CARES, DEFAULT, clean, eventOf, pick, arrive, touch, careDue, cared, later };
 });

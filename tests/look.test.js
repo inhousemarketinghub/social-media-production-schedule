@@ -5,7 +5,7 @@ const turn = () => new Promise(r => setImmediate(r));
 
 function page(kept, broken) {
   const box = new Map(kept === undefined ? [] : [['sm-look', typeof kept === 'string' ? kept : JSON.stringify(kept)]]), timers = [], said = [], water = [], root = { dataset: {} }; let drawn = 0;
-  const ctx = { LookRules: LR, Sea: { use: (w, moves) => water.push([!!w, moves]), html: () => '', wake() {} }, Motion: { morph() {}, thumbs() {} }, toast: t => said.push(t), render: () => { drawn++; }, setTimeout: f => timers.push(f), clearTimeout: n => { timers[n - 1] = null; },
+  const ctx = { LookRules: LR, Sea: { use: (w, moves, tempo) => { water.push([!!w, moves]); ctx.tempo = tempo; }, html: () => '', wake() {} }, Motion: { morph() {}, thumbs() {} }, toast: t => said.push(t), render: () => { drawn++; }, setTimeout: f => timers.push(f), clearTimeout: n => { timers[n - 1] = null; },
     document: { documentElement: root, head: { appendChild: n => n }, createElement: () => ({}), querySelector: () => null }, localStorage: { getItem: k => { if (broken) throw new Error('private'); return box.get(k) ?? null; }, setItem: (k, v) => { if (broken) throw new Error('private'); box.set(k, v); } } };
   ctx.window = ctx; vm.runInNewContext(code, ctx); const L = ctx.Look;
   return { L, ctx, said, water, root, drawn: () => drawn, weeks: () => L.get().weeks, kept: () => JSON.parse(box.get('sm-look')), wait: async () => { timers.splice(0).forEach(f => f && f()); await turn(); await turn(); } };
@@ -55,4 +55,8 @@ test('the background goes with the account to the other devices', async () => { 
 test('the buddies are told when the view changes, and a mistake of theirs does not stop it', async () => {
   const p = page(), heard = []; p.ctx.window.Buddy = { look: () => { heard.push(p.L.get().buddy.who.join()); throw new Error('oops'); }, panel: () => { throw new Error('oops'); } };
   p.L.set({ buddy: { ...LR.DEFAULT.buddy, who: ['dog', 'pig'] } }); assert.deepEqual(heard, ['dog,pig']); await p.L.use(cloud({ buddy: { who: ['ox'] } }), 'b'); assert.equal(heard.at(-1), 'ox'); p.L.panel();
+});
+
+test('the speed of the waves is a choice like the colours, and a ready-made set of colours leaves it alone', () => {
+  const p = page(); p.L.draw(); assert.equal(p.ctx.tempo, 1); p.L.set({ bg: { ...LR.DEFAULT.bg, speed: 20 } }); assert.equal(p.ctx.tempo, LR.tempo(20)); assert.match(code, /data-bgs|d\.bgs/); assert.match(code, /bg: \{ \.\.\.look\.bg, c1: s\[1\]/);
 });

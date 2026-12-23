@@ -90,3 +90,13 @@ test('where two or three chosen colours run into each other the small words stay
   try { list.forEach((a, i) => { for (const b of list.slice(i + 1)) look(a, b, 'glass'); look(a, list[(i + 5) % list.length], list[(i + 9) % list.length]); }); } finally { Sea.use(LR.water(LR.DEFAULT.bg), true); }
   assert.ok(worst[0] >= 4.5, worst.join(' '));
 });
+
+test('the water runs faster or slower, and never jumps when that is changed or after a pause', () => {
+  const vm = require('node:vm'), asked = []; let shown = null; const pane = { width: 2, height: 2, getBoundingClientRect: () => ({ left: 0, top: 0, bottom: 9, width: 9, height: 9 }), getContext: () => ({ createImageData: () => ({ data: [] }), putImageData: im => { shown = im.data.slice(0, 3); } }) };
+  const ctx = { matchMedia: () => ({ matches: false, addEventListener() {} }), document: { getElementsByClassName: () => [pane], documentElement: { getAttribute: () => 'light' } }, requestAnimationFrame: f => asked.push(f), innerHeight: 9, scrollX: 0, scrollY: 0 }; ctx.window = ctx;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../js/sea.js'), 'utf8'), ctx); let now = 1000, t = 20; const w = LR.water(LR.DEFAULT.bg), is = s => { const c = ctx.Sea.color(0, 0, 0, 0, s, 'light'); assert.ok(shown.every((v, i) => Math.abs(v - c[i]) < 1e-6), `at ${s}: ${shown} ${c}`); }, run = ms => { now += ms; asked.splice(0).forEach(f => f(now)); };
+  ctx.Sea.use(w, true, 1); ctx.Sea.wake(); run(0); is(t); for (let i = 0; i < 5; i++) { run(50); t += .05; is(t); }
+  ctx.Sea.use(w, true, 3); ctx.Sea.wake(); run(50); t += .15; is(t); run(50); t += .15; is(t); ctx.Sea.use(w, true, .25); run(40); t += .01; is(t);
+  /* A hidden page: no pictures for a minute. */
+  run(60000); t += .025; is(t); ctx.Sea.use(w, true); run(50); t += .05; is(t);
+});

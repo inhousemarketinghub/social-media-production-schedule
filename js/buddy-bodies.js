@@ -83,10 +83,23 @@ globalThis.BuddyBodies = (function () {
 
   /* How a body stands when nothing happens. */
   const REST = { y: 0, lean: 0, tip: 0, yaw: 0, flip: 0, sq: 0, armL: .3, armR: .3, swL: 0, swR: 0, legL: 0, legR: 0, lid: 0, low: 0, arc: 0, wink: 0, brow: 0, browY: 0, mw: .6, mc: .4, mo: 0, grit: 0, blush: 0, lx: 0, ly: 0, focus: 0, off: 0, fix: 0, sniff: 0, wag: 0, roll: 0, cup: 0, bowl: 0, sip: 0 };
+  /* The parachute: eight puffed cushions in its own colour and white, on eight strings. The flames under its feet are for the way up. */
+  const SILK = { rat: '#F7C948', ox: '#C99A6B', tiger: '#FF8A3D', rabbit: '#FF9BB8', dragon: '#4FC3A1', snake: '#9CCB5A', horse: '#E2574C', goat: '#B9A4F0', monkey: '#FFD23F', rooster: '#F0553B', dog: '#5AA9F0', pig: '#FF8FA3' };
+  function chute(kind) {
+    const R = 1.55, EDGE = 1.24, FLAT = .86, N = 8, rim = R * Math.cos(EDGE) * FLAT, top = new T.Group(), geo = [], silk = c => new T.MeshPhysicalMaterial({ color: c, roughness: .42, sheen: .5, sheenRoughness: .5, side: T.DoubleSide }), mats = [silk(SILK[kind]), silk('#FFFFFF'), new T.MeshStandardMaterial({ color: '#F4F1E8', roughness: .8 })];
+    for (let i = 0; i < N; i++) {
+      const g = new T.SphereGeometry(R, 10, 14, i / N * Math.PI * 2, Math.PI * 2 / N, 0, EDGE), a = g.attributes.position, uv = g.attributes.uv; for (let j = 0; j < a.count; j++) { const puff = Math.sin(uv.getX(j) * Math.PI), low = 1 - uv.getY(j), k = 1 + .085 * puff * Math.min(1, low * 2.4); a.setXYZ(j, a.getX(j) * k, a.getY(j) * FLAT * (1 + .03 * puff) + .1 * puff * low ** 4, a.getZ(j) * k); }
+      g.computeVertexNormals(); geo.push(g); top.add(new T.Mesh(g, mats[i % 2]));
+      const at = i / N * Math.PI * 2, r = R * Math.sin(EDGE), from = new T.Vector3(-Math.cos(at) * r, rim, Math.sin(at) * r), to = new T.Vector3(Math.sign(from.x) * .34, -1.45, .1), s = new T.CylinderGeometry(.014, .014, from.distanceTo(to), 6), m = new T.Mesh(s, mats[2]); geo.push(s); m.position.copy(from).lerp(to, .5); m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), from.clone().sub(to).normalize()); top.add(m);
+    }
+    const flame = (c, r, h) => { const g = new T.ConeGeometry(r, h, 18, 1, true).translate(0, h / 2, 0).rotateX(Math.PI), m = new T.MeshBasicMaterial({ color: c, transparent: true, opacity: .92, side: T.DoubleSide, toneMapped: false }); geo.push(g); mats.push(m); return new T.Mesh(g, m); }, fire = new T.Group();
+    [-1, 1].forEach(s => { const f = new T.Group(); f.add(flame('#FF7A2F', .2, 1), flame('#FFD75E', .12, .62)); f.children[1].position.z = .22; f.position.x = s * .3; fire.add(f); });
+    return { top, fire, free() { geo.forEach(g => g.dispose()); mats.forEach(m => m.dispose()); } };
+  }
   function build(kind, px = 768) {
     const Z = ZOO[kind], parts = CAST[kind], root = new T.Group(), turn = new T.Group(), rig = new T.Group(), plain = vinyl(), E = parts.head.info.eyes, pr = printer(Z.f, E, px), ON = ['browL', 'browR', 'teeth', 'eyeL', 'eyeR'], faceM = vinyl({ tex: pr.tex, eyes: pr.eyes.map(e => new T.Vector4(e.x, e.y - parts.head.at[1], e.z, e.w)), span: SPAN, cy: Z.f.cy - parts.head.at[1] }), J = {}, own = [plain, faceM];
     turn.position.y = Z.c; rig.position.y = -Z.c; root.add(turn); turn.add(rig); for (const [n, q] of Object.entries(parts)) { const g = J[n] = new T.Group(); g.position.set(...q.at); if (ON.includes(n)) g.position.sub(new T.Vector3(...parts.head.at)); const m = new T.Mesh(q.g, n === 'head' ? faceM : plain); m.castShadow = m.receiveShadow = true; g.add(m); (ON.includes(n) ? J.head : rig).add(g); } faceM.userData.u.uBend.value.z = Z.bend - parts.head.at[1];
-    let specs = null, whisk = [], seen = [1, 1]; faceM.userData.u.uOpen.value.set(0, 0); if (Z.glasses) {
+    let air = null, specs = null, whisk = [], seen = [1, 1]; faceM.userData.u.uOpen.value.set(0, 0); if (Z.glasses) {
       const gold = new T.MeshStandardMaterial({ color: '#F0C060', metalness: 1, roughness: .22 }), glass = new T.MeshPhysicalMaterial({ color: '#FFFFFF', transparent: true, opacity: .14, roughness: .02, metalness: 0, clearcoat: 1, depthWrite: false }), geo = []; own.push(gold, glass); specs = new T.Group(); const add = (g, m, x, y, z) => { geo.push(g); const o = new T.Mesh(g, m); o.position.set(x, y, z); return o; };
       const hy = parts.head.at[1], tube = (p, r) => new T.TubeGeometry(new T.CatmullRomCurve3(p.map(v => new T.Vector3(...v))), 24, r, 8), ex = (E[1][0] - E[0][0]) / 2, ey = (E[0][1] + E[1][1]) / 2, ez = Math.max(...E.map(e => e[2])) + .11, r = .235; specs.userData.y = specs.position.y = ey - hy; J.head.add(specs);
       /* they sit crooked, until he puts them straight */
@@ -107,7 +120,12 @@ globalThis.BuddyBodies = (function () {
       for (const n of ['cup', 'bowl']) { const on = p[n] > .06; if (on || things[n]) { const g = thing(n); g.visible = on; if (on) { J.armR.updateWorldMatrix(true, false); J.armR.localToWorld(spot.set(.02, -.47, .04)); rig.worldToLocal(spot); g.position.set(spot.x + .04, spot.y + .12, spot.z + .24); g.scale.setScalar(Math.min(1, p[n])); g.rotation.z = n === 'cup' ? .12 + Math.max(0, p.sip || 0) * .5 : 0; } } }
       const o = pr.draw(p); if (o) seen = o; ['eyeL', 'eyeR'].forEach((n, i) => { const e = J[n], a = parts[n].at, h = parts.head.at, l = lim(p.lid, -.3, .86) * (p.brow < -.4 && p.lid < .7 ? .2 : 1), k = (l < 0 ? 1 - l * .9 : 1) * (p.off > .5 ? .78 : 1); e.visible = !!seen[i]; e.position.set(a[0] - h[0] + lim(p.lx, -1, 1) * .035, a[1] - h[1] + p.ly * .03 - Math.max(0, l) * .02, a[2] - h[2] - Math.abs(lim(p.lx, -1, 1)) * .008); e.scale.set(k * (1 + Math.max(0, l) * .12), k * (1 - Math.max(0, l) * .92), 1); });
       if (o) { const a = parts.teeth.at, h = parts.head.at; J.teeth.position.set(a[0] - h[0], a[1] - h[1] + o.tooth, a[2] - h[2] + Math.min(0, o.tooth) * .3); }
-    }, free() { own.forEach(m => m.dispose()); pr.tex.dispose(); } };
+    }, /* open: the parachute, jet: the flames, both 0 to 1. Only made for somebody who flies. */
+    fly(open, jet, t) {
+      if (!air) { if (open <= 0 && jet <= 0) return; air = chute(kind); own.push(air.top, air.fire); own.push({ dispose: air.free }); turn.add(air.top, air.fire); air.fire.position.y = .06 - Z.c; }
+      air.top.visible = open > .01; air.fire.visible = jet > .01; const k = open < 1 ? 1 + 2.2 * (open - 1) ** 3 + 1.2 * (open - 1) ** 2 : 1; air.top.scale.set(Math.max(.05, k), Math.max(.05, open < 1 ? .6 * open + .4 * k : 1), Math.max(.05, k)); air.top.position.y = Z.h - Z.c + .05 + .35 * open;
+      air.fire.children.forEach((f, i) => f.scale.set(.85 + .15 * Math.sin(t * 71 + i), jet * (1 + .25 * Math.sin(t * 53 + i * 2)), 1));
+    }, free() { own.forEach(m => m.dispose && m.dispose()); pr.tex.dispose(); } };
   }
 
   /* ---------- light: a photo studio, two big soft boxes and a rim from behind ---------- */

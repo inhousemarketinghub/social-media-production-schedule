@@ -668,6 +668,14 @@ body.drag,body.drag *{cursor:grabbing!important;user-select:none;-webkit-user-se
 :root:is([data-bg=still],[data-bg=clean]) .sea{display:none}
 .lk-bg{position:relative;isolation:isolate;display:grid;grid-template-columns:auto 1fr 1fr;align-items:center;gap:10px;height:104px;margin:2px 0 12px;padding:0 16px;border-radius:20px;overflow:hidden;background:var(--scene);box-shadow:0 0 0 .5px rgb(var(--g)/.16)}
 .lk-bg b{font-size:14px}.lk-bg b small{display:block;font-size:11.5px;font-weight:500;color:var(--muted)}.lk-bg .tk{pointer-events:none;justify-content:center;padding-inline:10px}
+/* A slider like on the phone: a thin line, filled up to a white knob. The dot marks the speed everybody starts with. */
+.sld{display:flex;align-items:center;justify-content:flex-end;gap:10px;width:min(290px,100%)}.sld small{font-size:12.5px;color:var(--muted)}
+.sld input{-webkit-appearance:none;appearance:none;flex:1;min-width:0;height:28px;margin:0;background:none;cursor:pointer;--at:calc(14px + var(--v)*(100% - 28px))}
+.sld input::-webkit-slider-runnable-track{height:5px;border-radius:9px;background:radial-gradient(circle at 50% 50%,rgb(var(--g)/.5) 2px,transparent 2.6px),linear-gradient(90deg,#0F766E var(--at),rgb(var(--g)/.2) var(--at))}
+.sld input::-moz-range-track{height:5px;border-radius:9px;background:linear-gradient(90deg,#0F766E var(--at),rgb(var(--g)/.2) var(--at))}
+.sld input::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-11.5px;border-radius:50%;background:#fff;box-shadow:0 0 0 .5px rgb(0 0 0/.06),0 3px 9px rgb(0 0 0/.24);transition:transform .3s cubic-bezier(.32,1.5,.4,1)}
+.sld input::-moz-range-thumb{width:28px;height:28px;border:0;border-radius:50%;background:#fff;box-shadow:0 0 0 .5px rgb(0 0 0/.06),0 3px 9px rgb(0 0 0/.24)}
+.sld input:active::-webkit-slider-thumb{transform:scale(1.12)}.sld input:focus-visible{outline:2.5px solid var(--link);outline-offset:3px;border-radius:14px}[data-theme=dark] .sld input{--fill:#2FA796}
 .bgs{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 8px;padding:12px 14px 14px;border-top:.5px solid rgb(var(--g)/.1)}
 .bgs button{display:grid;justify-items:center;gap:5px;min-width:0;border-radius:14px}.bgs i{display:block;width:100%;height:46px;border-radius:14px;box-shadow:inset 0 0 0 .75px rgb(var(--g)/.16);transition:transform .35s cubic-bezier(.32,1.6,.4,1)}
 .bgs button:hover i{transform:scale(1.03)}.bgs button:active i{transform:scale(.95)}.bgs small{font-size:12px;font-weight:600;color:var(--muted)}.bgs .on i{box-shadow:0 0 0 2px var(--field),0 0 0 4px #0F766E}.bgs .on small{color:var(--text)}
@@ -960,14 +968,14 @@ select.fbst{padding-right:22px;background-position:right 8px center}
 /* Working Buddy: the little ones at the bottom right, and what they say. */
 #bd{position:fixed;inset:auto 0 0 0;height:0;z-index:44;pointer-events:none}
 #bd canvas{position:absolute;left:0;bottom:0;display:block;pointer-events:none}
-.bd-hit{position:absolute;left:0;bottom:0;padding:0;border:0;background:none;border-radius:46%;pointer-events:auto;cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent}
+.bd-hit{position:absolute;left:0;bottom:0;padding:0;border:0;background:none;border-radius:46%;pointer-events:auto;cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .bd-hit:active{cursor:grabbing}.bd-hit:focus-visible{outline:2.5px solid var(--link);outline-offset:2px}
 body.drag .bd-hit{pointer-events:none}
 .bd-say{position:absolute;left:0;bottom:0;max-width:min(250px,calc(100vw - 28px));padding:7px 13px 8px;border-radius:17px;background:var(--thumb);box-shadow:var(--float);color:var(--text);font-size:14px;line-height:1.45;font-weight:600;text-wrap:balance;opacity:0;visibility:hidden;transform-origin:var(--tx,50%) calc(100% + 8px);transition:opacity .16s ease-out,visibility 0s .16s}
 .bd-say::after{content:"";position:absolute;left:calc(var(--tx,50%) - 8px);bottom:-6px;width:16px;height:16px;border-radius:3px 0 6px;background:var(--thumb);transform:rotate(45deg);clip-path:polygon(100% 0,100% 100%,0 100%)}
 .bd-say.show{opacity:1;visibility:visible;transition:opacity .12s ease-out,visibility 0s}
 .bd-say{box-sizing:border-box}.bd-say small{display:table;margin-bottom:1px;font-size:11.5px;font-weight:600;color:var(--muted)}
-.bd-say i{font-style:normal;opacity:0}
+.bd-say i{font-style:normal;opacity:0}.bd-say.side::after{display:none}
 .bd-live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* The page can always be scrolled so far that nobody stands on the last cards. */
 body.has-bd{padding-bottom:128px}

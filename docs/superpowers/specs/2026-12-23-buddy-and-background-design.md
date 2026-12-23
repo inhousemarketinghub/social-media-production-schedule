@@ -23,3 +23,10 @@ The social media specialist works alone with the schedule all day. The buddies k
 ## Decisions left to the builder
 - Choices are stored in the row of My view, no new table. "Sent home" and what was reminded today stay on the device.
 - The figurines are sculpted by `tools/buddies` and stored packed in `buddies/`. Only the chosen ones are loaded, and three.js only when somebody has a buddy.
+
+## Added the same evening
+
+- **Waves have a speed.** A slider from Slow to Fast in My view, only shown while the waves move. The middle is the speed they always had, the ends are 3.5 times slower and faster. A ready-made set of colours leaves it alone.
+- **Nobody stays out of the corner.** A stroll is at most 90 px and they turn back at once. From anywhere else (carried away, a dash across, a countdown that began on the way) they run home: any distance in under three seconds.
+- **Held down and let go, a buddy takes off.** Held for longer than a click (0.38 s) it squats and shakes; the longer, the higher, up to the top of the window. A parachute in its own colour brings it back to its corner, about five seconds in all. It can be caught in the air. Not for people who asked for less motion, and not during a countdown.
+- **On a phone the menu moved** from a long press to a double tap, because the long press is the take-off now.

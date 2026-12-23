@@ -105,3 +105,21 @@ test('back from a break over lunch time: not told to eat again', () => {
 test('"later" just before midnight does not use up the evening after', () => {
   let m = BR.arrive(null, at(22)); m = BR.touch(m, at(22, 5)); m = BR.cared(m, 'home', at(22, 5)); for (let t = at(22, 5); t <= at(23, 55); t += 5 * MIN) m = BR.touch(m, t); m = BR.later(m, 'home', at(23, 55)); m = BR.touch(BR.touch(m, at(0, 1, 24)), at(0, 5, 24)); assert.notEqual(BR.careDue(m, at(0, 6, 24), D, {}), 'home');
 });
+
+/* ---------- out of the corner, and back ---------- */
+const walk = (d, o) => { const top = BR.pace(d, o); let rest = d, s = 0; while (rest > .8 && s < 60) { rest -= BR.stride(rest, top, 1 / 60); s += 1 / 60; } return s; };
+test('from wherever they are they are back in their corner in a moment, the slow ones too', () => {
+  for (const w of [34, 60, 124]) for (const run of [330, 560]) { for (const d of [150, 400, 1400, 3000]) assert.ok(walk(d, { walk: w, run, back: true }) < 2.6, `${d} at ${w}: ${walk(d, { walk: w, run, back: true })}`); assert.ok(walk(90, { walk: w, run, back: true }) < 1.6); }
+  /* A stroll keeps its own speed, and is short. */
+  assert.equal(BR.pace(60, { walk: 34, run: 560 }), 34); for (const w of [34, 60, 124]) { const far = BR.stroll(w, 1); assert.ok(far >= 40 && far <= 90 && BR.stroll(w, 0) >= 20); assert.ok(walk(far, { walk: w, run: 560 }) + walk(far, { walk: w, run: 560, back: true }) < 3.6, String(w)); }
+});
+test('a click is no take-off; the longer it is held, the higher it goes', () => {
+  assert.equal(BR.push(0), 0); assert.equal(BR.push(BR.HOLD - 1), 0); assert.ok(BR.push(BR.HOLD) >= .35 && BR.push(BR.HOLD) < .5); assert.ok(BR.push(900) > BR.push(500)); assert.equal(BR.push(1600), 1); assert.equal(BR.push(60000), 1); assert.ok(BR.HOLD >= 300 && BR.HOLD <= 500);
+});
+test('up in a rush, the parachute opens at the top, down gently, and not for long', () => {
+  for (const high of [3, 9, 17, 34]) { const l = []; for (let s = 0; ; s += 1 / 60) { const f = BR.flight(s, high); l.push({ s, ...f }); if (f.done) break; assert.ok(s < 6, 'too long at ' + high); }
+    const top = l.reduce((a, f) => f.y > a.y ? f : a); assert.ok(Math.abs(top.y - high) < .05); assert.ok(top.s < 1); assert.equal(l[0].y, 0); assert.equal(l.at(-1).y, 0); assert.ok(l.every(f => f.y >= 0 && f.y <= high + 1e-9));
+    l.forEach((f, i) => { if (!i) return; if (f.s < top.s) assert.ok(f.up && !f.open && f.y >= l[i - 1].y); else if (f.s > top.s + .02) assert.ok(!f.up && f.y <= l[i - 1].y); }); assert.ok(l.at(-2).open === 1);
+    /* It touches the ground softly: slower than it went up. */
+    assert.ok((l.at(-3).y - l.at(-2).y) * 60 < high / .8); }
+});

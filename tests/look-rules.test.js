@@ -45,8 +45,8 @@ const over = (c, o, a) => c.map((x, i) => x * (1 - a) + o[i] * a), PANEL = { lig
 const MANY = ['#FFFFFF', '#000000', '#FF0000', '#00FF00', '#0000FF', '#FFFF00', '#FFD21F', '#7F7F7F', ...LR.SWATCHES.filter(v => v !== 'glass')]; for (let h = 0; h < 360; h += 24) for (const s of [.35, 1]) for (const l of [.15, .5, .85]) MANY.push(LR.fromHsl(h, s, l));
 
 test('the background: waves in blue and pink until somebody picks something else', () => {
-  assert.deepEqual(D.bg, { mode: 'waves', c1: '#86D4E0', c2: '#F6AACC', c3: 'glass' });
-  assert.deepEqual(get({ bg: { mode: 'still', c1: '#abcdef', c3: '#123' } }).bg, { mode: 'still', c1: '#ABCDEF', c2: '#F6AACC', c3: '#112233' });
+  assert.deepEqual(D.bg, { mode: 'waves', c1: '#86D4E0', c2: '#F6AACC', c3: 'glass', speed: 10 });
+  assert.deepEqual(get({ bg: { mode: 'still', c1: '#abcdef', c3: '#123' } }).bg, { mode: 'still', c1: '#ABCDEF', c2: '#F6AACC', c3: '#112233', speed: 10 });
   for (const bg of [null, 4, 'x', { mode: 'storm', c1: 'url(x)', c2: 9 }]) assert.deepEqual(get({ bg }).bg, D.bg); assert.deepEqual(get({ bg: { mode: 'clean' } }).bg.mode, 'clean');
 });
 test('six pools of water in the chosen colours: one, two or three of them, or none at all', () => {
@@ -56,7 +56,7 @@ test('six pools of water in the chosen colours: one, two or three of them, or no
 });
 test('the ready-made sets are all different, the first one is what everyone starts with', () => {
   assert.equal(LR.SETS.length, 8); assert.deepEqual(LR.SETS[0].slice(1), [D.bg.c1, D.bg.c2, D.bg.c3]); assert.equal(new Set(LR.SETS.map(s => s.slice(1).join())).size, 8);
-  LR.SETS.forEach(([n, c1, c2, c3]) => assert.deepEqual(get({ bg: { mode: 'waves', c1, c2, c3 } }).bg, { mode: 'waves', c1, c2, c3 }, n));
+  LR.SETS.forEach(([n, c1, c2, c3]) => assert.deepEqual(get({ bg: { mode: 'waves', c1, c2, c3 } }).bg, { mode: 'waves', c1, c2, c3, speed: 10 }, n));
 });
 test('at rest: the same pools as a picture that stands still, over a plain panel', () => {
   const css = LR.rest(LR.water(D.bg), 'light', 1); assert.equal((css.match(/radial-gradient\(/g) || []).length, 6); assert.match(css, /rgba\(134,212,224,0\.500\)/); assert.match(css, /,#FBFCFA$/);
@@ -72,4 +72,9 @@ test('the small grey words stay readable on every colour somebody may pick, ligh
   for (const v of MANY) for (const other of ['glass', '#F6AACC', v]) { const w = LR.water({ mode: 'still', c1: v, c2: other, c3: 'glass' });
     for (const t of ['light', 'dark']) { w[t].forEach(o => assert.ok(LR.contrast(over(PANEL[t], o.c, o.a), small[t]) >= 4.5, `${v} ${t} ${o.c.map(Math.round)} ${o.a}`));
       for (const k of LR.CALM[t]) { const css = LR.rest(w, t, k); for (let x = 0; x <= 100; x += 10) for (let y = 0; y <= 100; y += 10) { const c = seen(css, x, y, t); assert.ok(LR.contrast(c, small[t]) >= 4.5, `${v}+${other} ${t} ${k} at ${x},${y}: ${c.map(Math.round)}`); } } } }
+});
+
+test('how fast the waves run: from slow to fast, in the middle the speed they always had', () => {
+  assert.equal(LR.tempo(10), 1); assert.ok(LR.tempo(0) <= .35 && LR.tempo(0) >= .2); assert.ok(LR.tempo(LR.FASTEST) >= 2.8 && LR.tempo(LR.FASTEST) <= 4); for (let i = 1; i <= LR.FASTEST; i++) assert.ok(LR.tempo(i) > LR.tempo(i - 1));
+  const speed = v => LR.withDefaults({ bg: { speed: v } }, {}).bg.speed; assert.deepEqual([speed(0), speed(3), speed('7'), speed(4.4), speed(20)], [0, 3, 7, 4, 20]); for (const v of [undefined, null, '', 'x', -1, 21, NaN, Infinity, {}]) assert.equal(speed(v), 10, String(v));
 });

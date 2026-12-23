@@ -18,9 +18,9 @@
      the same size everywhere and runs on from week to week. t: seconds.
      Two rows of swells roll down the page, about 100 px a second, their crests bent like a shoreline. */
   const crest = a => Math.sin(a + .45 * Math.sin(a));
-  let pools = [], at = '', moving = true;
-  /* Other colours in the same pools. of: { light, dark }, six of { c, a } each. */
-  function use(of, waves) { moving = !!of && waves; if (of) for (const t of ['light', 'dark']) WATER[t].of.forEach((o, i) => Object.assign(o, of[t][i])); at = ''; }
+  let pools = [], at = '', moving = true, tempo = 1;
+  /* Other colours in the same pools. of: { light, dark }, six of { c, a } each. speed: 1 is about 100 px a second. */
+  function use(of, waves, speed = 1) { moving = !!of && waves; tempo = speed; if (of) for (const t of ['light', 'dark']) WATER[t].of.forEach((o, i) => Object.assign(o, of[t][i])); at = ''; }
   function color(u, v, x, y, t, theme) {
     const w = WATER[theme] || WATER.light, [r0, g0, b0] = w.base, now = theme + t;
     if (now !== at) { at = now; pools = w.of.map(o => ({ ...o, x: o.x + .17 * Math.sin(.33 * t + o.p), y: o.y + .13 * Math.sin(.27 * t + 1.7 * o.p) })); }
@@ -37,7 +37,7 @@
   if (typeof module === 'object' && module.exports) { module.exports = Sea; return; }
 
   const less = matchMedia('(prefers-reduced-motion: reduce)'), list = document.getElementsByClassName('sea');
-  let raf = 0, last = 0, from = 0;
+  let raf = 0, last = 0, seen = 0, time = 20;
   function paint(cv, t, theme) {
     const r = cv.getBoundingClientRect(); if (!r.width || r.bottom < 0 || r.top > innerHeight) return;
     const W = cv.width, H = cv.height, g = cv.getContext('2d'), im = cv._im = cv._im || g.createImageData(W, H), px = im.data, x = (r.left + scrollX) / 1000, y = (r.top + scrollY) / 1000;
@@ -47,7 +47,8 @@
   /* Thirty pictures a second are plenty for something this slow. It rests when there is no water to see. */
   function tick(now) {
     raf = 0; if (less.matches || !moving || !list.length) return;
-    if (now - last > 30) { last = now; from = from || now; const theme = document.documentElement.getAttribute('data-theme'); for (const cv of list) paint(cv, (now - from) / 1000 + 20, theme); }
+    /* Counted from picture to picture: another speed, or a page that was hidden, never makes the water jump. */
+    if (now - last > 30) { time += (seen ? Math.min(100, now - seen) : 0) / 1000 * tempo; last = seen = now; const theme = document.documentElement.getAttribute('data-theme'); for (const cv of list) paint(cv, time, theme); }
     raf = requestAnimationFrame(tick);
   }
   /* last = 0: a panel that was just put on the page gets its first picture at once. */
