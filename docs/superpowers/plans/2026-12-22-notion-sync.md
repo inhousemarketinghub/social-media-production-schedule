@@ -204,9 +204,10 @@
 - 第一次同步：43 条内容，36 条配上现有的 page、7 条新建，33 秒写完，跟 `dry` 的清单一样；第二次什么都没写。前后比对全部 page：不属于同步的栏位没有变。`undo.sql` 之后 Schedule 跟写入前完全一样。
 - 模板不到 1 秒就套好，人在这时改的名字和日期都留住。日期里的钟点，Schedule 换天以后还在。
 - 从 Notion 的垃圾桶拿回来，要等满一分钟后的下一次同步才回到 Schedule（刻意的）。一次丢 7 页会先问，一张卡都不删。
-- Guest 的 email 拿得到。但是现在两个 Schedule 登入用的 email 都不是 Notion 上的那个，Profile 会写 Not found：上线前要解决。
-- 加了 Project，也会看到 project 里面的 page 和数据库，包括四个 project 里的 `Acc & Pass`。同步不读它们，但是钥匙看得到，要请 owner 挡掉。
-- 还没试：`notion-cron.sql`（要真的 Supabase）、by 栏位写两个人以上、写进人名时 Notion 会不会发通知。
+- Guest 的 email 拿得到。但是现在两个 Schedule 登入用的 email 都不是 Notion 上的那个，Profile 会写 Not found：改成自己按 Link Notion（见 Profile 的 spec）。
+- 加了 Project，也会看到 project 里面的 page 和数据库，包括四个 project 里的 `Acc & Pass`。同步不读它们，但是钥匙看得到。用户 2026-12-23 决定照这样用，不找 owner 挡；真的 Content Calendar 也用同一个 connection。
+- 平常写进人名时，Notion 真的会发通知（用户在 Inbox 看到了）。安静模式有没有真的安静，还要写一次人名才知道。
+- 还没试：`notion-cron.sql`（要真的 Supabase）、by 栏位写两个人以上、安静模式写人名。
 
 ### Task 10: 总检查
 
@@ -226,7 +227,7 @@
 
 **B. 接上 Notion**
 
-5. 用户把 connection 加到真的 Content Calendar 和 Projects，把钥匙贴进 Supabase 的 Secrets 页，名字叫 `NOTION_KEY`。
+5. connection 已经看得到真的 Content Calendar 和 Projects，不必再加。用户把钥匙贴进 Supabase 的 Secrets 页，名字叫 `NOTION_KEY`。
 6. 用户同意后，在真的 Content Calendar 新增 9 个栏位。Shoot by、Edit by、Design by 是人员栏位，**人数选"没有上限"**。通知不用关：第一次同步用安静模式。
 7. 部署函数 `notion-sync`，**JWT 检查要关**（`verify_jwt: false`，定时器没有登录；函数自己检查是谁）。没登录地问一次，Expected：401，内容是 `Sign in first`。
 
