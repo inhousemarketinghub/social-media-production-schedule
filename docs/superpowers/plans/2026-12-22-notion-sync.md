@@ -191,14 +191,22 @@
 2. 建一个 Notion connection，能力选 Read、Update、Insert content，用户资料选"including email addresses"（Profile 只靠它认出登入的人，没有手选；email 不存）。
 3. 只把它加到测试副本和 Projects，**先不加到真的 Content Calendar**。钥匙复制后，按一个按钮存进这台 Mac 的私人资料夹（仓库以外），不贴进对话。
 
-- [ ] 在测试副本新增 9 个栏位：Shoot Date、Edit Date、Design Date、Shoot by、Edit by、Design by、Others、Batch、Schedule ID。现有的不动。先列清单，用户说可以才做。
-- [ ] 本地函数加 PGlite 加测试副本，跑：新建 16 条、套模板、访客写进 by 栏位、改名、两边改四种日期、把整周的长条拖到别天、改人、Others、Posted、两边各删一条再拿回来、复制 page、模板套用期间改栏位、连跑两次没有多余写入。
+- [x] 在测试副本新增 9 个栏位：Shoot Date、Edit Date、Design Date、Shoot by、Edit by、Design by、Others、Batch、Schedule ID。现有的不动。先列清单，用户说可以才做。
+- [x] （人名的部分除外，等关掉通知）本地函数加 PGlite 加测试副本，跑：新建 16 条、套模板、访客写进 by 栏位、改名、两边改四种日期、把整周的长条拖到别天、改人、Others、Posted、两边各删一条再拿回来、复制 page、模板套用期间改栏位、连跑两次没有多余写入。
 - [ ] 看清楚：同步写进人员栏位时，Notion 会不会给每个人发"被指派"的通知。会的话，上线那天第一次写入前先请用户在三个 by 栏位关掉通知，写完再开。
 - [ ] 请用户打开模板里的 Assign to Production 按钮，看它用到哪些栏位；用到旧栏位就一起改成新的。
-- [ ] 量一量新建一页以后，模板多久才套好。慢过 5 分钟的话，模板自己的标题（`Mth - Reels - Topic`）可能盖掉真的名字，要先修。
-- [ ] 把下面上线清单的 6–12 在测试副本上排练一次，包括 `start.sql`、`dry`、`undo.sql` 和关掉同步。
-- [ ] 看 Notion 有没有给 Guest 的 email（`/users/编号`），Yiwen 和用户都是 Guest，Profile 靠它认人。
-- [ ] 跟假的 Notion 行为不同的地方，先补测试再修。
+- [x] 量一量新建一页以后，模板多久才套好。慢过 5 分钟的话，模板自己的标题（`Mth - Reels - Topic`）可能盖掉真的名字，要先修。
+- [x] 把下面上线清单的 6–11 在测试副本上排练一次，包括 `start.sql`、`dry`、`undo.sql` 和关掉同步。
+- [x] 看 Notion 有没有给 Guest 的 email（`/users/编号`），Yiwen 和用户都是 Guest，Profile 靠它认人。
+- [x] 跟假的 Notion 行为不同的地方，先补测试再修。（没有发现）
+
+**2026-12-23 在副本上的结果：**
+- 第一次同步：43 条内容，36 条配上现有的 page、7 条新建，33 秒写完，跟 `dry` 的清单一样；第二次什么都没写。前后比对全部 page：不属于同步的栏位没有变。`undo.sql` 之后 Schedule 跟写入前完全一样。
+- 模板不到 1 秒就套好，人在这时改的名字和日期都留住。日期里的钟点，Schedule 换天以后还在。
+- 从 Notion 的垃圾桶拿回来，要等满一分钟后的下一次同步才回到 Schedule（刻意的）。一次丢 7 页会先问，一张卡都不删。
+- Guest 的 email 拿得到。但是现在两个 Schedule 登入用的 email 都不是 Notion 上的那个，Profile 会写 Not found：上线前要解决。
+- 加了 Project，也会看到 project 里面的 page 和数据库，包括四个 project 里的 `Acc & Pass`。同步不读它们，但是钥匙看得到，要请 owner 挡掉。
+- 还没试：`notion-cron.sql`（要真的 Supabase）、by 栏位写两个人以上、写进人名时 Notion 会不会发通知。
 
 ### Task 10: 总检查
 
