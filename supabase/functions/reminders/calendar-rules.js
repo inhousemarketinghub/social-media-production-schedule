@@ -16,6 +16,8 @@
     const all = grid(ym), now = weekOf(today); if (!n) return all;
     const mon = now.ym === ym ? weekStart(now.ym, now.w) : all[0].days[0]; return Array.from({ length: n }, (_, i) => row(addDays(mon, 7 * i)));
   }
+  /* The weeks these days are in, each once, the oldest first. */
+  const rowsOf = days => [...new Set(days.map(d => { const k = weekOf(d); return weekStart(k.ym, k.w); }))].sort().map(row);
   /* A week that has not begun. */
   const isLater = (r, today) => r.days[0] > today;
   /* How many go in a line, so the lines come out even: 10 with room for 6 is 5 and 5. A few keep the width of four. */
@@ -63,5 +65,5 @@
       week: { ym, w, tasks: rest.filter(left).sort((a, b) => (dayOf(a) || '9').localeCompare(dayOf(b) || '9')), boxes: boxes.filter(b => b.due > next && b.due <= end) } };
   }
 
-  return { grid, rows, isLater, even, dayOf, place, planDay, planLoose, planWeek, isLate, until, dueText, soon };
+  return { grid, rows, rowsOf, isLater, even, dayOf, place, planDay, planLoose, planWeek, isLate, until, dueText, soon };
 });

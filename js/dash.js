@@ -67,7 +67,7 @@ window.Dash = (function () {
   box.addEventListener('click', e => {
     const b = e.target.closest('[data-o]'), o = b && b.dataset.o; if (!o) return;
     if (o === 'gen') { Template.askMonth(b, DR.planning(today()).month); return; }
-    if (o === 'late') { showLate(); const v = document.querySelector('.bar'); if (v) v.scrollIntoView({ block: 'start', behavior: Motion.calm() ? 'auto' : 'smooth' }); return; }
+    if (o === 'late') { showLate(true); const v = document.querySelector('.bar'); if (v) v.scrollIntoView({ block: 'start', behavior: Motion.calm() ? 'auto' : 'smooth' }); return; }
     if (o === 'row') { if (wide.has(b.dataset.b)) wide.delete(b.dataset.b); else wide.add(b.dataset.b); }
     if (o === 'more') more = !more; if (o === 'edit') edit = !edit;
     if (o === 'fold') { shut = !shut; try { localStorage.setItem(FOLD, shut ? '1' : '0'); } catch (err) { /* private mode: until the page closes */ } }

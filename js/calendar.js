@@ -36,10 +36,10 @@ window.Calendar = (function () {
     return `<div class="cl drop${l.length ? '' : ' none'}" data-key="cl:${row.days[0]}" data-loose="1" data-m="${row.ym}" data-w="${row.w}"><b>No day yet</b><div class="pl" style="--l:${CR.even(l.length, 6)};--m:${CR.even(l.length, 4)}">${l.sort(inOrder).map(t => card(t)).join('')}</div></div>`;
   }
   function weeks(list, ym) {
-    const all = boxes(), now = today();
-    return `<div class="cal" data-key="v:cal">${Sea.html(56, 56)}<div class="cal-h">${WD.map((d, i) => `<span${i > 4 ? ' class="we"' : ''}>${d}</span>`).join('')}</div>` + CR.rows(ym, Look.get().weeks, now).map(row => {
+    const all = boxes(), now = today(), late = ui.status === 'late', shown = late ? CR.rowsOf([...list.map(CR.until), ...all.map(b => b.due)]) : CR.rows(ym, Look.get().weeks, now);
+    return `<div class="cal" data-key="v:cal">${Sea.html(56, 56)}<div class="cal-h">${WD.map((d, i) => `<span${i > 4 ? ' class="we"' : ''}>${d}</span>`).join('')}</div>` + shown.map(row => {
       const { on, loose: free } = CR.place(list, row), hid = isCovered(row), n = free.length + row.days.reduce((s, d) => s + on[d].length, 0);
-      return `<section class="cw${hid ? ' cov' : ''}" data-key="cw:${row.days[0]}" data-mon="${row.days[0]}">` + row.days.map((ds, i) => `<div class="cd drop${ds.slice(0, 7) !== ym ? ' oth' : ''}${i > 4 ? ' we' : ''}${ds === now ? ' now' : ''}" data-key="cd:${ds}" data-on="${ds}" style="grid-column:${i + 1}"><div class="dn">${i ? '' : `<small>W${row.w}</small>`}<span${ds === now ? ' aria-label="Today"' : ''}>${numb(ds)}</span></div>`
+      return `<section class="cw${hid ? ' cov' : ''}" data-key="cw:${row.days[0]}" data-mon="${row.days[0]}">` + row.days.map((ds, i) => `<div class="cd drop${!late && ds.slice(0, 7) !== ym ? ' oth' : ''}${i > 4 ? ' we' : ''}${ds === now ? ' now' : ''}" data-key="cd:${ds}" data-on="${ds}" style="grid-column:${i + 1}"><div class="dn">${i ? '' : `<small>${late && row.ym !== ym ? monthShort(row.ym) + ' ' : ''}W${row.w}</small>`}<span${ds === now ? ' aria-label="Today"' : ''}>${numb(ds)}</span></div>`
         + (hid ? '' : `${add(ds)}<div class="stack">${due(all.filter(b => b.due === ds))}${cards(on[ds])}</div>`) + '</div>').join('') + (hid ? cover(row, n) : loose(free, row)) + '</section>';
     }).join('') + '</div>';
   }
@@ -58,10 +58,12 @@ window.Calendar = (function () {
     }).join('') + '</div>' + (hid ? '' : part('day:' + day, SR.dayLong(day), '', { tasks: at.on[day], boxes: all.filter(b => b.due === day) }, { on: day }) + (at.loose.length ? part('free:' + row.days[0], 'No day yet', `W${row.w} · ${span(row)}`, { tasks: at.loose, boxes: [] }, { week: k, flat: true }) : ''));
   }
   function list(pool, ym) {
-    const now = ym === NOW.ym, out = SR.outOf(allTasks()), s = CR.soon(pool.filter(t => SR.stageDone(t) || !out.has(t.cid)), boxes(), today()), any = x => x.tasks.length + x.boxes.length, open = more || !now;
+    const now = ym === NOW.ym || ui.status === 'late', out = SR.outOf(allTasks()), s = CR.soon(pool.filter(t => SR.stageDone(t) || !out.has(t.cid)), boxes(), today()), any = x => x.tasks.length + x.boxes.length, open = more || !now;
     return `<div class="agl" data-key="v:agenda">${Sea.html(48, 96)}` + (now ? (any(s.late) ? part('late', 'Late', any(s.late), s.late, { flat: true, late: true, cls: 'late' }) : '') + part('today', 'Today', SR.dayLong(s.today.date), s.today, { on: s.today.date, cls: 'now' }) + part('tomorrow', 'Tomorrow', SR.dayLong(s.tomorrow.date), s.tomorrow, { on: s.tomorrow.date })
       + (any(s.week) ? part('week', 'This week', '', s.week, { week: s.week, any: true, flat: true }) : '') + `<button type="button" class="btn sm" data-key="more" data-cal="more" aria-expanded="${open}">${open ? 'Show less' : 'Show more'}</button>` : '') + (open ? mini(pool, ym) : '') + '</div>';
   }
+  /* On a phone a content that went out leaves what was still open of it out of the lists. */
+  const leaves = t => phone.matches && ui.view === 'schedule' && ui.sub === 'cal' && ui.month === NOW.ym && !more && !SR.stageDone(t) && OUT.has(t.cid);
   const html = (pool, ym) => phone.matches ? list(pool, ym) : weeks(pool, ym);
   const hint = () => phone.matches ? 'Tap a card to open it, hold it to drag.' : 'Drag a card to a day to plan it. What has no day yet waits at the top of its week.';
 
@@ -73,9 +75,11 @@ window.Calendar = (function () {
   /* Let go on a day of the week it is in: it goes back, and says why. */
   const stays = (ids, el) => { const t = state.tasks[ids[0]]; if (el.dataset.on && t && t.stage === 'pre') toast(`${labelOf([t])} is in ${weekName(t.month, t.week)}. Pre-production has no day`, 4200); };
   function drop(ids, el, whole) {
+    /* "This week" of a phone is a week like any other: a posting day that is not in it is asked for. */
+    if (el.dataset.loose === 'any' && ids.length === 1 && state.tasks[ids[0]].stage === 'post') { Moves.toWeek(ids, el.dataset.m, Number(el.dataset.w)); return; }
     const d = { ...el.dataset }, name = labelOf(ids.map(id => state.tasks[id]).filter(Boolean)), first = planAt(ids, d); if (!first.writes.length) return; const sec = el.closest('.cov'); if (sec) show(sec);
     const to = first.writes.find(x => ids.includes(x.id));
-    Moves.make({ plan: () => planAt(ids, d), ids, all: whole, label: (CR.dayOf(to) ? 'Plan ' : 'Move ') + name, say: t => { const day = CR.dayOf(t); return day ? `${name} ${t.stage === 'post' ? 'is posted on' : 'is on'} ${SR.dayLong(day)}` : `${name} is in ${weekName(t.month, t.week)}${d.on ? '. Pre-production has no day' : ', without a day'}`; } });
+    Moves.make({ plan: l => planAt(l, d), ids, all: whole, label: (CR.dayOf(to) ? 'Plan ' : 'Move ') + name, say: t => { const day = CR.dayOf(t); return day ? `${name} ${t.stage === 'post' ? 'is posted on' : 'is on'} ${SR.dayLong(day)}` : `${name} is in ${weekName(t.month, t.week)}${d.on ? '. Pre-production has no day' : ', without a day'}`; } });
   }
 
   /* ---------- covering and showing a week ---------- */
@@ -130,5 +134,5 @@ window.Calendar = (function () {
   });
   phone.addEventListener('change', () => render());
   const toToday = () => { const n = view.querySelector('.cd.now,.ag.now'); if (n) n.scrollIntoView({ block: phone.matches ? 'start' : 'center', behavior: Motion.calm() ? 'auto' : 'smooth' }); };
-  return { html, hint, here, planAt, stays, drop, toToday, weekItems, pickWeek };
+  return { html, hint, leaves, here, planAt, stays, drop, toToday, weekItems, pickWeek };
 })();

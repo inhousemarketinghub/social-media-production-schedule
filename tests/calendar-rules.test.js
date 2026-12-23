@@ -89,3 +89,4 @@ test('how late, said the same everywhere: days late, due today, due tomorrow, or
   assert.equal(on(T({ done: true })), ''); assert.equal(on(T({ stage: 'shoot', workDate: '2026-12-24' })), 'Today', 'a shoot is not due, it happens'); assert.equal(on(T({ stage: 'shoot', workDate: '2026-12-25' })), 'Tomorrow');
   assert.equal(on(T({ stage: 'edit', date: '2026-12-22', week: 2 })), '4 days late', 'without a day the whole week counts, until its Sunday'); assert.equal(on(T({ stage: 'edit', week: 3 })), '', 'its week is not over');
 });
+test('only what is late: the weeks it is in, each once, oldest first', () => { assert.deepEqual(CR.rowsOf(['2026-12-23', '2026-12-01', '2026-12-21']).map(r => [r.ym, r.w, r.days[0]]), [['2026-11', 5, '2026-11-30'], ['2026-12', 3, '2026-12-21']]); });

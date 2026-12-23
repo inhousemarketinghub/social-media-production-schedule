@@ -39,9 +39,12 @@ window.Template = (function () {
       + (ls.map((l, i) => rowHtml(l, ls[i + 1], cols)).join('') || `<tr data-key="r:none"><td colspan="${cols.length + 1}">Nothing fits the filter.</td></tr>`) + loadHtml(cols) + '</tbody></table></div></div>';
     return v;
   }
-  /* Dropped in another week of its line. */
-  function move(key, stage, from, to) {
-    const l = find(key), out = l && TR.moveStep(list(), l, stage, from, to); if (!out) return; const odd = TR.turned(l, stage, from, to), short = stageOf(stage).short;
+  /* Dropped in another week of its line. A week that gets too full asks first, as everywhere. */
+  const asWeeks = l => l.map(t => ({ ...t, days: Number(t.days) || 0, month: 'tpl' }));
+  function move(key, stage, from, to, sure) {
+    const l = find(key), out = l && TR.moveStep(list(), l, stage, from, to); if (!out) return;
+    if (!sure && SR.overtime(asWeeks(list()), asWeeks(out), capDays())) { willOvertime(asWeeks(list()), asWeeks(out), true).then(ok => { if (ok) move(key, stage, from, to, true); }); return; }
+    const odd = TR.turned(l, stage, from, to), short = stageOf(stage).short;
     saveTemplate(out, `Move ${l.item} · ${short}`); Moves.undoToast(`${l.item} · ${short} is now in ${TR.weekText(to)}${odd ? `. ${stageOf(odd.stage).short} is in ${TR.weekText(odd.col)}, so the order is turned around` : ''}`, odd ? 4600 : 2400);
   }
 
@@ -108,10 +111,10 @@ window.Template = (function () {
   }
   async function save() {
     if (!d || !canWrite || d.busy) return; const mine = d, bad = TR.wrong(d, list()); if (bad) { say(bad.twice === undefined ? bad : `${bad.item} is already in the template for ${brandOf(bad.twice).name}.`); return; }
-    const plan = () => TR.planLine(mine, list(), newIds), month = l => l.map(t => ({ ...t, days: Number(t.days) || 0, month: 'tpl' })), item = TR.itemOf(d), first = plan(); if (!first) { shut(); return; }
+    const plan = () => TR.planLine(mine, list(), newIds), item = TR.itemOf(d), first = plan(); if (!first) { shut(); return; }
     mine.busy = true;
     try {
-      if (!await willOvertime(month(list()), month(first)) || d !== mine) return;
+      if (!await willOvertime(asWeeks(list()), asWeeks(first)) || d !== mine) return;
       /* Someone else may have changed something while the question was open. */
       const out = plan(); shut(); if (!out) return;
       if (await saveTemplate(out, (mine.isNew ? 'Add ' : 'Edit ') + item + ' in the template')) toast(`${mine.isNew ? 'Added' : 'Saved'} · ${item}`); else if (canWrite && !d) { d = mine; draw(false); openOv('#tplOv'); }
@@ -139,19 +142,21 @@ window.Template = (function () {
   /* on: the brands to make it for. A template line for all brands is split between all of them first, so that leaving one out changes nothing for the others. */
   let had = 0, on = new Set();
   const forMonth = to => TR.make(list(), to, brandIds(), newIds).filter(t => on.has(t.brand));
+  /* What the template is for: the brands of Settings, and whatever else has lines in it, like General or a brand that was taken out. */
+  const inTpl = made => [...new Set([...brandIds(), ...made.map(t => t.brand)])];
   function preview() {
-    const to = $('#aMonth').value, s = TR.summary(forMonth(to)), all = TR.byBrand(TR.make(list(), to, brandIds(), newIds), allTasks(), to, brandIds()), has = all.filter(b => on.has(b.brand)).reduce((n, b) => n + b.there, 0), total = all.filter(b => on.has(b.brand)).reduce((n, b) => n + b.adds, 0); had = TR.already(allTasks(), to); const day = ds => SR.dayShort(ds), week = ds => { const w = SR.weekOf(ds); return weekName(w.ym, w.w); };
+    const to = $('#aMonth').value, s = TR.summary(forMonth(to)), made = TR.make(list(), to, brandIds(), newIds), all = TR.byBrand(made, allTasks(), to, inTpl(made)), has = all.filter(b => on.has(b.brand)).reduce((n, b) => n + b.there, 0), total = all.filter(b => on.has(b.brand)).reduce((n, b) => n + b.adds, 0); had = TR.already(allTasks(), to); const day = ds => SR.dayShort(ds), week = ds => { const w = SR.weekOf(ds); return weekName(w.ym, w.w); };
     $('#aGo').textContent = `Generate ${total} content${total === 1 ? '' : 's'}`; $('#aGo').disabled = !s || !canWrite;
     const rows = `<div class="grp abr" role="group" aria-label="Brands">${all.map(b => `<label class="gr"><input type="checkbox" class="tick lg" data-gb="${esc(b.brand)}" ${on.has(b.brand) ? 'checked' : ''} ${b.adds ? '' : 'disabled'}>${logoHtml(brandOf(b.brand))}<span class="ab"><b>${esc(brandOf(b.brand).name)}</b><small>${b.adds ? `Adds ${b.adds}` : 'Nothing in the template'}${b.there ? ` · ${b.there} already there` : ''}${b.twice ? ` · <span class="late">${b.twice} by the same name</span>` : ''}</small></span></label>`).join('')}</div>`;
     $('#aSay').innerHTML = rows + (s ? `<div class="grp">${line('n', 'Contents', [[s.reels, 'Reels'], [s.post, 'Post'], [s.general, 'other']].filter(x => x[0]).map(x => x.join(' ')).join(', '))}${line('from', 'First work', `${week(s.from)}, from ${day(s.from)}`)}${line('to', 'Last week', `${week(s.to)}, until ${day(s.to)}`)}${s.posts ? line('dated', 'Posting day filled in', `${s.dated} of ${s.posts}`) : ''}</div>${has ? `<p class="gf warn">${monthLabel(to)} already has ${has} content${has > 1 ? 's' : ''}. The new ones come on top.</p>` : ''}` : `<p class="gf">${all.some(b => b.adds) ? 'Tick at least one brand.' : 'The template has nothing for your brands yet.'}</p>`);
   }
   /* month: the one to fill, else the next that is still free. */
-  function askMonth(from, month) { if (!list().length) { toast('The template is empty'); return; } fillMonths($('#aMonth'), month || TR.nextFree(allTasks(), nowWeek().ym)); on = new Set(ui.brand !== 'all' && brandIds().includes(ui.brand) ? [ui.brand] : brandIds()); preview(); openOv('#applyOv', from); }
+  function askMonth(from, month) { if (!list().length) { toast('The template is empty'); return; } fillMonths($('#aMonth'), month || TR.nextFree(allTasks(), nowWeek().ym)); on = new Set(ui.brand !== 'all' && brandIds().includes(ui.brand) ? [ui.brand] : inTpl(TR.make(list(), $('#aMonth').value, brandIds(), newIds))); preview(); openOv('#applyOv', from); }
   async function generate() {
     const to = $('#aMonth').value, out = forMonth(to), n = new Set(out.map(t => t.cid)).size; if (!n || !canWrite) return;
     /* Someone else filled this month while the window was open: say so first. */
     if (TR.already(allTasks(), to) !== had) { preview(); toast(`Someone else just changed ${monthLabel(to)}. Look again.`, 4500); return; }
-    closeOv('#applyOv'); Object.assign(ui, { view: 'schedule', sub: 'matrix', month: to }); if (await commit('Generate ' + monthLabel(to), out)) Moves.undoToast(`${n} contents made for ${monthLabel(to)}`, 9000);
+    closeOv('#applyOv'); Object.assign(ui, { view: 'schedule', sub: 'matrix', month: to }); const saved = commit('Generate ' + monthLabel(to), out), step = Moves.mark(); if (await saved) Moves.undoToast(`${n} contents made for ${monthLabel(to)}`, 9000, step);
   }
 
   root.addEventListener('click', e => { const b = e.target.closest('[data-edit]'); if (b) open(b.dataset.edit, b); else if (e.target.closest('#buildTpl')) build(); });

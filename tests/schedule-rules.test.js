@@ -481,3 +481,8 @@ test('a whole content starts with the steps of its type, one week after another,
   assert.deepEqual(R.flow('reels', '2026-12', 3), [{ stage: 'shoot', month: '2026-12', week: 3 }, { stage: 'edit', month: '2026-12', week: 4 }, { stage: 'post', month: '2027-01', week: 1 }]);
   assert.deepEqual(R.flow('post', '2026-12', 1).map(x => x.stage), ['design', 'post']); assert.deepEqual(R.flow('other', '2026-12', 1), []);
 });
+test('the same change once more: on top of other changes, not over the same ones, and not twice', () => {
+  const was = R.normTask(R.newRow('edit', { id: 'e', cid: 'c', brand: 'dc', item: 'Reels', title: 'A', month: '2026-12', week: 3, workDate: '2026-12-22', days: 1 })), want = { ...was, week: 4, workDate: '2026-12-29' };
+  assert.deepEqual(R.replay(was, want, { ...was, note: 'theirs' }), { ...want, note: 'theirs' }); assert.equal(R.replay(was, want, { ...was, workDate: '2026-12-24' }), undefined, 'a week and its day belong together');
+  assert.equal(R.replay(was, want, want), null, 'it did arrive'); assert.equal(R.replay(was, { ...was, done: true, doneAt: '2026-12-22T01:00:00.000Z' }, { ...was, done: true, doneAt: '2026-12-22T02:00:00.000Z' }), undefined);
+});

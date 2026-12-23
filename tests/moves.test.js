@@ -8,7 +8,7 @@ function page(tasks, { cap = 5, hide = () => false, answer = null } = {}) {
   const ctx = { SR, CalendarRules: CR, state, allTasks: () => Object.values(state.tasks), siblings: t => Object.values(state.tasks).filter(x => x.cid === t.cid && x.id !== t.id), visible: t => !hide(t), capDays: () => cap, canWrite: true, esc: String, nameOf: t => t.title, labelOf: l => l[0].title + (l.length > 1 ? ' +' + (l.length - 1) : ''), stageOf: s => ({ name: s, short: s }), weekName: (m, w) => ({ '2026-12': 'Dec', '2027-01': 'Jan' })[m] + ' W' + w,
     assetInfo: () => null, undoStack, undo: () => { did.push('undo'); undoStack.pop(); }, toast: (m, ms, act) => toasts.push({ m, act }), render: () => did.push('render'), innerWidth: 1000, innerHeight: 800, DayPick: { open: a => { pick = a; } },
     ask: async (title, msg, btns) => { asked.push({ title, msg, btns: plain(btns.map(b => b.label)) }); return typeof answer === 'function' ? answer(asked.length) : answer; }, willOvertime: async () => { asked.push('overtime'); return answer; },
-    commit: (label, writes, dels, held) => { undoStack.push({ label }); writes.forEach(w => { state.tasks[w.id] = w; }); did.push({ label, ids: writes.map(w => w.id).sort(), held: plain(held) }); }, Calendar: { planAt: (ids, d) => d.on ? CR.planDay(ids, d.on, Object.values(state.tasks)) : CR.planLoose(ids, d.m, Number(d.w), Object.values(state.tasks)) } };
+    commit: (label, writes, dels, held) => { undoStack.push({ label }); writes.forEach(w => { state.tasks[w.id] = w; }); did.push({ label, ids: writes.map(w => w.id).sort(), held: plain(held) }); }, Calendar: { leaves: () => false, planAt: (ids, d) => d.on ? CR.planDay(ids, d.on, Object.values(state.tasks)) : CR.planLoose(ids, d.m, Number(d.w), Object.values(state.tasks)) } };
   ctx.window = ctx; vm.runInNewContext(code, ctx); return { M: ctx.Moves, state, did, asked, toasts, undoStack, picked: () => pick, turn: () => new Promise(r => setImmediate(r)) };
 }
 const SHOOTS = () => [T('A', 'shoot', { workDate: THU }), T('B', 'shoot', { workDate: THU })];
@@ -36,7 +36,7 @@ test('a week that gets too full asks first, for dragging as for the editor', asy
 });
 test('a whole shoot day with a line that a filter hides: asked, unless the line was opened', async () => {
   const hide = t => t.id === 'B', run = async a => { const p = page(SHOOTS(), { hide, answer: a }); let got = null; const now = p.M.whole(['A', 'B'], 'Move', l => { got = plain(l); }); await p.turn(); return { p, got, now }; };
-  let r = await run('all'); assert.equal(r.now, false); assert.deepEqual(r.got, ['A', 'B']); assert.match(r.p.asked[0].msg, /One is hidden by a filter: B\./); r = await run('seen'); assert.deepEqual(r.got, ['A']); r = await run(null); assert.equal(r.got, null); assert.deepEqual(r.p.did, ['render'], 'the tick goes back');
+  let r = await run('all'); assert.equal(r.now, false); assert.deepEqual(r.got, ['A', 'B']); assert.match(r.p.asked[0].msg, /One is hidden: B\./); r = await run('seen'); assert.deepEqual(r.got, ['A']); r = await run(null); assert.equal(r.got, null); assert.deepEqual(r.p.did, ['render'], 'the tick goes back');
   const p = page(SHOOTS(), { hide }), b = { key: SR.dayKey(p.state.tasks.A), all: SHOOTS(), members: [SHOOTS()[0]] }; assert.match(p.M.tag(b), />1 hidden</); p.M.flip(b.key); assert.equal(p.M.show(b).members.length, 2); assert.match(p.M.tag(b), />Show fewer</); let got = null; assert.equal(p.M.whole(['A', 'B'], 'Move', l => { got = l; }), true); assert.equal(got.length, 2);
   assert.equal(page(SHOOTS()).M.tag({ ...b, members: b.all }), '', 'nothing hidden, nothing to say');
 });
@@ -44,4 +44,18 @@ test('the day of a shoot that is filmed with others: all of them, or one', () =>
   let p = page(SHOOTS()); p.M.pickDay('A', {}); const a = p.picked(); assert.deepEqual(plain(a.who), [{ v: 'all', l: 'All 2 shoots of this day' }, { v: 'A', l: 'Only A' }, { v: 'B', l: 'Only B' }]); a.pick('2026-12-22', 'all'); assert.deepEqual([p.state.tasks.A.workDate, p.state.tasks.B.workDate], ['2026-12-22', '2026-12-22']);
   p = page(SHOOTS()); p.M.pickDay('A', {}); p.picked().pick('2026-12-22', 'B'); assert.deepEqual([p.state.tasks.A.workDate, p.state.tasks.B.workDate], [THU, '2026-12-22']);
   p = page([T('E', 'edit', { workDate: THU })]); p.M.pickDay('E', {}); assert.equal(p.picked().none, 'No day'); p.picked().pick('', ''); assert.deepEqual([p.state.tasks.E.workDate, p.state.tasks.E.week], ['', 3]);
+});
+test('a message about one thing never takes back another', () => {
+  const p = page([]); p.undoStack.push({ label: 'A' }); const a = p.M.mark(); p.undoStack.push({ label: 'B' }); p.M.undoToast('Saved · A', 1, a); p.toasts[0].act.run(); assert.deepEqual(p.did, []); assert.match(p.toasts.at(-1).m, /Something else was changed/);
+});
+test('a tick that would only reach what cannot be seen is asked about', async () => {
+  const p = page(SHOOTS(), { hide: t => t.id === 'B', answer: 'all' }); let got = null; assert.equal(p.M.whole(['B'], 'Tick', l => { got = plain(l); }), false); assert.equal(got, null); await p.turn(); assert.deepEqual(got, ['B']); assert.deepEqual(p.asked[0].btns, ['Tick it', 'Cancel']);
+});
+test('somebody moves a shoot out of the day while the question is open: it is left alone', async () => {
+  const off = p => { p.state.tasks.B = { ...p.state.tasks.B, workDate: '2026-12-22' }; }; let p = page([...SHOOTS(), T('C', 'shoot', { workDate: THU })], { hide: t => t.id === 'C', answer: 'all' }), got = null; p.M.whole(['A', 'B', 'C'], 'Move', l => { got = plain(l); }); off(p); await p.turn(); assert.deepEqual(got, ['A', 'C']);
+  p = page([...SHOOTS().map(t => ({ ...t, days: 3 })), T('G', 'edit', { week: 4, days: 4 })], { answer: true }); p.M.toWeek(['A', 'B'], '2026-12', 4, true); off(p); await p.turn(); assert.deepEqual([p.asked, p.state.tasks.A.week, p.state.tasks.B.workDate], [['overtime'], 4, '2026-12-22']);
+  p = page(SHOOTS()); p.M.pickDay('A', {}); off(p); p.picked().pick('2026-12-25', 'all'); assert.deepEqual([p.state.tasks.A.workDate, p.state.tasks.B.workDate], ['2026-12-25', '2026-12-22']);
+});
+test('moved to another week, then no day after all: it still goes to that week', async () => {
+  const p = page([T('P', 'post', { date: THU })], { answer: 'pick' }); p.M.toWeek(['P'], '2026-12', 4); await p.turn(); assert.equal(p.picked().none, 'No day'); p.picked().pick('', ''); assert.deepEqual([p.state.tasks.P.date, p.state.tasks.P.week], ['', 4]);
 });

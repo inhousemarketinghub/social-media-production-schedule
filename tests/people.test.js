@@ -17,9 +17,10 @@ function page({ admin = true, list = LIST(), mine = 'no', email = admin ? 'boss@
   const ctx = { $: s => nodes[s] = nodes[s] || node(), esc: s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), Motion: { morph: (el, h) => { el.innerHTML = h; } }, toast: (t, ms, act) => said.push([t, act]), openOv: id => ctx.$(id).classList.toggle('show', true), Profile: { look: () => { looked.n++; } }, structuredClone, console };
   ctx.window = ctx; vm.runInNewContext(code, ctx); const P = ctx.People, body = () => ctx.$('#pplBody'), html = () => body().innerHTML;
   const start = () => P.start(cloud, { email, admin }), choose = async (pp, m, value) => { body().on.change({ target: { dataset: { pp, m }, value } }); await rest(); await rest(); }, press = async (pa, m) => { body().on.click({ target: { closest: () => ({ dataset: { pa, m } }) } }); await rest(); await rest(); };
+  const role = v => body().on.change({ target: { id: 'ppRole', dataset: {}, value: v } });
   const type = v => body().on.input({ target: { id: 'ppMail', value: v } }), add = async () => { body().on.submit({ preventDefault() {} }); await rest(); await rest(); }, writes = () => asked.filter(a => !['list', 'mine'].includes(a[0])).splice(0), clear = () => { asked.length = 0; said.length = 0; };
   const line = m => html().split('<div class="gr pp"').slice(1).find(l => l.startsWith(` data-key="${m}"`) || l.startsWith(' data-key="me"') && l.includes(m)) || '', chosen = m => [...line(m).matchAll(/<option value="[^"]*" selected>([^<]*)/g)].map(x => x[1]);
-  return { P, ctx, cloud, start, choose, press, type, add, html, line, chosen, writes, clear, said, asked, looked, dot: () => ctx.$('#meBtn').classList.contains('ask') };
+  return { P, ctx, cloud, start, choose, press, role, type, add, html, line, chosen, writes, clear, said, asked, looked, dot: () => ctx.$('#meBtn').classList.contains('ask') };
 }
 
 test('only the admin has People: nobody else asks for the list', async () => {
@@ -72,4 +73,8 @@ test('View only never opens a Claude again that was turned off a moment ago', as
 test('two changes right after each other are written in that order', async () => {
   const p = page(); await p.start(); p.P.open(); p.clear(); const done = [], slow = f => async (...a) => { const first = !done.length && !slow.used; slow.used = true; if (first) for (let i = 0; i < 9; i++) await rest(); done.push(a.slice(1).join()); return f(...a); }; p.cloud.role = slow(p.cloud.role);
   p.choose('role', 'cat@x.test', 'editor'); await p.choose('role', 'cat@x.test', 'viewer'); for (let i = 0; i < 20; i++) await rest(); assert.deepEqual(done, ['editor', 'viewer']); assert.equal(p.cloud.find('cat@x.test').role, 'viewer'); assert.equal(p.chosen('cat@x.test')[0], 'View only');
+});
+test('the next person starts with View only again, also after one who may edit', async () => {
+  const p = page(); await p.start(); p.P.open(); p.clear(); p.role('editor'); p.type('dee@x.test'); await p.add(); p.type('eve@x.test'); await p.add(); assert.deepEqual(plain(p.writes()), [['add', 'dee@x.test', 'editor'], ['add', 'eve@x.test', 'viewer']]);
+  p.role('editor'); p.P.open(); p.clear(); p.type('fay@x.test'); await p.add(); assert.deepEqual(plain(p.writes()), [['add', 'fay@x.test', 'viewer']]);
 });

@@ -24,24 +24,30 @@ function openTask(id, o = {}) {
   const t = id && state.tasks[id]; if (id && !t) return;
   if (t) { startEditor({ cid: t.cid, cur: t.id, info: infoOf(t), rows: [t, ...siblings(t)] }, o.from); if (o.asset) showAsset(); return; }
   const p = { ...filterPreset(), ...o.preset }, type = typeFor(p), at = p.day ? SR.weekOf(p.day) : null, month = at ? at.ym : p.month || ui.month, stage = p.stage || FIRST_STAGE[type];
-  const week = at ? at.w : p.week || (month === NOW.ym ? NOW.w : 1), whole = o.preset ? [] : flowRows(type, month, week, p.owner);
+  const week = at ? at.w : p.week || (month === NOW.ym ? NOW.w : 1), who = p.owner || 'personal', whole = o.preset ? [] : flowRows(type, month, week, p.owner);
   /* From the toolbar: the whole content, stage after stage. From the plus of a week or a day: one stage, for a single job. */
-  if (whole.length) { startEditor({ isNew: true, flow: true, info: { item: TYPES.find(x => x[0] === type)[1], brand: firstBrand(p), title: '', cycle: p.cycle || month, date: '' }, rows: whole }, o.from); return; }
+  if (whole.length) { startEditor({ isNew: true, flow: true, who, info: { item: TYPES.find(x => x[0] === type)[1], brand: firstBrand(p), title: '', cycle: p.cycle || month, date: '' }, rows: whole }, o.from); return; }
   const row = SR.newRow(stage, { id: uid(), month, week, workDate: p.day && SR.WORK_DAY_STAGES.includes(stage) ? p.day : '', owner: stage === 'post' ? 'personal' : p.owner || 'personal' });
-  startEditor({ isNew: true, fixed: !!p.stage, flow: !o.preset, info: { item: TYPES.find(x => x[0] === type)[1], brand: firstBrand(p), title: '', cycle: p.cycle || month, date: p.day && stage === 'post' ? p.day : '' }, rows: [row] }, o.from);
+  startEditor({ isNew: true, fixed: !!p.stage, flow: !o.preset, who, info: { item: TYPES.find(x => x[0] === type)[1], brand: firstBrand(p), title: '', cycle: p.cycle || month, date: p.day && stage === 'post' ? p.day : '' }, rows: [row] }, o.from);
 }
 /* The stages of a whole content, from the week it starts in. */
 const flowRows = (type, ym, w, owner) => SR.flow(type, ym, w).map(f => SR.newRow(f.stage, { id: uid(), month: f.month, week: f.week, owner: f.stage === 'post' ? 'personal' : owner || 'personal' }));
 /* on: every stage of its type, off: only the first. What is there of the same stage stays as it is. */
 function setFlow(on) {
-  ed.flow = on; const a = ed.rows[0], keep = r => { const x = ed.rows.find(y => y.stage === r.stage); return !x ? r : (ed.own || []).includes(x.id) || x === a ? x : { ...x, month: r.month, week: r.week }; }, want = on ? flowRows(ed.type, a.month, a.week) : [];
-  ed.rows = want.length ? want.map(keep) : [ed.rows.find(r => r.stage === FIRST_STAGE[ed.type]) || SR.newRow(FIRST_STAGE[ed.type], { id: uid(), month: a.month, week: a.week, note: a.note })];
-  if (!ed.rows.some(r => r.id === ed.cur)) ed.cur = ed.rows[0].id; watchCrew(true);
+  ed.flow = on; const a = ed.rows[0], keep = r => { const x = ed.rows.find(y => y.stage === r.stage); return !x ? r : (ed.own || []).includes(x.id) || x === a ? x : { ...x, month: r.month, week: r.week }; }, who = a.stage === 'post' ? ed.who : a.owner, posts = ed.rows.some(r => r.stage === 'post'), want = on ? flowRows(ed.type, a.month, a.week, who) : [];
+  ed.rows = want.length ? want.map(keep) : [ed.rows.find(r => r.stage === FIRST_STAGE[ed.type]) || SR.newRow(FIRST_STAGE[ed.type], { id: uid(), month: a.month, week: a.week, owner: FIRST_STAGE[ed.type] === 'post' ? 'personal' : who || 'personal', note: a.note })];
+  if (!ed.rows.some(r => r.id === ed.cur)) ed.cur = ed.rows[0].id; if (posts) noPosting(); watchCrew(true);
 }
+/* A posting date makes a Posting card when it is saved. Whoever took that stage out did not want one. */
+function noPosting() { if (!ed.info.date || ed.rows.some(r => r.stage === 'post')) return; ed.info.date = ''; toast('Posting date cleared too', 3000); }
+/* How many cards a new content will really have. */
+const toMake = () => ed.rows.length + (ed.info.date && ed.info.brand !== 'all' && !ed.rows.some(r => r.stage === 'post') ? 1 : 0);
 /* A whole content is planned a week apart. When its first stage moves the others follow, but not one whose week somebody chose. */
 function follow(r) {
   if (!ed.flow || !ed.isNew) return; if (r !== ed.rows[0]) { ed.own = [...(ed.own || []), r.id]; return; }
-  SR.flow(ed.type, r.month, r.week).forEach((f, i) => { const x = i && ed.rows.find(y => y.stage === f.stage); if (x && !(ed.own || []).includes(x.id) && !(x.stage === 'post' && ed.info.date)) { x.month = f.month; x.week = f.week; x.workDate = ''; } });
+  /* The first one here need not be the first of its type: that one may have been taken out. */
+  const f = SR.flow(ed.type, r.month, r.week), k = f.findIndex(x => x.stage === r.stage); if (k < 0) return;
+  f.slice(k + 1).forEach(({ stage }, i) => { const to = f[i + 1], x = ed.rows.find(y => y.stage === stage); if (x && !(ed.own || []).includes(x.id) && !(x.stage === 'post' && ed.info.date)) { x.month = to.month; x.week = to.week; x.workDate = ''; } });
 }
 const filterPreset = () => ({ ...(ui.brand !== 'all' && { brand: ui.brand }), ...(ui.owner !== 'all' && { owner: ui.owner }), ...(ui.type !== 'all' && { type: ui.type }), ...(ui.months.length === 1 && { cycle: ui.months[0] }) });
 const firstBrand = p => p.brand || (state.settings.brands[0] || GENERAL).id;
@@ -87,7 +93,7 @@ function setWho(r, keys) {
 function joinShoot(r, id) {
   const x = state.tasks[id]; if (!x) return;
   /* No day here yet: this shoot joins the other one, with its day and its people. */
-  if (!r.workDate) { r.owner = x.owner; r.people = x.people.slice(); setDay(r, x.workDate); }
+  if (!r.workDate) { r.owner = x.owner; r.people = x.people.slice(); setDay(r, x.workDate); follow(r); }
   else { ed.picked = [...(ed.picked || []), id]; ed.out = ed.out.filter(o => o !== id); recount(r); }
 }
 function setPostDate(ds) { ed.info.date = ds; const p = ed.rows.find(r => r.stage === 'post'); if (p && ds) { const w = SR.weekOf(ds); p.month = w.ym; p.week = w.w; } }
@@ -168,13 +174,15 @@ function drawEditor(move = true) {
   Motion.morph(sheet, `<header class="sh-h ed-h">${logoHtml(brandOf(i.brand))}<h3 id="taskTitle">${esc(name)}</h3><button type="button" class="round x" data-close aria-label="Close"></button></header>`
     + `<div class="ed-m"><span>${ed.copy ? '<b>Copy, not saved yet</b> · ' : ''}${esc(meta)}</span>${!ed.isNew ? Notion.link(ed.cid) : ''}<button type="button" class="link" data-e="info" aria-expanded="${ed.infoOpen}">${ed.infoOpen ? 'Hide info' : 'Edit info'}</button></div>`
     + `<div class="sh-b">${ed.infoOpen ? infoHtml() : ''}${tabsHtml()}<div data-key="row:${esc(r.id)}:${r.stage}" class="${ed.swap ? 'fresh' : ''}">${stageHtml(r)}</div></div>`
-    + `<footer class="sh-f">${canWrite && saved ? '<button type="button" class="btn danger" data-e="del">Delete</button>' : canWrite && ed.rows.length > 1 ? '<button type="button" class="btn danger" data-e="del">Remove stage</button>' : ''}${canWrite && !ed.isNew ? '<button type="button" class="btn" data-e="dup">Duplicate</button>' : ''}<span class="sp"></span>${canWrite ? `<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn ink" data-e="save">${ed.isNew && !ed.copy && ed.rows.length > 1 ? `Create ${ed.rows.length} stages` : ed.isNew ? 'Create' : 'Save'}</button>` : '<span class="ro-t">View only</span><button type="button" class="btn ink" data-close>Close</button>'}</footer>`, move);
+    + `<footer class="sh-f">${canWrite && saved ? '<button type="button" class="btn danger" data-e="del">Delete</button>' : canWrite && ed.rows.length > 1 ? '<button type="button" class="btn danger" data-e="del">Remove stage</button>' : ''}${canWrite && !ed.isNew ? '<button type="button" class="btn" data-e="dup">Duplicate</button>' : ''}<span class="sp"></span>${canWrite ? `<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn ink" data-e="save">${ed.isNew && !ed.copy && toMake() > 1 ? `Create ${toMake()} stages` : ed.isNew ? 'Create' : 'Save'}</button>` : '<span class="ro-t">View only</span><button type="button" class="btn ink" data-close>Close</button>'}</footer>`, move);
   readOnly(); Motion.thumbs(sheet);
 }
 /* For somebody who may only look, nothing looks as if it could be changed. */
 function readOnly() {
   sheet.classList.toggle('ro', !canWrite); if (canWrite) return;
-  sheet.querySelectorAll('input,select,textarea').forEach(n => { n.disabled = true; }); sheet.querySelectorAll('[data-e]:not([data-e="info"]),[data-step]').forEach(n => { n.disabled = true; n.tabIndex = -1; });
+  sheet.querySelectorAll('input,select').forEach(n => { n.disabled = true; });
+  /* A long note can still be read to its end, and copied, with the keyboard too. */
+  sheet.querySelectorAll('textarea').forEach(n => { n.readOnly = true; }); sheet.querySelectorAll('[data-e]:not([data-e="info"]),[data-step]').forEach(n => { n.disabled = true; n.tabIndex = -1; });
 }
 /* Opened from the Assets: the line about them comes into view and lights up. */
 function showAsset() { setTimeout(() => { const n = ed && sheet.querySelector('[data-key="r:asset"]'); if (!n) return; n.scrollIntoView({ block: 'center', behavior: Motion.calm() ? 'auto' : 'smooth' }); n.classList.add('lit'); setTimeout(() => n.classList.remove('lit'), 1800); }, 320); }
@@ -249,7 +257,7 @@ function addStage(stage) {
 }
 function dropRow(id) {
   const i = ed.rows.findIndex(r => r.id === id), saved = isSaved(ed.rows[i]); [ed, ed.base, ed.first].forEach(o => { o.rows = o.rows.filter(r => r.id !== id); });
-  if (id === ed.shootId) asSaved();
+  if (id === ed.shootId) asSaved(); if (ed.isNew) noPosting();
   ed.cur = ''; showRow((ed.rows[i] || ed.rows[i - 1]).id); if (id === ed.shootId) watchCrew();
   /* What is deleted in the schedule comes back with its own undo, not with the draft's. */
   if (saved) startSteps();
@@ -290,7 +298,7 @@ async function saveEditor() {
     /* Someone else may have changed something while the question was open. */
     const plan = make(); if (empty(plan)) { leave(); return; }
     shutEditor();
-    if (await commit(word + name, plan.writes, plan.dels, undefined, true)) Moves.undoToast(`${isNew ? 'Added' : 'Saved'} · ${name}`, 4500); else again();
+    const saved = commit(word + name, plan.writes, plan.dels, undefined, true), step = Moves.mark(); if (await saved) Moves.undoToast(`${isNew ? 'Added' : 'Saved'} · ${name}`, 4500, step); else again();
   } finally { mine.busy = false; }
 }
 async function deleteEditor() {
@@ -316,8 +324,7 @@ async function deleteTask(id, asset) {
 /* fate: 'page' when it has a page in Notion, which goes along when nothing of it is left; 'kept' when it only stays in Recently deleted. */
 const askDelete = (name, n, stage, here, fate) => ask(`Delete ${name}?`, n > 1 ? `This content has ${n} stages. ${here}${fate === 'page' ? ` Deleting all ${n} also moves its Notion page to Trash. You can restore it for 30 days.` : fate ? ` After deleting all ${n}, you can restore it for 30 days.` : ''}` : fate === 'page' ? 'Also moves its Notion page to Trash. You can restore it for 30 days.' : fate ? 'You can restore it for 30 days.' : 'Undo brings it back.', n > 1 ? [{ label: `Only ${stage}`, value: 'one', cls: 'danger' }, { label: `All ${n} stages`, value: 'all', cls: 'danger' }, { label: 'Cancel', value: null }] : [{ label: 'Cancel', value: null }, { label: 'Delete', value: 'all', cls: 'danger' }]);
 async function removeTasks(ids, what) {
-  const p = SR.planDelete(ids, allTasks()); if (!await commit(`Delete ${what}`, p.writes, p.dels)) return;
-  Moves.undoToast(`Deleted · ${what}`, 7000);
+  const p = SR.planDelete(ids, allTasks()), saved = commit(`Delete ${what}`, p.writes, p.dels), step = Moves.mark(); if (await saved) Moves.undoToast(`Deleted · ${what}`, 7000, step);
 }
 async function duplicateEditor() {
   const n = ed.rows.length, lost = isDirty() ? ' Changes to this one that are not saved are dropped.' : ''; let rows = ed.rows;

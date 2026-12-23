@@ -118,3 +118,6 @@ test('before a month is made: for each brand what comes, what is there, and what
   const t = (cid, brand, item, cycle = '2027-01') => ({ cid, brand, item, cycle, month: cycle, stage: 'post' }), made = [t('1', 'dc', 'Reels 1'), t('1', 'dc', 'Reels 1'), t('2', 'dc', 'Post 1'), t('3', '2990', 'Reels 1')], there = [t('9', 'dc', 'Reels 1'), t('8', 'dc', 'Reels'), t('7', '2990', 'Post', '2026-12')];
   assert.deepEqual(TR.byBrand(made, there, '2027-01', ['dc', '2990']), [{ brand: 'dc', adds: 2, there: 2, twice: 1 }, { brand: '2990', adds: 1, there: 0, twice: 0 }]);
 });
+test('a shoot day whose shoots say different numbers: the longest goes into the template, whichever comes first', () => {
+  const l = [['A', .5], ['B', 1]].map(([c, days]) => S('s' + c, c, 'shoot', '2026-12', 2, { workDate: '2026-12-09', days })); assert.deepEqual(TR.fromMonth(l, '2026-12', ids()).map(x => x.days), [1, 0]);
+});

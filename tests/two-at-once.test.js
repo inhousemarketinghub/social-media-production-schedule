@@ -83,3 +83,20 @@ test('a save that did not arrive offers the same change once more, on top of wha
   assert.equal(p.said.act.label, 'Try again'); assert.match(p.said.at(-1), /taken back/); p.db.set('e', { ...p.db.get('e'), week: 2 }); await p.sync(); down = false; p.said.act.run(); await new Promise(r => setTimeout(r, 20)); assert.deepEqual([e().note, e().week], ['mine', 2]);
   down = true; p.said.act = null; await p.commit('Edit A', [{ ...e(), note: 'more' }], [], null, true); assert.equal(p.said.act, null, 'the editor keeps what was typed and is still open, so it needs no second way');
 });
+test('a new card whose answer got lost on the way is not called deleted by the second try', async () => {
+  let down = true; const p = page([T('e')], { fail: () => down }); await p.commit('Add B', [T('b')]); p.db.set('b', { ...p.db.get('e'), id: 'b' }); await p.sync(); down = false; p.said.act.run(); await new Promise(r => setTimeout(r, 20));
+  assert.match(p.said.at(-1), /It was saved after all/); assert.equal(p.db.size, 2);
+});
+test('the second try never goes over what somebody else changed in the same place, and reads the schedule first', async () => {
+  const wait = () => new Promise(r => setTimeout(r, 20)); let down = true; const p = page([T('e')], { fail: () => down }), e = () => p.there().e;
+  await p.commit('Move A', [{ ...e(), week: 3 }]); p.db.set('e', { ...p.db.get('e'), week: 2 }); down = false; p.said.act.run(); await wait(); assert.equal(p.db.get('e').week, 2); assert.equal(e().week, 2, 'and shows it'); assert.match(p.said.at(-1), /Someone else changed this meanwhile/);
+  down = true; await p.commit('Delete A', [], ['e']); p.db.set('e', { ...p.db.get('e'), note: 'just filled in' }); down = false; p.said.act.run(); await wait(); assert.ok(p.db.has('e')); assert.match(p.said.at(-1), /Someone else changed this meanwhile/);
+  down = true; await p.commit('Delete A', [], ['e']); down = false; p.said.act.run(); await wait(); assert.equal(p.db.has('e'), false, 'nobody touched it: it goes');
+});
+test('still no connection at the second try: nothing changes, and it can be tried again', async () => {
+  let down = true; const p = page([T('e')], { fail: () => down }); await p.commit('Edit A', [{ ...p.there().e, note: 'mine' }]); p.away(true); const first = p.said.act; first.run(); await new Promise(r => setTimeout(r, 20)); assert.match(p.said.at(-1), /Still no connection/); assert.notEqual(p.said.act, first); assert.equal(p.said.act.label, 'Try again');
+  p.away(false); down = false; p.said.act.run(); await new Promise(r => setTimeout(r, 20)); assert.equal(p.db.get('e').note, 'mine');
+});
+test('a message that comes after the save still takes back its own step', () => {
+  const ed = read('editor.js'), tpl = read('template.js'); assert.equal((ed.match(/step = Moves\.mark\(\)/g) || []).length, 2); assert.match(ed, /4500, step\)/); assert.match(ed, /7000, step\)/); assert.match(tpl, /step = Moves\.mark\(\)/); assert.match(tpl, /9000, step\)/);
+});

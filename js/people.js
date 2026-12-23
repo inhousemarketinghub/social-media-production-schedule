@@ -45,7 +45,7 @@ window.People = (function () {
       <h4 class="gh">Add a person</h4><form class="grp" id="ppAdd" novalidate><div class="gr pp-a"><input type="email" id="ppMail" placeholder="Email" aria-label="Email" autocomplete="off" value="${esc(typed)}"><select id="ppRole" aria-label="Access">${SCHEDULE.slice(1, 3).map(([v, t]) => `<option value="${v}"${v === role ? ' selected' : ''}>${t}</option>`).join('')}</select><button class="btn ink pp-s">Add</button></div></form>
       <p class="gf${err ? ' pp-err' : ''}" role="status">${err || 'They sign in with Google, using this email. No email is sent, so tell them yourself.'}</p>`, true);
   }
-  function open(from) { err = ''; draw(); openOv('#pplOv', from); load(); }
+  function open(from) { err = ''; role = 'viewer'; draw(); openOv('#pplOv', from); load(); }
 
   /* ---------- changes: shown at once, taken back when they could not be saved ---------- */
   /* One write after the other: of two choices in a row the last one has to be the one that stays. */
@@ -63,7 +63,7 @@ window.People = (function () {
   async function answer(m, yes) { const p = find(m); if (!p) return; const v = !yes ? 'no' : p.role === 'viewer' ? 'view' : 'edit'; let there = false; if (await put(m, { claude: v }, async () => { there = await src.answer(m, v); })) toast(!there ? 'This request is gone, so nothing was changed.' : yes ? `${name(p)} can use Schedule in Claude now.` : 'Not approved.', 3500); }
   async function add() {
     const m = typed.trim().toLowerCase(); err = !/^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(m) ? 'Type the full email.' : m === me.email || find(m) ? 'This person is already here.' : ''; if (err) { draw(); $('#ppMail').focus(); return; }
-    const t = typed, r = role; typed = ''; if (await save(l => l.push({ email: m, role: r, name: '', signed_in: false, claude: 'no' }), () => src.add(m, r))) toast('Added.', 2500); else { typed = t; show(); }
+    const t = typed, r = role; typed = ''; role = 'viewer'; if (await save(l => l.push({ email: m, role: r, name: '', signed_in: false, claude: 'no' }), () => src.add(m, r))) toast('Added.', 2500); else { typed = t; role = r; show(); }
   }
   /* My own link, from Profile. False: it could not be done. */
   async function leave() { try { await src.leave(); } catch (e) { return false; } mine = 'no'; show(); await load(); return true; }

@@ -7,16 +7,20 @@ window.Moves = (function () {
 
   /* ---------- a shoot day with lines a filter hides ---------- */
   /* Days whose hidden lines were opened, by their key. */
-  const opened = new Set(), isHidden = t => !visible(t) && !opened.has(SR.dayKey(t));
+  const opened = new Set(), isHidden = t => (!visible(t) || Calendar.leaves(t)) && !opened.has(SR.dayKey(t));
   const show = b => opened.has(b.key) ? { ...b, members: b.all } : b;
-  const tag = b => { const n = b.all.filter(t => !b.members.some(x => x.id === t.id)).length, on = opened.has(b.key); return n ? `<button type="button" class="tg hidb" data-hid="${esc(b.key)}" aria-expanded="${on}" title="${on ? 'Hide them again' : 'Hidden by a filter. Press to see'}">${on ? 'Show fewer' : n + ' hidden'}</button>` : ''; };
+  const tag = b => { const n = b.all.filter(t => !b.members.some(x => x.id === t.id)).length, on = opened.has(b.key); return n ? `<button type="button" class="tg hidb" data-hid="${esc(b.key)}" aria-expanded="${on}" title="${on ? 'Hide them again' : 'Not shown here. Press to see'}">${on ? 'Show fewer' : n + ' hidden'}</button>` : ''; };
   const flip = key => { if (opened.has(key)) opened.delete(key); else opened.add(key); render(true); };
+  /* The shoots of one day, asked for again after a question: whoever left that day meanwhile is not among them any more. */
+  function team(ids) { const key = id => state.tasks[id] ? SR.dayKey(state.tasks[id]) : null, was = new Map(ids.map(id => [id, key(id)])); return (l = ids) => l.length > 1 || ids.length > 1 ? l.filter(id => key(id) !== null && key(id) === was.get(id)) : l; }
+  const none = () => { toast('Someone else moved this meanwhile, so nothing was changed.', 3500); render(true); };
   /* What is done to a whole day is asked first when it would reach something that cannot be seen. True: it was done at once. */
   function whole(ids, word, go) {
-    const list = ids.map(id => state.tasks[id]).filter(Boolean), hid = list.filter(isHidden); if (!hid.length || hid.length === list.length) { go(ids); return true; }
-    const seen = ids.filter(id => !hid.some(t => t.id === id));
-    ask(`${word} all ${list.length} shoots of this day?`, `${hid.length === 1 ? 'One is' : hid.length + ' are'} hidden by a filter: ${hid.map(nameOf).join(', ')}.`, [{ label: seen.length === 1 ? 'Only the one I see' : `Only the ${seen.length} I see`, value: 'seen' }, { label: `All ${list.length} shoots`, value: 'all', cls: 'ink' }, { label: 'Cancel', value: null }])
-      .then(a => { if (a) go(a === 'all' ? ids : seen); else render(true); });
+    const list = ids.map(id => state.tasks[id]).filter(Boolean), hid = list.filter(isHidden), n = list.length; if (!hid.length) { go(ids); return true; }
+    const seen = ids.filter(id => !hid.some(t => t.id === id)), now = team(ids), names = hid.map(nameOf).join(', ');
+    (seen.length ? ask(`${word} all ${n} shoots of this day?`, `${hid.length === 1 ? 'One is' : hid.length + ' are'} hidden: ${names}.`, [{ label: seen.length === 1 ? 'Only the one I see' : `Only the ${seen.length} I see`, value: 'seen' }, { label: `All ${n} shoots`, value: 'all', cls: 'ink' }, { label: 'Cancel', value: null }])
+      : ask(`${word} what is hidden?`, `Only this would change, and it is hidden: ${names}.`, [{ label: `${word} ${n === 1 ? 'it' : 'all ' + n}`, value: 'all', cls: 'ink' }, { label: 'Cancel', value: null }]))
+      .then(a => { if (!a) { render(true); return; } const l = now(a === 'all' ? ids : seen); if (l.length) go(l); else none(); });
     return false;
   }
 
@@ -28,48 +32,51 @@ window.Moves = (function () {
   function tell(ids, d) {
     const p = planTo(ids, d), was = state.tasks[ids[0]], t = p.writes.find(x => ids.includes(x.id)); if (!was || !t) return [];
     const a = dayOf(was), b = dayOf(t), week = weekName(t.month, t.week), out = [a && b ? `${SR.dayLong(a)} → ${SR.dayLong(b)}` : a ? `${SR.dayLong(a)} → ${week}` : b ? `On ${SR.dayLong(b)}` : `${weekName(was.month, was.week)} → ${week}`], o = overOf(p.writes);
-    if (p.dateCleared) out.push(onCal(d) ? 'No posting day any more' : 'You choose the posting day next'); if (p.daysCleared) out.push('Say again how long the shoot takes'); if (o) out.push(overText(o));
+    if (p.dateCleared) out.push(onCal(d) && d.loose !== 'any' ? 'No posting day any more' : 'You choose the posting day next'); if (p.daysCleared) out.push('Say again how long the shoot takes'); if (o) out.push(overText(o));
     return out;
   }
   const dueAfter = t => { if (t.stage !== 'shoot') return ''; const p = assetInfo(t, siblings(t)); return p ? ' · Assets due ' + SR.dayLong(p.due) : ''; };
 
   /* ---------- doing it ---------- */
-  /* The step that was just made, taken back from the message about it. Something else came after it: then the undo button knows better. */
-  function undoToast(msg, ms = 6000) {
-    const e = undoStack[undoStack.length - 1]; if (!canWrite || !e) { toast(msg, ms); return; }
-    toast(msg, ms, { label: 'Undo', run: () => { if (undoStack[undoStack.length - 1] === e) undo(); else toast('Something else was changed since. Use the undo button above.', 3500); } });
+  /* The step that was just made, taken back from the message about it. Something else came after it: then the undo button knows better.
+     e: which step the message is about. Whoever waits for the save first asks for it with mark(), right after commit(). */
+  const mark = () => undoStack[undoStack.length - 1];
+  function undoToast(msg, ms = 6000, e = mark()) {
+    if (!canWrite || !e) { toast(msg, ms); return; }
+    toast(msg, ms, { label: 'Undo', run: () => { if (mark() === e) undo(); else toast('Something else was changed since. Use the undo button above.', 3500); } });
   }
-  /* plan() works out what to write, and once more after a question: someone else may have changed something meanwhile. True: done at once. */
+  /* plan(ids) works out what to write, and once more after a question: someone else may have changed something meanwhile. True: done at once. */
   function make({ plan, ids, all, label, say }) {
-    const run = p => {
-      if (!p.writes.length) return; const t = p.writes.find(x => ids.includes(x.id)) || state.tasks[ids[0]];
-      commit(label, p.writes, [], [...ids.map(id => 't:' + id), ...(all ? ['d:' + SR.dayKey(t)] : [])]); undoToast(say(t, p) + dueAfter(t) + (p.daysCleared ? ' · Fill in the days again' : ''));
+    const now = team(ids), run = (p, l) => {
+      if (!p.writes.length) return; const t = p.writes.find(x => l.includes(x.id)) || state.tasks[l[0]];
+      commit(label, p.writes, [], [...l.map(id => 't:' + id), ...(all ? ['d:' + SR.dayKey(t)] : [])]); undoToast(say(t, p) + dueAfter(t) + (p.daysCleared ? ' · Fill in the days again' : ''));
     };
-    const first = plan(), o = first.writes.length && overOf(first.writes); if (!o) { run(first); return true; }
-    willOvertime(allTasks(), after(first.writes), true).then(ok => { if (ok) run(plan()); }); return false;
+    const first = plan(ids), o = first.writes.length && overOf(first.writes); if (!o) { run(first, ids); return true; }
+    willOvertime(allTasks(), after(first.writes), true).then(ok => { if (!ok) return; const l = now(); if (l.length) run(plan(l), l); else none(); }); return false;
   }
   const listOf = ids => ids.map(id => state.tasks[id]).filter(Boolean);
   function toWeek(ids, ym, w, all) {
-    const list = listOf(ids), name = labelOf(list), t = list[0], plan = () => SR.planMove(ids, ym, w, allTasks()); if (!plan().writes.length) return true;
+    const list = listOf(ids), name = labelOf(list), t = list[0], plan = (l = ids) => SR.planMove(l, ym, w, allTasks()); if (!plan().writes.length) return true;
     const go = () => make({ plan, ids, all, label: 'Move ' + name, say: x => `${name} moved to ${weekName(ym, w)}${x.workDate ? ' · ' + SR.dayShort(x.workDate) : ''}` });
     if (list.length > 1 || t.stage !== 'post' || !t.date) return go();
     /* A posting day belongs to its week: it goes along, is chosen again, or is left open. */
     const same = SR.moveWeek({ ...t, workDate: t.date }, ym, w).workDate;
     ask(`Which day in ${weekName(ym, w)}?`, `${name} was to be posted on ${SR.dayLong(t.date)}.`, [{ label: SR.dayLong(same), value: 'same', cls: 'ink' }, { label: 'Choose a day', value: 'pick' }, { label: 'No day yet', value: 'none' }, { label: 'Cancel', value: null }])
-      .then(a => { if (a === 'same') toDay(ids, same); else if (a === 'none') go(); else if (a === 'pick') pickDay(ids[0], { x: innerWidth / 2 - 150, y: innerHeight / 3 }, same); });
+      .then(a => { if (a === 'same') toDay(ids, same); else if (a === 'none') go(); else if (a === 'pick') pickDay(ids[0], { x: innerWidth / 2 - 150, y: innerHeight / 3 }, same, go); });
     return false;
   }
   /* ds '': no day any more, it stays in its week. */
   function toDay(ids, ds, all) {
     const list = listOf(ids), name = labelOf(list), t = list[0]; if (!t) return true;
-    return make({ plan: () => ds ? CR.planDay(ids, ds, allTasks()) : CR.planLoose(ids, t.month, t.week, allTasks()), ids, all, label: (ds ? 'Plan ' : 'Move ') + name, say: x => ds ? `${name} ${t.stage === 'post' ? 'is posted on' : 'is on'} ${SR.dayLong(ds)}` : `${name} is in ${weekName(x.month, x.week)}, without a day` });
+    return make({ plan: l => ds ? CR.planDay(l, ds, allTasks()) : CR.planLoose(l, t.month, t.week, allTasks()), ids, all, label: (ds ? 'Plan ' : 'Move ') + name, say: x => ds ? `${name} ${t.stage === 'post' ? 'is posted on' : 'is on'} ${SR.dayLong(ds)}` : `${name} is in ${weekName(x.month, x.week)}, without a day` });
   }
-  /* The small month for a card. A shoot that is filmed with others: all of them together, or one of them. near: where to open it. */
-  function pickDay(id, at, near) {
-    const t = state.tasks[id]; if (!t || !canWrite) return; const key = SR.dayKey(t), day = key ? allTasks().filter(x => SR.dayKey(x) === key) : [], group = day.length > 1, value = near || dayOf(t);
+  /* The small month for a card. A shoot that is filmed with others: all of them together, or one of them. near: where to open it.
+     bare: what "No day" does, when it is on its way to another week. */
+  function pickDay(id, at, near, bare) {
+    const t = state.tasks[id]; if (!t || !canWrite) return; const key = SR.dayKey(t), day = key ? allTasks().filter(x => SR.dayKey(x) === key) : [], group = day.length > 1, now = team(day.map(x => x.id)), value = near || dayOf(t);
     DayPick.open({ title: `${stageOf(t.stage).name} day`, value, near: SR.weekStart(t.month, t.week), none: dayOf(t) ? 'No day' : '',
       who: group ? [{ v: 'all', l: `All ${day.length} shoots of this day` }, ...day.map(x => ({ v: x.id, l: `Only ${nameOf(x)}` }))] : [],
-      pick: (ds, who) => { const ids = who === 'all' ? day.map(x => x.id) : [who || id]; if (ds !== dayOf(t) || who) toDay(ids, ds, who === 'all'); } }, at);
+      pick: (ds, who) => { if (!ds && bare) { bare(); return; } const ids = who === 'all' ? now() : [who || id]; if (!ids.length) none(); else if (ds !== dayOf(t) || who) toDay(ids, ds, who === 'all'); } }, at);
   }
   /* Every week around now, for "Move to…". */
   function pickWeek(id, el, at) {
@@ -78,5 +85,5 @@ window.Moves = (function () {
     /* It opens at the week the card is in. */
     const i = out.findIndex(x => x.hint === 'Here now'), n = menu.children[i]; if (n) setTimeout(() => { menu.scrollTop = Math.max(0, n.offsetTop - 60); n.focus({ preventScroll: true }); }, 40);
   }
-  return { show, tag, flip, whole, isHidden, tell, make, undoToast, toWeek, toDay, pickDay, pickWeek, overText };
+  return { show, tag, flip, whole, isHidden, tell, make, mark, undoToast, toWeek, toDay, pickDay, pickWeek, overText };
 })();

@@ -43,3 +43,15 @@ test('too much for a week is said in numbers, and the buttons say what they do',
   const p = page([on('a', { days: 6 })]), said = []; p.ctx.ask = async (t, m, b) => { said.push(t, m, b.map(x => x.label)); return 'yes'; }; Object.assign(p.ctx, { capDays: () => 5, weekName: (m, w) => 'W' + w, SR });
   assert.equal(await p.ctx.willOvertime([], [SR.normTask(SR.newRow('edit', { id: 'x', month: '2026-12', week: 3, days: 6.5 }))]), true); assert.match(said[0], /W3 would be 1\.5 days over/); assert.match(said[1], /5 days available, 6\.5 days planned/); assert.deepEqual(JSON.parse(JSON.stringify(said[2])), ['Choose another week', 'Save anyway']);
 });
+test('without its first stage the line still goes on from what is left, and the day just chosen stays', () => {
+  const p = page(); p.fresh(); p.run("dropRow(ed.rows[0].id), 1"); assert.deepEqual(p.rows().map(r => r[0]), ['edit', 'post']); p.run("setDay(ed.rows[0], '2026-12-22'), follow(ed.rows[0]), 1");
+  assert.deepEqual(p.rows(), [['edit', '2026-12', 3], ['post', '2026-12', 4]]); assert.equal(p.run('ed.rows[0].workDate'), '2026-12-22');
+});
+test('a shoot that joins another one takes the stages after it along', () => { const p = page([on('a', { week: 4, workDate: '2026-12-29' })]); p.fresh(); p.run("joinShoot(ed.rows[0], 'a'), 1"); assert.deepEqual(p.rows(), [['shoot', '2026-12', 4], ['edit', '2027-01', 1], ['post', '2027-01', 2]]); });
+test('who does it stays when the type changes, and from one stage back to all', () => {
+  const p = page(), who = () => p.run('ed.rows.map(r => [r.stage, r.owner])'); p.ctx.ui.owner = 'outsource'; p.fresh(); p.type('post'); assert.deepEqual(who(), [['design', 'outsource'], ['post', 'personal']]); p.type('reels'); p.run('setFlow(false), 1'); p.run('setFlow(true), 1'); assert.deepEqual(who(), [['shoot', 'outsource'], ['edit', 'outsource'], ['post', 'personal']]);
+});
+test('Posting taken out of a new content takes its date along, and the button counts what will really be made', () => {
+  const p = page(); p.fresh(); p.run("setPostDate('2026-12-30'), 1"); p.run("dropRow(ed.rows[2].id), 1"); assert.equal(p.run('ed.info.date'), ''); assert.equal(p.run('toMake()'), 2); p.run("setPostDate('2026-12-30'), 1"); assert.equal(p.run('toMake()'), 3, 'a posting date makes its card');
+  const q = page(); q.fresh(); q.run("setPostDate('2026-12-30'), 1"); q.run('setFlow(false), 1'); assert.deepEqual([q.run('ed.info.date'), q.run('toMake()')], ['', 1]);
+});

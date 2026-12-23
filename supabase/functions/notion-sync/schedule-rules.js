@@ -360,6 +360,13 @@
     const out = normTask(revertFields(step, cur, [TICKS, WHO, cur.stage === 'post' ? [...WHEN, 'date'] : WHEN]));
     return changed(cur, out) ? out : undefined;
   }
+  /* The same change once more, after a save that did not arrive, on what is there by now. null: it is there already. undefined: somebody else
+     changed the same thing, or something that belongs to it, so it is not for this page to decide. */
+  function replay(was, want, cur) {
+    const mine = Object.keys({ ...was, ...want }).filter(k => !alike(k, was[k], want[k])), near = new Set(mine.flatMap(k => [TICKS, WHO, [...WHEN, 'date']].find(g => g.includes(k)) || [k]));
+    if (mine.every(k => alike(k, cur[k], want[k]))) return null; if ([...near].some(k => !alike(k, cur[k], was[k]))) return undefined;
+    return { ...cur, ...Object.fromEntries(mine.map(k => [k, want[k]])) };
+  }
   function revertList(was, now, cur) {
     const W = new Map(was.map(t => [t.id, t])), N = new Map(now.map(t => [t.id, t])), here = new Set(cur.map(t => t.id));
     const kept = cur.filter(t => W.has(t.id) || !N.has(t.id) || changed(N.get(t.id), t)).map(t => W.has(t.id) && N.has(t.id) ? revertFields({ was: W.get(t.id), now: N.get(t.id) }, t) : t);
@@ -436,6 +443,6 @@
     rowToTask, taskToRow, normTask, newRow, cleanPeople, personName, specialistKey, whoKeys, applyWho, whoLabel, teamOptions, postTooEarly, readAll,
     shortTitle, isShot, stageDone, tick, addDays, weekStart, weekOf, inWeek, dayShort, dayLong, moveWeek,
     dayKey, dayMates, dayBoxes, dayTotal, dayUnsure, selfDays, flow, settleDays, planMove, planDelete, shotWithOptions,
-    outOf, merge, equal, assetPlan, assetBoxes, planSave, postWeek, rowPatch, revert, takenOver, revertFields, revertList, overtime, halfRound, notionId, withDefaults,
+    outOf, merge, equal, assetPlan, assetBoxes, planSave, postWeek, rowPatch, revert, replay, touched, takenOver, revertFields, revertList, overtime, halfRound, notionId, withDefaults,
   };
 });

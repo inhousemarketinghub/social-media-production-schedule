@@ -24,14 +24,16 @@ window.DayPick = (function () {
   }
   function close(focus) { if (!o) return; o = null; el.classList.remove('show'); if (focus && back && back.isConnected) back.focus({ preventScroll: true }); }
   const done = d => { const { pick } = o, w = who; close(true); pick(d, w); };
-  const step = n => { ym = addMonths(ym, n); draw(); };
+  /* Another month may be a line higher: it stays inside the window. */
+  const inside = () => { const top = parseFloat(el.style.top) || 0, most = Math.max(10, innerHeight - el.offsetHeight - 10); if (top > most) el.style.top = most + 'px'; };
+  const step = n => { ym = addMonths(ym, n); draw(); inside(); };
   el.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !o) return; const { d, dp } = b.dataset; if (d) done(d); else if (dp === 'none') done(''); else if (dp === 'close') close(true); else step(Number(dp)); });
   el.addEventListener('change', e => { if (e.target.id === 'dpWho') who = e.target.value; });
   el.addEventListener('keydown', e => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); return; }
     if (e.key === 'Tab') { const l = [...el.querySelectorAll('button:not([tabindex="-1"]),select')], a = document.activeElement; if (a === (e.shiftKey ? l[0] : l[l.length - 1])) { e.preventDefault(); l[e.shiftKey ? l.length - 1 : 0].focus(); } return; }
     const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key], d = e.target.dataset.d; if (!by || !d) return;
-    e.preventDefault(); const next = SR.addDays(d, by); if (next.slice(0, 7) !== ym) { ym = next.slice(0, 7); draw(); } const n = el.querySelector(`[data-d="${next}"]`); if (n) n.focus({ preventScroll: true });
+    e.preventDefault(); const next = SR.addDays(d, by); if (next.slice(0, 7) !== ym) { ym = next.slice(0, 7); draw(); inside(); } const n = el.querySelector(`[data-d="${next}"]`); if (n) n.focus({ preventScroll: true });
   });
   /* A press beside it only closes it. */
   document.addEventListener('pointerdown', e => {

@@ -98,7 +98,7 @@
     const list = [...by].map(([cid, l]) => ({ cid, t: l[0], type: typeOf(l[0].item), date: (l.find(t => t.date) || {}).date || '9' })).sort((a, b) => a.date.localeCompare(b.date) || a.cid.localeCompare(b.cid)), give = (c, item) => { used.add(key(c.t, item)); names.set(c.cid, item); };
     list.forEach(c => { if ((c.type === 'general' || Number(numOf(c.t.item))) && !used.has(key(c.t, c.t.item))) give(c, c.t.item); });
     list.filter(c => !names.has(c.cid)).forEach(c => { const word = c.type === 'general' ? c.t.item : c.type === 'reels' ? 'Reels' : 'Post'; let n = c.type === 'general' ? 2 : 1; while (used.has(key(c.t, `${word} ${n}`))) n++; give(c, `${word} ${n}`); });
-    return mine.map(t => { const k = SR.dayKey(t), again = k && days.has(k); if (k) days.add(k); return { id: o.uid(), item: names.get(t.cid), brand: t.brand, stage: t.stage, owner: t.owner, days: again || t.owner === 'outsource' || t.stage === 'post' ? 0 : Number(t.days) || 0, week: Math.min(4, t.week), cycleRel: gap(t), note: t.note || '' }; });
+    return mine.map(t => { const k = SR.dayKey(t), again = k && days.has(k); if (k) days.add(k); return { id: o.uid(), item: names.get(t.cid), brand: t.brand, stage: t.stage, owner: t.owner, days: again || t.owner === 'outsource' || t.stage === 'post' ? 0 : k ? SR.dayTotal(mine.filter(x => SR.dayKey(x) === k)) : Number(t.days) || 0, week: Math.min(4, t.week), cycleRel: gap(t), note: t.note || '' }; });
   }
 
   return { fromMonth, col, place, weekText, dayOf, typeOf, lines, moveStep, turned, load, nextNo, draft, itemOf, allowed, fill, startSteps, fresh, wrong, planLine, copyLine, make, summary, byBrand, nextFree, already };
