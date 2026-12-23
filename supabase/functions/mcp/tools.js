@@ -131,6 +131,7 @@ export function makeTools({ rest, now, uid }) {
     async tick(a) {
       const w = await world(), cid = w.need(a.content_id), id = w.stage(a.stage), only = str(a.card_id, 'card_id'), all = w.of(cid).filter(t => t.stage === id), l = only ? all.filter(t => t.id === only) : all, assets = a.what === 'assets'; if (typeof a.done !== 'boolean') no('done has to be true or false.'); if (a.what !== undefined && !['step', 'assets'].includes(a.what)) no('what has to be step or assets.'); if (assets && id !== 'shoot') no('Only Shooting has assets.'); if (!all.length) no(`This content has no ${STAGES[id]} step.`); if (!l.length) no(`There is no such card for ${STAGES[id]} in this content.`);
       if (l.length > 1) no(`This content has ${l.length} cards for ${STAGES[id]}. Ask which one is meant, and give its card_id: ${l.map(t => `${t.id} (${CR.dayOf(t) || `${t.month} week ${t.week}`}${SR.stageDone(t) ? ', done' : ''})`).join(', ')}.`);
+      if (!a.done && !assets && id === 'shoot' && l[0].done) no('Not saved yet. The assets of this Shooting were handed over, and taking back the filming takes that back too. Ask the person whether that is meant. If so, first untick the assets (what: "assets", done: false), then the Shooting.');
       return save(w, l.map(t => SR.tick(t, assets ? 'asset' : 'stage', a.done, new Date(now()).toISOString())), cid, { overtime_ok: true });
     },
   };

@@ -12,7 +12,7 @@ const nameOf = (cid, rows, link) => { const r = rows.find(x => (x.content_id || 
 /* action: 'run', 'dry' (only says what it would do), 'restore' or 'confirm-deletes' (with contentIds). */
 export async function runSync({ db, notion, now = Date.now, sleep = ms => new Promise(r => setTimeout(r, ms)), uid = newId, action = 'run', contentIds = [], budgetMs = 100000 }) {
   const began = now(), dry = action === 'dry', iso = () => new Date(now()).toISOString(), late = () => now() - began > budgetMs;
-  const sum = { created: 0, updated: 0, pulled: 0, deleted: 0, restored: 0, held: [], problems: [], left: 0 };
+  const sum = { created: 0, updated: 0, pulled: 0, deleted: 0, restored: 0, held: [], lost: [], problems: [], left: 0 };
   if (!dry && !(await db.lock())) return { ok: true, busy: true, ...sum };
 
   /* Chosen to come back, but Notion could not do it: they go on waiting, or the next run would delete them here. */
@@ -28,6 +28,8 @@ export async function runSync({ db, notion, now = Date.now, sleep = ms => new Pr
     const isNew = links.some(l => l.page_id && (l.state === 'new' || (l.base && named.has(l.page_id) && named.get(l.page_id) !== l.base.title))) || rows.some(r => r.stage === 'post' && !linked.has(r.content_id || 'c_' + r.id));
     const templates = isNew ? await notion.templates() : {}, chosen = a => first && action === a ? contentIds : [];
     const plan = planRun({ rows, deleted, pages, links, settings: settings && SR.withDefaults(settings), people: everyone, schema, props: state.props, templates, gone, confirmed: chosen('confirm-deletes'), restore: chosen('restore'), waiting: (state.summary && state.summary.held) || [], now: iso(), uid });
+    /* Chosen to come back, but Notion does not have them any more. */
+    if (first) sum.lost = chosen('restore').filter(cid => links.some(l => l.content_id === cid && l.page_id && l.page_id in gone && gone[l.page_id] !== 'trash'));
     if (first && !dry) plan.items.forEach(i => { if (i.kind === 'restore' && !i.writes.length) notBack.add(i.content_id); }); const wait = () => { sum.held = [...new Set([...plan.held, ...notBack])]; }; wait(); const link = cid => links.find(l => l.content_id === cid), title = i => (i.notion.title || nameOf(i.content_id, rows, link(i.content_id)));
     if (dry) { sum.plan = plan.items.filter(i => i.kind !== 'remember').map(i => ({ content_id: i.content_id, kind: i.kind, title: title(i), notion: i.notion, schedule: i.log.filter(l => l.side === 'schedule'), dels: i.dels.length })); return 0; }
 
@@ -80,7 +82,7 @@ export async function runSync({ db, notion, now = Date.now, sleep = ms => new Pr
         await keep({ saved_rows: [...last.values()] }); await save(i.writes, cid); sum.deleted++; return;
       }
       if (i.kind === 'restore' || i.kind === 'putback') {
-        if (i.kind === 'restore') { try { await notion.restorePage(i.pageId); } catch (e) { if (e.status !== 404) throw e; if (!(await save(i.writes, cid))) return; await db.saveLink({ content_id: cid, state: 'lost', error: 'The Notion page was deleted for good', saved_rows: null, trashed_by: null, trashed_at: null }); notBack.delete(cid); return; } }
+        if (i.kind === 'restore') { try { await notion.restorePage(i.pageId); } catch (e) { if (e.status !== 404) throw e; if (!(await save(i.writes, cid))) return; await db.saveLink({ content_id: cid, state: 'lost', error: 'The Notion page was deleted for good', saved_rows: null, trashed_by: null, trashed_at: null }); notBack.delete(cid); sum.lost.push(cid); return; } }
         notBack.delete(cid); if (!(await save(i.writes, cid))) return; await keep(); sum.restored++; return;
       }
       await keep();

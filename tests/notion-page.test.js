@@ -18,3 +18,7 @@ test('some of them could not be put back: it says so, and those stay in the ques
   assert.deepEqual(p.said, ['1 of 3 is not back in Notion yet. Try again in a minute.']); assert.equal(p.open(), true); assert.match(p.rows(), /Ep c/); assert.doesNotMatch(p.rows(), /Ep a/);
 });
 test('a sync that ran out of time says that the rest follows', async () => { const p = await page({ held: [], answer: () => ({ ok: true, problems: [], held: [], left: 4 }) }); await p.press('sync'); assert.deepEqual(p.said, ['Synced in part. The rest follows with the next sync.']); });
+
+test('one of them is not in Notion any more: it says that, instead of calling all of them back', async () => {
+  const p = await page({ held: ['a', 'b', 'c'], answer: () => ({ ok: true, restored: 2, held: [], lost: ['c'], problems: [] }) }); await p.press('review'); await p.press('revback'); assert.deepEqual(p.said, ['1 of 3 cannot be found in Notion any more. It is still here.']); assert.equal(p.open(), false);
+});

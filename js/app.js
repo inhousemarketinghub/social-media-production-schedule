@@ -144,9 +144,15 @@ function dropStep(stack, e) { const i = stack.indexOf(e); if (i >= 0) stack.spli
 function updateUndoBtn() {
   [['#undoBtn', undoStack, 'Undo'], ['#redoBtn', redoStack, 'Redo']].forEach(([id, st, w]) => { const b = $(id); b.disabled = !st.length || !canWrite; b.title = st.length ? `${w}: ${st[st.length - 1].label}` : `Nothing to ${w.toLowerCase()}`; });
 }
+/* What is about to be taken away is looked at as it is now, not as it was when the laptop went to sleep. */
+async function fresh() {
+  if (!sb) return true; await saveQueue; if (await reload()) return true;
+  toast('Could not reach the schedule, so nothing was changed. Try again.', 3500); return false;
+}
 /* Puts back only what that step changed: what someone else changed or deleted since stays as it is. */
 async function step(from, to, word) {
   if (undoBusy || !from.length || !canWrite) return;
+  if (from[from.length - 1].ops.some(o => o.kind === 'task' && !o.was)) { undoBusy = true; try { if (!await fresh()) return; } finally { undoBusy = false; } if (!from.length || !canWrite) return; }
   const e = from.pop(), writes = [], dels = [], ops = [], jobs = [], stays = SR.takenOver(e.ops, Object.values(state.tasks));
   e.ops.forEach(o => {
     if (o.kind !== 'task') {

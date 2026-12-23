@@ -116,7 +116,7 @@ window.Notion = (function () {
   }
   async function decide(what, btn) {
     const ids = held(), n = ids.length; if (!n) return;
-    if (what === 'back') { btn.disabled = true; const r = await run('restore', ids); btn.disabled = false; const not = ids.filter(c => (r.held || []).includes(c)).length; if (r.ok && !r.busy && !not) closeOv('#revOv'); say(r, not ? `${not} of ${n} ${not === 1 ? 'is' : 'are'} not back in Notion yet. Try again in a minute.` : `Back in Notion · ${many(n)}`); return; }
+    if (what === 'back') { btn.disabled = true; const r = await run('restore', ids); btn.disabled = false; const not = ids.filter(c => (r.held || []).includes(c)).length, lost = (r.lost || []).length; if (r.ok && !r.busy && !not) closeOv('#revOv'); say(r, not ? `${not} of ${n} ${not === 1 ? 'is' : 'are'} not back in Notion yet. Try again in a minute.` : lost ? `${lost} of ${n} cannot be found in Notion any more. ${lost === 1 ? 'It is' : 'They are'} still here.` : `Back in Notion · ${many(n)}`); return; }
     const p = SR.planDelete(allTasks().filter(t => ids.includes(t.cid)).map(t => t.id), allTasks()); closeOv('#revOv');
     if (await commit(`Delete ${many(n)}`, p.writes, p.dels)) { draw(); toast(`Deleted · ${many(n)}`); soon(); }
   }

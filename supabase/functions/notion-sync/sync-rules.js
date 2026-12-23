@@ -168,7 +168,7 @@ export function applyToSchedule(change, tasks, all, { settings, now, uid }) {
 }
 
 /* Is what is about to be written over still what was read? */
-export const unchanged = (page, seen, fields, props) => { const n = notionSide(page, props); return Object.keys(fields).every(k => deep(n[k], seen[k])); };
+export const unchanged = (page, seen, fields, props) => { const n = notionSide(page, props); return Object.keys(fields).every(k => deep(n[k], seen[k]) && (!DATES.includes(k) || n.hour[k] === seen.hour[k])); };
 
 /* ---------- writing to Notion ---------- */
 /* s: the Schedule after taking over change. */
@@ -236,12 +236,15 @@ export function planRun({ rows, deleted = [], pages, links: allLinks, settings, 
   const plain = new Map(allLinks.filter(l => !l.page_id).map(l => [l.content_id, l])), backOf = l => l && l.state === 'trashed' ? (l.saved_rows || []).filter(r => !raw.has(r.id)) : [];
   /* What a deleted content looked like at the end: as the last sync saw it, with what was changed and added after that. */
   const lastly = (cid, list, since) => { const out = new Map((list || []).map(r => [r.id, r])); deleted.forEach(d => { if (d.content_id === cid && !raw.has(d.id) && (out.has(d.id) || Date.parse(d.gone_at) > (Date.parse(since) || 0))) out.set(d.id, d.row); }); return out.size ? [...out.values()] : null; };
+  /* Brought back here, changed, and deleted again before anybody noticed: what is kept is the last version, and its 30 days start again. */
+  const again = (kept, l) => kept && !deep(kept, l.saved_rows) ? { saved_rows: kept, trashed_by: 'schedule', trashed_at: now } : null;
   const putBack = l => SR.settleDays(l.map(SR.rowToTask), [], all());
 
-  /* Pages in the Notion trash whose tasks are still here. A handful is deleted here too; more than that, somebody has to say so. */
+  /* Pages in the Notion trash whose tasks are still here. A handful is deleted here too; more than that, somebody has to say so.
+     So has one that could not be found before: it may be one that was chosen to come back. */
   const inTrash = links.filter(l => l.state !== 'trashed' && gone[l.page_id] === 'trash' && mine(l.content_id).length && !restore.includes(l.content_id));
   const open = inTrash.filter(l => !confirmed.includes(l.content_id) && !(l.saved_rows && l.trashed_by === 'notion'));
-  open.forEach(l => { if (open.length > MANY || waiting.includes(l.content_id)) held.push(l.content_id); });
+  open.forEach(l => { if (open.length > MANY || waiting.includes(l.content_id) || l.state === 'lost') held.push(l.content_id); });
 
   const contents = [...new Set([...links.map(l => l.content_id), ...all().filter(t => t.stage === 'post').map(t => t.cid)])], create = [];
   for (const cid of contents) {
@@ -263,7 +266,7 @@ export function planRun({ rows, deleted = [], pages, links: allLinks, settings, 
       const back = (saved_rows || []).filter(r => !raw.has(r.id)), listed = page && (cut || Date.parse(now) - Date.parse(link.trashed_at || 0) > MINUTE);
       const come = kind => add(item(kind, cid, { pageId: link.page_id, writes: putBack(back), link: { ...ALIVE } }));
       if (mineNow.length) { if (!listed) { come('restore'); continue; } if (back.length) { come('putback'); continue; } }
-      else { if (restore.includes(cid)) { if (saved_rows) come('restore'); } else if (listed && saved_rows) come('putback'); continue; }
+      else { if (restore.includes(cid)) { if (saved_rows) come('restore'); } else if (listed && saved_rows) come('putback'); else { const more = link.state === 'trashed' && again(saved_rows, link); if (more) add(item('note', cid, { pageId: link.page_id, link: more })); } continue; }
     } else if (!page) {
       const why = gone[link.page_id];
       if (why !== 'trash') { if (link.state !== 'lost' || link.error !== why) add(item('note', cid, { pageId: link.page_id, link: { state: 'lost', error: why } })); continue; }
@@ -305,6 +308,7 @@ export function planRun({ rows, deleted = [], pages, links: allLinks, settings, 
       const base = baseOf(scheduleSide(here, set), { status: '', ticks: '', wrote: '' }, here);
       if (back.length) add(item('putback', cid, { writes: putBack(back), link: { ...ALIVE } })); else if (!l || l.state !== 'ok' || l.error || !deep(base, l.base)) add(item('remember', cid, { link: { ...ALIVE, base } }));
     } else if (l.state !== 'trashed' && l.base && l.base.rows.length) add(item('remember', cid, { link: { state: 'trashed', trashed_by: 'schedule', trashed_at: now, saved_rows: lastly(cid, l.base.rows, l.synced_at), error: null } }));
+    else if (l.state === 'trashed' && (l.saved_rows || []).length) { const more = again(lastly(cid, l.saved_rows, l.synced_at), l); if (more) add(item('remember', cid, { link: more })); }
   }
   /* New pages last: they are the slowest, and what is left over is made in the next run. */
   for (const cid of create) {

@@ -223,3 +223,24 @@ test('nobody knows whether the page was made: it is not made again at once, but 
   await x.go(); assert.equal([...x.w.pages.values()].filter(p => x.w.value(p, 'Schedule ID') === 'c1').length, 1); await x.go(); x.later(5); await x.go(); assert.equal(x.w.pages.size, 2); assert.equal(x.link('c1').page_id, x.page('c1').id);
 });
 test('moved to another calendar and deleted there: the content stays here', async () => { const x = await settled({ rows: many(2) }), p = x.page('c1'); p.data = nid(77); p.in_trash = true; const r = await x.go(); assert.equal(r.deleted, 0); assert.equal(x.d.rows.length, 6); assert.match(x.link('c1').error, /moved out/); });
+
+test('moved under an ordinary page and deleted there: the content stays here', async () => { const x = await settled({ rows: many(2) }), p = x.page('c1'); p.under = nid(78); p.in_trash = true; const r = await x.go(); assert.equal(r.deleted, 0); assert.equal(x.d.rows.length, 6); assert.match(x.link('c1').error, /moved out/); });
+test('one of those to be put back cannot be found: it says so, and when it turns up in the trash later it is asked about, not deleted here', async () => {
+  const x = await settled({ rows: many(8) }), ids = [1, 2, 3, 4, 5, 6].map(i => 'c' + i); ids.forEach(c => { x.page(c).in_trash = true; }); await x.go(); x.later(5); const p = x.page('c6'); p.unseen = p.hidden = true;
+  let r = await x.go({ action: 'restore', contentIds: ids }); assert.deepEqual([r.restored, r.held, r.lost], [5, [], ['c6']]); x.later(5); p.unseen = p.hidden = false; p.in_trash = true; r = await x.go(); assert.deepEqual([r.deleted, r.held], [0, ['c6']]); assert.equal(x.d.rows.length, 24);
+  x.later(5); r = await x.go({ action: 'confirm-deletes', contentIds: ['c6'] }); assert.deepEqual([r.deleted, r.held], [1, []]); assert.equal(x.d.rows.length, 21);
+});
+test('deleted for good in the very moment it is put back: that one is named too', async () => {
+  const x = await settled({ rows: many(8) }), ids = [1, 2, 3, 4, 5, 6].map(i => 'c' + i); ids.forEach(c => { x.page(c).in_trash = true; }); await x.go(); x.later(5); x.w.fault({ method: 'PATCH', path: new RegExp(x.page('c6').id), status: 404, times: 9 });
+  const r = await x.go({ action: 'restore', contentIds: ids }); assert.deepEqual([r.restored, r.held, r.lost], [5, [], ['c6']]);
+});
+test('somebody sets the hour on the page between reading and writing: the day from here does not take it away', async () => {
+  const x = await settled(); edit(x, 'c1', { 'Shoot Date': { date: { start: '2026-12-24T10:00:00.000+08:00', end: null } } }); await x.go(); x.later(5); await x.go(); x.later(5); change(x, 't1s', { work_date: '2026-12-25' });
+  let once = 0; const f = x.w.fetch; x.w.fetch = async (u, o) => { const a = await f(u, o); if (/\/query/.test(String(u)) && !once++) edit(x, 'c1', { 'Shoot Date': { date: { start: '2026-12-24T15:00:00.000+08:00', end: null } } }); return a; };
+  await x.go(); assert.match(JSON.stringify(x.w.value(x.page('c1'), 'Shoot Date')), /15:00/); x.later(5); change(x, 't1s', { work_date: '2026-12-25' }); await x.go(); assert.match(JSON.stringify(x.w.value(x.page('c1'), 'Shoot Date')), /2026-12-25T15:00/);
+});
+test('brought back here, changed, and deleted again before the next sync: Restore has the last version', async () => {
+  const x = await settled({ rows: [...many(2), row('solo', 'c9', { stage: 'pre', item: 'Meeting' })] }), all = ['solo', 't1s', 't1e', 't1p'], was = x.d.rows.filter(r => all.includes(r.id)).map(r => ({ ...r })); x.d.remove(...all); await x.go(); x.later(5); await x.go(); x.later(5);
+  x.d.rows.push(...was.map(r => ({ ...r }))); change(x, 't1e', { note: 'second time' }); change(x, 'solo', { note: 'second time' }); x.d.remove(...all); await x.go(); assert.equal(x.link('c1').saved_rows.find(r => r.id === 't1e').note, 'second time'); assert.equal(x.link('c9').saved_rows[0].note, 'second time');
+  assert.equal(x.link('c1').state, 'trashed'); x.d.writes = 0; x.later(5); await x.go(); x.w.calls.length = 0; const n = x.d.writes; x.later(5); await x.go(); assert.equal(x.w.count('PATCH', PAGE), 0); assert.ok(x.d.writes - n <= n + 1, 'and then it is quiet');
+});

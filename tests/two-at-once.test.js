@@ -33,9 +33,9 @@ function page(rows, { role = 'editor', fail = () => false } = {}) {
       if (what === 'upsert') body.forEach(r => { if (db.has(r.id) && opt.ignoreDuplicates) return; db.set(r.id, r); out.push(r); }); else ids.forEach(id => { if (!db.has(id)) return; if (what === 'delete') { out.push(db.get(id)); db.delete(id); } else { db.set(id, { ...db.get(id), ...body }); out.push(db.get(id)); } }); return { data: structuredClone(out), error: null }; })().then(f, g) }; return q; };
   const cut = (a, b) => { const i = app.indexOf(a), j = app.indexOf(b, i); assert.ok(i > 0 && j > i, a); return app.slice(i, j); }, ctx = { SR, sb: { from: table }, state: { tasks: Object.fromEntries(rows.map(t => [t.id, t])), settings: {}, template: { tasks: [] } }, canWrite: true, clone: v => v == null ? v : JSON.parse(JSON.stringify(v)), $: () => ({}), toast: t => said.push(t), buddy() {}, render() {}, renderSoon() {}, setSync() {}, saveLocal() {}, console };
   ctx.allTasks = () => Object.values(ctx.state.tasks); vm.createContext(ctx); vm.runInContext(cut('const undoStack = []', 'function loadLocal()') + ';this.api = { commit, undo, stack: undoStack, onServer };', ctx);
-  ctx.reload = async () => { ctx.api.onServer.clear(); db.forEach((r, id) => ctx.api.onServer.set(id, SR.rowToTask(r))); Object.keys(ctx.state.tasks).forEach(id => { if (!db.has(id)) delete ctx.state.tasks[id]; }); db.forEach((r, id) => { ctx.state.tasks[id] = SR.rowToTask(r); }); return true; };
+  ctx.reload = async () => { if (ctx.gone) return false; ctx.api.onServer.clear(); db.forEach((r, id) => ctx.api.onServer.set(id, SR.rowToTask(r))); Object.keys(ctx.state.tasks).forEach(id => { if (!db.has(id)) delete ctx.state.tasks[id]; }); db.forEach((r, id) => { ctx.state.tasks[id] = SR.rowToTask(r); }); return true; };
   rows.forEach(t => ctx.api.onServer.set(t.id, t)); const plain = v => JSON.parse(JSON.stringify(v));
-  return { db, said, sent, commit: (...a) => ctx.api.commit(...a), undo: () => ctx.api.undo(), stack: ctx.api.stack, there: () => plain(ctx.state.tasks), sync: () => ctx.reload() };
+  return { db, said, sent, commit: (...a) => ctx.api.commit(...a), undo: () => ctx.api.undo(), stack: ctx.api.stack, there: () => plain(ctx.state.tasks), sync: () => ctx.reload(), away: v => { ctx.gone = v; } };
 }
 test('the connection breaks off halfway: the page says that only part was saved, and Undo takes that part back', async () => {
   const a = T('a'), b = T('b', { stage: 'post' }), p = page([a, b], { fail: (w, i) => i === 2 }); assert.equal(await p.commit('Edit', [{ ...a, title: 'B', note: 'x' }, { ...b, title: 'B' }]), false);
@@ -48,6 +48,19 @@ test('bringing back what somebody else brought back already never writes over it
 test('one of the cards is gone meanwhile: nothing else is deleted on top of that', async () => { const a = T('a'), b = T('b', { cid: 'c2' }), p = page([a, b]); p.db.delete('a'); assert.equal(await p.commit('Delete', [{ ...a, days: 3 }], ['b']), false); assert.ok(p.db.has('b')); assert.match(p.said.at(-1), /deleted/); });
 test('somebody who may only look: a delete that did nothing is not called deleted', async () => { const a = T('a'), p = page([a], { role: 'viewer' }); assert.equal(await p.commit('Delete', [], ['a']), false); assert.match(p.said.at(-1), /view-only/); assert.ok(p.there().a); });
 test('deleting what somebody else deleted a moment ago is fine', async () => { const a = T('a'), p = page([a]); p.db.delete('a'); assert.equal(await p.commit('Delete', [], ['a']), true); assert.equal(p.there().a, undefined); });
+test('undo right after waking up, before the page heard what somebody else did: it looks first', async () => {
+  const p = page([]), l = [T('a', { cid: 'c1' }), T('c', { cid: 'c2' })]; await p.commit('Generate', l); p.db.set('a', { ...p.db.get('a'), title: 'Filled in' }); await p.undo(); assert.deepEqual([...p.db.keys()], ['a']); assert.equal(p.db.get('a').title, 'Filled in');
+});
+test('undo of something added while the schedule cannot be reached: nothing happens, and it can be pressed again', async () => {
+  const p = page([]); await p.commit('Generate', [T('a')]); p.away(true); await p.undo(); assert.ok(p.db.has('a')); assert.equal(p.stack.length, 1); assert.match(p.said.at(-1), /Could not reach/); p.away(false); await p.undo(); assert.equal(p.db.size, 0);
+});
+test('made for all brands, but the connection broke off before the old one was gone: doing it again makes no second set', async () => {
+  const was = [T('e'), T('p', { stage: 'post' })], d = draftOf(was), p = page(was, { fail: (w, i) => w === 'delete' && i < 3 }), same = {}; d.info.brand = 'all'; const go = () => { const r = SR.planSave(d, Object.values(p.there()), { uid, brands: ['dc', 'hq'], same }); return p.commit('Edit', r.writes, r.dels); };
+  assert.equal(await go(), false); assert.equal(p.db.size, 6); assert.equal(await go(), true); assert.equal(p.db.size, 4); assert.deepEqual([...p.db.values()].map(r => r.brand).sort(), ['dc', 'dc', 'hq', 'hq']);
+});
+test('made for all brands with a posting date, and somebody else added the Posting step meanwhile: it stands in the week of that date', () => {
+  const d = draftOf([T('e')]); d.info.brand = 'all'; d.info.date = '2027-01-27'; const r = SR.planSave(d, [T('e'), T('p', { stage: 'post' })], { uid, brands: ['dc', 'hq'] }); assert.deepEqual(r.writes.filter(t => t.stage === 'post').map(t => [t.date, t.month, t.week]), [['2027-01-27', '2027-01', 4], ['2027-01-27', '2027-01', 4]]);
+});
 test('undo of a month made here: the content somebody filled in stays, the rest goes', async () => {
   const p = page([]), l = [T('a', { cid: 'c1' }), T('b', { cid: 'c1', stage: 'post' }), T('c', { cid: 'c2' })]; await p.commit('Generate', l); await p.commit('x', [{ ...l[2], note: 'own' }]); await p.undo();
   p.db.set('a', { ...p.db.get('a'), title: 'Filled in' }); await p.sync(); await p.undo(); assert.deepEqual([...p.db.keys()].sort(), ['a', 'b']); assert.match(p.said.at(-1), /someone else/i);

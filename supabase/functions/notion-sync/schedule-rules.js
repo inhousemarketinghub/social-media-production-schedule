@@ -295,9 +295,10 @@
     const gone = base.size > 0 && !others.length && ![...base.keys()].some(id => live.has(id));
     /* What all steps share, as the schedule has it by now, with what was changed here on top. */
     const here = [...base.keys()].map(id => live.get(id)).find(Boolean) || others[0], info = { ...draft.info, ...(here ? Object.fromEntries(Object.keys(draft.base.info).map(k => [k, here[k]])) : {}), ...infoPatch };
+    /* same: what the new cards were called the last time, so that saving once more after a break makes no second set. */
     if (info.brand === 'all') {
       const patchOf = r => base.has(r.id) ? diff(base.get(r.id), r) : null, rows = [...draft.rows.filter(r => gone || !base.has(r.id) || live.has(r.id) || Object.keys(patchOf(r)).length).map(r => live.has(r.id) ? { ...live.get(r.id), ...patchOf(r) } : r), ...others];
-      const each = (o.brands || []), writes = each.flatMap(b => { const cid = 'c_' + o.uid(); return rows.map(r => normTask({ ...r, ...info, workDate: '', brand: b, id: o.uid(), cid, days: halfRound((Number(r.days) || 0) / each.length) })); });
+      const each = (o.brands || []), ids = o.same || {}, id = k => ids[k] = ids[k] || o.uid(), wk = info.date && weekOf(info.date), at = r => r.stage === 'post' && wk ? { month: wk.ym, week: wk.w } : {}, writes = each.flatMap(b => { const cid = 'c_' + id(b); return rows.map(r => normTask({ ...r, ...info, ...at(r), workDate: '', brand: b, id: id(b + ' ' + r.id), cid, days: halfRound((Number(r.days) || 0) / each.length) })); });
       const old = [...[...base.keys()].filter(id => live.has(id)), ...others.map(t => t.id)];
       return { writes: settleDays(writes, old, tasks), dels: old };
     }

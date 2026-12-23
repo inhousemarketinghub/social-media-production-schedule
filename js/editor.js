@@ -250,7 +250,8 @@ async function saveEditor() {
     const leave = () => { shutEditor(); if (!there) toast('Someone else deleted this meanwhile. Nothing was saved.', 3500); };
     /* Not saved: the editor comes back with everything still in it. */
     const again = () => { if (canWrite && !ed) { ed = mine; drawEditor(false); openOv('#taskOv'); } };
-    const make = () => SR.planSave(ed, allTasks(), { uid, brands: state.settings.brands.map(b => b.id) }), empty = p => !p.writes.length && !p.dels.length, first = make(); if (empty(first)) { leave(); return; }
+    if (!isNew && ed.info.brand === 'all' && !await fresh()) return; if (ed !== mine) return;
+    const make = () => SR.planSave(ed, allTasks(), { uid, brands: state.settings.brands.map(b => b.id), same: mine.same = mine.same || {} }), empty = p => !p.writes.length && !p.dels.length, first = make(); if (empty(first)) { leave(); return; }
     const changed = new Set([...first.dels, ...first.writes.map(w => w.id)]);
     if (!await willOvertime(allTasks(), [...allTasks().filter(t => !changed.has(t.id)), ...first.writes])) return;
     /* Someone else may have changed something while the question was open. */
