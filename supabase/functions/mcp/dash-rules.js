@@ -1,0 +1,58 @@
+/* The rules of the dashboard above the toolbar: how far this month is, what needs a hand, and when the next month wants to be planned.
+   Pure functions on top of js/schedule-rules.js and js/calendar-rules.js, so Node can test them. The phone reminders use the same ones.
+   In the page this is window.DashRules (DR in js/dash.js). */
+(function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./schedule-rules.js'), require('./calendar-rules.js')); else root.DashRules = make(root.ScheduleRules, root.CalendarRules); })(globalThis, function (SR, CR) {
+  /* none: nothing is done, going: some of the work is, ready: only posting is left, posted: it is out. */
+  const STATES = ['none', 'going', 'ready', 'posted'], order = t => SR.STAGE_ORDER.indexOf(t.stage), first = (a, b) => CR.until(a).localeCompare(CR.until(b)) || order(a) - order(b);
+  const weeksIn = ym => SR.weekStart(ym, 5) ? 5 : 4, lastDay = ym => SR.addDays(SR.weekStart(ym, weeksIn(ym)), 6), nextMonth = ym => SR.addDays(ym + '-28', 10).slice(0, 7);
+  const byContent = tasks => { const m = new Map(); tasks.forEach(t => { if (m.has(t.cid)) m.get(t.cid).push(t); else m.set(t.cid, [t]); }); return [...m.values()]; };
+
+  function stateOf(l) {
+    const work = l.filter(t => t.stage !== 'post'), done = work.filter(SR.stageDone).length;
+    return l.every(t => t.stage !== 'post' || SR.stageDone(t)) ? 'posted' : done === work.length ? 'ready' : done ? 'going' : 'none';
+  }
+  /* A content counts once, in the month it is posted, whatever batch it belongs to. post: the posting it is about, an open one first. */
+  function contents(tasks, ym) {
+    return byContent(tasks).map(l => { const posts = l.filter(t => t.stage === 'post' && t.month === ym).sort(first), post = posts.find(t => !SR.stageDone(t)) || posts[0]; return post && { cid: post.cid, post, state: stateOf(l) }; })
+      .filter(Boolean).sort((a, b) => STATES.indexOf(a.state) - STATES.indexOf(b.state) || CR.until(a.post).localeCompare(CR.until(b.post)));
+  }
+
+  /* One line per content that is not out yet, the most urgent thing about it. late: its day, or its week, is over. asset: it is about the assets of that shoot, due: when they were.
+     risk: it goes out this week or within two days, and something before that is still open. */
+  function attention(tasks, today, opt) {
+    const k = SR.weekOf(today), end = SR.addDays(SR.weekStart(k.ym, k.w), 6), two = SR.addDays(today, 2), limit = two > end ? two : end, late = [], risk = [], due = new Map(), out = SR.outOf(tasks);
+    const rank = x => order(x.t) + (x.asset ? .5 : 0), day = x => x.asset ? x.due : CR.until(x.t), sooner = (a, b) => day(a).localeCompare(day(b)) || rank(a) - rank(b);
+    SR.assetBoxes(tasks, { ...opt, today }).filter(b => b.late).forEach(b => b.items.forEach(({ shoot }) => { if (!due.has(shoot.cid)) due.set(shoot.cid, { kind: 'late', t: shoot, asset: true, due: b.due }); }));
+    byContent(tasks).filter(l => !out.has(l[0].cid)).forEach(l => {
+      const open = l.filter(t => !SR.stageDone(t)).sort(first), task = open.find(t => CR.isLate(t, today)), over = [...(task ? [{ kind: 'late', t: task }] : []), ...(due.has(l[0].cid) ? [due.get(l[0].cid)] : [])].sort(sooner)[0], post = open.find(t => t.stage === 'post'), before = open.filter(t => t.stage !== 'post').sort((a, b) => order(a) - order(b));
+      if (over) late.push(over); else if (post && before.length && CR.until(post) <= limit) risk.push({ kind: 'risk', t: before[0], post });
+    });
+    return [...late.sort(sooner), ...risk.sort((a, b) => first(a.post, b.post))];
+  }
+
+  /* ---------- planning the next month ----------
+     From the Monday of the second-to-last week on. A project is planned when somebody says so: settings.planned is { month: [project, …] }.
+     Its Content Planning card says the same thing, so a project that has one is ticked there and nowhere else. A card for all
+     projects says it for each of them once it is done, but one project's tick never closes it. */
+  function planning(today) { const k = SR.weekOf(today); return k.w >= weeksIn(k.ym) - 1 ? { month: nextMonth(k.ym), from: k.ym, week: weeksIn(k.ym) - 1 } : null; }
+  /* At the end of the planned month itself the card is about the month after it, whatever batch it says. */
+  const about = (t, p) => t.month === p.from && t.week >= p.week || t.cycle === p.month && (t.month < p.month || t.month === p.month && t.week < weeksIn(p.month) - 1);
+  const cardsOf = (tasks, p, brand) => tasks.filter(t => t.stage === 'pre' && /^\s*content planning\b/i.test(t.item) && (t.brand === brand || t.brand === 'all') && about(t, p));
+  /* The open cards that say the same as "plan these projects". */
+  function planCards(tasks, today, brands) { const p = planning(today); return p ? tasks.filter(t => !SR.stageDone(t) && brands.some(b => cardsOf([t], p, b).length)) : []; }
+  const said = (settings, p, brand) => ((settings.planned || {})[p.month] || []).includes(brand);
+  const isPlanned = (p, brand, { tasks, settings }) => said(settings, p, brand) || cardsOf(tasks, p, brand).some(SR.stageDone);
+  /* The projects still to plan. null: it is not the time for it. */
+  function toPlan({ tasks, settings, today }) { const p = planning(today), all = (settings.brands || []).map(b => b.id); return p && all.length ? all.filter(b => !isPlanned(p, b, { tasks, settings })) : null; }
+  /* What a tick has to write: { tasks } to tick or untick, { planned } for the settings, or, when both say so, both. */
+  function tickPlan(brand, on, { tasks, settings, today }) {
+    const p = planning(today); if (!p) return null; const cards = cardsOf(tasks, p, brand), was = said(settings, p, brand), old = settings.planned || {}, rest = (old[p.month] || []).filter(b => b !== brand);
+    const write = l => Object.fromEntries([...Object.entries(old).filter(([m]) => m >= p.from && m !== p.month), [p.month, l]]);
+    if (on) { const own = cards.find(t => t.brand === brand && !SR.stageDone(t)); return own ? { tasks: [own] } : { planned: write([...rest, brand]) }; }
+    /* A card for all projects that opens again must not take the other projects with it. */
+    const done = cards.filter(SR.stageDone), after = tasks.filter(t => !done.includes(t)), lost = (settings.brands || []).map(b => b.id).filter(b => b !== brand && isPlanned(p, b, { tasks, settings }) && !isPlanned(p, b, { tasks: after, settings }));
+    return { ...(done.length ? { tasks: done } : {}), ...(was || lost.length ? { planned: write([...rest, ...lost]) } : {}) };
+  }
+
+  return { STATES, contents, attention, planning, toPlan, isPlanned, planCards, tickPlan, lastDay };
+});

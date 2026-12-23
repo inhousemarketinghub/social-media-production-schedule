@@ -8,14 +8,15 @@ export function databaseKey(env) { try { const k = JSON.parse(env.SUPABASE_SECRE
 /* What a sign-in says about itself. Only to be believed once the login service has accepted it. */
 export const claimsOf = token => { try { return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))) || {}; } catch { return {}; } };
 
-export function makeRest({ url, key, fetch }) {
+/* token: act as this person, with no more than they may do. Without it: as the key. */
+export function makeRest({ url, key, fetch, token }) {
   /* The new kind of key is not a sign-in token and must not be sent as one. */
-  const mine = { apikey: key, ...(key.startsWith('sb_') ? {} : { Authorization: 'Bearer ' + key }) };
+  const mine = { apikey: key, ...(token ? { Authorization: 'Bearer ' + token } : key.startsWith('sb_') ? {} : { Authorization: 'Bearer ' + key }) };
   async function ask(method, path, params, body, prefer) {
     const q = new URLSearchParams(params), res = await fetch(`${url}/rest/v1/${path}${params ? '?' + q : ''}`, { method, headers: { ...mine, 'Content-Type': 'application/json', ...(prefer ? { Prefer: prefer } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(20000) });
     const raw = await res.text(); if (res.ok) return raw ? JSON.parse(raw) : null;
     let why = ''; try { why = JSON.parse(raw).message || ''; } catch { /* no words */ }
-    throw new Error(`The database had a problem (${path.replace(/^rpc\//, '')}): ${why}`.slice(0, 300));
+    throw Object.assign(new Error(`The database had a problem (${path.replace(/^rpc\//, '')}): ${why}`.slice(0, 300)), { status: res.status });
   }
   /* Until nothing more comes: an answer may be cut short without saying so. Each part starts after the last key, not at a number of rows,
      because rows that are deleted meanwhile would move the others up, and one that is skipped would look like it was deleted. */
