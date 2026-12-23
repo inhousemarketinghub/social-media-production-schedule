@@ -106,3 +106,8 @@ test('only a message about nothing but planning leads to the ticks', () => { ass
 test('what is posted is not late, not for today and not for this week any more', () => {
   const l = [T('edit', 'A', { cid: 'a', workDate: '2026-12-18' }), T('design', 'A', { cid: 'a', workDate: '2026-12-21' }), T('pre', 'A', { cid: 'a' }), T('post', 'A', { cid: 'a', done: true })]; assert.equal(say(l, '2026-12-21'), null); assert.ok(say(l.slice(0, 3), '2026-12-21'));
 });
+
+test('a shoot day that is shared: everybody who films is named, each once', () => {
+  const S = { workDate: '2026-12-24', owner: 'outsource' }, m = say([T('shoot', 'A', { ...S, people: ['other:Al'] }), T('shoot', 'B', { ...S, people: ['other:Bo', 'other:Al'] })]); assert.deepEqual(lines(m), [`📞 Chase${G}A, B · Shoot due Thu (Al, Bo)`]);
+  assert.deepEqual(lines(say([T('shoot', 'A', { ...S, workDate: '2026-12-23', people: ['other:Al'] }), T('shoot', 'B', { ...S, workDate: '2026-12-23', people: ['other:Bo'] })])), [`🎬 Shoot${G}A, B (Al, Bo)`]);
+});

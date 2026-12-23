@@ -24,3 +24,5 @@ test('when Schedule is open already it comes to the front and is told where to g
 });
 test('a tap never opens another site', async () => { for (const u of ['https://evil.example/', SCOPE.replace('schedule/', 'schedule.evil/'), 'javascript:alert(1)', undefined]) { const h = helper(); await h.click(u); assert.deepEqual(h.opened, [SCOPE], String(u)); } });
 test('it keeps no copy of the page: a new version is there at once', () => { const h = helper(); assert.deepEqual(Object.keys(h.on).sort(), ['notificationclick', 'push']); });
+
+test('a message that is sent again takes the place of the first one', async () => { const h = helper(); await h.push(json({ notification: { title: 'A', body: '', tag: 'day-2026-12-24' } })); await h.push(json({ notification: { title: 'B', body: '' } })); assert.equal(h.shown[0].tag, 'day-2026-12-24'); assert.equal('tag' in h.shown[1], false); });

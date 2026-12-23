@@ -104,3 +104,25 @@ test('a message that knows where a tap should lead is not sent to the list of to
   const src = fs.readFileSync(new URL('../supabase/functions/reminders/door.js', import.meta.url), 'utf8'), page = fs.readFileSync(new URL('../js/reminders.js', import.meta.url), 'utf8');
   assert.match(src, /open: SITE \+ \(note\.open \|\| open\)/); assert.match(page, /if \(where === 'plan'\) \{[^\n]*scrollIntoView/);
 });
+
+/* ---------- found by the check before the launch ---------- */
+/* What is sent is sealed, so the names of the messages are read where they are handed over. */
+async function tags(run) {
+  const seen = [], real = JSON.stringify, x = world({ phones: [phone(1, 'admin@x.test')] }); JSON.stringify = (v, ...a) => { if (v && v.notification) seen.push(v.notification.tag); return real(v, ...a); };
+  try { await run(x); } finally { JSON.stringify = real; } return seen;
+}
+test('the message of the day and each feedback have a name of their own, so sending one again puts it in the place of the first; Send one now has none', async () => {
+  const door = await import('../supabase/functions/reminders/door.js'); assert.deepEqual([door.dayTag(T8), door.feedbackTag('abc')], ['day-2026-12-24', 'feedback-abc']);
+  const l = await tags(async say => { await say.timer({ action: 'daily' }); await say.timer({ action: 'feedback', id: '11111111-0000-4000-8000-000000000001' }); await say.ask('admin', { action: 'test', id: id(1) }); }); assert.deepEqual(l, ['day-2026-12-24', 'feedback-11111111-0000-4000-8000-000000000001', undefined]);
+});
+test('the key cannot be read just then: nobody is marked as told, and the next round reaches everyone', async () => {
+  const x = world({ phones: [phone(1, 'admin@x.test')] }); x.s.fail = (m, name) => name === 'sm_push_keys'; assert.notEqual((await x.timer({ action: 'daily' })).status, 200); assert.equal(x.s.tables.sm_push_phones[0].said_on, '2026-01-01'); x.s.fail = null; assert.equal((await x.timer({ action: 'daily' })).data.sent, 1);
+});
+test('one phone that cannot be marked, or written down afterwards, does not stop the others', async () => {
+  let n = 0; const x = world({ phones: [phone(1, 'admin@x.test'), phone(2, 'editor@x.test')] }); x.s.fail = (m, name) => m === 'PATCH' && name === 'sm_push_phones' && ++n === 1; const r = await x.timer({ action: 'daily' }); assert.equal(r.status, 200); assert.deepEqual(x.pushed, ['2']); x.s.fail = null; assert.equal((await x.timer({ action: 'daily' })).data.sent, 1); assert.deepEqual(x.pushed, ['2', '1']);
+  let k = 0; const y = world({ phones: [phone(1, 'admin@x.test'), phone(2, 'editor@x.test')] }); y.s.fail = (m, name) => m === 'PATCH' && name === 'sm_push_phones' && ++k === 3; const q = await y.timer({ action: 'daily' }); assert.deepEqual([q.status, q.data.sent], [200, 2]);
+});
+test('a phone switched on after the time of the day: today is over for it; before that time it still gets today', async () => {
+  let at = KL('08:10'); const x = world({ clock: () => at }), save = () => x.ask('admin', { action: 'save', label: 'iPhone', subscription: SUB(1) }); await save(); await x.timer({ action: 'daily' }); assert.deepEqual(x.pushed, []); at += 864e5; await x.timer({ action: 'daily' }); assert.deepEqual(x.pushed, ['1']);
+  let to = KL('08:10'); const y = world({ remind: { admin: '09:00' }, clock: () => to }); await y.ask('admin', { action: 'save', label: 'iPhone', subscription: SUB(1) }); to = KL('09:00'); await y.timer({ action: 'daily' }); assert.deepEqual(y.pushed, ['1']);
+});

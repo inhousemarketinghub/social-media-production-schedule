@@ -44,7 +44,7 @@ const WORDS = {
 /* status: the Notion Status of each content, by content id. Returns { title, body } or null when there is nothing to say. */
 export function morning({ tasks, today, people, settings, status, lang = 'en' }) {
   const w = WORDS[lang], me = settings.specialistId || SR.DEFAULT_SPECIALIST, soon = SR.addDays(today, 2), tomorrow = SR.addDays(today, 1), day = weekday(today), off = day === 0 || day === 6;
-  const name = t => SR.shortTitle(t.title) || t.item, names = l => l.map(name), who = t => t.owner === 'outsource' ? t.people.filter(k => k !== me).map(k => SR.personName(people, k)).filter(Boolean).join(w.and) : '';
+  const name = t => SR.shortTitle(t.title) || t.item, names = l => l.map(name), who = l => [...new Set(l.filter(t => t.owner === 'outsource').flatMap(t => t.people).filter(k => k !== me).map(k => SR.personName(people, k)).filter(Boolean))].join(w.and);
   const posted = SR.outOf(tasks), open = tasks.filter(t => !SR.stageDone(t) && !posted.has(t.cid)), left = new Set(open), by = (a, b) => SR.STAGE_ORDER.indexOf(a.stage) - SR.STAGE_ORDER.indexOf(b.stage) || CR.until(a).localeCompare(CR.until(b)) || name(a).localeCompare(name(b));
   /* rows: what one kind says, count: how many things that are. */
   const out = { risk: [], today: [], late: [], plan: [], week: [] }, count = { risk: 0, today: 0, late: 0, week: 0 };
@@ -60,9 +60,9 @@ export function morning({ tasks, today, people, settings, status, lang = 'en' })
   const before = t => t.stage === 'post' ? open.filter(x => x.cid === t.cid && x.stage !== 'post').sort(by) : [];
   take('risk', t => t.stage === 'post' && t.date >= today && t.date <= soon && before(t).length > 0, (a, b) => a.date.localeCompare(b.date) || by(a, b)).forEach(([t]) => say('risk', 'risk', w.risk, [name(t)], w.early(w.when(t.date, today), w.stage[before(t)[0].stage])));
   take('risk', t => t.stage === 'shoot' && t.workDate >= today && t.workDate <= soon && status[t.cid] === PLANNING).forEach(b => say('risk', 'risk', w.risk, names(b), w.brief(w.when(b[0].workDate, today))));
-  take('risk', t => t.owner === 'outsource' && t.stage !== 'post' && t.workDate === tomorrow).forEach(b => say('risk', 'chase', w.chase, names(b), w.due(w.stage[b[0].stage], w.when(b[0].workDate, today)), who(b[0])));
+  take('risk', t => t.owner === 'outsource' && t.stage !== 'post' && t.workDate === tomorrow).forEach(b => say('risk', 'chase', w.chase, names(b), w.due(w.stage[b[0].stage], w.when(b[0].workDate, today)), who(b)));
   const now = take('today', t => CR.dayOf(t) === today);
-  ['post', ...SR.STAGE_ORDER.filter(s => s !== 'post')].forEach(s => { const l = now.filter(b => b[0].stage === s); if (l.length) say('today', s, w.stage[s], l.flatMap(names), '', l.length === 1 ? who(l[0][0]) : ''); });
+  ['post', ...SR.STAGE_ORDER.filter(s => s !== 'post')].forEach(s => { const l = now.filter(b => b[0].stage === s); if (l.length) say('today', s, w.stage[s], l.flatMap(names), '', l.length === 1 ? who(l[0]) : ''); });
   const boxes = SR.assetBoxes(tasks, { lead: settings.assetLead, workDays: settings.workDays, today }), shot = b => names(b.items.map(i => i.shoot));
   const due = boxes.filter(b => b.due === today); if (due.length) { count.today += due.length; say('today', 'assets', w.assets, due.flatMap(shot)); }
   /* Late is news the morning after. Repeated every day nobody would read it, so older things come back on Monday and Thursday only. */

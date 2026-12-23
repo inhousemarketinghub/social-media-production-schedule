@@ -12,6 +12,9 @@ const isId = v => typeof v === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-
 /* "09:30" -> 570. Anything else is 8:00. */
 const minutes = t => { const [, h, m] = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(t)) || [0, 8, 0]; return h * 60 + Number(m); };
 
+/* The name of a message. When nobody knows whether it arrived and it is sent again, the phone shows it once. */
+export const dayTag = ms => 'day-' + todayIn(ms), feedbackTag = id => 'feedback-' + id;
+
 export function makeDoor({ env, fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now }) {
   const url = env.SUPABASE_URL, { ask, all, mine, rpc, who } = makeRest({ url, key: databaseKey(env), fetch }), PHONES = 'sm_push_phones';
   const add = (table, on, row) => ask('POST', table, { on_conflict: on }, [row], 'resolution=ignore-duplicates,return=minimal'), show = p => ({ id: p.id, label: p.label, since: todayIn(Date.parse(p.created_at)) });
@@ -28,11 +31,12 @@ export function makeDoor({ env, fetch, sleep = ms => new Promise(r => setTimeout
     return morning({ tasks: rows.map(SR.rowToTask), today: todayIn(now()), people, settings: SR.withDefaults(meta ? meta.value : null), status: Object.fromEntries(links.map(l => [l.content_id, l.base && l.base.status])), lang: LANG });
   }
   /* missed: what else to write down for a phone that could not be reached. */
-  async function deliver(phones, note, open, missed = () => ({})) {
-    const k = await keys(), out = { sent: 0, gone: 0, failed: 0 };
+  async function deliver(phones, note, open, missed = () => ({}), had) {
+    const k = had || await keys(), out = { sent: 0, gone: 0, failed: 0 };
     await Promise.all(phones.map(async p => {
       const r = await send(p, { ...note, open: SITE + (note.open || open) }, { keys: k, subject: SITE, fetch, now, sleep }); out[r.ok ? 'sent' : r.gone ? 'gone' : 'failed']++;
-      if (r.gone) await ask('DELETE', PHONES, { id: eq(p.id) }); else await ask('PATCH', PHONES, { id: eq(p.id) }, r.ok ? { last_ok_at: new Date(now()).toISOString(), last_error: null } : { last_error: r.error, ...missed(p) }, 'return=minimal');
+      /* What cannot be written down stops nobody else. */
+      try { if (r.gone) await ask('DELETE', PHONES, { id: eq(p.id) }); else await ask('PATCH', PHONES, { id: eq(p.id) }, r.ok ? { last_ok_at: new Date(now()).toISOString(), last_error: null } : { last_error: r.error, ...missed(p) }, 'return=minimal'); } catch { /* said again with the next message */ }
     }));
     return out;
   }
@@ -44,7 +48,9 @@ export function makeDoor({ env, fetch, sleep = ms => new Promise(r => setTimeout
     phones: async (b, me) => ({ phones: (await phonesOf(me)).map(show) }),
     async save(b, me) {
       const s = b.subscription, p = s && { endpoint: s.endpoint, p256dh: s.keys && s.keys.p256dh, auth: s.keys && s.keys.auth }; if (!isPhone(p) || typeof b.label !== 'string' || !b.label.trim() || b.label.length > 40) return null;
-      const row = { ...p, email: me, label: b.label.trim(), last_error: null }; await add(PHONES, 'endpoint', { ...row, id: crypto.randomUUID(), said_on: '2000-01-01', created_at: new Date(now()).toISOString() });
+      const row = { ...p, email: me, label: b.label.trim(), last_error: null }, [own] = await ask('GET', 'sm_user_settings', { select: 'remind:value->>remind', email: eq(me) });
+      /* Switched on after the time they chose: today was said already, or is over. */
+      const over = minutes(timeIn(now())) >= minutes(own && own.remind); await add(PHONES, 'endpoint', { ...row, id: crypto.randomUUID(), said_on: over ? todayIn(now()) : '2000-01-01', created_at: new Date(now()).toISOString() });
       const [saved] = await ask('PATCH', PHONES, { endpoint: eq(p.endpoint) }, row, 'return=representation'); return { phone: show(saved) };
     },
     async remove(b, me) { if (!isId(b.id)) return null; await ask('DELETE', PHONES, { id: eq(b.id), email: eq(me) }); return {}; },
@@ -64,10 +70,12 @@ export function makeDoor({ env, fetch, sleep = ms => new Promise(r => setTimeout
     async daily() {
       const today = todayIn(now()), at = minutes(timeIn(now())), [phones, own] = await Promise.all([phonesFor(), ask('GET', 'sm_user_settings', { select: 'email,remind:value->>remind' })]), time = new Map(own.map(o => [o.email, o.remind]));
       const late = p => at - minutes(time.get(p.email)), ready = phones.filter(p => late(p) >= 0 && late(p) <= 30 && !(p.said_on >= today)), note = ready.length ? await ofToday() : null; if (!note) return { quiet: true };
+      /* Read before anybody is marked: without the key nobody gets anything, and the next round tries again. */
+      const k = await keys();
       const mark = p => ask('PATCH', PHONES, { id: eq(p.id), said_on: 'lt.' + today }, { said_on: today }, 'return=representation');
-      const due = await Promise.all(ready.map(async p => (await mark(p)).length ? p : null)); return deliver(due.filter(Boolean), note, '?open=today', p => ({ said_on: p.said_on }));
+      const due = await Promise.all(ready.map(async p => { try { return (await mark(p)).length ? p : null; } catch { return null; } })); return deliver(due.filter(Boolean), { ...note, tag: dayTag(now()) }, '?open=today', p => ({ said_on: p.said_on }), k);
     },
-    async feedback(b) { if (!isId(b.id)) return null; const [f] = await ask('GET', 'sm_feedback', { select: 'kind,message', id: eq(b.id) }); return f ? deliver(await phonesFor(['admin']), feedbackNote(f, LANG), '?open=feedback') : { quiet: true }; },
+    async feedback(b) { if (!isId(b.id)) return null; const [f] = await ask('GET', 'sm_feedback', { select: 'kind,message', id: eq(b.id) }); return f ? deliver(await phonesFor(['admin']), { ...feedbackNote(f, LANG), tag: feedbackTag(b.id) }, '?open=feedback') : { quiet: true }; },
   };
   return doorway(async req => {
     const word = req.headers.get('x-cron-key'), timer = word !== null, me = timer ? null : await who(tokenOf(req));
