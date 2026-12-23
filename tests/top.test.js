@@ -31,6 +31,7 @@ test('the account menu opens Settings and Feedback, switches the theme and signs
   const p = page(), m = p.press('#meBtn');
   assert.deepEqual(names(m), ['Settings', 'Phone reminders', 'Feedback', 'Dark mode', 'Sign out']);
   assert.equal(m.items[4].hint, 'someone@example.com');
+  m.items.forEach(i => assert.match(i.ic, /^<svg [^>]*aria-hidden="true"/, i.l + ' has its picture')); assert.equal(new Set(m.items.map(i => i.ic)).size, 5, 'each its own');
   m.items.forEach(i => m.pick(i.v));
   assert.deepEqual(p.said.map(s => s[0]), ['settings', 'phone', 'feedback', 'theme', 'out']);
 });

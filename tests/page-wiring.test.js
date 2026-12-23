@@ -185,3 +185,4 @@ test('an undo that would change nothing says so instead of "Undone"', async () =
   await run({ kind: 'settings', was: {}, now: { planned: { '2027-01': ['dc'] } } }); assert.match(said[0], /Someone else changed this/); assert.equal(saved.length, 0);
   await run({ kind: 'settings', was: {}, now: structuredClone(cur) }); assert.match(said[1], /Undone/); assert.equal(saved.length, 1);
 });
+test('a menu line shows its picture in front of its word', () => { assert.match(app, /data-pick="\$\{esc\(i\.v\)\}">\$\{i\.ic \|\| ''\}<span>/); });
