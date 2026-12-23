@@ -18,7 +18,7 @@
 
 - 登入后，网页问同步程序一次"这个登入是谁"。同步程序拿登入的 email 跟 Notion 成员的 email 比，只回答那个人的 Notion 编号。Guest 不在 Notion 的成员名单里（Yiwen 就是），所以再一个一个问日历上写过的人。从来没有写在任何一页人员栏位的 Guest，认不出来。email 不存，也不传到网页。
 - 名单上的每个人都可以问，只能看的人也可以。定时器不可以。
-- **要改（用户 2026-12-23 定的，设计图等点头）：每个人自己按 Link Notion。** 原因：登入用的 email 跟 Notion 注册的不是同一个。按了去 Notion 自己的页面按 Allow，回来就认得，证明是本人，所以还是不能选别人。用 Supabase 的 `linkIdentity`（Notion），同步程序从登入资料里读 Notion 的编号，没有编号对得上再比那个 email。email 刚好一样的人照旧自动认出，不必按。可以 Unlink。设计图里不放"账号还没写在日历上"的按钮（用户看不明白）。真的遇到时写 `Your Notion is linked. Your name is not on any content yet.`，写上以后自动认出。
+- **每个人自己按 Link Notion（用户 2026-12-23 定的，已经做好，只在本地）。** 原因：登入用的 email 跟 Notion 注册的不是同一个。按了去 Notion 自己的页面按 Allow，回来就认得，证明是本人，所以还是不能选别人。用 Supabase 的 `linkIdentity`（Notion），同步程序从登入资料里读 Notion 的编号，没有编号对得上再比那个 email。email 刚好一样的人照旧自动认出，不必按。可以 Unlink。设计图里不放"账号还没写在日历上"的按钮（用户看不明白）。真的遇到时写 `Your Notion is linked. Your name is not on any content yet.`，写上以后自动认出。
   - 要先设：一个 Notion 的 OAuth integration（用户在自己当 owner 的 workspace 建），它的 ID 和 secret 由用户贴进 Supabase；Supabase 打开 Manual linking。
   - 要用真账号确认：只是 Guest 的人能不能按 Allow；在另一个 workspace 按 Allow，编号是不是同一个。
 - 不能自己选，也不能换成别人（用户 2026-12-23 定的）：一个人一个账号，登入的 email 说了算。窗口里只显示名字。

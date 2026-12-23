@@ -14,7 +14,7 @@ function publicKey(env) { try { const k = JSON.parse(env.SUPABASE_PUBLISHABLE_KE
 
 export function makeDoor({ env, fetch, now = Date.now, uid = () => 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7) }) {
   const url = env.SUPABASE_URL, here = url + '/functions/v1/mcp', SIGN_IN = '/.well-known/oauth-protected-resource', json = (data, status = 200, headers = {}) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
-  const signIn = () => json({ error: 'Sign in first' }, 401, { 'WWW-Authenticate': `Bearer resource_metadata="${here}${SIGN_IN}"` }), wrong = (id, code, message, data) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message, ...(data ? { data } : {}) } });
+  const signIn = () => json({ error: 'Sign in first' }, 401, { 'WWW-Authenticate': `Bearer resource_metadata="${here}${SIGN_IN}", scope="email"` }), wrong = (id, code, message, data) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message, ...(data ? { data } : {}) } });
 
   async function answer(m, run) {
     const isOne = m && typeof m === 'object' && !Array.isArray(m) && m.jsonrpc === '2.0'; if (!isOne) return wrong(null, -32600, 'Not a request');
@@ -29,7 +29,7 @@ export function makeDoor({ env, fetch, now = Date.now, uid = () => 't' + Date.no
 
   return async req => {
     const origin = req.headers.get('Origin'); if (origin && !BROWSERS.includes(origin)) return json({ error: 'Not allowed' }, 403);
-    if (new URL(req.url).pathname.endsWith(SIGN_IN)) return req.method === 'GET' ? json({ resource: here, authorization_servers: [url + '/auth/v1'], bearer_methods_supported: ['header'], resource_name: 'Schedule' }) : json({ error: 'Only GET' }, 405, { Allow: 'GET' });
+    if (new URL(req.url).pathname.endsWith(SIGN_IN)) return req.method === 'GET' ? json({ resource: here, authorization_servers: [url + '/auth/v1'], scopes_supported: ['email'], bearer_methods_supported: ['header'], resource_name: 'Schedule' }) : json({ error: 'Only GET' }, 405, { Allow: 'GET' });
     if (req.method !== 'POST') return json({ error: 'Only POST' }, 405, { Allow: 'POST' });
     const token = tokenOf(req), claims = claimsOf(token); if (!claims.client_id) return signIn(); const rest = makeRest({ url, key: publicKey(env), fetch, token });
     let role, access; try { const [r, own] = await Promise.all([rest.rpc('sm_current_role'), rest.ask('GET', 'sm_claude_access', { select: 'access' })]); role = r; access = own.length === 1 ? own[0].access : ''; } catch (e) { return e.status === 401 || e.status === 403 ? signIn() : json({ error: 'Schedule could not be reached. Try again in a minute.' }, 503); }

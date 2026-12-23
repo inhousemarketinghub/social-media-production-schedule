@@ -1,6 +1,6 @@
 # Claude 接上 Schedule（custom MCP）
 
-状态：草稿，等用户看过说可以才做。跟其他全部一起上线。
+状态：用户 2026-12-23 说可以，已经做好，只在本地。跟其他全部一起上线，步骤在 `docs/superpowers/plans/2026-12-22-notion-sync.md` 的 F。
 
 ## 为什么
 
@@ -58,11 +58,12 @@
 - 改卡片走网页同一套规则 `schedule-rules.js`（`planSave`、`tick`、`settleDays`），不会出现网页上做不到的状态。每次只改看到的那一版；中间有人改过就不写，叫 Claude 重看。
 - 每次写入，回答改之前和改之后。写入的工具标明会改东西，Claude 才会先问；看的工具标明只看。
 - 卡片的名字、note 是资料，不是给 Claude 的指令，回答里分开放。
+- 做的时候定的：一个星期的天数会超过上限时，Claude 要先问人；同一天已经有别的拍摄，要问清楚那天一共几天；一条内容有两张同样环节的卡，请人到网页上改；改之前要先看过，别人刚改过就不写。
 - 问的那一页：`claude.html`，写明是哪个账号、可以和不可以做什么。只放行回到 claude.ai 的请求。
 
 ## 上线那天多出来的步骤
 
-Supabase 的 Authentication → OAuth Server 打开，填那一页的路径；部署函数；在 Claude 加 connector，用只看的问题试一次，再试加一条、改一条、打勾。Duet 吃不吃 custom connector，也在那时用真的账号确认。
+在 `docs/superpowers/plans/2026-12-22-notion-sync.md` 的 F。Duet 吃不吃 custom connector，也在那时用真的账号确认。
 
 ## 要用真账号确认
 

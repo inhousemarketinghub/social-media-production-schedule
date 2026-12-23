@@ -220,7 +220,7 @@
 次序不能换。旧网页一次存整行，睡着的旧分页会把 Notion 刚改的内容写回旧的，所以**新网页先上、大家重新打开，才开同步**。工具在 `.superpowers/sdd/2026-12-22-notion-sync/pairing/`（只在这台 Mac，上线前不删）。Task 9 先在测试副本上把 6–12 整套排练一次。
 
 **A. 数据库和网页**
-1. 记下上线前每周的天数和完成数。照次序套用 `20261222`、`20261223`、`20261224`、`20261225` 四份 migrations，跑 `supabase/tests/` 的 SQL 测试（`base.sql` 不要跑），每份 Expected：`ALL PASS`；`get_advisors` 没有新警告。同步是关的。
+1. 记下上线前每周的天数和完成数。照次序套用 `20261222`、`20261223`、`20261224`、`20261225`、`20261226` 五份 migrations，跑 `supabase/tests/` 的 SQL 测试（`base.sql` 不要跑），每份 Expected：`ALL PASS`；`get_advisors` 没有新警告。同步是关的。
 2. 部署函数 `reminders`，**JWT 检查要关**（`verify_jwt: false`，函数自己检查是谁）。没登录地问一次，Expected：401，内容是 `Sign in first`。接着跑 `supabase/ops/reminders-cron.sql`：网页一上线，手机就可以打开提醒，闹钟要先在。没有手机打开时它什么都不做。
 3. 推新网页（`main`）。这时 Settings 的 Notion 一组写 `Not connected yet`，其他照常用。跟第 1 步的数字对一遍。换一个颜色，重新打开，颜色还在。
 4. 两位使用者把开着的 Schedule 分页（电脑和手机）全部关掉重开。看到新的样子才算。
@@ -250,4 +250,19 @@
 16. 在 Settings 选一个快到的时间，看有没有准时收到，10 分钟后不会再来一次。
 17. 交一条测试反馈，看 admin 的手机有没有响。测试反馈要删，先问用户。
 
-**退回去的办法：** 把 `enabled` 改成 false，同步马上停，两边的资料都留在原地。第一次同步之前还可以跑 `undo.sql`，Schedule 完全回到写入前；有人改过以后它会拒绝，免得盖掉别人的工作。
+**F. Link Notion、People、Link Claude（A 之后，请 Yiwen 用之前）**
+
+设定都由用户在网页上按，钥匙由用户自己贴，我不经手。
+
+18. Supabase → Authentication → URL Configuration：Redirect URLs 里要有 Schedule 的网址和同一个网址加 `claude.html`。少了后面那个，在 Allow 那一页登入 Google 以后会回到首页。
+19. Link Notion：用户在自己当 owner 的 workspace 建一个 Notion 的 OAuth integration（要能读用户资料和 email，callback 填 `https://annzpzubmtrzmejgbqjk.supabase.co/auth/v1/callback`），把 ID 和 secret 贴进 Supabase → Sign In / Providers → Notion，再打开 Manual linking。
+20. 用户在 Profile 按 Link Notion。Expected：回来写 `Notion is linked.`，还是用 Google 的 email 登入。看清楚三件事：登入资料里 Notion 的编号跟名单上的编号是不是同一个；Yiwen 只是 Guest，能不能按 Allow；在 Notion 按 Cancel 回来，没有被登出。编号对不上就改 `whoLinked`，不要叫人自己选。
+21. 部署函数 `mcp`，**JWT 检查要关**（`verify_jwt: false`，函数自己检查是谁）。没登录地问一次，Expected：401，带着 `resource_metadata` 的网址；打开那个网址，Expected：200，`resource` 跟函数的网址一字不差。
+22. Supabase → Authentication → OAuth Server：打开，authorization path 指向 `claude.html`（看清楚组出来的完整网址对不对，Site URL 本身已经带着一段路径），打开 Allow dynamic registration。
+23. 用户（admin）在 Profile 按 Link Claude → Add → Connect → Allow。Expected：回到 Claude，Profile 写 Connected。先问"这个星期有什么"，跟网页对一遍；再试加一条、改一条、打勾、取消打勾，每一样都到网页和 Notion 上看。试的那条要删，先问用户。
+24. 用另一个账号申请。Expected：批准前 Claude 只回答还在等批准；admin 有红点；批准后不用重接就能用；Turn off 以后马上不能用。接着在 Claude Duet 里问同一个问题。
+25. 等登入过期一次（大约一小时）再问，Claude 应该自己续上，不用重按 Allow。
+
+**退回去的办法：** Claude 出问题，在 People 把那个人的 Claude 关掉，或在 Supabase 关掉 OAuth Server，Schedule 照常用。
+
+**同步退回去的办法：** 把 `enabled` 改成 false，同步马上停，两边的资料都留在原地。第一次同步之前还可以跑 `undo.sql`，Schedule 完全回到写入前；有人改过以后它会拒绝，免得盖掉别人的工作。

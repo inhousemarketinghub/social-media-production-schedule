@@ -27,6 +27,8 @@ test('no sign-in: 401, with where to sign in; the same answer for a sign-in of t
   const x = world(), plain = ['h', Buffer.from(JSON.stringify({ email: 'ana@x.test' })).toString('base64url'), 's'].join('.');
   for (const token of [null, 'nonsense', 'sb_publishable_x', plain]) { const r = await x.send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }, { token }); assert.equal(r.status, 401); assert.equal(r.headers.get('www-authenticate').includes(`resource_metadata="${HERE}/.well-known/oauth-protected-resource"`), true); } assert.equal(x.s.calls.length, 0);
   const m = await x.send(null, { token: null, method: 'GET', path: '/.well-known/oauth-protected-resource' }); assert.equal(m.status, 200); assert.equal(m.data.resource, HERE); assert.deepEqual(m.data.authorization_servers, ['https://x.supabase.co/auth/v1']);
+  /* Only the email: asking for openid fails as long as the project signs its sign-ins the old way. */
+  assert.deepEqual(m.data.scopes_supported, ['email']); assert.match((await x.send('{}', { token: null })).headers.get('www-authenticate'), /, scope="email"$/);
 });
 test('a sign-in that ran out is 401, so Claude renews it; the database being away is not', async () => { const x = world(); x.status = 401; assert.equal((await x.send({ jsonrpc: '2.0', id: 1, method: 'tools/list' })).status, 401); x.status = 500; const r = await x.send({ jsonrpc: '2.0', id: 1, method: 'tools/list' }); assert.equal(r.status, 503); assert.doesNotMatch(r.text, /sb_/); });
 test('turned down, turned off, unlinked or not on the list: 401, so Connect asks again', async () => { for (const access of ['no', null]) assert.equal((await world({ role: null, access }).send({ jsonrpc: '2.0', id: 1, method: 'tools/list' })).status, 401); });
