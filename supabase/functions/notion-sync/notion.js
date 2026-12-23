@@ -59,6 +59,8 @@ export function makeNotion({ key, dataSource, fetch, sleep = ms => new Promise(r
     /* The page that carries this Schedule ID, for when making it gave no answer. */
     findPage: async (props, contentId) => (await query({ filter: { property: props.scheduleId.name, rich_text: { equals: contentId } } }, [props.scheduleId.name]))[0] || null,
     members: () => list(c => call('GET', '/users' + page(c), null, { optional: true })),
+    /* One person, guests too, who are not on the list of members. null when they left or may not be read. */
+    async person(id) { try { return await call('GET', '/users/' + id, null, { optional: true }); } catch (e) { if (e.status === 404) return null; throw e; } },
     async templates() {
       const l = await list(c => call('GET', `/data_sources/${dataSource}/templates` + page(c)), 'templates'), out = {};
       for (const [k, re] of [['reels', /\breels?\b/i], ['post', /\bposts?\b/i]]) { const t = l.find(x => re.test(x.name)); if (t) out[k] = { id: t.id, page: await call('GET', '/pages/' + t.id) }; }

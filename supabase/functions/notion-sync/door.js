@@ -11,6 +11,12 @@ const LIMIT = 120000; /* The function is ended after 150 seconds. */
 
 export function makeDoor({ env, fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now }) {
   const db = makeDb({ url: env.SUPABASE_URL, key: databaseKey(env), fetch }), key = String(env.NOTION_KEY || '').trim();
+  /* Who in Notion signs in with this address? First the members; guests are not on that list, so each one the calendar names is asked for. */
+  async function whoIs(notion, email) {
+    const members = await notion.members(), here = new Set(members.map(m => String(m.id).replace(/-/g, '').toLowerCase())), found = memberOf(members, email); if (found) return found;
+    for (const p of (await db.people()).filter(x => !here.has(x.id.replace(/-/g, ''))).sort((a, b) => b.uses - a.uses)) { const one = await notion.person(p.id), id = one ? memberOf([one], email) : ''; if (id) return id; }
+    return '';
+  }
   async function ask(req) {
     const word = req.headers.get('x-cron-key'), timer = word !== null; let role = '', email = '';
     if (timer) { if (!word || !(await db.cronOk(word))) return [401, { ok: false, error: 'Not allowed' }]; }
@@ -27,7 +33,7 @@ export function makeDoor({ env, fetch, sleep = ms => new Promise(r => setTimeout
     if (lacks) { if (state.enabled) await db.saveState({ last_error: lacks }); return [200, { ok: false, error: lacks }]; }
     const notion = makeNotion({ key, dataSource: state.data_source_id, fetch, sleep, now, until: now() + LIMIT, api: env.NOTION_API || undefined });
     /* Somebody who signs in with the address Notion knows does not have to say who they are. The addresses stay here. */
-    if (action === 'me') return [200, { ok: true, person: memberOf(await notion.members(), email) }];
+    if (action === 'me') return [200, { ok: true, person: await whoIs(notion, email) }];
     return [200, await runSync({ db, notion, sleep, now, action, contentIds: CHOOSES.includes(action) ? ids : [] })];
   }
   return doorway(ask);

@@ -22,6 +22,13 @@ function world({ state = {}, rows = three(), env = {} } = {}) {
 test('not signed in, or with something that is no sign-in: 401, and Notion is not asked', async () => {
   const x = world(); for (const who of [null, 'nonsense', 'sb_publishable_x']) assert.equal((await x.ask(who)).status, 401); assert.equal(x.n.calls.length, 0); assert.ok(!x.s.calls.some(c => c.name.startsWith('sm_notion') || c.name === 'sm_tasks'));
 });
+test('a guest is not on the list of members: found by asking for each person the calendar names', async () => {
+  const x = world(), id = n => `1a1a1a1a-0000-4000-8000-${String(n).padStart(12, '0')}`, u = (n, email, guest) => ({ object: 'user', id: id(n), name: 'N' + n, type: 'person', person: { email }, guest }), who = async w => { await x.n.sleep(1000); const r = await x.ask(w, { action: 'me' }); return [r.status, r.data]; }, asked = () => x.n.calls.splice(0).map(c => c.path.replace(/^\/v1/, ''));
+  x.n.users = [u(1, 'boss@x.test'), u(2, 'someone@x.test', true), u(3, 'Editor@x.test', true), u(4, 'admin@x.test', true), u(5, 'viewer@x.test')]; x.s.tables.sm_notion_people = [{ id: id(1), name: 'N1', uses: 9 }, { id: id(2), name: 'N2', uses: 1 }, { id: id(3), name: 'N3', uses: 7 }, { id: id(9), name: 'Left', uses: 8 }];
+  assert.deepEqual(await who('editor'), [200, { ok: true, person: id(3) }]); assert.deepEqual(asked(), ['/users', '/users/' + id(9), '/users/' + id(3)], 'the most used first, members not again, somebody who left is no reason to stop');
+  assert.deepEqual(await who('viewer'), [200, { ok: true, person: id(5) }]); assert.deepEqual(asked(), ['/users'], 'a member: nobody else is asked for');
+  assert.deepEqual(await who('admin'), [200, { ok: true, person: '' }], 'a guest no page names cannot be found'); assert.ok(x.s.calls.every(c => c.method === 'GET' || c.name.startsWith('rpc/')), 'nothing is written');
+});
 test('someone who may only look, or is not on the list: 403', async () => { const x = world(); for (const who of ['viewer', 'other']) for (const action of ['run', 'dry', 'restore', 'confirm-deletes']) assert.equal((await x.ask(who, { action })).status, 403, who + action); assert.equal(x.n.calls.length, 0); });
 test('an editor may sync, but the list of what would happen is for the admin', async () => {
   const x = world(); assert.equal((await x.ask('editor', { action: 'dry' })).status, 403); const d = await x.ask('admin', { action: 'dry' }); assert.deepEqual([d.status, d.data.ok, d.data.plan.map(i => i.kind)], [200, true, ['create']]); assert.equal(x.n.pages.size, 0);

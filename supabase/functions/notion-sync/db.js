@@ -13,6 +13,7 @@ export function makeDb({ url, key, fetch }) {
       const [rows, links, people, meta, state] = await Promise.all([all('sm_tasks', 'id'), all('sm_notion_links', 'content_id'), all('sm_notion_people', 'id'), ask('GET', 'sm_meta', { select: 'value', key: 'eq.settings' }), this.state()]);
       return { rows, links, people, settings: meta[0] ? meta[0].value : null, state };
     },
+    people: () => all('sm_notion_people', 'id'),
     rowsOf: cid => ask('GET', 'sm_tasks', { select: 'id', content_id: eq(cid) }),
     patchTask: async (id, patch, stamp) => (await ask('PATCH', 'sm_tasks', { id: eq(id), updated_at: eq(stamp), select: 'id' }, patch, 'return=representation')).length > 0,
     addTasks: rows => upsert('sm_tasks', 'id', rows, 'ignore'),

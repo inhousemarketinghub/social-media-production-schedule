@@ -197,6 +197,7 @@
 - [ ] 请用户打开模板里的 Assign to Production 按钮，看它用到哪些栏位；用到旧栏位就一起改成新的。
 - [ ] 量一量新建一页以后，模板多久才套好。慢过 5 分钟的话，模板自己的标题（`Mth - Reels - Topic`）可能盖掉真的名字，要先修。
 - [ ] 把下面上线清单的 6–12 在测试副本上排练一次，包括 `start.sql`、`dry`、`undo.sql` 和关掉同步。
+- [ ] 看 Notion 有没有给 Guest 的 email（`/users/编号`），Yiwen 和用户都是 Guest，Profile 靠它认人。
 - [ ] 跟假的 Notion 行为不同的地方，先补测试再修。
 
 ### Task 10: 总检查
