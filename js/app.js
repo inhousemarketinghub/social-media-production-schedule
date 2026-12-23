@@ -147,30 +147,31 @@ function updateUndoBtn() {
 /* Puts back only what that step changed: what someone else changed or deleted since stays as it is. */
 async function step(from, to, word) {
   if (undoBusy || !from.length || !canWrite) return;
-  const e = from.pop(), writes = [], dels = [], ops = [], jobs = [];
+  const e = from.pop(), writes = [], dels = [], ops = [], jobs = [], stays = SR.takenOver(e.ops, Object.values(state.tasks));
   e.ops.forEach(o => {
     if (o.kind !== 'task') {
       const cur = metaVal(o.kind), next = o.kind === 'template' ? SR.revertList(o.was, o.now, cur) : SR.merge(o.now, o.was, cur, true); if (SR.equal(next, cur)) return;
       ops.push({ kind: o.kind, was: clone(cur), now: clone(next) }); jobs.push(() => saveMeta(o.kind, next)); return;
     }
-    const cur = state.tasks[o.id], next = SR.revert(o, cur); if (next === undefined) return;
+    if (!o.was && o.now && stays.has(o.now.cid)) return; const cur = state.tasks[o.id], next = SR.revert(o, cur); if (next === undefined) return;
     if (next) writes.push(next); else dels.push(o.id);
     ops.push({ kind: 'task', id: o.id, was: cur ? clone(cur) : null, now: clone(next) });
   });
   if (!ops.length) { updateUndoBtn(); toast('Someone else changed this since, so it was left as it is.', 3500); return; }
   if (writes.length || dels.length) jobs.push(() => write(writes, dels));
-  const back = { label: e.label, ops }; to.push(back); undoBusy = true; toast(`${word}: ${e.label}`);
-  try { if (!(await Promise.all(jobs.map(j => j()))).every(Boolean)) { dropStep(to, back); from.push(e); } else if (word === 'Undone') buddy('on', 'undo'); } finally { undoBusy = false; updateUndoBtn(); }
+  const back = { label: e.label, ops }; to.push(back); undoBusy = true; toast(`${word}: ${e.label}` + (stays.size ? '. What someone else changed since was left as it is.' : ''));
+  try { if (!(await Promise.all(jobs.map(j => j()))).every(ok => ok === true)) { dropStep(to, back); from.push(e); } else if (word === 'Undone') buddy('on', 'undo'); } finally { undoBusy = false; updateUndoBtn(); }
 }
 const undo = () => step(undoStack, redoStack, 'Undone'), redo = () => step(redoStack, undoStack, 'Redone');
 
-/* One change of any size: shown at once, saved in one go, one undo step. Not saved means it is taken back on screen too. */
+/* One change of any size: shown at once, saved in one go, one undo step. Not saved means it is taken back on screen too. When the connection
+   broke off halfway, the page shows what did arrive, and the step stays, so that Undo takes back just that. */
 async function commit(label, writes, dels = [], held) {
   if (!canWrite || (!writes.length && !dels.length)) return false;
   const was = id => clone(state.tasks[id]) || null, e = pushUndo(label, [...writes.map(w => ({ kind: 'task', id: w.id, was: was(w.id), now: clone(w) })), ...dels.map(id => ({ kind: 'task', id, was: was(id), now: null }))]);
   const old = allTasks(), saving = write(writes, dels, held), now = allTasks(), ok = await saving;
-  if (ok) buddy('saw', old, now); else dropStep(undoStack, e);
-  return ok;
+  if (ok === true) buddy('saw', old, now); else if (ok !== 'part') dropStep(undoStack, e);
+  return ok === true;
 }
 /* The template and the settings are one value each. */
 const META = ['settings', 'template'], metaVal = key => key === 'template' ? state.template.tasks : state.settings;
@@ -191,13 +192,13 @@ function showServer(id) {
   if (inFlight.has(id)) return; const v = onServer.get(id);
   if (META.includes(id)) { if (v) setMeta(id, v); } else if (v) state.tasks[id] = v; else delete state.tasks[id];
 }
-/* Saves go out one after another, so the last one made is the last one stored. */
+/* Saves go out one after another, so the last one made is the last one stored. Gives true, false, or 'part'. */
 async function send(ids, job) {
   ids.forEach(id => inFlight.set(id, (inFlight.get(id) || 0) + 1));
   let error = null; const run = saveQueue.then(job).catch(e => { error = e || {}; }); saveQueue = run; await run;
   ids.forEach(id => { const n = inFlight.get(id) - 1; if (n) inFlight.set(id, n); else inFlight.delete(id); showServer(id); });
   renderSoon(); if (error) handleErr(error);
-  return !error;
+  return error ? !!error.part && 'part' : true;
 }
 /* My own saves come back through the live channel. One that is older than my latest must not undo it on screen. */
 const mine = new Map();
@@ -209,16 +210,22 @@ async function write(writes, dels, held) {
   if (!sb) { saveLocal(); return true; }
   return send([...was.keys(), ...dels], () => store(writes, dels, was));
 }
-/* New tasks go in whole. Of the ones there already only the changed columns are sent, those with the same change together. */
+/* New tasks go in whole, but never over one that somebody else brought back meanwhile. Of the ones there already only the changed columns are
+   sent, those with the same change together. Once something turns out to be different from what this page thought, the rest is not sent. */
 async function store(writes, dels, was) {
   const now = new Date().toISOString(), db = () => sb.from('sm_tasks'), fresh = writes.filter(w => !was.get(w.id)), groups = new Map();
   writes.filter(w => was.get(w.id)).forEach(w => { const patch = SR.rowPatch(was.get(w.id), w), k = JSON.stringify(patch); if (k === '{}') return; if (!groups.has(k)) groups.set(k, { patch, ids: [] }); groups.get(k).ids.push(w.id); });
-  const take = ({ data, error }) => { if (error) throw error; data.forEach(x => { mark(x.id, Date.parse(x.updated_at)); hear(x.id, SR.rowToTask(x)); }); return data.length; };
-  let lost = false;
-  if (fresh.length) take(await db().upsert(fresh.map(w => SR.taskToRow(w, now))).select());
-  for (const { patch, ids } of groups.values()) if (take(await db().update({ ...patch, updated_at: now }).in('id', ids).select()) < ids.length) lost = true;
-  if (dels.length) { const { error } = await db().delete().in('id', dels); if (error) throw error; dels.forEach(id => { mark(id, 0); hear(id); }); }
-  if (lost) { await reload(); throw { lost }; }
+  const take = ({ data, error }) => { if (error) throw error; data.forEach(x => { mark(x.id, Date.parse(x.updated_at)); hear(x.id, SR.rowToTask(x)); }); if (data.length) part = true; return data.length; };
+  let part = false; const stop = async why => { await reload(); throw why; };
+  try {
+    if (fresh.length && take(await db().upsert(fresh.map(w => SR.taskToRow(w, now)), { ignoreDuplicates: true }).select()) < fresh.length) await stop({ back: true });
+    for (const { patch, ids } of groups.values()) if (take(await db().update({ ...patch, updated_at: now }).in('id', ids).select()) < ids.length) await stop({ lost: true });
+    if (dels.length) {
+      const { data, error } = await db().delete().in('id', dels).select('id'); if (error) throw error; data.forEach(x => { mark(x.id, 0); hear(x.id); }); if (data.length) part = true;
+      /* Gone before is fine. Still there means that it is not allowed. */
+      if (data.length < dels.length) { await reload(); if (dels.some(id => onServer.has(id))) throw { code: '42501' }; }
+    }
+  } catch (e) { throw part ? { ...e, message: (e && e.message) || '', part } : e; }
 }
 async function saveMeta(key, value) {
   const base = metaVal(key); setMeta(key, value); render(true);
@@ -243,6 +250,8 @@ async function storeMeta(key, base, value) {
 function handleErr(e) {
   const m = (e && (e.message || e.code)) || '';
   if (/row-level security|permission|42501/i.test(m)) { canWrite = false; setSync(); toast('You have view-only access. Changes were not saved.', 3500); }
+  else if (e && e.part) toast('Only part of this was saved. Press Undo to take that back, or do it again.', 6000);
+  else if (e && e.back) toast('Not saved. Someone else brought this back meanwhile, so look at it first.', 4500);
   else if (e && e.lost) toast('Not saved. Someone else deleted this meanwhile.', 4500);
   else toast('Could not save, so the change was taken back. ' + (m ? m.slice(0, 80) : 'Try again.'), 4500);
 }
@@ -300,7 +309,13 @@ async function reload() {
   loadedAt = Date.now(); return true;
 }
 /* The live channel sleeps when the laptop does, or the network is gone: catch up as soon as it is back. */
-async function catchUp() { if (mode === 'live' && session && await reload()) { renderSoon(); Notion.load(); Look.pull(); People.load(); } }
+async function catchUp() { if (mode === 'live' && session) { const [ok, role] = await Promise.all([reload(), roleNow()]); if (role === '' && !ok) { await leaveIfOff(); return; } if (role) { canWrite = role !== 'viewer'; setSync(); } if (ok) { renderSoon(); Notion.load(); Look.pull(); People.load(); } } }
+/* What the signed-in person may do: admin, editor or viewer, '' when they are not on the list, null when there was no answer. */
+async function roleNow() {
+  try { const { data, error } = await sb.from('sm_allowed_users').select('role').eq('email', ((session && session.user && session.user.email) || '').toLowerCase()).maybeSingle(); return error ? null : data && data.role !== 'off' ? data.role : ''; } catch (e) { return null; }
+}
+/* Taken off the list while the page was open: the schedule does not stay on the screen. Loading again leads to the sign-in and says why. */
+async function leaveIfOff() { if ((await sb.auth.getSession()).data.session) location.reload(); }
 /* Only here: signing out on the computer must not sign the phone out. */
 async function signOut() { await Reminders.leave(); await sb.auth.signOut({ scope: 'local' }); location.reload(); }
 /* No answer is not a no: the sign-in stays, and it goes on by itself. */
@@ -310,15 +325,15 @@ function tryLater() {
 }
 async function loadAll(again) {
   const email = (session && session.user && session.user.email) || '';
-  let me = null; try { const a = await sb.from('sm_allowed_users').select('role').eq('email', email.toLowerCase()).maybeSingle(); if (a.error) throw a.error; me = a.data; } catch (e) { tryLater(); return; }
-  if (!me || me.role === 'off') { showGate(true); gateMsg('This email is not on the access list. Ask Josiah to add you.', 'err'); await sb.auth.signOut({ scope: 'local' }); return; }
+  const role = await roleNow(); if (role === null) { tryLater(); return; }
+  if (!role) { showGate(true); gateMsg('This email is not on the access list. Ask Josiah to add you.', 'err'); await sb.auth.signOut({ scope: 'local' }); return; }
+  Profile.use(Profile.cloud(sb)); const view = Look.use(Look.cloud(sb, email), session.user.id); Profile.look();
+  /* Everything below starts once, and only when the schedule is here: a page that shows it without hearing of changes would grow old unseen. */
+  if (!await reload()) { tryLater(); return; }
   if (again) { gateMsg(''); showGate(false); }
-  canWrite = me.role !== 'viewer'; mode = 'live'; setSync();
-  if (window.Feedback) { try { Feedback.start({ role: me.role, email, uid: session.user.id }); } catch (e) { /* the schedule works without it */ } }
-  Profile.use(Profile.cloud(sb)); People.start(People.cloud(sb), { email: email.toLowerCase(), admin: me.role === 'admin' });
-  const view = Look.use(Look.cloud(sb, email), session.user.id); Profile.look();
-  if (!await reload()) { toast('Could not load data. Reload the page.', 5000); return; }
-  render(); const notion = Notion.use(Notion.cloud(sb)); Reminders.start(Reminders.cloud(sb));
+  canWrite = role !== 'viewer'; mode = 'live'; setSync();
+  if (window.Feedback) { try { Feedback.start({ role, email, uid: session.user.id }); } catch (e) { /* the schedule works without it */ } }
+  People.start(People.cloud(sb), { email: email.toLowerCase(), admin: role === 'admin' }); render(); const notion = Notion.use(Notion.cloud(sb)); Reminders.start(Reminders.cloud(sb));
   /* Only once it is known what the account has, nobody looks up something the person already chose. */
   view.then(async there => { buddy('start', session.user.id); await notion; if (there) Profile.find(); });
   sb.channel('sm-live')
@@ -857,7 +872,7 @@ $('#copyBtn').onclick = async () => {
   const src = allTasks().filter(t => t.month === from), shift = monthDiff(from, to); if (!src.length) { toast('Nothing to copy in ' + monthLabel(from)); return; }
   if (!await onTop(to, 'Add the copies on top of them?')) return;
   /* Days belong to the old month, so copies have none. A shoot day's total goes to its first shoot, so the copy adds up to the same. */
-  const cids = {}, seen = new Set(), writes = src.map(t => { cids[t.cid] = cids[t.cid] || cidOf(); const k = SR.dayKey(t), again = k && seen.has(k); if (k) seen.add(k); return SR.normTask({ ...t, id: uid(), cid: cids[t.cid], month: to, week: Math.min(t.week, weeksIn(to)), cycle: addMonths(t.cycle || t.month, shift), date: t.date ? shiftDate(t.date, shift) : '', workDate: '', days: again ? 0 : t.days, done: false, shot: false, doneAt: '', shotAt: '' }); });
+  const cids = {}, seen = new Set(), writes = src.map(t => { cids[t.cid] = cids[t.cid] || cidOf(); const k = SR.dayKey(t), again = k && seen.has(k); if (k) seen.add(k); return SR.postWeek(SR.normTask({ ...t, id: uid(), cid: cids[t.cid], month: to, week: Math.min(t.week, weeksIn(to)), cycle: addMonths(t.cycle || t.month, shift), date: t.date ? shiftDate(t.date, shift) : '', workDate: '', days: again ? 0 : t.days, done: false, shot: false, doneAt: '', shotAt: '' })); });
   if (await commit('Copy to ' + monthLabel(to), writes)) { closeOv('#setOv'); toast(`Copied ${writes.length} task(s) to ${monthLabel(to)}`); }
 };
 

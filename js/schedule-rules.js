@@ -211,6 +211,8 @@
 
   /* Another week, same weekday. */
   function moveWeek(t, ym, w) { return { ...t, month: ym, week: Number(w), workDate: t.workDate ? addDays(weekStart(ym, w), weekday(t.workDate)) : '' }; }
+  /* A posting date decides the week of its Posting card. */
+  const postWeek = t => { const k = t.stage === 'post' && t.date ? weekOf(t.date) : null; return k ? { ...t, month: k.ym, week: k.w } : t; };
   /* A Posting card in another week no longer matches its posting date, so the date is cleared on every stage. */
   function planMove(ids, ym, w, tasks) {
     const moving = tasks.filter(t => ids.includes(t.id) && !(t.month === ym && t.week === Number(w))), writes = new Map();
@@ -289,14 +291,16 @@
   const newRow = (stage, o) => ({ id: '', cid: '', stage, owner: 'personal', people: [], workDate: '', days: DEFAULT_DAYS[stage] || 0, note: '', done: false, shot: false, doneAt: '', shotAt: '', ...o });
   function planSave(draft, tasks, o) {
     const live = new Map((tasks || []).map(t => [t.id, t])), base = new Map(draft.base.rows.map(t => [t.id, t]));
-    const { info } = draft;
+    const all = [...live.values()], infoPatch = diff(draft.base.info, draft.info), others = all.filter(t => t.cid === draft.cid && !base.has(t.id));
+    const gone = base.size > 0 && !others.length && ![...base.keys()].some(id => live.has(id));
+    /* What all steps share, as the schedule has it by now, with what was changed here on top. */
+    const here = [...base.keys()].map(id => live.get(id)).find(Boolean) || others[0], info = { ...draft.info, ...(here ? Object.fromEntries(Object.keys(draft.base.info).map(k => [k, here[k]])) : {}), ...infoPatch };
     if (info.brand === 'all') {
-      const each = (o.brands || []), writes = each.flatMap(b => { const cid = 'c_' + o.uid(); return draft.rows.map(r => normTask({ ...r, ...info, workDate: '', brand: b, id: o.uid(), cid, days: halfRound((Number(r.days) || 0) / each.length) })); });
-      const old = [...base.keys()].filter(id => live.has(id));
+      const patchOf = r => base.has(r.id) ? diff(base.get(r.id), r) : null, rows = [...draft.rows.filter(r => gone || !base.has(r.id) || live.has(r.id) || Object.keys(patchOf(r)).length).map(r => live.has(r.id) ? { ...live.get(r.id), ...patchOf(r) } : r), ...others];
+      const each = (o.brands || []), writes = each.flatMap(b => { const cid = 'c_' + o.uid(); return rows.map(r => normTask({ ...r, ...info, workDate: '', brand: b, id: o.uid(), cid, days: halfRound((Number(r.days) || 0) / each.length) })); });
+      const old = [...[...base.keys()].filter(id => live.has(id)), ...others.map(t => t.id)];
       return { writes: settleDays(writes, old, tasks), dels: old };
     }
-    const all = [...live.values()], infoPatch = diff(draft.base.info, info), others = all.filter(t => t.cid === draft.cid && !base.has(t.id));
-    const gone = base.size > 0 && !others.length && ![...base.keys()].some(id => live.has(id));
     if (gone && !Object.keys(infoPatch).length && !draft.picked && draft.rows.every(r => base.has(r.id) && !changed(base.get(r.id), r))) return { writes: [], dels: [], gone };
     const writes = new Map(), put = (now, patch) => { const next = normTask({ ...now, ...patch, ...infoPatch }); if (changed(now, next)) writes.set(now.id, next); };
     draft.rows.forEach(r => {
@@ -336,9 +340,13 @@
     Object.keys({ ...was, ...now }).filter(k => !alike(k, was[k], now[k])).forEach(k => { if (((together || []).find(g => g.includes(k)) || [k]).every(x => alike(x, cur[x], now[x]))) out[k] = was[k]; });
     return out;
   }
+  /* Did somebody work on it since it was added? added: how the page sent it, cur: how it is now. */
+  const touched = (added, cur) => { const a = rowToTask(taskToRow(added)); return Object.keys({ ...a, ...cur }).some(k => !alike(k, a[k], cur[k])); };
+  /* The contents this step added that somebody else worked on since: they stay, with all their steps. */
+  const takenOver = (ops, tasks) => { const now = new Map((tasks || []).map(t => [t.id, t])); return new Set(ops.filter(o => o.kind === 'task' && !o.was && o.now && now.has(o.id) && touched(o.now, now.get(o.id))).map(o => o.now.cid)); };
   /* The task to write, null to delete it, undefined when there is nothing to put back. */
   function revert(step, cur) {
-    if (!step.was) return cur ? null : undefined;
+    if (!step.was) return cur && !touched(step.now, cur) ? null : undefined;
     if (!step.now) return cur ? undefined : step.was;
     if (!cur) return undefined;
     const out = normTask(revertFields(step, cur, [TICKS, WHO, cur.stage === 'post' ? [...WHEN, 'date'] : WHEN]));
@@ -346,7 +354,7 @@
   }
   function revertList(was, now, cur) {
     const W = new Map(was.map(t => [t.id, t])), N = new Map(now.map(t => [t.id, t])), here = new Set(cur.map(t => t.id));
-    const kept = cur.filter(t => W.has(t.id) || !N.has(t.id)).map(t => W.has(t.id) && N.has(t.id) ? revertFields({ was: W.get(t.id), now: N.get(t.id) }, t) : t);
+    const kept = cur.filter(t => W.has(t.id) || !N.has(t.id) || changed(N.get(t.id), t)).map(t => W.has(t.id) && N.has(t.id) ? revertFields({ was: W.get(t.id), now: N.get(t.id) }, t) : t);
     return [...kept, ...was.filter(t => !N.has(t.id) && !here.has(t.id))];
   }
 
@@ -420,6 +428,6 @@
     rowToTask, taskToRow, normTask, newRow, cleanPeople, personName, specialistKey, whoKeys, applyWho, whoLabel, teamOptions, postTooEarly, readAll,
     shortTitle, isShot, stageDone, tick, addDays, weekStart, weekOf, inWeek, dayShort, dayLong, moveWeek,
     dayKey, dayMates, dayBoxes, selfDays, settleDays, planMove, planDelete, shotWithOptions,
-    outOf, merge, equal, assetPlan, assetBoxes, planSave, rowPatch, revert, revertFields, revertList, overtime, halfRound, notionId, withDefaults,
+    outOf, merge, equal, assetPlan, assetBoxes, planSave, postWeek, rowPatch, revert, takenOver, revertFields, revertList, overtime, halfRound, notionId, withDefaults,
   };
 });

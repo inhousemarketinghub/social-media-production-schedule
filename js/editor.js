@@ -51,13 +51,15 @@ const crewNow = r => { const on = SR.dayMates(r, allTasks()); if (!ed.picked || 
 const crewOf = r => r.stage !== 'shoot' || ed.info.brand === 'all' ? [] : crewNow(r);
 const crewKey = r => crewOf(r).map(x => x.id).sort().join(',');
 /* fresh: a new shoot. When its day has others already, it does not bring its usual days along: how long the day takes together is asked. */
-function watchCrew(fresh) { const s = curRow().stage === 'shoot' ? curRow() : ed.rows.find(r => r.stage === 'shoot'); ed.shootId = s ? s.id : ''; ed.crew = s ? crewKey(s) : ''; ed.crew0 = { key: fresh ? '' : ed.crew, days: s ? s.days : 0 }; if (fresh && ed.crew) s.days = 0; }
+function watchCrew(fresh) { const s = curRow().stage === 'shoot' ? curRow() : ed.rows.find(r => r.stage === 'shoot'); ed.shootId = s ? s.id : ''; ed.crew = s ? crewKey(s) : ''; ed.crew0 = { key: fresh ? '' : ed.crew, days: s ? s.days : 0, on: s ? SR.dayKey(s) : '' }; if (fresh && ed.crew) s.days = 0; }
 const asSaved = () => { ed.picked = null; ed.out = []; };
-/* Other people on the day: its total is not known any more. The same people again: the old total is back. All shot: it happened. */
+/* Other people on the day: its total is not known any more. The same people again: the old total is back. All shot: it happened. But a shoot that
+   leaves such a day has no days of its own yet, or they would count twice, and one that joins such a day takes the total that is there. */
 function recount(r) {
   if (r.stage !== 'shoot') return; ed.shootId = r.id;
   const key = crewKey(r); if (key === ed.crew) return; ed.crew = key;
-  if (key === ed.crew0.key) r.days = ed.crew0.days; else if (![r, ...crewOf(r)].every(SR.isShot)) r.days = 0;
+  const now = crewOf(r); if (key === ed.crew0.key && (key || SR.dayKey(r) === ed.crew0.on || !ed.crew0.key)) r.days = ed.crew0.days; else if (![r, ...now].every(SR.isShot)) r.days = 0;
+  else if (SR.dayKey(r) !== ed.crew0.on) r.days = (now.find(x => x.days > 0) || { days: 0 }).days;
 }
 function setDay(r, ds) { r.workDate = ds; if (ds) { const w = SR.weekOf(ds); r.month = w.ym; r.week = w.w; } if (r.stage === 'shoot') { asSaved(); recount(r); } }
 /* The days wait here while a stage is outsourced, so putting the Specialist back brings them back too. */
@@ -271,10 +273,10 @@ async function deleteEditor() {
 /* From the right-click menu: the same question and the same undo. */
 async function deleteTask(id, asset) {
   const t = state.tasks[id]; if (!t || !canWrite) return;
-  const same = () => allTasks().filter(x => x.cid === t.cid).map(x => x.id), name = nameOf(t), stage = stageOf(t.stage).name;
-  const a = await askDelete(name, same().length, stage, asset ? `These assets belong to ${stage}.` : `This card is ${stage}.`, Notion.fate(t.cid)); if (!a) return;
-  /* Someone else may have deleted it while the question was open. */
-  const out = a === 'all' ? same() : same().filter(x => x === id); if (!out.length) { toast('Someone else deleted this already.', 3000); return; }
+  const same = () => allTasks().filter(x => x.cid === t.cid).map(x => x.id), asked = same(), name = nameOf(t), stage = stageOf(t.stage).name;
+  const a = await askDelete(name, asked.length, stage, asset ? `These assets belong to ${stage}.` : `This card is ${stage}.`, Notion.fate(t.cid)); if (!a) return;
+  /* While the question was open, someone else may have deleted it, or added a step that the question was not about. */
+  const out = same().filter(x => a === 'all' ? asked.includes(x) : x === id); if (!out.length) { toast('Someone else deleted this already.', 3000); return; }
   await removeTasks(out, name + (a === 'one' ? ' · ' + stage : ''));
 }
 /* fate: 'page' when it has a page in Notion, which goes along when nothing of it is left; 'kept' when it only stays in Recently deleted. */

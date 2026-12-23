@@ -135,8 +135,9 @@ window.Template = (function () {
 
   /* ---------- a template from a month, a month from the template ---------- */
   async function build() { const out = TR.fromMonth(allTasks(), ui.month, newIds); if (!out.length) { toast(`No contents in ${monthLabel(ui.month)} to build from`); return; } if (await saveTemplate(out, 'Build template')) toast('Template built from ' + monthLabel(ui.month)); }
+  let had = 0;
   function preview() {
-    const to = $('#aMonth').value, s = TR.summary(TR.make(list(), to, brandIds(), newIds)), has = TR.already(allTasks(), to), day = ds => SR.dayShort(ds), week = ds => { const w = SR.weekOf(ds); return weekName(w.ym, w.w); };
+    const to = $('#aMonth').value, s = TR.summary(TR.make(list(), to, brandIds(), newIds)), has = had = TR.already(allTasks(), to), day = ds => SR.dayShort(ds), week = ds => { const w = SR.weekOf(ds); return weekName(w.ym, w.w); };
     $('#aGo').textContent = has ? 'Add on top' : 'Generate'; $('#aGo').disabled = !s || !canWrite;
     $('#aSay').innerHTML = s ? `<div class="grp">${line('n', 'Contents', [[s.reels, 'Reels'], [s.post, 'Post'], [s.general, 'other']].filter(x => x[0]).map(x => x.join(' ')).join(', '))}${line('from', 'First work', `${week(s.from)}, from ${day(s.from)}`)}${line('to', 'Last week', `${week(s.to)}, until ${day(s.to)}`)}${s.posts ? line('dated', 'Posting day filled in', `${s.dated} of ${s.posts}`) : ''}</div>${has ? `<p class="gf warn">${monthLabel(to)} already has ${has} content${has > 1 ? 's' : ''}. These would come on top.</p>` : ''}` : '<p class="gf">The template has nothing for your brands yet.</p>';
   }
@@ -144,6 +145,8 @@ window.Template = (function () {
   function askMonth(from, month) { if (!list().length) { toast('The template is empty'); return; } fillMonths($('#aMonth'), month || TR.nextFree(allTasks(), nowWeek().ym)); preview(); openOv('#applyOv', from); }
   async function generate() {
     const to = $('#aMonth').value, out = TR.make(list(), to, brandIds(), newIds), n = new Set(out.map(t => t.cid)).size; if (!n || !canWrite) return;
+    /* Someone else filled this month while the window was open: say so first. */
+    if (TR.already(allTasks(), to) !== had) { preview(); toast(`Someone else just changed ${monthLabel(to)}. Look again.`, 4500); return; }
     closeOv('#applyOv'); Object.assign(ui, { view: 'schedule', sub: 'matrix', month: to }); if (await commit('Generate ' + monthLabel(to), out)) toast(`${n} contents made for ${monthLabel(to)}`);
   }
 

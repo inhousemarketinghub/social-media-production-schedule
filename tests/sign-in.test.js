@@ -1,17 +1,18 @@
 /* What happens right after signing in, with stand-ins for the page and the database: a bad connection must not sign anyone out. */
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const src = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8'), cut = (from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); assert.ok(a > 0 && b > a, from); return src.slice(a, b); };
-const code = cut('async function signOut()', "$('#gGoogle').onclick");
+const code = cut('async function catchUp()', "$('#gGoogle').onclick");
 
-function page(answers, { there = true, notion } = {}) {
+function page(answers, { there = true, notion, loads = [true] } = {}) {
   const seen = [], asked = [], timers = new Map(), on = {}; let n = 0, id = 0;
   const q = { select: () => q, eq: () => q, maybeSingle: async () => { const a = answers[Math.min(n++, answers.length - 1)]; if (a === 'throws') throw new Error('Failed to fetch'); return a; } }, ch = { on: () => ch, subscribe: () => ch };
-  const ctx = { session: { user: { email: 'A@x.test', id: 'u1' } }, sb: { from: () => q, auth: { signOut: async o => { seen.push('out:' + ((o || {}).scope || 'everywhere')); } }, channel: () => ch }, showGate: v => seen.push('gate:' + v), gateMsg: t => seen.push(t), setSync() {}, reload: async () => true, render: () => seen.push('drawn'), toast() {}, canWrite: false, mode: '',
-    Look: { use: async () => there, cloud() {} }, buddy: f => asked.push(f), People: { start() {}, cloud() {} }, Notion: { use: () => notion, cloud() {} }, Profile: { look: () => asked.push('picture'), find: () => asked.push('who'), use() {}, cloud() {} }, Reminders: { start() {}, cloud() {} }, setTimeout: f => { timers.set(++id, f); return id; }, clearTimeout: i => timers.delete(i), addEventListener: (k, f) => { on[k] = f; }, removeEventListener: k => { delete on[k]; }, META: [], console };
+  const ctx = { session: { user: { email: 'A@x.test', id: 'u1' } }, sb: { from: () => q, auth: { signOut: async o => { seen.push('out:' + ((o || {}).scope || 'everywhere')); } }, channel: () => { asked.push('live'); return ch; } }, showGate: v => seen.push('gate:' + v), gateMsg: t => seen.push(t), setSync() {}, reload: async () => { const l = loads.length > 1 ? loads.shift() : loads[0]; seen.push(...(l ? [] : ['not loaded'])); return l; }, location: { reload: () => seen.push('page again') }, render: () => seen.push('drawn'), toast() {}, canWrite: false, mode: '',
+    renderSoon() {}, Look: { use: async () => there, cloud() {}, pull() {} }, buddy: f => asked.push(f), People: { start: () => asked.push('people'), cloud() {}, load() {} }, Notion: { use: () => notion, cloud() {}, load() {} }, Profile: { look: () => asked.push('picture'), find: () => asked.push('who'), use() {}, cloud() {} }, Reminders: { start() {}, cloud() {} }, setTimeout: f => { timers.set(++id, f); return id; }, clearTimeout: i => timers.delete(i), addEventListener: (k, f) => { on[k] = f; }, removeEventListener: k => { delete on[k]; }, META: [], console };
   ctx.window = ctx; vm.runInNewContext(code, ctx); const turn = () => new Promise(r => setImmediate(r));
-  return { seen, asked, turn, run: async () => { await ctx.loadAll(); await turn(); }, later: async () => { const l = [...timers.values()]; timers.clear(); l.forEach(f => f()); await turn(); await turn(); }, back: async () => { on.online(); await turn(); await turn(); } };
+  ctx.sb.auth.getSession = async () => ({ data: { session: ctx.session } });
+  return { seen, asked, turn, ctx, wake: async () => { await ctx.catchUp(); }, run: async () => { await ctx.loadAll(); await turn(); }, later: async () => { const l = [...timers.values()]; timers.clear(); l.forEach(f => f()); await turn(); await turn(); }, back: async () => { on.online(); await turn(); await turn(); } };
 }
-const YES = { data: { role: 'admin' }, error: null }, NO = { data: null, error: null }, DOWN = { data: null, error: { message: 'timeout' } };
+const who = s => !['live', 'people'].includes(s), YES = { data: { role: 'admin' }, error: null }, NO = { data: null, error: null }, DOWN = { data: null, error: { message: 'timeout' } };
 
 test('no answer about the access list: nobody is signed out, and it goes on by itself once the connection is back', async () => {
   for (const down of [DOWN, 'throws']) { const p = page([down, down, YES]); await p.run(); assert.ok(!p.seen.some(s => /^out/.test(s)), p.seen.join()); assert.ok(!p.seen.some(s => /access list/.test(s))); assert.ok(p.seen.some(s => /internet/i.test(s))); await p.later(); assert.ok(!p.seen.includes('drawn')); await p.later(); assert.deepEqual(p.seen.slice(-2), ['gate:false', 'drawn']); }
@@ -20,11 +21,20 @@ test('the phone or computer comes back online: it tries again at once, and only 
 test('not on the access list: signed out here, and only here', async () => { const p = page([NO]); await p.run(); assert.ok(p.seen.includes('out:local')); assert.ok(p.seen.some(s => /access list/.test(s))); assert.ok(!p.seen.includes('drawn')); });
 test('on the list: straight in', async () => { const p = page([YES]); await p.run(); assert.deepEqual(p.seen, ['drawn']); });
 test('who this is in Notion is asked last: after the account and the people of Notion are known, and not when the account did not answer', async () => {
-  let go; const p = page([YES], { notion: new Promise(r => { go = r; }) }); await p.run(); assert.deepEqual(p.asked, ['picture', 'start'], 'the picture at once, the buddies do not wait for Notion'); go(); await p.turn(); assert.deepEqual(p.asked, ['picture', 'start', 'who']);
-  const q = page([YES], { there: false }); await q.run(); assert.deepEqual(q.asked, ['picture', 'start']);
+  let go; const p = page([YES], { notion: new Promise(r => { go = r; }) }); await p.run(); assert.deepEqual(p.asked.filter(who), ['picture', 'start'], 'the picture at once, the buddies do not wait for Notion'); go(); await p.turn(); assert.deepEqual(p.asked.filter(who), ['picture', 'start', 'who']);
+  const q = page([YES], { there: false }); await q.run(); assert.deepEqual(q.asked.filter(who), ['picture', 'start']);
 });
 test('asking for a link without a connection: it does not say that the email is unknown', async () => {
   const link = cut("$('#gSend').onclick", "$('#gEmail').addEventListener"), said = [], nodes = {}, ask = async answer => { const ctx = { $: s => (nodes[s] = nodes[s] || { value: ' A@x.test ' }), gateMsg: t => said.push(t), location: { origin: '', pathname: '' }, sb: { rpc: async () => answer, auth: { signInWithOtp: async () => ({ error: null }) } } }; vm.runInNewContext(link, ctx); await nodes['#gSend'].onclick(); return said.at(-1); };
   assert.match(await ask({ data: null, error: { message: 'timeout' } }), /internet/i); assert.match(await ask({ data: false, error: null }), /access list/); assert.match(await ask({ data: true, error: null }), /Link sent/);
 });
 test('somebody who was taken off the list is told so and signed out, like one who never was on it', async () => { for (const answer of [NO, { data: { role: 'off' }, error: null }]) { const p = page([answer]); await p.run(); assert.ok(p.seen.some(s => /^out/.test(s)), p.seen.join()); assert.ok(p.seen.some(s => /not on the access list/.test(s)), p.seen.join()); } });
+
+test('signed in, but the schedule did not come: it tries again by itself, and then everything starts, once', async () => {
+  const p = page([YES], { loads: [false, false, true] }); await p.run(); assert.ok(!p.asked.includes('live')); assert.ok(p.seen.some(s => /internet/i.test(s)), p.seen.join()); await p.later(); await p.later(); assert.ok(p.seen.includes('drawn')); assert.equal(p.asked.filter(s => s === 'live').length, 1); assert.equal(p.asked.filter(s => s === 'people').length, 1); assert.equal(p.ctx.mode, 'live');
+});
+test('taken off the list, or made to only look, while the page was open: it shows as soon as the page wakes up', async () => {
+  const p = page([YES, NO], { loads: [true, false] }); await p.run(); await p.wake(); assert.ok(p.seen.includes('page again'), 'the old schedule does not stay on the screen');
+  const q = page([YES, { data: { role: 'viewer' }, error: null }]); await q.run(); assert.equal(q.ctx.canWrite, true); await q.wake(); assert.equal(q.ctx.canWrite, false); assert.ok(!q.seen.includes('page again'));
+  const r = page([YES, DOWN], { loads: [true, false] }); await r.run(); await r.wake(); assert.ok(!r.seen.includes('page again'), 'no answer is not a no'); assert.equal(r.ctx.canWrite, true);
+});

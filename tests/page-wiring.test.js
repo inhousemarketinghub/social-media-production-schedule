@@ -111,7 +111,7 @@ test('the profile: a window of its own, who first in the filter, and Only my wor
   const kept = app.match(/const KEEP_UI = \[([^\]]*)\]/)[1]; assert.doesNotMatch(kept, /who/, 'kept with the account, not on the computer');
 });
 test('People: a window of its own under Settings, for the admin; off is not on the list; it hears what it missed while the laptop slept', () => {
-  assert.match(html, /id="pplOv"[\s\S]*?id="pplBody"/); assert.match(app, /People\.start\(People\.cloud\(sb\), \{ email: email\.toLowerCase\(\), admin: me\.role === 'admin' \}\)/); assert.match(app, /me\.role === 'off'/);
+  assert.match(html, /id="pplOv"[\s\S]*?id="pplBody"/); assert.match(app, /People\.start\(People\.cloud\(sb\), \{ email: email\.toLowerCase\(\), admin: role === 'admin' \}\)/); assert.match(app, /data\.role !== 'off'/);
   assert.match(app, /async function catchUp\(\)[^\n]*People\.load\(\)/); assert.doesNotMatch(read('js/app.js').match(/function openSettings[\s\S]*?\n}/)[0], /People/);
 });
 test('linking: Notion through the sign-in service, Claude through its own page with the address filled in; the way back is read before the sign-in', () => {
@@ -168,7 +168,7 @@ test('a message with a button is as wide as its words: on a phone they were cut 
 /* ---------- the buddies ---------- */
 test('the buddies hear of every change of the schedule once it is saved, and of undo; what others change is not theirs to cheer', () => {
   const commit = app.match(/async function commit\([\s\S]*?\n\}/)[0], step = app.match(/async function step\([\s\S]*?\n\}/)[0];
-  assert.match(commit, /const old = allTasks\(\), saving = write\(writes, dels, held\), now = allTasks\(\), ok = await saving;/); assert.match(commit, /if \(ok\) buddy\('saw', old, now\); else dropStep\(undoStack, e\);/); assert.match(step, /word === 'Undone'\) buddy\('on', 'undo'\)/);
+  assert.match(commit, /const old = allTasks\(\), saving = write\(writes, dels, held\), now = allTasks\(\), ok = await saving;/); assert.match(commit, /if \(ok === true\) buddy\('saw', old, now\); else if \(ok !== 'part'\) dropStep\(undoStack, e\);/); assert.match(step, /word === 'Undone'\) buddy\('on', 'undo'\)/);
   assert.equal((app.match(/buddy\('saw'/g) || []).length, 1);
 });
 test('an error of the buddies never reaches the schedule or Settings', () => {
