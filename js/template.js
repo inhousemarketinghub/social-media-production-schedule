@@ -1,0 +1,155 @@
+/* The Template: one line per content, its steps in the weeks they are done. A click opens the sheet of one line, a drag
+   moves a step within its line. Rules come from js/template-rules.js, colours and icons from js/look.js; picking up,
+   menus, sheets and saving come from js/app.js. Loaded after it. */
+window.Template = (function () {
+  const TR = window.TemplateRules, DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], body = $('#tplBody'), ov = $('#tplOv');
+  const list = () => state.template.tasks || [], brandIds = () => state.settings.brands.map(b => b.id), newIds = { uid, cid: cidOf }, outside = c => c < 1 || c > 4, nameOfBrand = b => brandOf(b).short || brandOf(b).name;
+  /* A filter hides lines by brand and type. By who does it, it hides steps, but the line stays whole when it is opened. */
+  const fits = t => visible({ ...t, month: '', stage: 'post' }, true), byWho = s => s.tasks.some(t => visible({ ...t, month: '' }, true));
+  const lines = () => TR.lines(list().filter(fits), brandIds()), find = key => lines().find(l => l.key === key);
+
+  /* ---------- the page ---------- */
+  function chips(s) {
+    const by = new Map(); s.tasks.forEach(t => { const d = TR.dayOf(t), v = s.stage === 'post' ? d === null ? '' : DAYS[d].slice(0, 3) : t.owner === 'outsource' ? 'Out' : (Number(t.days) || 0) + 'd'; by.set(v, [...(by.get(v) || []), t.brand]); });
+    if (by.size === 1) { const v = [...by.keys()][0]; return `<span class="tg${v ? '' : ' any'}">${v || 'Any day'}</span>`; }
+    return `<span class="two">${[...by].map(([v, bs]) => `<span class="tg">${bs.map(b => logoHtml(brandOf(b))).join('')}${v || 'Any'}</span>`).join('')}</span>`;
+  }
+  function cardHtml(l, s) {
+    const out = s.stage !== 'post' && s.tasks.every(t => t.owner === 'outsource'), id = esc(s.tasks[0].id);
+    return `<div class="tk ${Look.of(l.type, s.stage)}${out ? ' out' : ''}" data-key="t:${id}" data-leave data-id="${id}" data-line="${esc(l.key)}" data-col="${s.col}" data-k="${s.stage}" role="button" tabindex="0" aria-label="${esc(l.item)}, ${stageOf(s.stage).name}, ${TR.weekText(s.col)}"><span class="si">${Look.icon(s.stage)}</span><b>${stageOf(s.stage).short}</b>${chips(s)}</div>`;
+  }
+  function rowHtml(l, next, cols) {
+    const steps = l.steps.filter(byWho), a = steps[0].col, z = steps[steps.length - 1].col, colour = Look.of(l.type, steps[0].stage).replace(/ (glass|deep)/g, '');
+    return `<tr class="${next && next.type !== l.type ? 'gap' : ''}" data-key="r:${esc(l.key)}"><td><button type="button" class="lname" data-edit="${esc(l.key)}"><b>${esc(l.item)}</b><span>${l.brands.map(b => logoHtml(brandOf(b))).join('')}</span></button></td>` + cols.map(c => {
+      const here = steps.filter(s => s.col === c), on = a !== z && c >= a && c <= z;
+      return `<td class="drop${outside(c) ? ' far' : ''}${on ? ` ln ${colour}${c === a ? ' fst' : ''}${c === z ? ' lst' : ''}` : ''}${here.length ? '' : ' no'}" data-w="${c}" data-line="${esc(l.key)}">${here.length ? `<span class="sh">${TR.weekText(c)}</span>` : ''}${here.map(s => cardHtml(l, s)).join('')}</td>`;
+    }).join('') + '</tr>';
+  }
+  function loadHtml(cols) {
+    const cap = capDays();
+    return `<tr class="load" data-key="r:load"><td>${esc(specialistName())}'s days<small>in a normal month</small></td>${cols.map(c => { if (outside(c)) return '<td class="far no"></td>'; const d = TR.load(list(), c); return `<td class="${d > cap ? 'over' : ''}"><span class="sh">W${c}</span><b>${d}</b> of ${cap}<span class="lbar"><i style="width:${Math.min(100, d / cap * 100)}%"></i></span></td>`; }).join('')}</tr>`;
+  }
+  function view() {
+    const v = { title: 'Monthly template', extra: '' };
+    if (!list().length) { v.hint = 'The rule every month runs on.'; v.html = emptyHtml('No template yet', 'Add the contents you make every month, or start from a month that already has them.', `<br><button class="btn ink" id="buildTpl" ${canWrite ? '' : 'disabled'}>Build template from ${monthLabel(ui.month)}</button>`); return v; }
+    v.hint = 'One line per content, the same every month. ' + (innerWidth <= 700 ? 'Tap a step to change it.' : 'Drag a step to another week, or click it to change it. Days are for each brand.');
+    const ls = lines().filter(l => l.steps.some(byWho)), cols = []; for (let c = Math.min(0, ...ls.map(l => l.a)), z = Math.max(6, ...ls.map(l => l.z)); c <= z; c++) cols.push(c);
+    const before = cols.filter(c => c < 1).length, after = cols.filter(c => c > 4).length;
+    v.html = `<div class="mx-box" data-key="v:tpl">${Sea.html(48, 96)}<div class="mx-wrap"><table class="tl"><thead><tr class="g"><th></th><th class="far" colspan="${before}">Month before</th><th colspan="4">The month</th><th class="far" colspan="${after}">Month after</th></tr><tr><th>Content</th>${cols.map(c => `<th class="${outside(c) ? 'far' : ''}">W${TR.place(c).week}</th>`).join('')}</tr></thead><tbody>`
+      + (ls.map((l, i) => rowHtml(l, ls[i + 1], cols)).join('') || `<tr data-key="r:none"><td colspan="${cols.length + 1}">Nothing fits the filter.</td></tr>`) + loadHtml(cols) + '</tbody></table></div></div>';
+    return v;
+  }
+  /* Dropped in another week of its line. */
+  function move(key, stage, from, to) {
+    const l = find(key), out = l && TR.moveStep(list(), l, stage, from, to); if (!out) return; const odd = TR.turned(l, stage, from, to), short = stageOf(stage).short;
+    saveTemplate(out, `Move ${l.item} · ${short}`); toast(`${l.item} · ${short} is now in ${TR.weekText(to)}${odd ? `. ${stageOf(odd.stage).short} is in ${TR.weekText(odd.col)}, so the order is turned around` : ''}`, odd ? 4600 : 2400);
+  }
+
+  /* ---------- the sheet of one line ----------
+     d: the draft (see TR.draft), plus isNew, busy, first: how it opened, odd: brands that are not in Settings, type0: its own type with its steps. */
+  let d = null, made = 0;
+  const plain = () => JSON.stringify([d.type, d.num, d.name, d.brands, d.steps]), named = steps => { steps.forEach(s => { s.key = s.key || 's' + ++made; }); return steps; };
+  const seg = (attr, items, cur, label) => `<div class="seg" role="group" aria-label="${label}"><i class="thumb" data-live></i>${items.map(([v, l]) => `<button type="button" ${attr} data-v="${v}" class="${v === cur ? 'on' : ''}" aria-pressed="${v === cur}">${esc(l)}</button>`).join('')}</div>`;
+  const line = (key, label, value, id) => `<div class="gr" data-key="${key}">${id ? `<label for="${id}">${label}</label>` : `<span class="gl">${label}</span>`}<div class="gv">${value}</div></div>`;
+  const stepper = (by, input, off) => `<span class="step${off ? ' off' : ''}"><button type="button" data-step="-${by}" aria-label="Less">−</button>${input}<button type="button" data-step="${by}" aria-label="More">+</button></span>`;
+  function start(draft, isNew, from) { d = Object.assign(draft, { isNew, odd: draft.brands.filter(b => !brandIds().includes(b)) }); named(d.steps); d.type0 = clone({ type: d.type, num: d.num, name: d.name, steps: d.steps }); d.first = plain(); draw(false); openOv('#tplOv', from); body.scrollTop = 0; }
+  function open(key, from, stage) {
+    const l = find(key); if (!l) return; hidePop(true); start(TR.draft(l), false, from);
+    if (stage) setTimeout(() => { const n = body.querySelector(`[data-stage="${stage}"]`); if (n) n.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 260);
+  }
+  function add(from) { if (!canWrite) return; const want = ui.brand !== 'all' ? [ui.brand] : brandIds(); start(TR.fresh(ui.type === 'post' ? 'post' : 'reels', list(), want), true, from); }
+  function brandRow(s, i, b) {
+    const t = s.by[b], n = esc(nameOfBrand(b)), at = `data-i="${i}" data-b="${esc(b)}"`, away = t.owner === 'outsource';
+    return line('b:' + esc(b), logoHtml(brandOf(b)) + n, s.stage === 'post' ? `<select ${at} data-day aria-label="Posting day of ${n}"><option value="">Any day</option>${DAYS.map((l, k) => `<option value="${k}"${t.day === k ? ' selected' : ''}>${l}</option>`).join('')}</select>`
+      : seg(`data-who ${at}`, [['personal', 'Self'], ['outsource', 'Outsource']], t.owner, 'Done by, ' + n) + stepper(.5, `<input ${at} data-days inputmode="decimal" value="${t.days || ''}" placeholder="0" aria-label="Days for ${n}">`, away));
+  }
+  function stepHtml(s, i, lo, hi) {
+    let weeks = ''; for (let c = lo; c <= hi; c++) weeks += `<option value="${c}"${c === s.col ? ' selected' : ''}>${TR.weekText(c)}</option>`;
+    return `<div data-key="${s.key}" data-stage="${s.stage}" data-leave><h4 class="gh th"><span class="si">${Look.icon(s.stage)}</span>${stageOf(s.stage).name}<button type="button" class="link" data-rm="${i}">Remove</button></h4><div class="grp">${line('week', 'Week', `<select id="tw${i}" data-week="${i}">${weeks}</select>`, 'tw' + i)}${d.brands.map(b => brandRow(s, i, b)).join('')}</div></div>`;
+  }
+  function draw(live = true) {
+    $('#tplTitle').textContent = d.isNew ? 'New content' : TR.itemOf(d) || 'Content'; $('#tDel').hidden = d.isNew || !canWrite; $('#tSave').textContent = d.isNew ? 'Add' : 'Save'; $('#tSave').disabled = !canWrite;
+    d.steps.sort((a, b) => a.col - b.col || stageIdx(a.stage) - stageIdx(b.stage)); const at = d.steps.map(s => s.col), lo = Math.min(0, ...at), hi = Math.max(6, ...at), left = canWrite ? TR.allowed(d).filter(s => !d.steps.some(x => x.stage === s)) : [];
+    Motion.morph(body, `<div class="grp" data-key="info">${line('type', 'Type', seg('data-type', [['reels', 'Reels'], ['post', 'Post'], ['general', 'Other']], d.type, 'Type'))}`
+      + (d.type === 'general' ? line('name', 'Name', `<input class="plain" id="tName" value="${esc(d.name)}" placeholder="Content Planning" maxlength="200">`, 'tName') : line('num', 'No.', stepper(1, `<input id="tNum" inputmode="numeric" value="${esc(d.num)}">`), 'tNum'))
+      + line('brands', 'Brands', [...state.settings.brands.map(b => b.id), ...d.odd].map(b => `<button type="button" class="bpick${d.brands.includes(b) ? ' on' : ''}" data-brand="${esc(b)}" aria-pressed="${d.brands.includes(b)}">${logoHtml(brandOf(b))}${esc(nameOfBrand(b))}</button>`).join('')) + '</div>'
+      + d.steps.map((s, i) => stepHtml(s, i, lo, hi)).join('')
+      + (left.length ? `<div class="adds" data-key="add">${left.map(s => `<button type="button" class="btn" data-addst="${s}"><span class="si">${Look.icon(s)}</span>Add ${stageOf(s).name}</button>`).join('')}</div>` : '') + '<p class="gf bad" id="tBad" data-key="bad" role="alert" hidden></p>', live);
+    if (!canWrite) body.querySelectorAll('button,input,select').forEach(n => { n.disabled = true; });
+    requestAnimationFrame(() => Motion.thumbs(ov));
+  }
+  const say = m => { const n = $('#tBad'); n.textContent = m; n.hidden = !m; if (m) n.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+  /* Another type has other steps. Back to its own type: its own steps are back too. */
+  function setType(v) {
+    if (v === d.type) return; const own = d.type0;
+    if (v === own.type) Object.assign(d, clone(own)); else { d.type = v; d.num = v === 'general' ? '' : String(TR.nextNo(list(), v)); d.steps = d.isNew ? [] : d.steps.filter(s => TR.allowed(d).includes(s.stage)); if (!d.steps.length) d.steps = named(TR.startSteps(v, d.brands)); }
+    d.steps.forEach(s => TR.fill(s, d.brands)); draw();
+  }
+  function addStep(stage) { const last = d.steps[d.steps.length - 1]; d.steps.push(...named([TR.fill({ stage, col: last ? Math.min(6, last.col + 1) : 1, by: {} }, d.brands)])); draw(); }
+  function press(e) {
+    const b = e.target.closest('button'); if (!b || !d || !canWrite) return; const x = b.dataset;
+    if ('type' in x) setType(x.v);
+    else if ('brand' in x) { d.brands = [...brandIds(), ...d.odd].filter(y => y === x.brand ? !d.brands.includes(y) : d.brands.includes(y)); d.steps.forEach(s => TR.fill(s, d.brands)); draw(); }
+    else if (x.rm) { d.steps.splice(Number(x.rm), 1); draw(); } else if (x.addst) addStep(x.addst);
+    else if ('who' in x) { const s = d.steps[x.i], t = s.by[x.b]; t.owner = x.v; if (x.v === 'personal' && !t.days) t.days = SR.DEFAULT_DAYS[s.stage]; draw(); }
+    else if (b.id === 'tSave') save(); else if (b.id === 'tDel') remove(d.ids, d.type0.name);
+  }
+  function type(e) {
+    const t = e.target, x = t.dataset; if (!d) return;
+    if (t.id === 'tName') d.name = t.value; else if (t.id === 'tNum') d.num = t.value.replace(/\D/g, '').replace(/^0+/, ''); else if ('days' in x) d.steps[x.i].by[x.b].days = Math.max(0, SR.halfRound(parseFloat(t.value) || 0));
+    else if (x.week) { d.steps[x.week].col = Number(t.value); draw(); } else if ('day' in x) d.steps[x.i].by[x.b].day = t.value === '' ? null : Number(t.value);
+    if (!d.isNew) $('#tplTitle').textContent = TR.itemOf(d) || 'Content'; say('');
+  }
+  const shut = () => { d = null; closeMenu(); closeOv('#tplOv'); };
+  async function close() {
+    if (!d) { closeOv('#tplOv'); return; }
+    if (canWrite && plain() !== d.first && await ask('Discard changes?', 'This content has changes that are not saved yet.', [{ label: 'Keep editing', value: null, cls: 'ink' }, { label: 'Discard', value: 'go', cls: 'danger' }]) !== 'go') return;
+    shut();
+  }
+  async function save() {
+    if (!d || !canWrite || d.busy) return; const mine = d, bad = TR.wrong(d, list()); if (bad) { say(bad.twice === undefined ? bad : `${bad.item} is already in the template for ${brandOf(bad.twice).name}.`); return; }
+    const plan = () => TR.planLine(mine, list(), newIds), month = l => l.map(t => ({ ...t, days: Number(t.days) || 0, month: 'tpl' })), item = TR.itemOf(d), first = plan(); if (!first) { shut(); return; }
+    mine.busy = true;
+    try {
+      if (!await willOvertime(month(list()), month(first)) || d !== mine) return;
+      /* Someone else may have changed something while the question was open. */
+      const out = plan(); shut(); if (!out) return;
+      if (await saveTemplate(out, (mine.isNew ? 'Add ' : 'Edit ') + item + ' in the template')) toast(`${mine.isNew ? 'Added' : 'Saved'} · ${item}`); else if (canWrite && !d) { d = mine; draw(false); openOv('#tplOv'); }
+    } finally { mine.busy = false; }
+  }
+
+  /* ---------- delete, duplicate ---------- */
+  const idsOf = l => l.steps.flatMap(s => s.tasks.map(t => t.id)), without = ids => list().filter(t => !ids.includes(t.id));
+  async function remove(ids, item) {
+    if (await ask(`Delete ${item} from the template?`, 'Months you already generated stay as they are.', [{ label: 'Cancel', value: null }, { label: 'Delete', value: 'go', cls: 'danger' }]) !== 'go') return;
+    if (d) shut(); const out = without(ids); if (out.length === list().length) { toast('Someone else deleted this already.', 3000); return; }
+    if (await saveTemplate(out, `Delete ${item} in the template`)) toast(`Deleted · ${item}`);
+  }
+  async function drop(l, s) { if (l.steps.length === 1) { remove(idsOf(l), l.item); return; } const short = stageOf(s.stage).short; if (await saveTemplate(without(s.tasks.map(t => t.id)), `Remove ${l.item} · ${short}`)) toast(`${short} removed from ${l.item}`); }
+  async function copy(l) { const out = TR.copyLine(list(), l, newIds), item = out[out.length - 1].item; if (await saveTemplate(out, 'Duplicate ' + l.item)) toast(`${item} added, the same as ${l.item}`); }
+  function menu(el, x, y) {
+    const { line: key, k } = el.dataset, l = find(key), s = l && l.steps.find(n => n.stage === k && n.col === Number(el.dataset.col)); if (!s) return; hidePop(true);
+    const go = { edit: () => open(key, el, k), copy: () => copy(l), drop: () => drop(l, s), del: () => remove(idsOf(l), l.item) };
+    openMenu(el, [{ v: 'edit', l: 'Edit ' + l.item }, { v: 'copy', l: 'Duplicate line' }, { v: 'drop', l: `Remove ${stageOf(k).short}`, cls: 'del' }, { v: 'del', l: 'Delete line…', cls: 'del' }], { at: { x, y }, pick: v => go[v]() });
+  }
+
+  /* ---------- a template from a month, a month from the template ---------- */
+  async function build() { const out = TR.fromMonth(allTasks(), ui.month, newIds); if (!out.length) { toast(`No contents in ${monthLabel(ui.month)} to build from`); return; } if (await saveTemplate(out, 'Build template')) toast('Template built from ' + monthLabel(ui.month)); }
+  function preview() {
+    const to = $('#aMonth').value, s = TR.summary(TR.make(list(), to, brandIds(), newIds)), has = TR.already(allTasks(), to), day = ds => SR.dayShort(ds), week = ds => { const w = SR.weekOf(ds); return weekName(w.ym, w.w); };
+    $('#aGo').textContent = has ? 'Add on top' : 'Generate'; $('#aGo').disabled = !s || !canWrite;
+    $('#aSay').innerHTML = s ? `<div class="grp">${line('n', 'Contents', [[s.reels, 'Reels'], [s.post, 'Post'], [s.general, 'other']].filter(x => x[0]).map(x => x.join(' ')).join(', '))}${line('from', 'First work', `${week(s.from)}, from ${day(s.from)}`)}${line('to', 'Last week', `${week(s.to)}, until ${day(s.to)}`)}${s.posts ? line('dated', 'Posting day filled in', `${s.dated} of ${s.posts}`) : ''}</div>${has ? `<p class="gf warn">${monthLabel(to)} already has ${has} content${has > 1 ? 's' : ''}. These would come on top.</p>` : ''}` : '<p class="gf">The template has nothing for your brands yet.</p>';
+  }
+  function askMonth(from) { if (!list().length) { toast('The template is empty'); return; } fillMonths($('#aMonth'), TR.nextFree(allTasks(), nowWeek().ym)); preview(); openOv('#applyOv', from); }
+  async function generate() {
+    const to = $('#aMonth').value, out = TR.make(list(), to, brandIds(), newIds), n = new Set(out.map(t => t.cid)).size; if (!n || !canWrite) return;
+    closeOv('#applyOv'); Object.assign(ui, { view: 'schedule', sub: 'matrix', month: to }); if (await commit('Generate ' + monthLabel(to), out)) toast(`${n} contents made for ${monthLabel(to)}`);
+  }
+
+  root.addEventListener('click', e => { const b = e.target.closest('[data-edit]'); if (b) open(b.dataset.edit, b); else if (e.target.closest('#buildTpl')) build(); });
+  ov.addEventListener('click', press); ov.addEventListener('input', type);
+  /* A number still being typed is not rounded under the fingers: only when the field is left. */
+  ov.addEventListener('focusout', e => { if (e.target.dataset && 'days' in e.target.dataset) setTimeout(() => { if (d) draw(); }, 0); });
+  $('#aMonth').addEventListener('change', preview); $('#aGo').onclick = generate;
+  return { view, move, open, add, menu, askMonth, close, save };
+})();

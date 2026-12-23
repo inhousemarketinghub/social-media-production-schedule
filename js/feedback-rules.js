@@ -107,7 +107,7 @@
     return new Date(y, m - 1, 1).toLocaleString('en', { month: 'short' }) + ' ' + y;
   }
   function contextLabel(ui) {
-    if (ui.view === 'template') return 'Template · ' + (SUB_LABEL[ui.tplSub] || ui.tplSub);
+    if (ui.view === 'template') return 'Template';
     const month = monthLabel(ui.month);
     return 'Schedule · ' + (SUB_LABEL[ui.sub] || ui.sub) + (month ? ' · ' + month : '');
   }

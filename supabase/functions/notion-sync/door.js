@@ -8,7 +8,7 @@ import { databaseKey, doorway, tokenOf } from './rest.js';
 const EDIT = ['admin', 'editor'], MAY = new Map([['run', EDIT], ['restore', EDIT], ['confirm-deletes', EDIT], ['dry', ['admin']]]), CHOOSES = ['restore', 'confirm-deletes'];
 const LIMIT = 120000; /* The function is ended after 150 seconds. */
 
-export function makeDoor({ env, fetch, sleep, now = Date.now }) {
+export function makeDoor({ env, fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now }) {
   const db = makeDb({ url: env.SUPABASE_URL, key: databaseKey(env), fetch }), key = String(env.NOTION_KEY || '').trim();
   async function ask(req) {
     const word = req.headers.get('x-cron-key'), timer = word !== null; let role = '';

@@ -330,17 +330,6 @@ test('All brands becomes one content per brand, days split', () => {
   assert.deepEqual([r.writes.map(x => [x.brand, x.days]), r.dels], [[['dc', 1.5], ['2990', 1.5]], ['A']]);
   assert.notEqual(r.writes[0].cid, r.writes[1].cid);
 });
-test('template: only what was changed is written; a stage deleted elsewhere stays deleted', () => {
-  const t = [{ id: 'a', item: 'Reels 1', brand: 'dc', stage: 'shoot', owner: 'personal', days: 1, week: 1, cycleRel: 0, note: '' }, { id: 'b', item: 'Reels 1', brand: 'dc', stage: 'edit', owner: 'personal', days: 1, week: 2, cycleRel: 0, note: '' }, { id: 'z', item: 'Reels 2', brand: 'dc', stage: 'edit', owner: 'personal', days: 1, week: 2, cycleNext: true }];
-  const i = { item: 'Reels 1', brand: 'dc', cycleRel: 0 }, rows = t.slice(0, 2), d = o => ({ info: i, rows, base: { info: i, rows }, ...o });
-  assert.equal(R.planTpl(d(), t), null);
-  assert.equal(R.planTpl(d(), [t[0], t[2]]), null);
-  const live = [{ ...t[0], week: 4 }, t[2]], one = R.planTpl(d({ rows: [{ ...rows[0], note: ' n ' }, rows[1]] }), live);
-  assert.deepEqual(one, [{ ...t[0], week: 4, note: 'n' }, t[2]]);
-  const more = R.planTpl(d({ info: { ...i, item: 'Reels 5', cycleRel: 1 }, rows: [...rows, { id: 'p', stage: 'post', owner: 'personal', days: 3, week: 3, note: '' }] }), t);
-  assert.deepEqual(more.map(x => [x.id, x.item, x.cycleRel, x.days]), [['a', 'Reels 5', 1, 1], ['b', 'Reels 5', 1, 1], ['z', 'Reels 2', undefined, 1], ['p', 'Reels 5', 1, 0]]);
-  assert.deepEqual(R.planTpl(d({ rows: [{ ...rows[0], week: 3 }, rows[1]] }), [t[2]]).map(x => x.id), ['z', 'a', 'b']);
-});
 
 /* ---------- saving and undoing only what changed ---------- */
 test('a row sends only the columns that changed', () => {

@@ -242,7 +242,7 @@
 - 一周一个框，只列还没交的。打勾就收起来；在悬停预览里取消勾，就会回来。
 - 过了截止日还没交：框变红，写 `Late · Was due Fri 25`。到了要用素材的那一周，那张剪辑或设计卡上也写红色的 `No assets yet`。
 - 没有剪辑和设计的内容、以及那个环节已经做完的，不提醒。
-- 只在排程里有，Template 和 Capacity 没有。
+- 只在排程里有，Template 没有。
 
 ### 5.9 样子：照 Apple 的设计规范
 
@@ -290,6 +290,14 @@
    - `Filter` 按了才打开，选了马上生效，不会自己关。选中的条件变成工具条下面的小标签，按 × 拿掉一个，按 `Clear` 全部拿掉。
    - `View` 收着 Weeks to show 和 Card fields；Workload 时是 Rows by stage 或 by week；Calendar 时多一个 Cover later weeks。
    - Template 的 `Generate a month` 在工具条下面那一行的右边。
+   - Template（2026-12-23 批准并做好）只有一种看法，取代以前的 To-do、Board、Workload：
+     - 每条内容一行，横向是「上个月 W4、本月 W1 到 W4、下个月 W1 和 W2」。周次一样的 brand 合成一行，最下面一行是正常一个月每周要用的天数。
+     - 环节只能在自己那一行里拖。点一下打开那一行的编辑框；右键有 Edit、Duplicate line、Remove、Delete line…。Cmd+Z 可以还原。
+     - Posting 可以选固定星期几，默认 Any day。选了，Generate 出来的内容就自动有 Posting date。
+     - Generate a month 先说清楚会做出几条内容、第一个工作在哪一周、最后到哪一周；那个月已经有内容会提醒；默认跳到下一个还没有内容的月份。
+     - 一条内容跨月也还是一条（以前会被拆开，2 月会变成 26 条而不是 20 条）。
+     - 没有模板时可以从一个月建立：没有编号的 Reels 和 Post 会自动编号。
+     - 规则在 `js/template-rules.js`，页面在 `js/template.js`。
 14. **Settings 的 Notion projects**：写品牌和 Notion 上的 project 名字，`Open in Notion` 直接打开那一页；要换别的 project 才按铅笔，贴上新的 link。
    - 旁边有 ✓ 和 ×。✓（或 Enter）马上存好这一条，不用再按底部的 Save，可以 Undo；×（或 Esc）不改，Settings 留着。没改过的话，按别的地方也会关上。
    - 贴错了写红字 `This is not a link to a Notion page.`，留在那一格。清空再按 ✓ 就是不连，那一行写 `Not linked` 和 `Add link`。

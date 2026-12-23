@@ -15,7 +15,7 @@ function page(over = {}) {
   const call = name => (...a) => { said.push([name, ...a.filter(x => typeof x !== 'object')]); };
   const ctx = {
     $: s => (nodes[s] = nodes[s] || node()), document: { ...node(), documentElement: { getAttribute: () => 'light' } }, innerWidth: 1280, addEventListener() {}, requestAnimationFrame: f => f(),
-    ui: { view: 'schedule', sub: 'week', tplSub: 'week', capAxis: 'stage', owner: 'personal', brand: 'dc', type: 'all', status: 'open', months: ['2026-12'], weeksWeek: [], weeksMatrix: [], tplWeeks: [1, 2] },
+    ui: { view: 'schedule', sub: 'week', capAxis: 'stage', owner: 'personal', brand: 'dc', type: 'all', status: 'open', months: ['2026-12'], weeksWeek: [], weeksMatrix: [] },
     session: { user: { email: 'someone@example.com' } }, Motion: { thumbs() {} }, Feedback: { open: call('feedback') }, Reminders: { open: call('phone') }, Look: { WEEKS: [[0, 'Whole month'], [1, '1 week'], [2, '2 weeks']], get: () => LOOK, weeksText: () => 'Whole month', set: o => Object.assign(LOOK, o) }, weeksLabel: () => 'This month',
     /* Copied: lists made in the other context never count as equal here. */
     openMenu: (b, items, opt) => menus.push({ items: [...items], pick: opt.pick }), closeMenu() {}, hidePop() {}, topOv: () => null, render: call('render'),
@@ -46,12 +46,7 @@ test('Feedback shows how many are new', () => {
 test('View holds the weeks and the card fields', () => {
   const p = page(), m = p.press('#viewBtn');
   assert.deepEqual(names(m), ['Weeks to show', 'Card fields']);
-  m.items.forEach(i => m.pick(i.v)); assert.deepEqual(p.said, [['weeks', false], ['fields']]);
-});
-test('View on the template: only its own weeks', () => {
-  const p = page(); p.ctx.ui.view = 'template';
-  const m = p.press('#viewBtn'); assert.deepEqual(names(m), ['Weeks to show']); assert.equal(m.items[0].hint, '2 chosen');
-  m.pick('weeks'); assert.deepEqual(p.said, [['weeks', true]]);
+  m.items.forEach(i => m.pick(i.v)); assert.deepEqual(p.said, [['weeks'], ['fields']]);
 });
 test('View on the calendar: how many weeks, covering the later ones, the card fields', () => {
   const p = page(); p.ctx.ui.sub = 'cal'; const m = p.press('#viewBtn'); assert.deepEqual(m.items.map(i => [i.l, i.hint]), [['Weeks to show', 'Whole month'], ['Cover later weeks', 'Off'], ['Card fields', undefined]]);

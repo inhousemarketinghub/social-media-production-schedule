@@ -322,21 +322,6 @@
     return { writes: settleDays([...writes.values()], [], tasks, S && S.stage === 'shoot' ? S.id : ''), dels: [] };
   }
 
-  /* The same for the monthly template. Returns its new list, or null when there is nothing to write. */
-  const tplRow = (r, info) => ({
-    id: r.id, item: info.item, brand: info.brand, stage: r.stage, owner: r.stage === 'post' ? 'personal' : r.owner,
-    days: r.stage !== 'post' && r.owner === 'personal' ? Number(r.days) || 0 : 0, week: Number(r.week), cycleRel: Number(info.cycleRel) || 0, note: String(r.note || '').trim(),
-  });
-  function planTpl(draft, tasks) {
-    const list = tasks || [], live = new Set(list.map(t => t.id)), base = new Map(draft.base.rows.map(r => [r.id, r]));
-    const steps = draft.rows.map(r => { const b = base.get(r.id), to = tplRow(r, draft.info); return { to, isNew: !b, own: b ? diff(tplRow(b, draft.info), to) : {}, patch: b ? diff(tplRow(b, draft.base.info), to) : {} }; });
-    const gone = base.size > 0 && ![...base.keys()].some(id => live.has(id)), touched = steps.some(x => x.isNew || Object.keys(x.patch).length);
-    const patches = new Map(steps.map(x => [x.to.id, x.patch]));
-    const out = list.map(t => { const p = patches.get(t.id); if (!p || !Object.keys(p).length) return t; const n = { ...t, ...p }; if ('cycleRel' in p) delete n.cycleNext; return n; });
-    steps.forEach(x => { if (!live.has(x.to.id) && (x.isNew || Object.keys(x.own).length || (gone && touched))) out.push(x.to); });
-    return changed(list, out) ? out : null;
-  }
-
   /* ---------- undo ----------
      A step remembers each thing before (was) and after (now). Undo puts back only what the step changed, and only where
      nobody changed it again since. What belongs together goes back together or not at all. */
@@ -411,6 +396,6 @@
     rowToTask, taskToRow, normTask, newRow, cleanPeople, personName, specialistKey, whoKeys, applyWho, whoLabel, teamOptions, postTooEarly, readAll,
     shortTitle, isShot, stageDone, tick, addDays, weekStart, weekOf, inWeek, dayShort, dayLong, moveWeek,
     dayKey, dayMates, dayBoxes, selfDays, settleDays, planMove, planDelete, shotWithOptions,
-    assetPlan, assetBoxes, planSave, planTpl, rowPatch, revert, revertFields, revertList, overtime, halfRound, notionId, withDefaults,
+    assetPlan, assetBoxes, planSave, rowPatch, revert, revertFields, revertList, overtime, halfRound, notionId, withDefaults,
   };
 });

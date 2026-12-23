@@ -3,12 +3,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
-const html = read('index.html'), app = read('js/app.js'), editor = read('js/editor.js'), feedback = read('js/feedback.js'), top = read('js/top.js'), notion = read('js/notion.js'), look = read('js/look.js'), calendar = read('js/calendar.js'), reminders = read('js/reminders.js');
+const html = read('index.html'), app = read('js/app.js'), editor = read('js/editor.js'), feedback = read('js/feedback.js'), top = read('js/top.js'), notion = read('js/notion.js'), look = read('js/look.js'), calendar = read('js/calendar.js'), reminders = read('js/reminders.js'), template = read('js/template.js');
 const local = [...html.matchAll(/(?:src|href)="((?:js|css)\/[^"?]+)(?:\?v=(\w+))?"/g)];
 
 test('scripts load in the order they need each other, and the app starts last', () => {
   const order = local.map(m => m[1]).filter(f => f.endsWith('.js'));
-  assert.deepEqual(order, ['js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/sea.js', 'js/look-rules.js', 'js/look.js', 'js/dust.js', 'js/app.js', 'js/top.js', 'js/editor.js', 'js/notion.js', 'js/calendar-rules.js', 'js/calendar.js', 'js/reminders.js']);
+  assert.deepEqual(order, ['js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/sea.js', 'js/look-rules.js', 'js/look.js', 'js/dust.js', 'js/app.js', 'js/top.js', 'js/editor.js', 'js/notion.js', 'js/calendar-rules.js', 'js/calendar.js', 'js/template-rules.js', 'js/template.js', 'js/reminders.js']);
   assert.ok(html.indexOf('<script>boot()</script>') > html.indexOf('js/reminders.js'));
 });
 
@@ -31,8 +31,8 @@ test('settings always go through withDefaults', () => {
 test('every fixed element the scripts look up is on the page', () => {
   const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
   /* Drawn by the scripts themselves. */
-  const drawn = new Set([...(app + editor + notion + look + calendar + reminders).matchAll(/\bid="([A-Za-z]\w*)"/g)].map(m => m[1]));
-  const used = [...(app + editor + feedback + top + notion + look + calendar + reminders).matchAll(/(?:\$\('#|\$id\(')([A-Za-z]\w*)/g)].map(m => m[1]);
+  const drawn = new Set([...(app + editor + notion + look + calendar + template + reminders).matchAll(/\bid="([A-Za-z]\w*)"/g)].map(m => m[1]));
+  const used = [...(app + editor + feedback + top + notion + look + calendar + template + reminders).matchAll(/(?:\$\('#|\$id\(')([A-Za-z]\w*)/g)].map(m => m[1]);
   assert.deepEqual([...new Set(used)].filter(id => !ids.has(id) && !drawn.has(id)), []);
 });
 
@@ -51,7 +51,14 @@ test('the top: one toolbar, the filters in a panel, the unread feedback count on
   ['fBrand', 'fType', 'fOwner', 'fMonth', 'fStatus', 'fClear'].forEach(id => assert.ok(panel.includes(`id="${id}"`), id));
 });
 test('Generate a month still opens from the template', () => {
-  assert.match(app, /id="applyBtn"/); assert.match(app, /\$\('#batchSum'\)\.addEventListener\('click'[^\n]*#applyBtn[^\n]*openOv\('#applyOv'/);
+  assert.match(app, /id="applyBtn"/); assert.match(app, /\$\('#batchSum'\)\.addEventListener\('click'[^\n]*#applyBtn[^\n]*Template\.askMonth\(/); assert.match(template, /openOv\('#applyOv'/);
+});
+test('the template has one way to look at it and one sheet: nothing of the old one is left', () => {
+  assert.match(app, /tpl \? Template\.view\(\) : scheduleView\(\)/); assert.match(html, /id="tplOv"[\s\S]*?id="tplBody"[\s\S]*?id="tDel"[\s\S]*?id="tSave"/);
+  assert.doesNotMatch(app + editor + top + template, /tplSub|tplWeeks|openTplTask|moveTpl|tplTasks|o\.tpl|ed\.tpl|dataset\.tpl|planTpl/);
+});
+test('a click, a drag, the right-click menu and closing all know a line of the template', () => {
+  assert.match(app, /Template\.open\(/); assert.match(app, /Template\.move\(line, src\.stage/); assert.match(app, /Template\.menu\(el, x, y\)/); assert.match(app, /ov\.id === 'tplOv'\) Template\.close\(\)/);
 });
 
 test('the schedule opens on the Matrix with finished work hidden, every time', () => {
@@ -85,8 +92,8 @@ test('every task and every link is read, not only the first thousand', () => {
   assert.match(app, /SR\.readAll\(last => \{ const q = sb\.from\('sm_tasks'\)/); assert.doesNotMatch(app, /from\('sm_tasks'\)\.select\('\*'\)[,;)]/); assert.match(notion, /SR\.readAll\(/);
 });
 
-test('the ways to look at the schedule: Calendar for the schedule only, the template has no days', () => {
-  const at = n => app.match(new RegExp(`\\b${n} = \\[(.*?)\\](?:, SUBS|;)`))[1]; assert.deepEqual([...at('TPL_SUBS').matchAll(/l: '([^']+)'/g)].map(m => m[1]), ['To-do', 'Board', 'Workload']); assert.match(at('SUBS'), /v: 'cal', l: 'Calendar'/);
+test('the ways to look at the schedule', () => {
+  const at = n => app.match(new RegExp(`\\b${n} = \\[(.*?)\\];`))[1]; assert.deepEqual([...at('SUBS').matchAll(/l: '([^']+)'/g)].map(m => m[1]), ['To-do', 'Board', 'Calendar', 'Workload']);
 });
 test('My view goes with the account, and the page asks again when it is opened again', () => {
   assert.match(app, /Look\.use\(Look\.cloud\(sb, email\), session\.user\.id\)/); assert.match(app, /async function catchUp\(\)[^\n]*Look\.pull\(\)/); assert.match(look, /from\('sm_user_settings'\)/);

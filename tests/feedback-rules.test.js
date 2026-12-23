@@ -39,10 +39,10 @@ test('checkMessage', () => {
 });
 
 test('contextLabel records where it was sent from', () => {
-  assert.equal(R.contextLabel({ view: 'schedule', sub: 'week', tplSub: 'matrix', month: '2026-12' }), 'Schedule · To-do · Dec 2026');
-  assert.equal(R.contextLabel({ view: 'schedule', sub: 'cal', tplSub: 'week', month: '2026-12' }), 'Schedule · Calendar · Dec 2026');
-  assert.equal(R.contextLabel({ view: 'schedule', sub: 'capacity', tplSub: 'week', month: '2027-01' }), 'Schedule · Workload · Jan 2027');
-  assert.equal(R.contextLabel({ view: 'template', sub: 'week', tplSub: 'matrix', month: '2026-12' }), 'Template · Board');
+  assert.equal(R.contextLabel({ view: 'schedule', sub: 'week', month: '2026-12' }), 'Schedule · To-do · Dec 2026');
+  assert.equal(R.contextLabel({ view: 'schedule', sub: 'cal', month: '2026-12' }), 'Schedule · Calendar · Dec 2026');
+  assert.equal(R.contextLabel({ view: 'schedule', sub: 'capacity', month: '2027-01' }), 'Schedule · Workload · Jan 2027');
+  assert.equal(R.contextLabel({ view: 'template', sub: 'week', month: '2026-12' }), 'Template');
 });
 
 test('small formatters', () => {

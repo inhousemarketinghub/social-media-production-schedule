@@ -143,11 +143,17 @@
   <footer class="sh-f"><span class="sp"></span><button class="btn ink" data-close>Done</button></footer>
 </div></div>
 
+<div class="ov" id="tplOv"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="tplTitle" tabindex="-1">
+  <header class="sh-h"><h3 id="tplTitle"></h3><button class="round x" data-close aria-label="Close"></button></header>
+  <div class="sh-b" id="tplBody"></div>
+  <footer class="sh-f"><button class="btn danger" id="tDel">Delete line</button><span class="sp"></span><button class="btn" data-close>Cancel</button><button class="btn ink" id="tSave">Save</button></footer>
+</div></div>
+
 <div class="ov" id="applyOv"><div class="sheet small" role="dialog" aria-modal="true" aria-labelledby="applyTitle" tabindex="-1">
   <header class="sh-h"><h3 id="applyTitle">Generate a month</h3><button class="round x" data-close aria-label="Close"></button></header>
   <div class="sh-b">
     <div class="grp"><div class="gr"><label for="aMonth">Month</label><div class="gv"><select id="aMonth"></select></div></div></div>
-    <p class="gf">Creates every template task in the month you pick. Tasks for last month's or next month's batch get that month.</p>
+    <div id="aSay"></div>
   </div>
   <footer class="sh-f"><span class="sp"></span><button class="btn" data-close>Cancel</button><button class="btn ink" id="aGo">Generate</button></footer>
 </div></div>
@@ -192,6 +198,8 @@
 <script src="js/notion.js?v=1"></script>
 <script src="js/calendar-rules.js?v=1"></script>
 <script src="js/calendar.js?v=1"></script>
+<script src="js/template-rules.js?v=1"></script>
+<script src="js/template.js?v=1"></script>
 <script src="js/reminders.js?v=1"></script>
 <script>boot()</script>
 </body>

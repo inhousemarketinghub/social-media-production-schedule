@@ -25,12 +25,11 @@
 
   /* ---------- menus ---------- */
   $('#viewBtn').onclick = e => {
-    show(false); const b = e.currentTarget, tpl = ui.view === 'template', n = ui.tplWeeks.length;
-    if ((tpl ? ui.tplSub : ui.sub) === 'capacity') { openMenu(b, [['stage', 'Rows by stage'], ['week', 'Rows by week']].map(([v, l]) => ({ v, l, hint: ui.capAxis === v ? '✓' : '' })), { pick: v => { ui.capAxis = v; render(); } }); return; }
-    if (!tpl && ui.sub === 'cal') { const on = Look.get(), weeks = () => openMenu(b, Look.WEEKS.map(([n, l]) => ({ v: String(n), l, hint: on.weeks === n ? '✓' : '' })), { pick: v => Look.set({ weeks: Number(v) }) });
+    show(false); const b = e.currentTarget;
+    if (ui.sub === 'capacity') { openMenu(b, [['stage', 'Rows by stage'], ['week', 'Rows by week']].map(([v, l]) => ({ v, l, hint: ui.capAxis === v ? '✓' : '' })), { pick: v => { ui.capAxis = v; render(); } }); return; }
+    if (ui.sub === 'cal') { const on = Look.get(), weeks = () => openMenu(b, Look.WEEKS.map(([n, l]) => ({ v: String(n), l, hint: on.weeks === n ? '✓' : '' })), { pick: v => Look.set({ weeks: Number(v) }) });
       openMenu(b, [{ v: 'weeks', l: 'Weeks to show', hint: Look.weeksText() }, { v: 'cover', l: 'Cover later weeks', hint: on.cover ? 'On' : 'Off' }, { v: 'fields', l: 'Card fields' }], { pick: v => v === 'weeks' ? weeks() : v === 'cover' ? Look.set({ cover: !on.cover }) : openFields(b) }); return; }
-    const weeks = tpl ? n === 4 ? 'All 4' : n + ' chosen' : weeksLabel(ui.sub === 'week' ? ui.weeksWeek : ui.weeksMatrix);
-    openMenu(b, [{ v: 'weeks', l: 'Weeks to show', hint: weeks }, ...(tpl ? [] : [{ v: 'fields', l: 'Card fields' }])], { pick: v => v === 'weeks' ? openWeeks(tpl, b) : openFields(b) });
+    openMenu(b, [{ v: 'weeks', l: 'Weeks to show', hint: weeksLabel(ui.sub === 'week' ? ui.weeksWeek : ui.weeksMatrix) }, { v: 'fields', l: 'Card fields' }], { pick: v => v === 'weeks' ? openWeeks(b) : openFields(b) });
   };
   $('#meBtn').onclick = e => {
     show(false); const b = e.currentTarget, c = $('#fbCount'), dark = document.documentElement.getAttribute('data-theme') === 'dark';

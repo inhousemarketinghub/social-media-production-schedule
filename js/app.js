@@ -33,7 +33,6 @@ const FIELDS = [
   ['day', 'Day', true], ['days', 'Number of days', true], ['who', 'Done by, when others take part', false], ['mo', 'Batch month', false],
   ['rank', 'Place in the batch, like 2/5', false], ['date', 'Posting date on every stage', false], ['note', 'Note', false],
 ];
-const NTH = { 1: '1st week', 2: '2nd week', 3: '3rd week', 4: '4th week', 5: '5th week' };
 
 /* ================= helpers ================= */
 const $ = s => document.querySelector(s);
@@ -101,12 +100,12 @@ function flipTheme() { const t = document.documentElement.getAttribute('data-the
 /* ================= state ================= */
 let state = { tasks: {}, settings: SR.withDefaults(clone(DEFAULT_SETTINGS)), template: { tasks: [] }, people: [] };
 let ui = {
-  view: 'schedule', sub: 'matrix', tplSub: 'week', capAxis: 'stage', owner: 'all', brand: 'all', type: 'all', status: 'open', months: [], month: nowWeek().ym,
-  weeksWeek: WEEKS_WEEK_DEFAULT.slice(), weeksMatrix: WEEKS_MATRIX_DEFAULT.slice(), tplWeeks: [1, 2, 3, 4], card: Object.fromEntries(FIELDS.map(f => [f[0], f[2]])),
+  view: 'schedule', sub: 'matrix', capAxis: 'stage', owner: 'all', brand: 'all', type: 'all', status: 'open', months: [], month: nowWeek().ym,
+  weeksWeek: WEEKS_WEEK_DEFAULT.slice(), weeksMatrix: WEEKS_MATRIX_DEFAULT.slice(), card: Object.fromEntries(FIELDS.map(f => [f[0], f[2]])),
   /* Later weeks of the calendar that were uncovered, by their Monday. */
   shown: [],
 };
-const KEEP_UI = ['weeksWeek', 'weeksMatrix', 'tplWeeks', 'card', 'shown'];
+const KEEP_UI = ['weeksWeek', 'weeksMatrix', 'card', 'shown'];
 (function () { try { const o = JSON.parse(localStorage.getItem(LS_UI) || '{}'); KEEP_UI.forEach(k => { if (o[k]) ui[k] = k === 'card' ? { ...ui.card, ...o.card } : o[k]; }); } catch (e) { /* a broken copy falls back to the defaults */ } })();
 function saveUi() { try { localStorage.setItem(LS_UI, JSON.stringify(Object.fromEntries(KEEP_UI.map(k => [k, ui[k]])))); } catch (e) { /* private mode */ } }
 let canWrite = true, mode = 'local', sb = null, session = null;
@@ -117,10 +116,6 @@ const capDays = () => Number(state.settings.workDays) || 5;
 const specialist = () => SR.specialistKey(state.settings, state.people), personName = k => SR.personName(state.people, k), specialistName = () => personName(specialist());
 const assetOpt = () => ({ lead: state.settings.assetLead, workDays: capDays(), today: today() });
 const siblings = t => allTasks().filter(x => x.id !== t.id && x.cid === t.cid);
-/* A template task's content: same brand, item and batch. */
-const tplRel = t => t.cycleRel != null ? Number(t.cycleRel) || 0 : (t.cycleNext ? 1 : 0);
-const tplCid = t => t.brand && t.brand !== 'all' ? `${t.brand}|${t.item}|${tplRel(t)}` : t.id;
-const tplTasks = () => (state.template.tasks || []).map(t => ({ ...t, days: Number(t.days) || 0, cycleRel: tplRel(t), people: [], cid: tplCid(t) }));
 
 /* Something just ticked stays where it is for a moment, so the tick can be seen before the line folds away. */
 const linger = new Map();
@@ -360,7 +355,6 @@ const daysTag = t => t.owner !== 'personal' || t.stage === 'post' ? '' : t.days 
 const whoTag = t => { const w = ui.card.who ? SR.whoLabel(t, specialist(), personName) : ''; return w ? `<span class="tg">${esc(w)}</span>` : ''; };
 function metaTags(t, o) {
   const F = ui.card, out = [];
-  if (o.tpl) { const r = tplRel(t); if (r) out.push(`<span class="tg">${r < 0 ? 'Last month' : 'Next month'}</span>`); if (t.owner === 'personal' && t.stage !== 'post' && t.days > 0) out.push(`<span class="tg">${t.days}d</span>`); return out.join(''); }
   if (assets.missing.has(t.id)) out.push('<span class="tg late">No assets yet</span>');
   const d = t.stage === 'post' ? t.date : t.workDate; if (o.late) out.push(`<span class="lt">${d ? SR.dayShort(d) : weekName(t.month, t.week)}</span>`); else if (F.day && d && !o.noDay) out.push(`<span>${SR.dayShort(d)}</span>`);
   if (t.stage === 'post' && early.has(t.cid)) out.push(`<span class="tg late">⚠️ Before ${stageOf(early.get(t.cid)).name}</span>`);
@@ -371,9 +365,9 @@ function metaTags(t, o) {
   return out.join('');
 }
 function cardHtml(t, o) {
-  const done = !o.tpl && SR.stageDone(t), meta = metaTags(t, o), name = o.tpl ? t.item : nameOf(t), note = ui.card.note && t.note ? `<div class="tk-note">${esc(t.note)}</div>` : '';
+  const done = SR.stageDone(t), meta = metaTags(t, o), note = ui.card.note && t.note ? `<div class="tk-note">${esc(t.note)}</div>` : '';
   const label = t.stage === 'shoot' ? 'Shot' : 'Done';
-  return `<div class="tk ${Look.of(itemType(t.item), t.stage)}${t.owner === 'outsource' && t.stage !== 'post' ? ' out' : ''}${doneCls(done)}" data-key="t:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="${t.stage}" data-c="${esc(t.cid)}" ${o.tpl ? 'data-tpl="1"' : ''} role="button" tabindex="0"><div class="tk-top">${o.check ? tickHtml('stage', done, label) : ''}${logoHtml(brandOf(t.brand))}<span class="tk-name"><span class="tx">${esc(name)}</span></span></div>${meta ? `<div class="tk-meta">${meta}</div>` : ''}${note}</div>`;
+  return `<div class="tk ${Look.of(itemType(t.item), t.stage)}${t.owner === 'outsource' && t.stage !== 'post' ? ' out' : ''}${doneCls(done)}" data-key="t:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="${t.stage}" data-c="${esc(t.cid)}" role="button" tabindex="0"><div class="tk-top">${o.check ? tickHtml('stage', done, label) : ''}${logoHtml(brandOf(t.brand))}<span class="tk-name"><span class="tx">${esc(nameOf(t))}</span></span></div>${meta ? `<div class="tk-meta">${meta}</div>` : ''}${note}</div>`;
 }
 /* Shoots of one day: one box, one line per content. The title acts for the whole day, hidden lines included. */
 function dayHtml(b) {
@@ -388,7 +382,7 @@ function assetHtml(b, title) {
     + b.items.map(({ shoot: t }) => { const on = !!state.tasks[t.id] && state.tasks[t.id].done; return `<div class="aitem ${Look.of(itemType(t.item), 'shoot')}${doneCls(on)}" data-key="s:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="asset" data-c="${esc(t.cid)}" role="button" tabindex="0">${tickHtml('asset', on, 'Assets handed over')}${one ? '' : logoHtml(brandOf(t.brand))}<b><span class="tx">${esc(nameOf(t))}</span></b></div>`; }).join('') + '</div>';
 }
 const assetsIn = (ym, w) => assets.boxes.filter(b => b.ym === ym && b.w === w).map(b => ({ ...b, items: b.items.filter(i => visible(i.shoot, true)) })).filter(b => b.items.length).map(assetHtml).join('');
-const cardsHtml = (list, o) => o.tpl ? list.map(t => cardHtml(t, o)).join('') : SR.dayBoxes(list, allTasks()).map(e => e.t ? cardHtml(e.t, o) : dayHtml(e)).join('');
+const cardsHtml = (list, o) => SR.dayBoxes(list, allTasks()).map(e => e.t ? cardHtml(e.t, o) : dayHtml(e)).join('');
 const settled = t => SR.stageDone(t) && !linger.has(t.id) ? 1 : 0;
 const cardSort = (a, b) => (a.workDate || '9').localeCompare(b.workDate || '9') || (a.date && b.date ? a.date.localeCompare(b.date) : 0) || itemSort(a.item, b.item) || a.brand.localeCompare(b.brand) || a.id.localeCompare(b.id);
 
@@ -402,8 +396,9 @@ function render(move, held) {
   $('#subtitle').textContent = state.settings.subtitle || '';
   Motion.morph($('#viewSeg'), segHtml([{ v: 'schedule', l: 'Schedule' }, { v: 'template', l: 'Template' }], ui.view, 'view'));
   renderFilters();
-  ['#prevBtn', '#nextBtn', '#todayBtn'].forEach(id => { $(id).hidden = tpl; });
-  const v = tpl ? templateView() : scheduleView();
+  ['#prevBtn', '#nextBtn', '#todayBtn', '#viewBtn'].forEach(id => { $(id).hidden = tpl; });
+  const word = tpl ? 'Add content' : 'Add task', add = $('#addBtn'); add.querySelector('.tx').textContent = add.title = word; add.setAttribute('aria-label', word);
+  const v = tpl ? Template.view() : scheduleView();
   $('#navTitle').textContent = v.title; $('#navHint').textContent = v.hint;
   Motion.morph($('#navExtra'), v.extra); Motion.morph($('#batchSum'), tpl ? `<button class="btn sm ink" id="applyBtn" ${canWrite ? '' : 'disabled'}>Generate a month</button>` : batchSum());
   Motion.morph($('#viewRoot'), v.html, move, held);
@@ -430,7 +425,7 @@ function renderFilters() {
 }
 function legendHtml() {
   const k = (cls, l) => `<span class="k"><span class="box ${cls}"></span>${l}</span>`;
-  return state.settings.brands.map(b => `<span class="k">${logoHtml(b)}${esc(b.name)}</span>`).join('') + Look.legend().map(x => k(x.cls, x.name)).join('') + (ui.view === 'schedule' && ui.sub === 'cal' ? STAGES.map(s => `<span class="k ik">${Look.icon(s.id)}${s.name}</span>`).join('') : '') + k('', `Solid = ${esc(specialistName())} takes part`) + k('dash', 'Dashed = Outsourced') + (ui.view === 'schedule' && ui.sub === 'cal' ? '' : k('today', 'This week'));
+  return state.settings.brands.map(b => `<span class="k">${logoHtml(b)}${esc(b.name)}</span>`).join('') + Look.legend().map(x => k(x.cls, x.name)).join('') + (ui.view === 'schedule' && ui.sub === 'cal' ? STAGES.map(s => `<span class="k ik">${Look.icon(s.id)}${s.name}</span>`).join('') : '') + k('', `Solid = ${esc(specialistName())} takes part`) + k('dash', 'Dashed = Outsourced') + (ui.view === 'schedule' && ui.sub !== 'cal' ? k('today', 'This week') : '');
 }
 /* How many Reels and Posts each brand has in this month's batch. */
 function batchSum() {
@@ -439,7 +434,7 @@ function batchSum() {
   const parts = state.settings.brands.filter(b => seen[b.id]).map(b => `<span class="k">${logoHtml(b)}<span><b>${seen[b.id].reels.size}</b> Reels · <b>${seen[b.id].post.size}</b> Posts</span></span>`);
   return parts.length ? `<span class="lb">${monthShort(ui.month)} batch</span>${parts.join('')}` : '';
 }
-const TPL_SUBS = [{ v: 'week', l: 'To-do' }, { v: 'matrix', l: 'Board' }, { v: 'capacity', l: 'Workload' }], SUBS = [...TPL_SUBS.slice(0, 2), { v: 'cal', l: 'Calendar' }, TPL_SUBS[2]];
+const SUBS = [{ v: 'week', l: 'To-do' }, { v: 'matrix', l: 'Board' }, { v: 'cal', l: 'Calendar' }, { v: 'capacity', l: 'Workload' }];
 const emptyHtml = (t, msg, btn) => `<div class="card empty" data-key="v:empty"><b>${t}</b>${msg}${btn || ''}</div>`;
 const NO_WEEKS = () => emptyHtml('No weeks chosen', 'Pick at least one week with View, Weeks to show.');
 function toSpecs(sel) {
@@ -461,50 +456,40 @@ function scheduleView() {
   if (ui.sub === 'cal') { v.hint = Calendar.hint(); v.html = Calendar.html(allTasks().filter(t => visible(t)), ui.month); return v; }
   const pool = allTasks().filter(t => visible(t)), specs = toSpecs(ui.sub === 'week' ? ui.weeksWeek : ui.weeksMatrix);
   v.hint = ui.sub === 'week' ? 'What gets done each week. Tick a task when it is finished.' : matchMedia('(hover:none)').matches ? 'Week by stage. Tap a card to open it, hold it to drag.' : 'Week by stage. Drag a card to another week to move it. Point at a card to see the whole content.';
-  v.html = !specs.length ? NO_WEEKS() : ui.sub === 'week' ? weeksHtml(specs, pool, allTasks(), cap, {}) : matrixHtml(specs, pool, {});
-  return v;
-}
-function templateView() {
-  const cap = capDays(), all = tplTasks().map(t => ({ ...t, month: 'tpl' })), pool = all.filter(t => visible({ ...t, month: '' }, true));
-  const v = { title: 'Monthly template', extra: `<div class="seg" role="group" aria-label="Layout">${segHtml(TPL_SUBS, ui.tplSub, 'tplSub')}</div>` };
-  if (!all.length) { v.hint = 'The rule every month runs on.'; v.html = emptyHtml('No template yet', 'Build it from a month that already has the full pattern.', `<br><button class="btn ink" id="buildTpl" ${canWrite ? '' : 'disabled'}>Build template from ${monthLabel(ui.month)}</button>`); return v; }
-  if (ui.tplSub === 'capacity') { v.hint = `Where ${specialistName()}'s time goes in a standard month, stage by stage. Posting is counted, not timed.`; v.html = capacityHtml(pool, cap, true); return v; }
-  const specs = ui.tplWeeks.map(w => ({ m: 'tpl', w, grp: 'this' }));
-  v.hint = ui.tplSub === 'week' ? `The rule every month runs on: what ${specialistName()} does in each week. Click a task to change the rule.` : 'The rule as a grid. Tasks planned here for next month are posted in next month\'s W1 and W2.';
-  v.html = !specs.length ? NO_WEEKS() : ui.tplSub === 'week' ? weeksHtml(specs, pool, all, cap, { tpl: true }) : matrixHtml(specs, pool, { tpl: true });
+  v.html = !specs.length ? NO_WEEKS() : ui.sub === 'week' ? weeksHtml(specs, pool, allTasks(), cap) : matrixHtml(specs, pool);
   return v;
 }
 
 const addHtml = (m, w, s) => canWrite ? `<button class="addc" data-add-m="${m}" data-add-w="${w}" data-add-s="${s || ''}" aria-label="Add a task here" title="Add a task here">+</button>` : '';
-function weeksHtml(specs, pool, all, cap, o) {
+function weeksHtml(specs, pool, all, cap) {
   const at = (l, sp) => l.filter(t => t.month === sp.m && t.week === sp.w);
   return `<div class="wks" data-key="v:week" style="--cols:${Math.min(specs.length, 6)}">` + specs.map(sp => {
-    const every = at(all.filter(t => visible(t, true)), sp), list = at(pool, sp), used = SR.selfDays(at(all, sp)), now = !o.tpl && sp.m === NOW.ym && sp.w === NOW.w, over = used > cap;
+    const every = at(all.filter(t => visible(t, true)), sp), list = at(pool, sp), used = SR.selfDays(at(all, sp)), now = sp.m === NOW.ym && sp.w === NOW.w, over = used > cap;
     const secs = STAGES.map(st => {
       const l = list.filter(t => t.stage === st.id).sort((a, b) => settled(a) - settled(b) || cardSort(a, b));
-      const as = st.id === 'shoot' && !o.tpl ? assetsIn(sp.m, sp.w) : '', d = SR.selfDays(l);
-      return (l.length ? `<div class="st" data-key="st:${st.id}"><h5>${Look.icon(st.id)}${st.name}<span class="dd">${st.id === 'post' ? l.length + ' to post' : d ? d + 'd' : ''}</span></h5><div class="stack">${cardsHtml(l, { ...o, check: !o.tpl })}</div></div>` : '')
+      const as = st.id === 'shoot' ? assetsIn(sp.m, sp.w) : '', d = SR.selfDays(l);
+      return (l.length ? `<div class="st" data-key="st:${st.id}"><h5>${Look.icon(st.id)}${st.name}<span class="dd">${st.id === 'post' ? l.length + ' to post' : d ? d + 'd' : ''}</span></h5><div class="stack">${cardsHtml(l, { check: true })}</div></div>` : '')
         + (as ? `<div class="st" data-key="st:asset"><h5>${Look.icon('asset')}Assets</h5><div class="stack">${as}</div></div>` : '');
     }).join('');
-    return `<section class="wk drop${now ? ' now' : ''}" data-key="w:${sp.m}:${sp.w}" data-m="${sp.m}" data-w="${sp.w}">${Sea.html(24, 48)}${addHtml(sp.m, sp.w)}<h3>${sp.grp !== 'this' ? monthShort(sp.m) + ' ' : ''}W${sp.w}<small>${o.tpl ? NTH[sp.w] : weekRange(sp.m, sp.w)}</small>${now ? '<span class="tag-now">This week</span>' : ''}</h3><div class="load"><i class="${over ? 'over' : used >= cap * .9 ? 'warn' : ''}" style="width:${Math.min(100, used / cap * 100)}%"></i></div><div class="cap"><b class="${over ? 'over' : ''}">${used}</b> of ${cap} self days${!o.tpl && every.length ? ` · ${every.filter(SR.stageDone).length}/${every.length} done` : ''}</div>${secs || `<div class="none">${!o.tpl && every.length ? 'All done' : 'Nothing this week'}</div>`}</section>`;
+    return `<section class="wk drop${now ? ' now' : ''}" data-key="w:${sp.m}:${sp.w}" data-m="${sp.m}" data-w="${sp.w}">${Sea.html(24, 48)}${addHtml(sp.m, sp.w)}<h3>${sp.grp !== 'this' ? monthShort(sp.m) + ' ' : ''}W${sp.w}<small>${weekRange(sp.m, sp.w)}</small>${now ? '<span class="tag-now">This week</span>' : ''}</h3><div class="load"><i class="${over ? 'over' : used >= cap * .9 ? 'warn' : ''}" style="width:${Math.min(100, used / cap * 100)}%"></i></div><div class="cap"><b class="${over ? 'over' : ''}">${used}</b> of ${cap} self days${every.length ? ` · ${every.filter(SR.stageDone).length}/${every.length} done` : ''}</div>${secs || `<div class="none">${every.length ? 'All done' : 'Nothing this week'}</div>`}</section>`;
   }).join('') + '</div>';
 }
-function matrixHtml(rows, pool, o) {
-  const cols = STAGES.flatMap(s => s.id === 'shoot' && !o.tpl ? [s, { id: 'asset', name: 'Assets' }] : [s]); let grp = null;
+function matrixHtml(rows, pool) {
+  const cols = STAGES.flatMap(s => s.id === 'shoot' ? [s, { id: 'asset', name: 'Assets' }] : [s]); let grp = null;
   return `<div class="mx-box" data-key="v:matrix">${Sea.html(48, 96)}<div class="mx-wrap"><table class="mx"><thead><tr><th>Week</th>${cols.map(s => `<th>${s.name}</th>`).join('')}</tr></thead><tbody>` + rows.map(r => {
-    let h = ''; const now = !o.tpl && r.m === NOW.ym && r.w === NOW.w;
-    if (!o.tpl && r.grp !== grp) { grp = r.grp; h = `<tr class="mgrp ${grp}" data-key="g:${r.m}"><td colspan="${cols.length + 1}">${grp === 'last' ? 'Last month' : grp === 'next' ? 'Next month' : 'This month'} · ${monthLabel(r.m)}</td></tr>`; }
-    return h + `<tr class="${now ? 'now' : ''}${r.grp !== 'this' ? ' other' : ''}" data-key="r:${r.m}:${r.w}"><td>W${r.w}<span class="r">${o.tpl ? NTH[r.w] : weekRange(r.m, r.w)}</span></td>` + cols.map(s => {
+    let h = ''; const now = r.m === NOW.ym && r.w === NOW.w;
+    if (r.grp !== grp) { grp = r.grp; h = `<tr class="mgrp ${grp}" data-key="g:${r.m}"><td colspan="${cols.length + 1}">${grp === 'last' ? 'Last month' : grp === 'next' ? 'Next month' : 'This month'} · ${monthLabel(r.m)}</td></tr>`; }
+    return h + `<tr class="${now ? 'now' : ''}${r.grp !== 'this' ? ' other' : ''}" data-key="r:${r.m}:${r.w}"><td>W${r.w}<span class="r">${weekRange(r.m, r.w)}</span></td>` + cols.map(s => {
       if (s.id === 'asset') return `<td class="as"><div class="dsum"></div><div class="stack">${assetsIn(r.m, r.w)}</div></td>`;
       const l = pool.filter(t => t.month === r.m && t.week === r.w && t.stage === s.id).sort(cardSort), d = SR.selfDays(l);
-      return `<td class="drop" data-m="${r.m}" data-w="${r.w}" data-s="${s.id}">${addHtml(r.m, r.w, s.id)}<div class="dsum">${d ? `<b>${d}</b> day(s)` : ''}</div><div class="stack">${cardsHtml(l, o)}</div></td>`;
+      return `<td class="drop" data-m="${r.m}" data-w="${r.w}" data-s="${s.id}">${addHtml(r.m, r.w, s.id)}<div class="dsum">${d ? `<b>${d}</b> day(s)` : ''}</div><div class="stack">${cardsHtml(l, {})}</div></td>`;
     }).join('') + '</tr>';
   }).join('') + '</tbody></table></div></div>';
 }
 
 /* Capacity: self days per stage and week; outsourced work is counted, not timed. */
-function capacityHtml(tasks, cap, tpl) {
-  const wks = tpl ? [1, 2, 3, 4] : Array.from({ length: weeksIn(ui.month) }, (_, i) => i + 1), pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+function capacityHtml(tasks, cap) {
+  const wks = Array.from({ length: weeksIn(ui.month) }, (_, i) => i + 1), pct = (a, b) => b ? Math.round(a / b * 100) : 0;
   const cell = l => ({ d: SR.selfDays(l), n: l.length, out: l.filter(t => t.owner === 'outsource').length });
   const at = {}; STAGES.forEach(s => { at[s.id] = {}; wks.forEach(w => { at[s.id][w] = cell(tasks.filter(t => t.stage === s.id && t.week === w)); }); });
   const sum = cs => cs.reduce((a, c) => ({ d: a.d + c.d, n: a.n + c.n, out: a.out + c.out }), { d: 0, n: 0, out: 0 });
@@ -515,14 +500,14 @@ function capacityHtml(tasks, cap, tpl) {
   const one = (s, c) => !c.n ? big('·', '', 'nil') : s.id === 'post' ? big(c.n, 'to post') : big(c.d + 'd', `${c.n - c.out} self${outs(c)}`);
   const total = (s, c) => s.id === 'post' ? big(c.n, 'to post') : big(c.d + 'd', `${c.n} task(s)${outs(c)}`);
   const kpi = (l, n, u, hint) => `<div class="card kpi"><span class="l">${l}</span><span class="n">${n}<span>${u}</span></span><span class="hint">${hint}</span></div>`;
-  let h = `<div data-key="v:capacity"><div class="capgrid">${kpi(tpl ? 'Self days per month' : 'Self days this month', tot.d, ' of ' + room, `${pct(tot.d, room)}% of the days available. Posting is not timed.`)}${kpi('Heaviest stage', heavy.d ? heavy.s.name : '·', '', heavy.d ? `${heavy.d} days, ${pct(heavy.d, tot.d)}% of self time.` : 'No timed tasks.')}${kpi('Outsourced', tot.out, ' task(s)', STAGES.map((s, i) => byS[i].out ? `${s.name} ${byS[i].out}` : '').filter(Boolean).join(', ') || 'Nothing outsourced')}`
+  let h = `<div data-key="v:capacity"><div class="capgrid">${kpi('Self days this month', tot.d, ' of ' + room, `${pct(tot.d, room)}% of the days available. Posting is not timed.`)}${kpi('Heaviest stage', heavy.d ? heavy.s.name : '·', '', heavy.d ? `${heavy.d} days, ${pct(heavy.d, tot.d)}% of self time.` : 'No timed tasks.')}${kpi('Outsourced', tot.out, ' task(s)', STAGES.map((s, i) => byS[i].out ? `${s.name} ${byS[i].out}` : '').filter(Boolean).join(', ') || 'Nothing outsourced')}`
     + `<div class="card wide kpi"><span class="l">Self days per week</span><div class="sbars">${wks.map((w, i) => `<div class="sbar"><span>W${w}</span><div class="tr">${timed.map(s => `<i style="width:${at[s.id][w].d / max * 100}%;background:${Look.stageColor(s.id, STAGE_COLOR[s.id])}" title="${s.name} ${at[s.id][w].d}d"></i>`).join('')}<span class="capline" style="left:calc(${cap / max * 100}% - 2px)"></span></div><span class="tot${byW[i].d > cap ? ' over' : ''}">${byW[i].d} of ${cap}d</span></div>`).join('')}</div><div class="slegend">${timed.map(s => `<span class="k">${dot(s)}${s.name}</span>`).join('')}<span class="k">Line = ${cap} days a week</span></div></div></div>`;
   h += `<div class="mx-box">${Sea.html(48, 48)}<div class="mx-wrap"><table class="cap-t">`;
   if (ui.capAxis === 'stage') {
     h += `<thead><tr><th>Stage</th>${wks.map(w => `<th>W${w}</th>`).join('')}<th class="tot">Month</th><th class="tot">Share</th></tr></thead><tbody>${STAGES.map((s, i) => `<tr><td>${dot(s)}${s.name}</td>${wks.map(w => `<td>${one(s, at[s.id][w])}</td>`).join('')}<td class="tot">${total(s, byS[i])}</td><td class="tot">${s.id === 'post' || !tot.d ? '·' : pct(byS[i].d, tot.d) + '%'}</td></tr>`).join('')}`
       + `<tr class="foot"><td>Week total</td>${byW.map(c => `<td>${big(c.d + 'd', 'of ' + cap, c.d > cap ? 'over' : '')}</td>`).join('')}<td class="tot">${big(tot.d + 'd', 'of ' + room)}</td><td class="tot"></td></tr>`;
   } else {
-    h += `<thead><tr><th>Week</th>${STAGES.map(s => `<th>${dot(s)}${s.name}</th>`).join('')}<th class="tot">Week total</th></tr></thead><tbody>${wks.map((w, i) => `<tr><td>W${w}<small>${tpl ? NTH[w] : weekRange(ui.month, w)}</small></td>${STAGES.map(s => `<td>${one(s, at[s.id][w])}</td>`).join('')}<td class="tot">${big(byW[i].d + 'd', 'of ' + cap, byW[i].d > cap ? 'over' : '')}</td></tr>`).join('')}`
+    h += `<thead><tr><th>Week</th>${STAGES.map(s => `<th>${dot(s)}${s.name}</th>`).join('')}<th class="tot">Week total</th></tr></thead><tbody>${wks.map((w, i) => `<tr><td>W${w}<small>${weekRange(ui.month, w)}</small></td>${STAGES.map(s => `<td>${one(s, at[s.id][w])}</td>`).join('')}<td class="tot">${big(byW[i].d + 'd', 'of ' + cap, byW[i].d > cap ? 'over' : '')}</td></tr>`).join('')}`
       + `<tr class="foot"><td>Month</td>${STAGES.map((s, i) => `<td>${total(s, byS[i])}</td>`).join('')}<td class="tot">${big(tot.d + 'd', 'of ' + room)}</td></tr>`;
   }
   return h + '</tbody></table></div></div></div>';
@@ -531,18 +516,12 @@ function capacityHtml(tasks, cap, tpl) {
 /* ================= preview ================= */
 const pop = $('#pop'), PW = 352, PR = 24;
 let popFrom = null, popAt = null, tShow = 0, tHide = 0, dragging = false, quiet = false;
-const findTask = (id, tpl) => tpl ? tplTasks().find(t => t.id === id) : state.tasks[id];
 const metaLine = t => [brandOf(t.brand).name, typeLabel(t.item) + (rankMap[t.cid] ? ' ' + rankMap[t.cid] : ''), t.cycle ? monthShort(t.cycle) + ' batch' : ''].filter(Boolean).join(' · ');
 /* When the assets of a shoot are due, also after it was ticked, so the row stays in the preview. */
 const assetInfo = (shoot, sibs) => SR.assetPlan({ ...shoot, done: false }, sibs.map(x => ({ ...x, done: false })), assetOpt());
 /* When a stage was finished, or else its day, or the days of its week. Posting always shows its posting date. */
 const whenText = x => (x.stage === 'post' ? x.date && SR.dayLong(x.date) : stampText(SR.stageDone(x) ? x.stage === 'shoot' ? x.shotAt : x.doneAt : '') || (x.workDate && SR.dayLong(x.workDate))) || weekRange(x.month, x.week);
-function popHtml(t, k, tpl) {
-  if (tpl) {
-    const all = tplTasks().filter(x => x.cid === t.cid).sort((a, b) => stageIdx(a.stage) - stageIdx(b.stage)), r = tplRel(t);
-    return `<div class="pop-h"><h4>${esc(t.item)}</h4><button class="link" data-open="${esc(t.id)}">Open ›</button></div><div class="sub">${esc(brandOf(t.brand).name)}${r ? r < 0 ? ' · Last month\'s batch' : ' · Next month\'s batch' : ''}${t.note ? ' · ' + esc(t.note) : ''}</div>`
-      + all.map(x => `<div class="prow tpl${x.id === t.id ? ' cur' : ''}" data-open="${esc(x.id)}"><span class="nm">${stageOf(x.stage).short}</span><span class="wh">W${x.week}</span><span class="who">${x.owner === 'outsource' ? 'Outsource' : x.days ? x.days + 'd' : ''}</span></div>`).join('');
-  }
+function popHtml(t, k) {
   const all = [t, ...siblings(t)].sort((a, b) => stageIdx(a.stage) - stageIdx(b.stage) || a.id.localeCompare(b.id)), tk = (what, on, l) => tickHtml(what, on, l);
   const rows = all.map(x => {
     const st = stageOf(x.stage), done = SR.stageDone(x), mates = SR.dayMates(x, allTasks());
@@ -571,10 +550,10 @@ function hidePop(fast) {
 }
 function showPop(el) {
   if (popFrom === el || !el.isConnected) return;
-  const tpl = !!el.dataset.tpl, t = findTask(el.dataset.id, tpl); if (!t) return;
+  const t = state.tasks[el.dataset.id]; if (!t) return;
   const open = pop.classList.contains('show');
-  popFrom = el; popAt = { id: t.id, k: el.dataset.k, tpl };
-  pop.innerHTML = `<div class="in">${popHtml(t, popAt.k, tpl)}</div>`; pop.classList.add('show');
+  popFrom = el; popAt = { id: t.id, k: el.dataset.k };
+  pop.innerHTML = `<div class="in">${popHtml(t, popAt.k)}</div>`; pop.classList.add('show');
   const r = el.getBoundingClientRect(), ph = pop.firstElementChild.offsetHeight;
   /* Right or left of the card, growing down or up: the first spot that hides the fewest lit cards. */
   const lit = [...document.querySelectorAll('.kin')].filter(e => e.offsetParent).map(e => e.getBoundingClientRect());
@@ -587,8 +566,8 @@ function showPop(el) {
 /* New data while the preview is open: its rows change in place. */
 function refreshPop() {
   if (!popFrom) return;
-  const t = findTask(popAt.id, popAt.tpl); if (!t) { hidePop(true); return; }
-  Motion.morph(pop.firstElementChild, popHtml(t, popAt.k, popAt.tpl));
+  const t = state.tasks[popAt.id]; if (!t) { hidePop(true); return; }
+  Motion.morph(pop.firstElementChild, popHtml(t, popAt.k));
   popSpring.to({ h: pop.firstElementChild.offsetHeight }, .35, 0);
 }
 /* The light starts at the card you point at and reaches the other stages in order. */
@@ -599,7 +578,7 @@ function light(el) {
 }
 const root = $('#viewRoot'), bar = document.querySelector('.bar'), mouse = e => e.pointerType !== 'touch';
 root.addEventListener('pointerover', e => {
-  const el = e.target.closest('[data-id]'); if (!el || !mouse(e) || dragging || quiet || menuFor || el.contains(e.relatedTarget)) return;
+  const el = e.target.closest('[data-id]:not([data-line])'); if (!el || !mouse(e) || dragging || quiet || menuFor || el.contains(e.relatedTarget)) return;
   clearTimeout(tHide); clearTimeout(tShow); light(el); tShow = setTimeout(() => showPop(el), 150);
 });
 root.addEventListener('pointerout', e => { const el = e.target.closest('[data-id]'); if (!el || !mouse(e) || el.contains(e.relatedTarget)) return; clearTimeout(tShow); clearTimeout(tHide); tHide = setTimeout(hidePop, 350); });
@@ -627,23 +606,23 @@ function onTick(e) {
   const t = state.tasks[i.closest('[data-id]').dataset.id]; if (t) setTick([t], i.dataset.tick, i.checked);
 }
 root.addEventListener('change', onTick); pop.addEventListener('change', onTick);
-const openCard = (id, tpl, from) => { hidePop(true); if (tpl) openTplTask(id, { from }); else openTask(id, { from }); };
+const openCard = (id, from) => { hidePop(true); const d = from ? from.dataset : {}; if (d.line) Template.open(d.line, from, d.k); else openTask(id, { from }); };
 root.addEventListener('click', e => {
   if (e.target.closest('.tick')) return;
-  const add = e.target.closest('.addc'); if (add) { const d = add.dataset, p = d.addD ? { day: d.addD } : { week: Number(d.addW), stage: d.addS, month: d.addM }; if (d.addM === 'tpl') openTplTask(null, { preset: p, from: add }); else openTask(null, { preset: p, from: add }); return; }
-  if (e.target.closest('#buildTpl')) { buildTemplate(); return; }
-  const el = e.target.closest('[data-id]'); if (el) openCard(el.dataset.id, el.dataset.tpl, el);
+  const add = e.target.closest('.addc'); if (add) { const d = add.dataset, p = d.addD ? { day: d.addD } : { week: Number(d.addW), stage: d.addS, month: d.addM }; openTask(null, { preset: p, from: add }); return; }
+  const el = e.target.closest('[data-id]'); if (el) openCard(el.dataset.id, el);
 });
-root.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-id]')) { e.preventDefault(); e.stopPropagation(); openCard(e.target.dataset.id, e.target.dataset.tpl, e.target); } });
-pop.addEventListener('click', e => { if (e.target.closest('.tick')) return; const r = e.target.closest('[data-open]'); if (r) openCard(r.dataset.open, popAt.tpl, popFrom); });
+root.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-id]')) { e.preventDefault(); e.stopPropagation(); openCard(e.target.dataset.id, e.target); } });
+pop.addEventListener('click', e => { if (e.target.closest('.tick')) return; const r = e.target.closest('[data-open]'); if (r) openCard(r.dataset.open, popFrom); });
 
 /* ================= right-click ================= */
 /* On a phone: hold a card and let go without moving it. */
 function cardMenu(el, x, y) {
-  const { id } = el.dataset, tpl = !!el.dataset.tpl, t = findTask(id, tpl); if (!t || !canWrite) return;
-  const n = (tpl ? tplTasks() : allTasks()).filter(o => o.cid === t.cid).length; hidePop(true);
+  if (!canWrite) return; if (el.dataset.line) { Template.menu(el, x, y); return; }
+  const { id } = el.dataset, t = state.tasks[id]; if (!t) return;
+  const n = allTasks().filter(o => o.cid === t.cid).length; hidePop(true);
   const copy = n > 1 ? [{ v: 'all', l: `Duplicate all ${n} stages` }, { v: 'one', l: `Duplicate only ${stageOf(t.stage).short}` }] : [{ v: 'all', l: 'Duplicate' }];
-  openMenu(el, [...(!tpl && Notion.has(t.cid) ? [{ v: 'notion', l: 'Open in Notion' }] : []), ...copy, { v: 'del', l: 'Delete…', cls: 'del' }, ...Calendar.weekItems(el.closest('[data-mon]'))], { at: { x, y }, pick: v => v.startsWith('wk-') ? Calendar.pickWeek(v, el.closest('[data-mon]'), { x, y }) : v === 'notion' ? Notion.go(t.cid) : v === 'del' ? deleteTask(id, tpl, el.dataset.k === 'asset') : duplicateTask(id, tpl, v === 'one', el) });
+  openMenu(el, [...(Notion.has(t.cid) ? [{ v: 'notion', l: 'Open in Notion' }] : []), ...copy, { v: 'del', l: 'Delete…', cls: 'del' }, ...Calendar.weekItems(el.closest('[data-mon]'))], { at: { x, y }, pick: v => v.startsWith('wk-') ? Calendar.pickWeek(v, el.closest('[data-mon]'), { x, y }) : v === 'notion' ? Notion.go(t.cid) : v === 'del' ? deleteTask(id, el.dataset.k === 'asset') : duplicateTask(id, v === 'one', el) });
 }
 [root, pop].forEach(n => n.addEventListener('contextmenu', e => {
   const el = e.target.closest('[data-id]'); if (!el || !canWrite) return; e.preventDefault();
@@ -661,13 +640,15 @@ root.addEventListener('touchmove', e => { if (dragging && e.cancelable) e.preven
 root.addEventListener('pointerdown', e => {
   if (e.button || e.ctrlKey || !e.isPrimary || !canWrite || dragging || e.target.closest('.tick,button')) return;
   const head = e.target.closest('.day .hd'), el = e.target.closest('.ditem,.tk') || (head && head.closest('.day')); if (!el) return;
-  const tpl = !!el.dataset.tpl, ids = head ? dayTasks(head.dataset.day).map(t => t.id) : [el.dataset.id], src = findTask(ids[0], tpl); if (!src) return;
+  /* A step of the template moves within its own line, from one column to another. */
+  const { line } = el.dataset, col = Number(el.dataset.col), ids = head ? dayTasks(head.dataset.day).map(t => t.id) : [el.dataset.id], src = line ? { stage: el.dataset.k } : state.tasks[ids[0]]; if (!src) return;
   const touch = !mouse(e); let x0 = e.clientX, y0 = e.clientY, fly = null, moved = false, hold = 0, sp, home, x = x0, y = y0, lean = 0, still = 0, hot = null, pan = 0;
   /* What lies under the pointer. A message at the bottom does not get in the way, the bar at the top does. */
   const spot = () => { const all = document.elementsFromPoint(x, y); return all.some(n => n.closest('.bar')) ? null : all.find(n => n.matches('.drop') && root.contains(n)) || null; };
-  const onCal = d => !!(d.dataset.on || d.dataset.loose), fits = d => !d.dataset.s || d.dataset.s === src.stage;
+  const onCal = d => !!(d.dataset.on || d.dataset.loose), fits = d => line ? d.dataset.line === line : !d.dataset.s || d.dataset.s === src.stage;
+  const away = d => line ? Number(d.dataset.w) !== col : onCal(d) ? !Calendar.here(ids, d) : !(d.dataset.m === src.month && Number(d.dataset.w) === src.week);
   /* Only held, not moved: nowhere to go yet. */
-  const aim = () => { const d = moved ? spot() : null, ok = d && fits(d) && (onCal(d) ? !Calendar.here(ids, d) : !(d.dataset.m === src.month && Number(d.dataset.w) === src.week)) && !(tpl && Number(d.dataset.w) === src.week) ? d : null; if (ok !== hot) { if (hot) hot.classList.remove('hot'); if (ok) ok.classList.add('hot'); hot = ok; } };
+  const aim = () => { const d = moved ? spot() : null, ok = d && fits(d) && away(d) ? d : null; if (ok !== hot) { if (hot) hot.classList.remove('hot'); if (ok) ok.classList.add('hot'); hot = ok; } };
   /* Near an edge the page, or the wide table, scrolls along. The top edge is where the bar ends. */
   const roll = () => {
     const push = (v, max) => v < 70 ? (v - 70) / 6 : v > max - 70 ? (v - max + 70) / 6 : 0, w = root.querySelector('.mx-wrap'), top = Math.min(bar.getBoundingClientRect().bottom, bar.offsetHeight + 20) + 40, dy = y < top ? Math.max(-16, (y - top) / 6) : Math.max(0, push(y, innerHeight));
@@ -699,10 +680,10 @@ root.addEventListener('pointerdown', e => {
     dragging = false; quiet = true; addEventListener('pointermove', () => { quiet = false; }, { once: true });
     document.body.classList.remove('drag');
     const d = ev && ev.type === 'pointerup' ? spot() : null, to = hot; if (hot) hot.classList.remove('hot');
-    if (d && !fits(d)) toast('Cards move between weeks, not between stages'); else if (d && moved && !to && !tpl && onCal(d)) Calendar.stays(ids, d);
+    if (d && !fits(d)) toast(line ? 'A step moves within its own line' : 'Cards move between weeks, not between stages'); else if (d && moved && !to && !line && onCal(d)) Calendar.stays(ids, d);
     let land = el; if (touch && !moved && ev && ev.type === 'pointerup' && el.dataset.id) cardMenu(el, x, y);
     if (d && to) {
-      if (tpl) moveTpl(src.id, Number(to.dataset.w)); else if (onCal(to)) Calendar.drop(ids, to, !!head); else moveCards(ids, to.dataset.m, Number(to.dataset.w), !!head);
+      if (line) Template.move(line, src.stage, col, Number(to.dataset.w)); else if (onCal(to)) Calendar.drop(ids, to, !!head); else moveCards(ids, to.dataset.m, Number(to.dataset.w), !!head);
       const at = liveEl(ids); if (at) { land = head ? at.closest('.day') || at : at; land.classList.add('lifted'); }
     }
     const done = () => { cancelAnimationFrame(pan); land.classList.remove('lifted'); el.classList.remove('lifted'); fly.remove(); };
@@ -724,7 +705,6 @@ function moveCards(ids, ym, w, whole) {
   commit('Move ' + labelOf(list), p.writes, [], [...ids.map(id => 't:' + id), ...(whole ? ['d:' + SR.dayKey(day)] : [])]);
   toast(`${labelOf(list)} moved to ${weekName(ym, w)}${day.workDate ? ' · ' + SR.dayShort(day.workDate) : ''}${p.dateCleared ? ' · Posting date cleared, set it again' : ''}${p.daysCleared ? ' · Fill in the days again' : ''}`, p.dateCleared || p.daysCleared ? 4200 : 2400);
 }
-function moveTpl(id, w) { const tasks = clone(state.template.tasks), t = tasks.find(x => x.id === id); t.week = w; saveTemplate(tasks, 'Move ' + t.item); toast(`${t.item} moved to W${w}`); }
 
 /* ================= dialogs ================= */
 const lastFocus = new Map();
@@ -749,7 +729,7 @@ function ask(title, msg, buttons) {
     openOv('#askOv'); setTimeout(() => { const f = box.querySelector('.ink') || box.querySelector('button'); if (f) f.focus(); }, 30);
   });
 }
-const dismiss = ov => { if (ov.id === 'askOv') { if (askDone) askDone(null); } else if (ov.id === 'taskOv') closeEditor(); else closeOv('#' + ov.id); };
+const dismiss = ov => { if (ov.id === 'askOv') { if (askDone) askDone(null); } else if (ov.id === 'taskOv') closeEditor(); else if (ov.id === 'tplOv') Template.close(); else closeOv('#' + ov.id); };
 document.querySelectorAll('.ov').forEach(o => { let down = false; o.addEventListener('pointerdown', e => { down = e.target === o; }); o.addEventListener('click', e => { if ((e.target === o && down) || e.target.closest('[data-close]')) dismiss(o); }); });
 
 /* Settings in the toolbar and filters: one handler for every segmented control. */
@@ -763,21 +743,18 @@ $('#prevBtn').onclick = () => { ui.month = addMonths(ui.month, -1); render(); };
 $('#nextBtn').onclick = () => { ui.month = addMonths(ui.month, 1); render(); };
 $('#todayBtn').onclick = () => { ui.month = nowWeek().ym; render(); if (ui.sub === 'cal') Calendar.toToday(); };
 $('#undoBtn').onclick = undo; $('#redoBtn').onclick = redo;
-$('#addBtn').onclick = e => { const from = e.currentTarget; if (ui.view === 'template') openTplTask(null, { from }); else openTask(null, { from }); };
+$('#addBtn').onclick = e => { const from = e.currentTarget; if (ui.view === 'template') Template.add(from); else openTask(null, { from }); };
 $('#fMonth').addEventListener('click', e => { if (e.target.closest('#mAll')) { ui.months = []; render(); } if (e.target.closest('#mPick')) openMonths(e.target); });
-$('#batchSum').addEventListener('click', e => { const b = e.target.closest('#applyBtn'); if (b) { fillMonths($('#aMonth'), addMonths(ui.month, 1)); openOv('#applyOv', b); } });
+$('#batchSum').addEventListener('click', e => { const b = e.target.closest('#applyBtn'); if (b) Template.askMonth(b); });
 
 /* ---------- fields: switches work at once ---------- */
 function openFields(from) { $('#fieldsGrid').innerHTML = FIELDS.map(([k, l]) => `<div class="gr"><label for="f_${k}">${l}</label><div class="gv"><span class="sw"><input type="checkbox" id="f_${k}" data-f="${k}" ${ui.card[k] ? 'checked' : ''}><i></i></span></div></div>`).join(''); openOv('#fieldsOv', from); }
 $('#fieldsGrid').addEventListener('change', e => { ui.card = { ...ui.card, [e.target.dataset.f]: e.target.checked }; saveUi(); render(); });
 
 /* ---------- weeks ---------- */
-let weeksTpl = false;
-function openWeeks(tpl, from) {
-  weeksTpl = tpl; $('#weeksPresets').hidden = tpl;
-  const sel = tpl ? ui.tplWeeks.map(w => ({ dm: 0, w })) : ui.sub === 'week' ? ui.weeksWeek : ui.weeksMatrix, has = (dm, w) => sel.some(x => x.dm === dm && x.w === w);
-  $('#weeksGrid').innerHTML = tpl ? `<div class="grp">${[1, 2, 3, 4].map(w => pickHtml(`data-dm="0" data-w="${w}"`, has(0, w), 'W' + w, NTH[w])).join('')}</div>`
-    : `<div class="wgrid">${[-1, 0, 1].map(dm => { const m = addMonths(ui.month, dm); return `<div><h4 class="gh">${monthLabel(m)}</h4><div class="grp">${[1, 2, 3, 4].map(w => { const five = w === 4 && weeksIn(m) === 5; return pickHtml(`data-dm="${dm}" data-w="${w}"`, has(dm, w), 'W' + w + (five ? ' + W5' : ''), weekRange(m, w) + (five ? '<br>' + weekRange(m, 5) : '')); }).join('')}</div></div>`; }).join('')}</div>`;
+function openWeeks(from) {
+  const sel = ui.sub === 'week' ? ui.weeksWeek : ui.weeksMatrix, has = (dm, w) => sel.some(x => x.dm === dm && x.w === w);
+  $('#weeksGrid').innerHTML = `<div class="wgrid">${[-1, 0, 1].map(dm => { const m = addMonths(ui.month, dm); return `<div><h4 class="gh">${monthLabel(m)}</h4><div class="grp">${[1, 2, 3, 4].map(w => { const five = w === 4 && weeksIn(m) === 5; return pickHtml(`data-dm="${dm}" data-w="${w}"`, has(dm, w), 'W' + w + (five ? ' + W5' : ''), weekRange(m, w) + (five ? '<br>' + weekRange(m, 5) : '')); }).join('')}</div></div>`; }).join('')}</div>`;
   openOv('#weeksOv', from);
 }
 $('#weeksPresets').addEventListener('click', e => {
@@ -787,7 +764,7 @@ $('#weeksPresets').addEventListener('click', e => {
 });
 $('#wApply').onclick = () => {
   const v = [...$('#weeksGrid').querySelectorAll('input:checked')].map(i => ({ dm: Number(i.dataset.dm), w: Number(i.dataset.w) }));
-  if (weeksTpl) ui.tplWeeks = v.map(x => x.w).sort(); else if (ui.sub === 'week') ui.weeksWeek = v; else ui.weeksMatrix = v;
+  if (ui.sub === 'week') ui.weeksWeek = v; else ui.weeksMatrix = v;
   saveUi(); closeOv('#weeksOv'); render();
 };
 
@@ -800,22 +777,7 @@ function openMonths(from) {
 $('#monthsOv').addEventListener('click', e => { const p = e.target.dataset.mpreset; if (p) $('#monthsGrid').querySelectorAll('input').forEach(i => { i.checked = p === 'this' && i.dataset.m === nowWeek().ym && !i.disabled; }); });
 $('#mApply').onclick = () => { ui.months = [...$('#monthsGrid').querySelectorAll('input:checked')].map(i => i.dataset.m); closeOv('#monthsOv'); render(); };
 
-/* ---------- template: build and generate ---------- */
-function buildTemplate() {
-  const src = allTasks().filter(t => t.month === ui.month); if (!src.length) { toast('No tasks in ' + monthLabel(ui.month) + ' to build from'); return; }
-  const seen = new Set(), days = t => { const k = SR.dayKey(t), again = k && seen.has(k); seen.add(k); return again ? 0 : t.days; };
-  saveTemplate(src.map(t => ({ id: uid(), item: t.item, brand: t.brand, stage: t.stage, owner: t.owner, days: days(t), week: Math.min(4, t.week), cycleRel: monthDiff(t.month, t.cycle || t.month), note: t.note || '' })), 'Build template');
-  toast('Template built from ' + monthLabel(ui.month));
-}
 const onTop = async (to, msg) => !allTasks().some(t => t.month === to) || await ask(monthLabel(to) + ' already has tasks', msg, [{ label: 'Cancel', value: null }, { label: 'Add on top', value: 'go', cls: 'ink' }]) === 'go';
-$('#aGo').onclick = async () => {
-  const to = $('#aMonth').value, src = tplTasks(); if (!src.length) { toast('The template is empty'); return; }
-  if (!await onTop(to, 'Add the template on top of them?')) return;
-  /* An "All brands" task becomes one per brand, days split evenly. */
-  const cids = {}, writes = src.flatMap(t => { const bs = t.brand === 'all' ? state.settings.brands.map(b => b.id) : [t.brand]; return bs.map(b => { const k = `${b}|${t.item}|${tplRel(t)}`; cids[k] = cids[k] || cidOf(); return SR.normTask(SR.newRow(t.stage, { id: uid(), cid: cids[k], item: t.item, title: '', brand: b, owner: t.owner, days: t.brand === 'all' ? SR.halfRound(t.days / bs.length) : t.days, note: t.note || '', month: to, week: t.week, cycle: addMonths(to, tplRel(t)), date: '' })); }); });
-  closeOv('#applyOv'); Object.assign(ui, { view: 'schedule', month: to });
-  if (await commit('Generate ' + monthLabel(to), writes)) toast(`${writes.length} task(s) created for ${monthLabel(to)}`);
-};
 
 /* ---------- settings ---------- */
 let sBrands = [];
@@ -909,7 +871,7 @@ document.addEventListener('keydown', e => {
     if (canWrite && !(fwd ? redoStack : undoStack).length) toast(none); else if (fwd) redo(); else undo(); return;
   }
   if (e.key === 'Escape') { if (ov) { e.preventDefault(); dismiss(ov); } else hidePop(); return; }
-  if (e.key === 'Enter' && ov && ov.id === 'taskOv' && (tag !== 'TEXTAREA' || e.metaKey || e.ctrlKey) && tag !== 'BUTTON') { e.preventDefault(); saveEditor(); return; }
+  if (e.key === 'Enter' && ov && ['taskOv', 'tplOv'].includes(ov.id) && (tag !== 'TEXTAREA' || e.metaKey || e.ctrlKey) && tag !== 'BUTTON') { e.preventDefault(); if (ov.id === 'tplOv') Template.save(); else saveEditor(); return; }
   if (e.key === 'Tab' && ov) {
     const l = [...ov.querySelectorAll('button,input,select,textarea,a[href],summary')].filter(n => !n.disabled && n.offsetParent && n.type !== 'file'), a = document.activeElement; if (!l.length) return;
     if (!ov.contains(a) || (e.shiftKey && (a === l[0] || a === ov.firstElementChild)) || (!e.shiftKey && a === l[l.length - 1])) { e.preventDefault(); l[e.shiftKey ? l.length - 1 : 0].focus(); }
