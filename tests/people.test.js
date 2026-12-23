@@ -48,7 +48,7 @@ test('View only lowers their Claude too; Turn off can be undone', async () => {
 });
 test('adding: a full address that is not there yet, in small letters; what was typed wrong stays to be corrected', async () => {
   const p = page(); await p.start(); p.P.open(); p.clear(); for (const [v, say] of [['', 'Type the full email.'], ['ana@', 'Type the full email.'], [' ANA@x.test', 'This person is already here.'], ['Boss@x.test', 'This person is already here.']]) { p.type(v); await p.add(); assert.ok(p.html().includes(say), v); } assert.equal(p.writes().length, 0);
-  p.type(' Dee@X.test '); await p.add(); assert.deepEqual(plain(p.writes()), [['add', 'dee@x.test', 'editor']]); assert.match(p.line('dee@x.test'), /Has not signed in yet/); assert.doesNotMatch(p.html(), /already here|value=" ?Dee/);
+  p.type(' Dee@X.test '); await p.add(); assert.deepEqual(plain(p.writes()), [['add', 'dee@x.test', 'viewer']], 'may look first; more is given on purpose'); assert.match(p.line('dee@x.test'), /Has not signed in yet/); assert.doesNotMatch(p.html(), /already here|value=" ?Dee/);
 });
 test('not saved: it is taken back on screen and said; an address that was typed is not lost', async () => {
   const p = page(); await p.start(); p.P.open(); p.clear(); p.cloud.down = true; await p.choose('role', 'ana@x.test', 'off'); assert.deepEqual(p.chosen('ana@x.test'), ['Can edit', 'Can edit']); assert.match(p.said[0][0], /Not saved/); assert.equal(p.said.length, 1);

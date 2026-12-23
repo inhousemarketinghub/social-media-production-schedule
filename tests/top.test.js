@@ -14,7 +14,7 @@ function page(over = {}) {
   };
   const call = name => (...a) => { said.push([name, ...a.filter(x => typeof x !== 'object')]); };
   const ctx = {
-    $: s => (nodes[s] = nodes[s] || node()), document: { ...node(), documentElement: { getAttribute: () => 'light' } }, innerWidth: 1280, addEventListener() {}, requestAnimationFrame: f => f(),
+    $: s => (nodes[s] = nodes[s] || node()), matchMedia: () => ({ matches: false }), scrollY: 0, document: { ...node(), body: node(), documentElement: { getAttribute: () => 'light' } }, innerWidth: 1280, addEventListener() {}, requestAnimationFrame: f => f(),
     ui: { view: 'schedule', sub: 'week', capAxis: 'stage', owner: 'personal', brand: 'dc', type: 'all', status: 'open', months: ['2026-12'], weeksWeek: [], weeksMatrix: [] },
     session: { user: { email: 'someone@example.com' } }, Motion: { thumbs() {} }, Feedback: { open: call('feedback') }, Reminders: { open: call('phone') }, People: { can: () => false, asks: () => 0, open: call('people') }, Profile: { show: call('profile'), item: () => ({ v: 'me', l: 'Yiwen', html: '<b>Yiwen</b><em>someone@example.com</em>' }), setOnly: v => said.push(['only', v]) }, Look: { WEEKS: [[0, 'Whole month'], [1, '1 week'], [2, '2 weeks']], get: () => LOOK, weeksText: () => 'Whole month', set: o => Object.assign(LOOK, o) }, weeksLabel: () => 'This month',
     /* Copied: lists made in the other context never count as equal here. */
@@ -75,3 +75,5 @@ test('a filter label takes its own filter away, Clear takes all', () => {
 test('Only my work is part of the profile: its label and Clear switch it off there', () => {
   const p = page(), press = tok => p.nodes['#fToks'].on.click({ target: { closest: () => ({ dataset: { tok } }) } }); press('who'); assert.deepEqual(p.said, [['only', false], ['render']]); p.said.length = 0; press('all'); assert.deepEqual(p.said, [['only', false], ['render']]); p.said.length = 0; press('brand'); assert.deepEqual(p.said, [['render']]);
 });
+
+test('"Late only" taken off goes back to how the page opens, with finished work hidden', () => { const p = page(); p.ctx.ui.status = 'late'; p.nodes['#fToks'].on.click({ target: { closest: () => ({ dataset: { tok: 'status' } }) } }); assert.equal(p.ctx.ui.status, 'open'); });

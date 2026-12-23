@@ -99,6 +99,8 @@ window.Buddy = (function () {
     const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, 'rgba(4,40,38,.42)'); g.addColorStop(.5, 'rgba(4,40,38,.2)'); g.addColorStop(1, 'rgba(4,40,38,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); shades = new T.CanvasTexture(c);
     const heart = new T.Shape(); heart.moveTo(0, -.12); heart.bezierCurveTo(-.2, .02, -.13, .16, 0, .07); heart.bezierCurveTo(.13, .16, .2, .02, 0, -.12); GEO = { paper: new T.PlaneGeometry(.1, .16), heart: new T.ShapeGeometry(heart), drop: new T.SphereGeometry(.055, 14, 10), puff: new T.SphereGeometry(.13, 16, 12) };
     addEventListener('resize', () => { fit(P.h > LOW); stray(); }); addEventListener('pointermove', e => { mouse = { x: e.clientX, y: e.clientY, at: clock }; }, { passive: true });
+    /* A finger has no B key and no right-click: a small button puts them away. */
+    const min = document.createElement('button'); min.type = 'button'; min.className = 'bd-min'; min.setAttribute('aria-label', 'Put your buddies away'); min.title = 'Put away'; min.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg>'; min.onclick = () => send(chosen()); el.append(min);
   }
   let GEO = null;
   function join(kind, quiet) {
@@ -112,6 +114,11 @@ window.Buddy = (function () {
   /* Nobody stays outside: called back while still running off, or the window got narrower. */
   const stray = () => crew.forEach(b => { if (b.held || ![b.x, b.tx ?? 0, ...b.path].some(x => x > P.w - 40)) return; b.tx = null; b.path = [home(b)]; b.fast = true; if (!b.asleep && b.until === 1e9) b.until = clock; });
   /* A phone has room for one: the first that was chosen. */
+  /* ---------- making room ----------
+     They step aside while somebody scrolls, carries a card or points at one they stand on, and come back a moment later. Not while they ask or count. */
+  let duckT = 0; const duck = (ms = 900) => { if (!el || !crew.length || caring || crew.some(b => b.held || b.fly)) return; el.classList.add('duck'); clearTimeout(duckT); duckT = setTimeout(() => el.classList.remove('duck'), ms); };
+  addEventListener('scroll', () => duck(), { passive: true, capture: true });
+  document.addEventListener('pointermove', e => { const c = el && e.pointerType === 'mouse' && e.target.closest && e.target.closest('#viewRoot [data-id]'); if (!c) return; if (document.body.classList.contains('drag')) { duck(1200); return; } const r = c.getBoundingClientRect(); if (crew.some(b => r.right > b.x - 46 && r.left < b.x + 46 && r.bottom > innerHeight - P.floor - (b.r.h + .3) * P.s)) duck(1200); }, { passive: true });
   const small = matchMedia('(max-width:699px)'), chosen = () => set.who.slice(0, small.matches ? 1 : MAX), team = () => chosen().filter(k => !away.includes(k)); small.addEventListener('change', () => sync(true));
   /* ---------- going home for a while ----------
      Sent home is not the same as not chosen: they come back with B, with the little tab at the edge, or from the menu. */

@@ -55,7 +55,7 @@ window.Profile = (function () {
       <p class="gf">Your buddies call you by your name, and they never forget a birthday.</p>
       ${whoRows(m)}
       ${claudeRows()}
-      <div class="grp">${row('Access', `<span class="pr-ro">${canWrite ? 'Can edit' : 'View only'}</span>`)}</div>
+      <div class="grp">${row('Access', `<span class="pr-ro">${People.can() ? 'Admin' : canWrite ? 'Can edit' : 'View only'}</span>`)}</div>
       ${session ? `<div class="grp"><button type="button" class="gr act pr-out" data-p="out">${OUT}<span>Sign out</span></button></div>` : ''}
       <p class="gf pr-end">Only you see your profile. It goes with your account to your other devices.</p>`, true);
   }

@@ -7,7 +7,7 @@ function page(tasks = []) {
   const ctx = { SR, $: () => node, clone: v => JSON.parse(JSON.stringify(v)), uid: () => 'new' + ++n, cidOf: () => 'cid' + ++n, stageIdx: s => ['pre', 'shoot', 'edit', 'design', 'post'].indexOf(s), itemType: i => /^reel/i.test(i) ? 'reels' : /^post/i.test(i) ? 'post' : 'general', addMonths: m => m, toast() {}, ask: async () => null, openOv() {}, closeOv() {}, closeMenu() {}, matchMedia: () => ({ matches: false }),
     GENERAL: { id: '' }, NOW: { ym: '2026-12', w: 3 }, canWrite: true, ui: { brand: 'all', owner: 'all', type: 'all', months: [], month: '2026-12' }, state: { tasks: Object.fromEntries(list.map(t => [t.id, t])), settings: { brands: [{ id: 'dc' }] }, template: { tasks: [] }, people: [] }, allTasks: () => list, siblings: t => list.filter(x => x.cid === t.cid && x.id !== t.id), specialist: () => 'me', document: { querySelectorAll: () => [] }, setTimeout };
   ctx.window = ctx; vm.createContext(ctx); vm.runInContext(code, ctx); vm.runInContext('drawEditor = () => {}', ctx);
-  const get = js => JSON.parse(JSON.stringify(vm.runInContext(js, ctx) ?? null)); return { open: preset => ctx.openTask(null, { preset }), edit: id => ctx.openTask(id), type: v => ctx.setType(v), row: () => get('curRow()'), dirty: () => get('isDirty()'), clear: () => get("setDay(curRow(), '')"), run: get };
+  const get = js => JSON.parse(JSON.stringify(vm.runInContext(js, ctx) ?? null)); return { ctx, fresh: () => ctx.openTask(null), rows: () => get('ed.rows.map(r => [r.stage, r.month, r.week])'), open: preset => ctx.openTask(null, { preset }), edit: id => ctx.openTask(id), type: v => ctx.setType(v), row: () => get('curRow()'), dirty: () => get('isDirty()'), clear: () => get("setDay(curRow(), '')"), run: get };
 }
 const FRI = '2026-12-25', on = (id, o) => ({ id, stage: 'shoot', month: '2026-12', week: 3, workDate: FRI, days: 1.5, ...o });
 
@@ -25,4 +25,21 @@ test('changing to a shoot on a day that has one asks for the days too', () => { 
 test('a shoot that was filmed and moves to another day: the days of the old day do not come along, those of a day that is there already count', () => {
   const shot = { shot: true, shotAt: '2026-12-25T08:00:00Z', days: 2 }, move = (p, d) => p.run(`setDay(curRow(), '${d}')`), p = page([on('a', shot), on('b', shot)]); p.edit('a'); move(p, '2026-12-24'); assert.equal(p.row().days, 0, 'asked again, or the 2 days would count twice'); move(p, FRI); assert.equal(p.row().days, 2);
   const q = page([on('a', { ...shot, days: 1, workDate: '2026-12-24' }), on('b', shot)]); q.edit('a'); move(q, FRI); assert.equal(q.row().days, 2); const r = page([on('a', shot)]); r.edit('a'); move(r, '2026-12-24'); assert.equal(r.row().days, 2, 'alone before and after: it keeps its own');
+});
+
+/* ---------- a whole new content ---------- */
+const FLOW3 = [['shoot', '2026-12', 3], ['edit', '2026-12', 4], ['post', '2027-01', 1]];
+test('Add task makes the whole content: every stage of its type, a week apart; the plus of a week or a day still makes one', () => {
+  const p = page(); p.fresh(); assert.deepEqual(p.rows(), FLOW3); assert.equal(p.dirty(), false); p.type('post'); assert.deepEqual(p.rows().map(r => r[0]), ['design', 'post']); p.type('plan'); assert.deepEqual(p.rows(), [['pre', '2026-12', 3]]); p.type('reels'); assert.deepEqual(p.rows(), FLOW3);
+  p.open({ week: 4, month: '2026-12' }); assert.deepEqual(p.rows(), [['shoot', '2026-12', 4]]); p.open({ stage: 'edit', week: 4, month: '2026-12' }); assert.deepEqual(p.rows(), [['edit', '2026-12', 4]]);
+});
+test('one stage instead of the whole content, and back', () => { const p = page(); p.fresh(); p.run('setFlow(false)'); assert.deepEqual(p.rows(), [FLOW3[0]]); p.run('setFlow(true)'); assert.deepEqual(p.rows(), FLOW3); });
+test('the first stage moves: the ones after it follow, except where somebody chose the week', () => {
+  const p = page(); p.fresh(); p.run("setWeek(ed.rows[0], '2026-12', 4), follow(ed.rows[0])"); assert.deepEqual(p.rows(), [['shoot', '2026-12', 4], ['edit', '2027-01', 1], ['post', '2027-01', 2]]);
+  p.run("setWeek(ed.rows[1], '2027-01', 3), follow(ed.rows[1])"); p.run("setWeek(ed.rows[0], '2026-12', 3), follow(ed.rows[0])"); assert.deepEqual(p.rows(), [['shoot', '2026-12', 3], ['edit', '2027-01', 3], ['post', '2027-01', 1]]);
+});
+test('a type changed after something was written: what is there of the same stage stays', () => { const p = page(); p.fresh(); p.run("ed.rows[2].note = 'mine', 1"); p.type('post'); assert.equal(p.run('ed.rows[1].note'), 'mine'); });
+test('too much for a week is said in numbers, and the buttons say what they do', async () => {
+  const p = page([on('a', { days: 6 })]), said = []; p.ctx.ask = async (t, m, b) => { said.push(t, m, b.map(x => x.label)); return 'yes'; }; Object.assign(p.ctx, { capDays: () => 5, weekName: (m, w) => 'W' + w, SR });
+  assert.equal(await p.ctx.willOvertime([], [SR.normTask(SR.newRow('edit', { id: 'x', month: '2026-12', week: 3, days: 6.5 }))]), true); assert.match(said[0], /W3 would be 1\.5 days over/); assert.match(said[1], /5 days available, 6\.5 days planned/); assert.deepEqual(JSON.parse(JSON.stringify(said[2])), ['Choose another week', 'Save anyway']);
 });

@@ -9,21 +9,21 @@ window.Calendar = (function () {
 
   /* ---------- cards ---------- */
   /* The sign of the stage turns into the tick when you point at the card; with a finger both are there. */
-  const sign = (t, on) => `<span class="ct" title="${stageOf(t.stage).name}">${Look.icon(t.stage)}${tickHtml('stage', on, t.stage === 'shoot' ? 'Shot' : 'Done')}</span>`;
-  const attrs = t => `data-key="t:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="${t.stage}" data-c="${esc(t.cid)}" role="button" tabindex="0"`;
+  const sign = (t, on) => `<span class="ct" title="${stageOf(t.stage).name}">${Look.icon(t.stage)}${tickHtml('stage', on, tickWord(t), nameOf(t))}</span>`;
+  const attrs = t => `data-key="t:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="${t.stage}" data-c="${esc(t.cid)}" ${cardAttrs(t)}`;
   function card(t, o = { noDay: true }) {
     const done = SR.stageDone(t), meta = metaTags(t, o), note = ui.card.note && t.note ? `<div class="tk-note">${esc(t.note)}</div>` : '';
-    return `<div class="tk ${colour(t)}${t.owner === 'outsource' && t.stage !== 'post' ? ' out' : ''}${doneCls(done)}" ${attrs(t)}><div class="tk-top">${sign(t, done)}${logoHtml(brandOf(t.brand))}<span class="tk-name"><span class="tx">${esc(nameOf(t))}</span></span><span class="cs">${stageOf(t.stage).short}</span></div>${meta ? `<div class="tk-meta">${meta}</div>` : ''}${note}</div>`;
+    return `<div class="tk ${colour(t)}${t.owner === 'outsource' && t.stage !== 'post' ? ' out' : ''}${doneCls(done)}" ${attrs(t)}><div class="tk-top">${sign(t, done)}${logoHtml(brandOf(t.brand))}<span class="tk-name"><span class="tx">${esc(nameOf(t))}</span></span><span class="cs">${stageOf(t.stage).short}</span></div>${meta ? `<div class="tk-meta">${meta}</div>` : ''}${note}${moreHtml(t)}</div>`;
   }
   /* Shoots of one day: one box. The day is in the calendar already, so its title says Shoot. */
   function shoots(b) {
-    const f = b.all[0], days = Math.max(...b.all.map(x => x.days)), one = b.all.every(x => x.brand === f.brand), hid = b.all.length - b.members.length;
-    return `<div class="day${f.owner === 'outsource' ? ' out' : ''}" data-key="d:${b.key}" data-leave><div class="hd" data-day="${b.key}" title="Drag to move the whole shoot">${tickHtml('day', b.all.every(SR.isShot), 'All shot')}<span class="si">${Look.icon('shoot')}</span>${one ? logoHtml(brandOf(f.brand)) : ''}<b>Shoot</b>${daysTag({ ...f, days })}${hid ? `<span class="tg" title="Hidden by a filter">+${hid}</span>` : ''}${whoTag(f)}</div>`
-      + b.members.map((t, i) => `<div class="ditem ${colour(t)}${doneCls(SR.isShot(t))}" style="--n:${i}" ${attrs(t)}>${tickHtml('stage', SR.isShot(t), 'Shot')}${one ? '' : logoHtml(brandOf(t.brand))}<b><span class="tx">${esc(nameOf(t))}</span></b></div>`).join('') + '</div>';
+    const f = b.all[0], one = b.all.every(x => x.brand === f.brand);
+    return `<div class="day${f.owner === 'outsource' ? ' out' : ''}" data-key="d:${b.key}" data-leave><div class="hd" data-day="${b.key}" title="Drag to move the whole shoot">${tickHtml('day', b.all.every(SR.isShot), 'All shot', 'Shoot on ' + SR.dayLong(b.date))}<span class="si">${Look.icon('shoot')}</span>${dayLogo(one, f)}${dayBtn(b, 'Shoot')}${dayTags(b)}</div>`
+      + Moves.show(b).members.map((t, i) => `<div class="ditem ${colour(t)}${doneCls(SR.isShot(t))}" style="--n:${i}" ${attrs(t)}>${tickHtml('stage', SR.isShot(t), 'Shot', nameOf(t))}${one ? '' : logoHtml(brandOf(t.brand))}<b><span class="tx">${esc(nameOf(t))}</span></b>${moreHtml(t)}</div>`).join('') + '</div>';
   }
   const cards = (l, o) => SR.dayBoxes(l.slice().sort(inOrder), allTasks()).map(e => e.t ? card(e.t, o) : shoots(e)).join('');
   const due = l => l.map(b => assetHtml(b, b.late ? 'Assets late' : 'Assets due')).join('');
-  const boxes = () => assets.boxes.map(b => ({ ...b, items: b.items.filter(i => visible(i.shoot, true)) })).filter(b => b.items.length);
+  const boxes = () => assets.boxes.filter(b => ui.status !== 'late' || b.late).map(b => ({ ...b, items: b.items.filter(i => visible(i.shoot, true)) })).filter(b => b.items.length);
   const add = ds => canWrite ? `<button class="addc" data-add-d="${ds}" aria-label="Add a task on ${SR.dayLong(ds)}" title="Add a task on this day">+</button>` : '';
   const numb = ds => ds.slice(8) === '01' && ds !== today() ? '1 ' + monthShort(ds.slice(0, 7)) : Number(ds.slice(8));
 
@@ -73,10 +73,9 @@ window.Calendar = (function () {
   /* Let go on a day of the week it is in: it goes back, and says why. */
   const stays = (ids, el) => { const t = state.tasks[ids[0]]; if (el.dataset.on && t && t.stage === 'pre') toast(`${labelOf([t])} is in ${weekName(t.month, t.week)}. Pre-production has no day`, 4200); };
   function drop(ids, el, whole) {
-    const d = el.dataset, list = ids.map(id => state.tasks[id]).filter(Boolean), p = planAt(ids, d); if (!p.writes.length) return;
-    const t = p.writes.find(x => ids.includes(x.id)), day = CR.dayOf(t), name = labelOf(list), sec = el.closest('.cov'); if (sec) show(sec);
-    commit((day ? 'Plan ' : 'Move ') + name, p.writes, [], [...ids.map(id => 't:' + id), ...(whole ? ['d:' + SR.dayKey(t)] : [])]);
-    toast((day ? `${name} ${t.stage === 'post' ? 'is posted on' : 'is on'} ${SR.dayLong(day)}` : `${name} is in ${weekName(t.month, t.week)}${d.on ? '. Pre-production has no day' : ', without a day'}`) + (p.daysCleared ? ' · Fill in the days again' : ''), p.daysCleared || !day ? 4200 : 2400);
+    const d = { ...el.dataset }, name = labelOf(ids.map(id => state.tasks[id]).filter(Boolean)), first = planAt(ids, d); if (!first.writes.length) return; const sec = el.closest('.cov'); if (sec) show(sec);
+    const to = first.writes.find(x => ids.includes(x.id));
+    Moves.make({ plan: () => planAt(ids, d), ids, all: whole, label: (CR.dayOf(to) ? 'Plan ' : 'Move ') + name, say: t => { const day = CR.dayOf(t); return day ? `${name} ${t.stage === 'post' ? 'is posted on' : 'is on'} ${SR.dayLong(day)}` : `${name} is in ${weekName(t.month, t.week)}${d.on ? '. Pre-production has no day' : ', without a day'}`; } });
   }
 
   /* ---------- covering and showing a week ---------- */
@@ -94,7 +93,7 @@ window.Calendar = (function () {
     /* Opened with the keyboard: the button is gone, so the keyboard goes on at the first card. */
     if (keys) { const f = sec.querySelector('[data-id]') || sec.querySelector('button'); if (f) f.focus({ preventScroll: true }); }
     if (Motion.calm()) return;
-    sec.querySelectorAll('.tk,.day,.abox,.cl>b,.md i').forEach(n => { const b = n.getBoundingClientRect(); n.animate([{ opacity: 0, filter: 'blur(9px)', scale: .94 }, { opacity: 1, filter: 'blur(0)', scale: 1 }], { duration: 460, delay: 90 + Math.hypot(b.left + b.width / 2 - x, b.top + b.height / 2 - y) / 1.7, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'backwards' }); });
+    sec.querySelectorAll('.tk,.day,.abox,.cl>b,.md i').forEach(n => { const b = n.getBoundingClientRect(); n.animate([{ opacity: 0, filter: 'blur(9px)', scale: .94 }, { opacity: 1, filter: 'blur(0)', scale: 1 }], { duration: 380, delay: Math.min(260, 40 + Math.hypot(b.left + b.width / 2 - x, b.top + b.height / 2 - y) / 3.4), easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'backwards' }); });
   }
   /* The dust flies in while what was there fades below it. */
   function hide(mons, p) {
@@ -131,5 +130,5 @@ window.Calendar = (function () {
   });
   phone.addEventListener('change', () => render());
   const toToday = () => { const n = view.querySelector('.cd.now,.ag.now'); if (n) n.scrollIntoView({ block: phone.matches ? 'start' : 'center', behavior: Motion.calm() ? 'auto' : 'smooth' }); };
-  return { html, hint, here, stays, drop, toToday, weekItems, pickWeek };
+  return { html, hint, here, planAt, stays, drop, toToday, weekItems, pickWeek };
 })();

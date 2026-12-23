@@ -109,8 +109,10 @@ let ui = {
   weeksWeek: WEEKS_WEEK_DEFAULT.slice(), weeksMatrix: WEEKS_MATRIX_DEFAULT.slice(), card: Object.fromEntries(FIELDS.map(f => [f[0], f[2]])),
   /* Later weeks of the calendar that were uncovered, by their Monday. */
   shown: [],
+  /* The Board on a phone: one week at a time, or the wide table. bweek: which week, empty is this one. */
+  wide: false, bweek: '',
 };
-const KEEP_UI = ['weeksWeek', 'weeksMatrix', 'card', 'shown'];
+const KEEP_UI = ['weeksWeek', 'weeksMatrix', 'card', 'shown', 'wide'];
 (function () { try { const o = JSON.parse(localStorage.getItem(LS_UI) || '{}'); KEEP_UI.forEach(k => { if (o[k]) ui[k] = k === 'card' ? { ...ui.card, ...o.card } : o[k]; }); } catch (e) { /* a broken copy falls back to the defaults */ } })();
 function saveUi() { try { localStorage.setItem(LS_UI, JSON.stringify(Object.fromEntries(KEEP_UI.map(k => [k, ui[k]])))); } catch (e) { /* private mode */ } }
 let canWrite = true, mode = 'local', sb = null, session = null;
@@ -124,10 +126,14 @@ const siblings = t => allTasks().filter(x => x.id !== t.id && x.cid === t.cid);
 
 /* Something just ticked stays where it is for a moment, so the tick can be seen before the line folds away. */
 const linger = new Map();
-function stay(id, ms = 900) { clearTimeout(linger.get(id)); linger.set(id, setTimeout(() => { linger.delete(id); render(true); }, ms)); }
+function stay(id, ms = 650) { clearTimeout(linger.get(id)); linger.set(id, setTimeout(() => { linger.delete(id); render(true); }, ms)); }
 
+/* Late, and still wanted: what a content left open before it went out is forgotten, not late. */
+const isOver = t => !OUT.has(t.cid) && window.CalendarRules.isLate(t, today());
+const lateBoxes = () => assets.boxes.filter(b => b.late), lateCount = () => allTasks().filter(isOver).length + lateBoxes().reduce((n, b) => n + b.items.length, 0);
 function visible(t, anyStatus) {
   if (!anyStatus && ui.status === 'open' && SR.stageDone(t) && !linger.has(t.id)) return false;
+  if (!anyStatus && ui.status === 'late' && !isOver(t) && !linger.has(t.id)) return false;
   if (ui.view !== 'template' && Profile.hides(t)) return false;
   if (ui.owner !== 'all' && SR.WORK_DAY_STAGES.includes(t.stage) && t.owner !== ui.owner) return false;
   if (ui.brand !== 'all' && t.brand !== ui.brand && t.brand !== 'all') return false;
@@ -172,12 +178,20 @@ const undo = () => step(undoStack, redoStack, 'Undone'), redo = () => step(redoS
 
 /* One change of any size: shown at once, saved in one go, one undo step. Not saved means it is taken back on screen too. When the connection
    broke off halfway, the page shows what did arrive, and the step stays, so that Undo takes back just that. */
-async function commit(label, writes, dels = [], held) {
+async function commit(label, writes, dels = [], held, own) {
   if (!canWrite || (!writes.length && !dels.length)) return false;
+  const base = new Map(writes.map(w => [w.id, clone(state.tasks[w.id])]));
   const was = id => clone(state.tasks[id]) || null, e = pushUndo(label, [...writes.map(w => ({ kind: 'task', id: w.id, was: was(w.id), now: clone(w) })), ...dels.map(id => ({ kind: 'task', id, was: was(id), now: null }))]);
   const old = allTasks(), saving = write(writes, dels, held), now = allTasks(), ok = await saving;
   if (ok === true) buddy('saw', old, now); else if (ok !== 'part') dropStep(undoStack, e);
+  /* own: whoever asked keeps what was typed and says so itself. Otherwise the message offers the same change once more. */
+  if (ok === false && !own && broke) toast(broke, 12000, { label: 'Try again', run: () => again(label, base, writes, dels) });
   return ok === true;
+}
+/* The same change on top of what the schedule holds by now: what someone else changed meanwhile stays, what they deleted stays deleted. */
+function again(label, base, writes, dels) {
+  const list = writes.map(w => { const was = base.get(w.id), cur = state.tasks[w.id]; return !was ? cur ? null : w : cur ? SR.merge(was, w, cur) : null; }).filter(Boolean), gone = dels.filter(id => state.tasks[id]);
+  if (list.length || gone.length) commit(label, list, gone); else toast('Someone else deleted this meanwhile.', 3500);
 }
 /* The template and the settings are one value each. */
 const META = ['settings', 'template'], metaVal = key => key === 'template' ? state.template.tasks : state.settings;
@@ -200,11 +214,18 @@ function showServer(id) {
 }
 /* Saves go out one after another, so the last one made is the last one stored. Gives true, false, or 'part'. */
 async function send(ids, job) {
-  ids.forEach(id => inFlight.set(id, (inFlight.get(id) || 0) + 1));
+  ids.forEach(id => inFlight.set(id, (inFlight.get(id) || 0) + 1)); broke = ''; saveSign(1);
   let error = null; const run = saveQueue.then(job).catch(e => { error = e || {}; }); saveQueue = run; await run;
   ids.forEach(id => { const n = inFlight.get(id) - 1; if (n) inFlight.set(id, n); else inFlight.delete(id); showServer(id); });
-  renderSoon(); if (error) handleErr(error);
+  renderSoon(); saveSign(-1, !error); if (error) handleErr(error);
   return error ? !!error.part && 'part' : true;
+}
+/* Beside the account button: "Saving…" when it takes a moment, then "Saved". It lies over nothing and moves nothing. */
+let saving = 0, signT = 0, broke = '';
+function saveSign(n, ok) {
+  const s = $('#saveSign'), show = (t, cls) => { s.textContent = t; s.className = 'savesign show ' + cls; }; saving += n; clearTimeout(signT);
+  if (saving > 0) { if (n > 0) signT = setTimeout(() => { if (saving > 0) show('Saving…', 'busy'); }, 350); return; }
+  if (!ok) { s.className = 'savesign'; return; } show('Saved', 'ok'); signT = setTimeout(() => { s.className = 'savesign'; }, 1500);
 }
 /* My own saves come back through the live channel. One that is older than my latest must not undo it on screen. */
 const mine = new Map();
@@ -259,7 +280,7 @@ function handleErr(e) {
   else if (e && e.part) toast('Only part of this was saved. Press Undo to take that back, or do it again.', 6000);
   else if (e && e.back) toast('Not saved. Someone else brought this back meanwhile, so look at it first.', 4500);
   else if (e && e.lost) toast('Not saved. Someone else deleted this meanwhile.', 4500);
-  else toast('Could not save, so the change was taken back. ' + (m ? m.slice(0, 80) : 'Try again.'), 4500);
+  else { broke = 'Could not save, so the change was taken back. ' + (/fetch|network|load failed/i.test(m) || !m ? 'Check the internet.' : m.slice(0, 80)); toast(broke, 4500); }
 }
 function loadLocal() {
   try {
@@ -312,7 +333,7 @@ async function reload() {
   meta.forEach(m => { if (!newer(m.key)) onServer.set(m.key, metaIn(m)); });
   META.forEach(k => { if (!onServer.has(k)) onServer.set(k, metaVal(k)); });
   new Set([...Object.keys(state.tasks), ...onServer.keys()]).forEach(showServer);
-  loadedAt = Date.now(); return true;
+  loadedAt = Date.now(); loading = false; return true;
 }
 /* The live channel sleeps when the laptop does, or the network is gone: catch up as soon as it is back. */
 async function catchUp() { if (mode === 'live' && session) { const [ok, role] = await Promise.all([reload(), roleNow()]); if (role === '' && !ok) { await leaveIfOff(); return; } if (role) { canWrite = role !== 'viewer'; setSync(); } if (ok) { renderSoon(); Notion.load(); Look.pull(); People.load(); } } }
@@ -326,7 +347,7 @@ async function leaveIfOff() { if ((await sb.auth.getSession()).data.session) loc
 async function signOut() { await Reminders.leave(); await sb.auth.signOut({ scope: 'local' }); location.reload(); }
 /* No answer is not a no: the sign-in stays, and it goes on by itself. */
 function tryLater() {
-  showGate(true, true); gateMsg('Could not reach the schedule. Check the internet. It tries again by itself.');
+  showGate(true, true); gateMsg('Could not reach the schedule. Check the internet. It tries again by itself.'); $('#gAgain').hidden = false; $('#gAgain').onclick = () => go();
   const go = () => { clearTimeout(t); removeEventListener('online', go); loadAll(true); }, t = setTimeout(go, 5000); addEventListener('online', go);
 }
 async function loadAll(again) {
@@ -336,7 +357,7 @@ async function loadAll(again) {
   Profile.use(Profile.cloud(sb)); const view = Look.use(Look.cloud(sb, email), session.user.id); Profile.look();
   /* Everything below starts once, and only when the schedule is here: a page that shows it without hearing of changes would grow old unseen. */
   if (!await reload()) { tryLater(); return; }
-  if (again) { gateMsg(''); showGate(false); }
+  if (again) { gateMsg(''); $('#gAgain').hidden = true; showGate(false); }
   canWrite = role !== 'viewer'; mode = 'live'; setSync();
   if (window.Feedback) { try { Feedback.start({ role, email, uid: session.user.id }); } catch (e) { /* the schedule works without it */ } }
   People.start(People.cloud(sb), { email: email.toLowerCase(), admin: role === 'admin' }); render(); const notion = Notion.use(Notion.cloud(sb)); Reminders.start(Reminders.cloud(sb));
@@ -370,7 +391,7 @@ $('#gEmail').addEventListener('keydown', e => { if (e.key === 'Enter') $('#gSend
 
 /* ================= cards ================= */
 /* Everything a render looks up more than once. */
-let rankMap = {}, assets = { boxes: [], missing: new Set() }, early = new Map(), NOW = nowWeek();
+let rankMap = {}, assets = { boxes: [], missing: new Set() }, early = new Map(), NOW = nowWeek(), OUT = new Set();
 /* Place of each content among the same brand, type and batch, by posting date (undated last). */
 function buildRanks() {
   rankMap = {}; const g = {};
@@ -393,13 +414,20 @@ function buildEarly() {
 }
 const earlyText = stage => `⚠️ Posting is before ${stageOf(stage).name}`;
 const doneCls = on => on ? ' done' : '';
-const tickHtml = (what, on, label) => `<input type="checkbox" class="tick" data-tick="${what}" ${on ? 'checked' : ''} ${canWrite ? '' : 'disabled'} aria-label="${label}" title="${label}">`;
+/* of: whose tick it is, for somebody who hears the page instead of seeing it. */
+const tickHtml = (what, on, label, of) => `<input type="checkbox" class="tick" data-tick="${what}" ${on ? 'checked' : ''} ${canWrite ? '' : 'disabled'} aria-label="${of ? esc(of) + ': ' : ''}${label}" title="${label}">`;
+/* The same actions as a right-click, for whoever does not know about that. */
+const moreHtml = t => canWrite ? `<button type="button" class="more" data-more aria-label="More for ${esc(nameOf(t))}" title="More" aria-haspopup="menu"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.4" cy="8" r="1.35"/><circle cx="8" cy="8" r="1.35"/><circle cx="12.6" cy="8" r="1.35"/></svg></button>` : '';
+/* A card holds a tick and a menu, so it is a group with a name, not one big button. Enter opens it. */
+const cardAttrs = (t, k = t.stage) => { const day = t.stage === 'post' ? t.date : t.workDate; return `role="group" tabindex="0" aria-label="${esc(nameOf(t))}, ${k === 'asset' ? 'Assets' : stageOf(t.stage).name}${day && k !== 'asset' ? ', ' + SR.dayLong(day) : ''}. Press Enter to open."`; };
 const daysTag = t => t.owner !== 'personal' || t.stage === 'post' ? '' : t.days > 0 ? (ui.card.days ? `<span class="tg">${t.days}d</span>` : '') : '<span class="tg ask" title="Nobody has said how many days this takes">Days?</span>';
 const whoTag = t => { const w = ui.card.who ? SR.whoLabel(t, specialist(), personName) : ''; return w ? `<span class="tg">${esc(w)}</span>` : ''; };
 function metaTags(t, o) {
   const F = ui.card, out = [];
   if (assets.missing.has(t.id)) out.push('<span class="tg late">No assets yet</span>');
-  const d = t.stage === 'post' ? t.date : t.workDate; if (o.late) out.push(`<span class="lt">${d ? SR.dayShort(d) : weekName(t.month, t.week)}</span>`); else if (F.day && d && !o.noDay) out.push(`<span>${SR.dayShort(d)}</span>`);
+  const d = t.stage === 'post' ? t.date : t.workDate, due = OUT.has(t.cid) && t.stage !== 'post' ? '' : window.CalendarRules.dueText(t, today()), late = due.endsWith('late');
+  if (o.late) out.push(`<span class="lt">${d ? SR.dayShort(d) : weekName(t.month, t.week)}</span>`); else if (F.day && d && !o.noDay) out.push(`<span>${SR.dayShort(d)}</span>`);
+  if (due && (late || !o.noDay)) out.push(`<span class="tg ${late ? 'late' : 'soon'}">${due}</span>`);
   if (t.stage === 'post' && early.has(t.cid)) out.push(`<span class="tg late">⚠️ Before ${stageOf(early.get(t.cid)).name}</span>`);
   out.push(daysTag(t), whoTag(t));
   if (F.date && t.date && t.stage !== 'post') out.push(`<span>Posts ${dayMonth(t.date)}</span>`);
@@ -407,30 +435,35 @@ function metaTags(t, o) {
   if (F.rank && rankMap[t.cid]) out.push(`<span class="tg">${rankMap[t.cid]}</span>`);
   return out.join('');
 }
+const tickWord = t => t.stage === 'shoot' ? 'Shot' : stageOf(t.stage).name + ' done';
 /* Every card is drawn the same way: the circle in front of the name, the day below it. */
 function cardHtml(t) {
   const done = SR.stageDone(t), meta = metaTags(t, {}), note = ui.card.note && t.note ? `<div class="tk-note">${esc(t.note)}</div>` : '';
-  const label = t.stage === 'shoot' ? 'Shot' : 'Done';
-  return `<div class="tk ${Look.of(itemType(t.item), t.stage)}${t.owner === 'outsource' && t.stage !== 'post' ? ' out' : ''}${doneCls(done)}" data-key="t:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="${t.stage}" data-c="${esc(t.cid)}" role="button" tabindex="0"><div class="tk-top">${tickHtml('stage', done, label)}${logoHtml(brandOf(t.brand))}<span class="tk-name"><span class="tx">${esc(nameOf(t))}</span></span></div>${meta ? `<div class="tk-meta">${meta}</div>` : ''}${note}</div>`;
+  return `<div class="tk ${Look.of(itemType(t.item), t.stage)}${t.owner === 'outsource' && t.stage !== 'post' ? ' out' : ''}${doneCls(done)}" data-key="t:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="${t.stage}" data-c="${esc(t.cid)}" ${cardAttrs(t)}><div class="tk-top">${tickHtml('stage', done, tickWord(t), nameOf(t))}${logoHtml(brandOf(t.brand))}<span class="tk-name"><span class="tx">${esc(nameOf(t))}</span></span></div>${meta ? `<div class="tk-meta">${meta}</div>` : ''}${note}${moreHtml(t)}</div>`;
 }
 /* Shoots of one day: one box, one line per content. The title acts for the whole day, hidden lines included. */
 function dayHtml(b) {
-  const f = b.all[0], days = Math.max(...b.all.map(x => x.days)), one = b.all.every(x => x.brand === f.brand), hid = b.all.length - b.members.length;
-  return `<div class="day${f.owner === 'outsource' ? ' out' : ''}" data-key="d:${b.key}" data-leave><div class="hd" data-day="${b.key}" title="Drag to move the whole day">${tickHtml('day', b.all.every(SR.isShot), 'All shot')}${one ? logoHtml(brandOf(f.brand)) : ''}<b>${SR.dayShort(b.date)}</b>${daysTag({ ...f, days })}${hid ? `<span class="tg" title="Hidden by a filter">+${hid}</span>` : ''}${whoTag(f)}</div>`
-    + b.members.map((t, i) => `<div class="ditem ${Look.of(itemType(t.item), 'shoot')}${doneCls(SR.isShot(t))}" style="--n:${i}" data-key="t:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="shoot" data-c="${esc(t.cid)}" role="button" tabindex="0">${tickHtml('stage', SR.isShot(t), 'Shot')}${one ? '' : logoHtml(brandOf(t.brand))}<b><span class="tx">${esc(nameOf(t))}</span></b></div>`).join('') + '</div>';
+  const f = b.all[0], one = b.all.every(x => x.brand === f.brand);
+  return `<div class="day${f.owner === 'outsource' ? ' out' : ''}" data-key="d:${b.key}" data-leave><div class="hd" data-day="${b.key}" title="Drag to move the whole day">${tickHtml('day', b.all.every(SR.isShot), 'All shot', 'Shoot on ' + SR.dayLong(b.date))}${dayLogo(one, f)}${dayBtn(b, SR.dayShort(b.date))}${dayTags(b)}</div>`
+    + Moves.show(b).members.map((t, i) => `<div class="ditem ${Look.of(itemType(t.item), 'shoot')}${doneCls(SR.isShot(t))}" style="--n:${i}" data-key="t:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="shoot" data-c="${esc(t.cid)}" ${cardAttrs(t)}>${tickHtml('stage', SR.isShot(t), 'Shot', nameOf(t))}${one ? '' : logoHtml(brandOf(t.brand))}<b><span class="tx">${esc(nameOf(t))}</span></b>${moreHtml(t)}</div>`).join('') + '</div>';
 }
+/* The title of a shoot day: its day can be pressed to choose another one. Then how long it takes, how late it is, and what a filter hides. */
+const dayBtn = (b, word) => canWrite ? `<button type="button" class="dayb" data-dayb="${esc(b.all[0].id)}" title="Change the day" aria-label="Shoot on ${SR.dayLong(b.date)}, change the day">${word}</button>` : `<b>${word}</b>`;
+/* Under its own key: redrawn without a logo, its colour must not stay behind on what takes its place. */
+const dayLogo = (one, f) => `<span class="dlg" data-key="lg">${one ? logoHtml(brandOf(f.brand)) : ''}</span>`;
+const dayTags = b => { const f = b.all[0], over = b.all.find(isOver); return (SR.dayUnsure(b.all) && f.owner === 'personal' ? '<span class="tg ask" title="The shoots of this day do not agree on how long it takes. Open one and say it.">Days?</span>' : daysTag({ ...f, days: SR.dayTotal(b.all) })) + (over ? `<span class="tg late">${window.CalendarRules.dueText(over, today())}</span>` : '') + Moves.tag(b) + whoTag(f); };
 /* One content to hand over is a card like any other, only lighter. Two or more share the day, so it stands on top of a box.
    title: instead of the day it is due, always in a box. */
 function assetHtml(b, title) {
   const one = b.items.every(i => i.shoot.brand === b.items[0].shoot.brand), when = (b.late ? 'Late · Was due ' : 'Due ') + SR.dayShort(b.due);
   if (!title && b.items.length === 1) {
     const t = b.items[0].shoot, on = !!state.tasks[t.id] && state.tasks[t.id].done;
-    return `<div class="tk due ${Look.of(itemType(t.item), 'shoot')}${doneCls(on)}" data-key="a:${b.key}" data-leave data-id="${esc(t.id)}" data-k="asset" data-c="${esc(t.cid)}" role="button" tabindex="0"><div class="tk-top">${tickHtml('asset', on, 'Assets handed over')}${logoHtml(brandOf(t.brand))}<span class="tk-name"><span class="tx">${esc(nameOf(t))}</span></span></div><div class="tk-meta"><span${b.late ? ' class="tg late"' : ''}>${when}</span></div></div>`;
+    return `<div class="tk due ${Look.of(itemType(t.item), 'shoot')}${doneCls(on)}" data-key="a:${b.key}" data-leave data-id="${esc(t.id)}" data-k="asset" data-c="${esc(t.cid)}" ${cardAttrs(t, 'asset')}><div class="tk-top">${tickHtml('asset', on, 'Assets handed over', nameOf(t))}${logoHtml(brandOf(t.brand))}<span class="tk-name"><span class="tx">${esc(nameOf(t))}</span></span></div><div class="tk-meta"><span${b.late ? ' class="tg late"' : ''}>${when}</span></div>${moreHtml(t)}</div>`;
   }
   return `<div class="abox${b.late ? ' late' : ''}" data-key="a:${b.key}" data-leave><div class="hd">${one ? logoHtml(brandOf(b.items[0].shoot.brand)) : ''}${title || when}</div>`
-    + b.items.map(({ shoot: t }) => { const on = !!state.tasks[t.id] && state.tasks[t.id].done; return `<div class="aitem ${Look.of(itemType(t.item), 'shoot')}${doneCls(on)}" data-key="s:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="asset" data-c="${esc(t.cid)}" role="button" tabindex="0">${tickHtml('asset', on, 'Assets handed over')}${one ? '' : logoHtml(brandOf(t.brand))}<b><span class="tx">${esc(nameOf(t))}</span></b></div>`; }).join('') + '</div>';
+    + b.items.map(({ shoot: t }) => { const on = !!state.tasks[t.id] && state.tasks[t.id].done; return `<div class="aitem ${Look.of(itemType(t.item), 'shoot')}${doneCls(on)}" data-key="s:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="asset" data-c="${esc(t.cid)}" ${cardAttrs(t, 'asset')}>${tickHtml('asset', on, 'Assets handed over', nameOf(t))}${one ? '' : logoHtml(brandOf(t.brand))}<b><span class="tx">${esc(nameOf(t))}</span></b>${moreHtml(t)}</div>`; }).join('') + '</div>';
 }
-const assetsIn = (ym, w) => assets.boxes.filter(b => b.ym === ym && b.w === w).map(b => ({ ...b, items: b.items.filter(i => visible(i.shoot, true)) })).filter(b => b.items.length).map(b => assetHtml(b)).join('');
+const assetsIn = (ym, w) => assets.boxes.filter(b => b.ym === ym && b.w === w && (ui.status !== 'late' || b.late)).map(b => ({ ...b, items: b.items.filter(i => visible(i.shoot, true)) })).filter(b => b.items.length).map(b => assetHtml(b)).join('');
 const cardsHtml = list => SR.dayBoxes(list, allTasks()).map(e => e.t ? cardHtml(e.t) : dayHtml(e)).join('');
 const settled = t => SR.stageDone(t) && !linger.has(t.id) ? 1 : 0;
 const cardSort = (a, b) => (a.workDate || '9').localeCompare(b.workDate || '9') || (a.date && b.date ? a.date.localeCompare(b.date) : 0) || itemSort(a.item, b.item) || a.brand.localeCompare(b.brand) || a.id.localeCompare(b.id);
@@ -440,7 +473,7 @@ let soon = 0;
 function renderSoon() { cancelAnimationFrame(soon); soon = requestAnimationFrame(() => render(true)); }
 /* move: the same view with new data, so things may fold, glide and grow. held: see Motion.morph. */
 function render(move, held) {
-  NOW = nowWeek(); buildRanks(); buildAssets(); buildEarly();
+  NOW = nowWeek(); OUT = SR.outOf(allTasks()); buildRanks(); buildAssets(); buildEarly();
   const tpl = ui.view === 'template';
   $('#subtitle').textContent = state.settings.subtitle || '';
   Motion.morph($('#viewSeg'), segHtml([{ v: 'schedule', l: 'Schedule' }, { v: 'template', l: 'Template' }], ui.view, 'view'));
@@ -451,7 +484,7 @@ function render(move, held) {
   $('#navTitle').textContent = v.title; $('#navHint').textContent = v.hint;
   Motion.morph($('#navExtra'), v.extra); Motion.morph($('#batchSum'), tpl ? `<button class="btn sm ink" id="applyBtn" ${canWrite ? '' : 'disabled'}>Generate a month</button>` : batchSum());
   Motion.morph($('#dash'), tpl ? '' : dashHtml(), move, held); Motion.morph($('#viewRoot'), v.html, move, held);
-  Motion.morph($('#legend'), legendHtml());
+  Motion.morph($('#legend'), legendHtml()); showWeek();
   Motion.thumbs(); refreshPop(); Sea.wake(); Dust.wake(); Notion.draw();
 }
 const availMonths = () => [...new Set(allTasks().map(t => t.cycle || t.month))].filter(Boolean).sort();
@@ -460,7 +493,9 @@ function renderFilters() {
   S('#fOwner', [{ v: 'all', l: 'All' }, { v: 'personal', l: 'Self' }, { v: 'outsource', l: 'Outsource' }], 'owner');
   S('#fBrand', [{ v: 'all', l: 'All' }, ...state.settings.brands.map(b => ({ v: b.id, l: b.name, logo: logoHtml(b) }))], 'brand');
   S('#fType', [{ v: 'all', l: 'All' }, { v: 'reels', l: 'Reels' }, { v: 'post', l: 'Post' }], 'type');
-  S('#fStatus', [{ v: 'all', l: 'All' }, { v: 'open', l: 'Hide done' }], 'status');
+  S('#fStatus', [{ v: 'all', l: 'All' }, { v: 'open', l: 'Hide done' }, { v: 'late', l: 'Late only' }], 'status');
+  /* Workload counts everything, done or not, so there is nothing to choose there. */
+  const counts = ui.view === 'schedule' && ui.sub === 'capacity', onBoard = ui.view !== 'template' && !counts; $('#rowStatus').hidden = !onBoard;
   const avail = availMonths(), n = (ui.months = ui.months.filter(m => avail.includes(m))).length;
   Motion.morph($('#fMonth'), `<i class="thumb" data-live></i><button type="button" id="mAll" class="${n ? '' : 'on'}">All</button><button type="button" id="mPick" class="${n ? 'on' : ''}">${n === 0 ? 'Choose…' : n < 3 ? ui.months.map(monthLabel).join(' + ') : n + ' months'}</button>`);
   $('#rowMonth').hidden = ui.view === 'template';
@@ -469,14 +504,14 @@ function renderFilters() {
   /* What is on shows as labels under the toolbar, each with its own ×. Hiding finished work is how the page opens, so it is not counted. */
   const b = state.settings.brands.find(x => x.id === ui.brand), on = [
     mineOnly && ['who', Profile.face() + 'Only my work'], b && ['brand', logoHtml(b) + esc(b.name)], ui.type !== 'all' && ['type', ui.type === 'reels' ? 'Reels' : 'Post'], ui.owner !== 'all' && ['owner', ui.owner === 'personal' ? 'Self' : 'Outsource'],
-    n && ui.view !== 'template' && ['months', n < 3 ? ui.months.map(monthLabel).join(' + ') : n + ' months'],
-  ].filter(Boolean), tok = ([k, l]) => `<button type="button" class="tok" data-key="k:${k}" data-tok="${k}" title="${k === 'status' ? 'Show finished work' : 'Remove this filter'}"><span>${l}</span><i>×</i></button>`;
+    n && ui.view !== 'template' && ['months', (n < 3 ? ui.months.map(monthLabel).join(' + ') : n + ' months') + ' batch'], ui.status === 'late' && onBoard && ['status', 'Late only'],
+  ].filter(Boolean), late = onBoard && ui.status !== 'late' ? lateCount() : 0, tok = ([k, l]) => `<button type="button" class="tok" data-key="k:${k}" data-tok="${k}" title="${k === 'status' && ui.status === 'open' ? 'Show finished work' : 'Remove this filter'}"><span>${l}</span><i>×</i></button>`;
   $('#fCnt').hidden = $('#fClear').hidden = !on.length; $('#fCnt').textContent = on.length || ''; $('#filterBtn').classList.toggle('on', on.length > 0); $('#navHint').hidden = on.length > 0;
-  Motion.morph($('#fToks'), on.map(tok).join('') + (on.length > 1 ? '<button type="button" class="link" data-key="k:all" data-tok="all">Clear</button>' : '') + (ui.status === 'open' && ui.view !== 'template' ? tok(['status', 'Done hidden']) : ''));
+  Motion.morph($('#fToks'), on.map(tok).join('') + (on.length > 1 ? '<button type="button" class="link" data-key="k:all" data-tok="all">Clear</button>' : '') + (ui.status === 'open' && onBoard ? tok(['status', 'Done hidden']) : '') + (late ? `<button type="button" class="tok over" data-key="k:late" data-late title="Show only what is late"><span>${late} late</span></button>` : ''));
 }
 function legendHtml() {
   const k = (cls, l) => `<span class="k"><span class="box ${cls}"></span>${l}</span>`;
-  return state.settings.brands.map(b => `<span class="k">${logoHtml(b)}${esc(b.name)}</span>`).join('') + Look.legend().map(x => k(x.cls, x.name)).join('') + (ui.view === 'schedule' && ui.sub === 'cal' ? STAGES.map(s => `<span class="k ik">${Look.icon(s.id)}${s.name}</span>`).join('') : '') + k('', `Solid = ${esc(specialistName())} takes part`) + k('dash', 'Dashed = Outsourced') + (ui.view === 'schedule' && ui.sub !== 'cal' ? k('today', 'This week') : '');
+  return state.settings.brands.map(b => `<span class="k">${logoHtml(b)}${esc(b.name)}</span>`).join('') + Look.legend().map(x => k(x.cls, x.name)).join('') + (ui.view === 'schedule' && ui.sub === 'cal' ? STAGES.map(s => `<span class="k ik">${Look.icon(s.id)}${s.name}</span>`).join('') : '') + (ui.view === 'schedule' && allTasks().some(isOver) ? '<span class="k"><span class="tg late">Late</span>Its day is over</span>' : '') + k('', `Solid = ${esc(specialistName())} takes part`) + k('dash', 'Dashed = Outsourced') + (ui.view === 'schedule' && ui.sub !== 'cal' ? k('today', 'This week') : '');
 }
 /* How many Reels and Posts each brand has in this month's batch. */
 function batchSum() {
@@ -487,8 +522,21 @@ function batchSum() {
 }
 const SUBS = [{ v: 'week', l: 'To-do' }, { v: 'matrix', l: 'Board' }, { v: 'cal', l: 'Calendar' }, { v: 'capacity', l: 'Workload' }];
 const emptyHtml = (t, msg, btn) => `<div class="card empty" data-key="v:empty"><b>${t}</b>${msg}${btn || ''}</div>`;
+/* Nothing to show has four different reasons, and each has its own way out. */
+let loading = false;
+const filtered = () => ui.brand !== 'all' || ui.type !== 'all' || ui.owner !== 'all' || ui.months.length > 0 || Profile.only();
+function whyEmpty(pool) {
+  if (loading) return '<div class="card empty wait" data-key="v:wait" role="status"><span class="spin" aria-hidden="true"></span><b>Loading your schedule…</b></div>';
+  if (!allTasks().length) return emptyHtml('No tasks planned yet', 'Add the first one, or generate a month from the Template tab.', canWrite ? '<br><button type="button" class="btn ink" data-go="add">Add task</button>' : '');
+  if (pool.length || ui.sub === 'capacity') return '';
+  if (ui.status === 'late' && !lateBoxes().some(b => b.items.some(i => visible(i.shoot, true)))) return emptyHtml(filtered() ? 'Nothing late matches these filters' : 'Nothing is late', filtered() ? 'Other work may still be late.' : 'Everything is on time.', `<br><button type="button" class="btn" data-go="${filtered() ? 'clear' : 'open'}">${filtered() ? 'Clear filters' : 'Show all work'}</button>`);
+  if (filtered() && allTasks().some(t => visible(t, true))) return ui.status === 'open' ? emptyHtml('Only finished work matches these filters', 'It is hidden.', '<br><button type="button" class="btn" data-go="all">Show finished work</button>') : '';
+  return filtered() ? emptyHtml('No tasks match these filters', 'They are still there, only hidden.', '<br><button type="button" class="btn" data-go="clear">Clear filters</button>') : '';
+}
 const NO_WEEKS = () => emptyHtml('No weeks chosen', 'Pick at least one week with View, Weeks to show.');
 function toSpecs(sel) {
+  /* Only what is late: the weeks it is in, however long ago. */
+  if (ui.status === 'late') { const ks = new Map(); allTasks().filter(t => visible(t)).forEach(t => ks.set(t.month + '|' + t.week, { m: t.month, w: t.week, grp: t.month })); lateBoxes().filter(b => b.items.some(i => visible(i.shoot, true))).forEach(b => ks.set(b.ym + '|' + b.w, { m: b.ym, w: b.w, grp: b.ym })); return [...ks.values()].sort((a, b) => a.m.localeCompare(b.m) || a.w - b.w); }
   const out = [];
   sel.slice().sort((a, b) => a.dm - b.dm || a.w - b.w).forEach(x => { const m = addMonths(ui.month, x.dm), grp = x.dm < 0 ? 'last' : x.dm > 0 ? 'next' : 'this'; out.push({ m, w: x.w, grp }); if (x.w === 4 && weeksIn(m) === 5) out.push({ m, w: 5, grp }); });
   return out;
@@ -497,39 +545,55 @@ const weeksLabel = sel => !sel.length ? 'None' : sel.length === 4 && sel.every(x
 
 function scheduleView() {
   const cap = capDays(), extra = `<div class="seg" role="group" aria-label="Layout">${segHtml(SUBS, ui.sub, 'sub')}</div>`;
-  const v = { title: monthLabel(ui.month), extra };
+  const v = { title: monthLabel(ui.month), extra }, none = whyEmpty(allTasks().filter(t => visible(t)));
+  if (none) { v.hint = ''; v.html = none; return v; }
   if (ui.sub === 'capacity') {
     const l = allTasks().filter(t => t.month === ui.month);
-    v.hint = `Where ${specialistName()}'s time goes this month, stage by stage. Posting is counted, not timed.`;
+    v.hint = `Where ${specialistName()}'s time goes this month, stage by stage. Finished work counts too. Posting is counted, not timed.`;
     v.html = l.length ? capacityHtml(l.filter(t => visible(t, true)), cap) : emptyHtml('Nothing here yet', 'Add a task, or generate this month from the Template tab.');
     return v;
   }
   if (ui.sub === 'cal') { v.hint = Calendar.hint(); v.html = Calendar.html(allTasks().filter(t => visible(t)), ui.month); return v; }
   const pool = allTasks().filter(t => visible(t)), specs = toSpecs(ui.sub === 'week' ? ui.weeksWeek : ui.weeksMatrix);
   v.hint = ui.sub === 'week' ? 'What gets done each week. Tick a task when it is finished.' : matchMedia('(hover:none)').matches ? 'Week by stage. Tap a card to open it, hold it to drag.' : 'Week by stage. Drag a card to another week to move it. Point at a card to see the whole content.';
-  v.html = !specs.length ? NO_WEEKS() : ui.sub === 'week' ? weeksHtml(specs, pool, allTasks(), cap) : matrixHtml(specs, pool);
+  v.html = !specs.length ? NO_WEEKS() : ui.sub === 'week' ? weeksHtml(specs, pool, allTasks(), cap) : narrow.matches && !ui.wide ? stackHtml(specs, pool) : (narrow.matches ? '<button type="button" class="btn sm bs-t" data-key="v:one" data-go="narrow">One week at a time</button>' : '') + matrixHtml(specs, pool);
   return v;
+}
+/* ---------- the Board on a phone: one week, its stages below one another ---------- */
+/* The chosen week stands in the middle of the line of weeks, also when it was chosen by something else than a finger. */
+let weekAt = '';
+function showWeek() { const l = document.querySelector('#viewRoot .bwk'), n = l && l.querySelector('.on'), k = n ? n.dataset.bweek : ''; if (k && k !== weekAt) l.scrollTo({ left: n.offsetLeft - (l.clientWidth - n.offsetWidth) / 2, behavior: weekAt && !Motion.calm() ? 'smooth' : 'auto' }); weekAt = k; }
+const narrow = matchMedia('(max-width:600px)'); narrow.addEventListener('change', () => render());
+function stackHtml(rows, pool) {
+  const at = r => r.m + '|' + r.w, now = NOW.ym + '|' + NOW.w, r = rows.find(x => at(x) === ui.bweek) || rows.find(x => at(x) === now) || rows.find(x => x.grp === 'this') || rows[0], here = pool.filter(t => t.month === r.m && t.week === r.w);
+  const cols = STAGES.flatMap(s => s.id === 'shoot' ? [s, { id: 'asset', name: 'Assets', short: 'Assets' }] : [s]).map(s => { const l = s.id === 'asset' ? [] : here.filter(t => t.stage === s.id).sort(cardSort); return { ...s, l, html: s.id === 'asset' ? assetsIn(r.m, r.w) : cardsHtml(l), n: s.id === 'asset' ? assets.boxes.filter(b => b.ym === r.m && b.w === r.w).reduce((n, b) => n + b.items.filter(i => visible(i.shoot, true)).length, 0) : l.length }; });
+  return `<div class="agl bsk" data-key="v:stack">${Sea.html(48, 96)}<div class="bwk" role="group" aria-label="Week">${rows.map(x => `<button type="button" class="drop${at(x) === at(r) ? ' on' : ''}${at(x) === now ? ' now' : ''}" data-key="bw:${at(x)}" data-m="${x.m}" data-w="${x.w}" data-bweek="${at(x)}" aria-pressed="${at(x) === at(r)}"><b>${x.m === ui.month ? '' : monthShort(x.m) + ' '}W${x.w}</b><small>${weekRange(x.m, x.w)}</small></button>`).join('')}</div>`
+    + `<div class="bjump" role="group" aria-label="Stages">${cols.map(s => `<button type="button" data-bjump="${s.id}" ${s.n ? '' : 'disabled'}>${s.short}${s.n ? `<b>${s.n}</b>` : ''}</button>`).join('')}</div>`
+    + cols.map(s => `<section class="bs${s.id === 'asset' ? '' : ' drop'}${s.html ? '' : ' nil'}" data-key="bs:${s.id}" id="bs-${s.id}"${s.id === 'asset' ? '' : ` data-m="${r.m}" data-w="${r.w}" data-s="${s.id}"`}><h3>${Look.icon(s.id)}${s.name}${s.html ? '' : '<small>Nothing this week</small>'}</h3>${s.id === 'asset' ? '' : addHtml(r.m, r.w, s.id)}<div class="stack">${s.html}</div></section>`).join('')
+    + '<button type="button" class="btn sm" data-key="wide" data-go="wide">Show the full table</button></div>';
 }
 
 const addHtml = (m, w, s) => canWrite ? `<button class="addc" data-add-m="${m}" data-add-w="${w}" data-add-s="${s || ''}" aria-label="Add a task here" title="Add a task here">+</button>` : '';
 function weeksHtml(specs, pool, all, cap) {
   const at = (l, sp) => l.filter(t => t.month === sp.m && t.week === sp.w);
   return `<div class="wks" data-key="v:week" style="--cols:${Math.min(specs.length, 6)}">` + specs.map(sp => {
-    const every = at(all.filter(t => visible(t, true)), sp), list = at(pool, sp), used = SR.selfDays(at(all, sp)), now = sp.m === NOW.ym && sp.w === NOW.w, over = used > cap;
+    const every = at(all.filter(t => visible(t, true)), sp), list = at(pool, sp), used = SR.selfDays(at(all, sp)), part = filtered() ? SR.selfDays(every) : used, now = sp.m === NOW.ym && sp.w === NOW.w, over = used > cap;
+    /* A week that is over with nothing left in it: one thin line on a phone. */
+    const gone = sp.m + sp.w < NOW.ym + NOW.w && !list.length && !assetsIn(sp.m, sp.w);
     const secs = STAGES.map(st => {
       const l = list.filter(t => t.stage === st.id).sort((a, b) => settled(a) - settled(b) || cardSort(a, b));
       const as = st.id === 'shoot' ? assetsIn(sp.m, sp.w) : '', d = SR.selfDays(l);
       return (l.length ? `<div class="st" data-key="st:${st.id}"><h5>${Look.icon(st.id)}${st.name}<span class="dd">${st.id === 'post' ? l.length + ' to post' : d ? d + 'd' : ''}</span></h5><div class="stack">${cardsHtml(l)}</div></div>` : '')
         + (as ? `<div class="st" data-key="st:asset"><h5>${Look.icon('asset')}Assets</h5><div class="stack">${as}</div></div>` : '');
     }).join('');
-    return `<section class="wk drop${now ? ' now' : ''}" data-key="w:${sp.m}:${sp.w}" data-m="${sp.m}" data-w="${sp.w}">${Sea.html(24, 48)}${addHtml(sp.m, sp.w)}<h3>${sp.grp !== 'this' ? monthShort(sp.m) + ' ' : ''}W${sp.w}<small>${weekRange(sp.m, sp.w)}</small>${now ? '<span class="tag-now">This week</span>' : ''}</h3><div class="load"><i class="${over ? 'over' : used >= cap * .9 ? 'warn' : ''}" style="width:${Math.min(100, used / cap * 100)}%"></i></div><div class="cap"><b class="${over ? 'over' : ''}">${used}</b> of ${cap} self days${every.length ? ` · ${every.filter(SR.stageDone).length}/${every.length} done` : ''}</div>${secs || `<div class="none">${every.length ? 'All done' : 'Nothing this week'}</div>`}</section>`;
+    return `<section class="wk drop${now ? ' now' : ''}${gone ? ' gone' : ''}" data-key="w:${sp.m}:${sp.w}" data-m="${sp.m}" data-w="${sp.w}">${Sea.html(24, 48)}${addHtml(sp.m, sp.w)}<h3>${sp.grp !== 'this' ? monthShort(sp.m) + ' ' : ''}W${sp.w}<small>${weekRange(sp.m, sp.w)}</small>${now ? '<span class="tag-now">This week</span>' : ''}</h3><div class="load"><i class="${over ? 'over' : used >= cap * .9 ? 'warn' : ''}" style="width:${Math.min(100, used / cap * 100)}%"></i></div><div class="cap"><b class="${over ? 'over' : ''}">${used}</b> of ${cap} days${over ? `, <b class="over">${SR.halfRound(used - cap)} over</b>` : ''}${part !== used ? ` · ${part} with this filter` : ''}${every.length ? ` · ${every.filter(SR.stageDone).length}/${every.length} done` : ''}</div>${secs || `<div class="none">${every.length ? 'All done' : 'Nothing this week'}</div>`}</section>`;
   }).join('') + '</div>';
 }
 function matrixHtml(rows, pool) {
   const cols = STAGES.flatMap(s => s.id === 'shoot' ? [s, { id: 'asset', name: 'Assets' }] : [s]); let grp = null;
   return `<div class="mx-box" data-key="v:matrix">${Sea.html(48, 96)}<div class="mx-wrap"><table class="mx"><thead><tr><th>Week</th>${cols.map(s => `<th>${s.name}</th>`).join('')}</tr></thead><tbody>` + rows.map(r => {
     let h = ''; const now = r.m === NOW.ym && r.w === NOW.w;
-    if (r.grp !== grp) { grp = r.grp; h = `<tr class="mgrp ${grp}" data-key="g:${r.m}"><td colspan="${cols.length + 1}">${grp === 'last' ? 'Last month' : grp === 'next' ? 'Next month' : 'This month'} · ${monthLabel(r.m)}</td></tr>`; }
+    if (r.grp !== grp) { grp = r.grp; h = `<tr class="mgrp ${grp}" data-key="g:${r.m}"><td colspan="${cols.length + 1}">${{ last: 'Last month · ', next: 'Next month · ', this: 'This month · ' }[grp] || ''}${monthLabel(r.m)}</td></tr>`; }
     /* A week that is over and shows nothing takes one thin line, so the weeks that matter stand higher. */
     const gone = r.m + r.w < NOW.ym + NOW.w && !pool.some(t => t.month === r.m && t.week === r.w) && !assetsIn(r.m, r.w);
     return h + `<tr class="${now ? 'now' : ''}${r.grp !== 'this' ? ' other' : ''}${gone ? ' gone' : ''}" data-key="r:${r.m}:${r.w}"><td>W${r.w}<span class="r">${weekRange(r.m, r.w)}</span></td>` + cols.map(s => {
@@ -553,8 +617,12 @@ function capacityHtml(tasks, cap) {
   const one = (s, c) => !c.n ? big('·', '', 'nil') : s.id === 'post' ? big(c.n, 'to post') : big(c.d + 'd', `${c.n - c.out} self${outs(c)}`);
   const total = (s, c) => s.id === 'post' ? big(c.n, 'to post') : big(c.d + 'd', `${c.n} task(s)${outs(c)}`);
   const kpi = (l, n, u, hint) => `<div class="card kpi"><span class="l">${l}</span><span class="n">${n}<span>${u}</span></span><span class="hint">${hint}</span></div>`;
-  let h = `<div data-key="v:capacity"><div class="capgrid">${kpi('Self days this month', tot.d, ' of ' + room, `${pct(tot.d, room)}% of the days available. Posting is not timed.`)}${kpi('Heaviest stage', heavy.d ? heavy.s.name : '·', '', heavy.d ? `${heavy.d} days, ${pct(heavy.d, tot.d)}% of self time.` : 'No timed tasks.')}${kpi('Outsourced', tot.out, ' task(s)', STAGES.map((s, i) => byS[i].out ? `${s.name} ${byS[i].out}` : '').filter(Boolean).join(', ') || 'Nothing outsourced')}`
-    + `<div class="card wide kpi"><span class="l">Self days per week</span><div class="sbars">${wks.map((w, i) => `<div class="sbar"><span>W${w}</span><div class="tr">${timed.map(s => `<i style="width:${at[s.id][w].d / max * 100}%;background:${Look.stageColor(s.id, STAGE_COLOR[s.id])}" title="${s.name} ${at[s.id][w].d}d"></i>`).join('')}<span class="capline" style="left:calc(${cap / max * 100}% - 2px)"></span></div><span class="tot${byW[i].d > cap ? ' over' : ''}">${byW[i].d} of ${cap}d</span></div>`).join('')}</div><div class="slegend">${timed.map(s => `<span class="k">${dot(s)}${s.name}</span>`).join('')}<span class="k">Line = ${cap} days a week</span></div></div></div>`;
+  /* What to do about it comes first: which weeks hold more than fits, and what fills them. */
+  const who = esc(specialistName()), fulls = wks.map((w, i) => ({ w, i, by: SR.halfRound(byW[i].d - cap) })).filter(x => x.by > 0), most = x => timed.map(s => ({ s, d: at[s.id][x.w].d })).sort((a, b) => b.d - a.d)[0];
+  const say = filtered() ? '<div class="capsay calm"><p><b>Only what the filter shows</b><small>Clear it to see whether a week is too full.</small></p></div>'
+    : fulls.map(x => `<div class="capsay"><p><b>W${x.w} is ${x.by} day${x.by === 1 ? '' : 's'} over</b><small>${byW[x.i].d} planned, ${cap} available. Most of it is ${most(x).s.name}, ${most(x).d} days.</small></p><button type="button" class="btn sm ink" data-review="${x.w}">Review W${x.w}</button></div>`).join('') || (tot.d ? `<div class="capsay calm"><p><b>No week is too full</b><small>Every week fits in ${who}'s ${cap} days.</small></p></div>` : '');
+  let h = `<div data-key="v:capacity">${say ? `<div class="capsays">${say}</div>` : ''}<div class="capgrid">${kpi(`${who}'s days this month`, tot.d, ' of ' + room, `${pct(tot.d, room)}% of the days available. Finished work counts too.`)}${kpi('Heaviest stage', heavy.d ? heavy.s.name : '·', '', heavy.d ? `${heavy.d} days, ${pct(heavy.d, tot.d)}% of ${who}'s time.` : 'No timed tasks.')}${kpi('Outsourced', tot.out, ' task(s)', STAGES.map((s, i) => byS[i].out ? `${s.name} ${byS[i].out}` : '').filter(Boolean).join(', ') || 'Nothing outsourced')}`
+    + `<div class="card wide kpi"><span class="l">${who}'s days per week</span><div class="sbars">${wks.map((w, i) => `<div class="sbar"><span>W${w}</span><div class="tr">${timed.map(s => `<i style="width:${at[s.id][w].d / max * 100}%;background:${Look.stageColor(s.id, STAGE_COLOR[s.id])}" title="${s.name} ${at[s.id][w].d}d"></i>`).join('')}<span class="capline" style="left:calc(${cap / max * 100}% - 2px)"></span></div><span class="tot${byW[i].d > cap ? ' over' : ''}">${byW[i].d} of ${cap}d</span></div>`).join('')}</div><div class="slegend">${timed.map(s => `<span class="k">${dot(s)}${s.name}</span>`).join('')}<span class="k">Line = ${cap} days a week</span></div></div></div>`;
   h += `<div class="mx-box">${Sea.html(48, 48)}<div class="mx-wrap"><table class="cap-t">`;
   if (ui.capAxis === 'stage') {
     h += `<thead><tr><th>Stage</th>${wks.map(w => `<th>W${w}</th>`).join('')}<th class="tot">Month</th><th class="tot">Share</th></tr></thead><tbody>${STAGES.map((s, i) => `<tr><td>${dot(s)}${s.name}</td>${wks.map(w => `<td>${one(s, at[s.id][w])}</td>`).join('')}<td class="tot">${total(s, byS[i])}</td><td class="tot">${s.id === 'post' || !tot.d ? '·' : pct(byS[i].d, tot.d) + '%'}</td></tr>`).join('')}`
@@ -577,8 +645,8 @@ const whenText = x => (x.stage === 'post' ? x.date && SR.dayLong(x.date) : stamp
 function popHtml(t, k) {
   const all = [t, ...siblings(t)].sort((a, b) => stageIdx(a.stage) - stageIdx(b.stage) || a.id.localeCompare(b.id)), tk = (what, on, l) => tickHtml(what, on, l);
   const rows = all.map(x => {
-    const st = stageOf(x.stage), done = SR.stageDone(x), mates = SR.dayMates(x, allTasks());
-    let h = `<div class="prow${doneCls(done)}${x.id === t.id && k !== 'asset' ? ' cur' : ''}" data-id="${esc(x.id)}" data-k="${x.stage}" data-open="${esc(x.id)}">${tk('stage', done, x.stage === 'shoot' ? 'Shot' : st.short + ' done')}<span class="nm">${st.short}</span><span class="wh">${whenText(x)}</span><span class="who">${esc(SR.whoLabel(x, specialist(), personName))}</span>${mates.length ? `<span class="with">${ICON.link}<span>Shot with ${esc(mates.slice(0, 3).map(tinyName).join(', '))}${mates.length > 3 ? ' +' + (mates.length - 3) : ''}</span></span>` : ''}${x.stage === 'post' && early.has(x.cid) ? `<span class="with"><span class="late">${earlyText(early.get(x.cid))}</span></span>` : ''}</div>`;
+    const st = stageOf(x.stage), done = SR.stageDone(x), mates = SR.dayMates(x, allTasks()), over = isOver(x) ? ` <span class="late">${window.CalendarRules.dueText(x, today())}</span>` : '';
+    let h = `<div class="prow${doneCls(done)}${x.id === t.id && k !== 'asset' ? ' cur' : ''}" data-id="${esc(x.id)}" data-k="${x.stage}" data-open="${esc(x.id)}">${tk('stage', done, tickWord(x))}<span class="nm">${st.short}</span><span class="wh">${whenText(x)}${over}</span><span class="who">${esc(SR.whoLabel(x, specialist(), personName))}</span>${mates.length ? `<span class="with">${ICON.link}<span>Shot with ${esc(mates.slice(0, 3).map(tinyName).join(', '))}${mates.length > 3 ? ' +' + (mates.length - 3) : ''}</span></span>` : ''}${x.stage === 'post' && early.has(x.cid) ? `<span class="with"><span class="late">${earlyText(early.get(x.cid))}</span></span>` : ''}</div>`;
     if (x.stage === 'shoot') {
       const p = assetInfo(x, all);
       if (p) h += `<div class="prow asset${doneCls(x.done)}${x.id === t.id && k === 'asset' ? ' cur' : ''}" data-id="${esc(x.id)}" data-k="asset" data-open="${esc(x.id)}">${tk('asset', x.done, 'Assets handed over')}<span class="nm">Assets</span><span class="wh">${x.done ? stampText(x.doneAt) || 'Handed over' : today() > p.due ? `<span class="late">Was due ${SR.dayLong(p.due)}</span>` : 'By ' + SR.dayLong(p.due)}</span><span class="who">For ${stageOf(p.use.stage).short.toLowerCase()}</span></div>`;
@@ -633,11 +701,11 @@ function light(el) {
 const root = $('#viewRoot'), both = (name, f) => [root, $('#dash')].forEach(r => r.addEventListener(name, f)), bar = document.querySelector('.bar'), mouse = e => e.pointerType !== 'touch';
 both('pointerover', e => {
   const el = e.target.closest('[data-id]:not([data-line])'); if (!el || !mouse(e) || dragging || quiet || menuFor || el.contains(e.relatedTarget)) return;
-  clearTimeout(tHide); clearTimeout(tShow); light(el); tShow = setTimeout(() => showPop(el), 150);
+  clearTimeout(tHide); clearTimeout(tShow); light(el); tShow = setTimeout(() => showPop(el), pop.classList.contains('show') ? 90 : 300);
 });
-both('pointerout', e => { const el = e.target.closest('[data-id]'); if (!el || !mouse(e) || el.contains(e.relatedTarget)) return; clearTimeout(tShow); clearTimeout(tHide); tHide = setTimeout(hidePop, 350); });
+both('pointerout', e => { const el = e.target.closest('[data-id]'); if (!el || !mouse(e) || el.contains(e.relatedTarget)) return; clearTimeout(tShow); clearTimeout(tHide); tHide = setTimeout(hidePop, 200); });
 pop.addEventListener('pointerenter', () => clearTimeout(tHide));
-pop.addEventListener('pointerleave', () => { clearTimeout(tHide); tHide = setTimeout(hidePop, 350); });
+pop.addEventListener('pointerleave', () => { clearTimeout(tHide); tHide = setTimeout(hidePop, 200); });
 addEventListener('scroll', () => { if (popFrom || document.querySelector('.kin')) hidePop(true); }, { passive: true, capture: true });
 /* Light under the pointer. */
 document.addEventListener('pointermove', e => { const g = e.target.closest && e.target.closest('.tk,.day,.abox'); if (!g || !mouse(e)) return; const r = g.getBoundingClientRect(); g.style.setProperty('--mx', e.clientX - r.left + 'px'); g.style.setProperty('--my', e.clientY - r.top + 'px'); }, { passive: true });
@@ -648,21 +716,30 @@ const labelOf = l => nameOf(l[0]) + (l.length > 1 ? ' +' + (l.length - 1) : '');
 function setTick(list, what, on) {
   const now = new Date().toISOString(), writes = list.map(t => SR.tick(t, what, on, now)).filter((w, i) => w.done !== list[i].done || w.shot !== list[i].shot); if (!writes.length) return;
   writes.forEach(w => stay(w.id));
-  const word = what === 'asset' ? on ? 'Assets handed over' : 'Assets not handed over' : list[0].stage === 'shoot' ? on ? 'Shot' : 'Back to shoot' : on ? 'Done' : 'Back to do';
-  commit(`${word} · ${labelOf(list)}`, writes); if (list[0].stage === 'shoot') toast(`${word} · ${labelOf(list)}`);
+  /* One tick can carry another along: what was handed over was shot, and what was not shot was not handed over. The words say both. */
+  const st = stageOf(list[0].stage).name, too = what === 'asset' ? on && list.some(t => !SR.isShot(t)) : !on && list.some(t => t.stage === 'shoot' && t.done);
+  const word = what === 'asset' ? on ? too ? 'Shot, and assets handed over' : 'Assets handed over' : 'Assets not handed over' : list[0].stage === 'shoot' ? on ? 'Shot' : too ? 'Back to shoot, assets too' : 'Back to shoot' : on ? st + ' done' : st + ' not done';
+  commit(`${word} · ${labelOf(list)}`, writes); Moves.undoToast(`${word} · ${labelOf(list)}`, 4000);
 }
 function onTick(e) {
   const i = e.target.closest('[data-tick]'); if (!i) return;
   if (i.dataset.tick === 'day') {
-    const box = i.closest('.day'); box.classList.add('cas'); setTimeout(() => box.classList.remove('cas'), 900);
-    setTick(dayTasks(i.closest('[data-day]').dataset.day), 'stage', i.checked); return;
+    const box = i.closest('.day'), on = i.checked, all = dayTasks(i.closest('[data-day]').dataset.day), ids = all.filter(t => SR.isShot(t) !== on).map(t => t.id);
+    Moves.whole(ids, on ? 'Tick' : 'Untick', l => { box.classList.add('cas'); setTimeout(() => box.classList.remove('cas'), 900); setTick(l.map(id => state.tasks[id]).filter(Boolean), 'stage', on); }); return;
   }
-  const t = state.tasks[i.closest('[data-id]').dataset.id]; if (t) setTick([t], i.dataset.tick, i.checked);
+  const t = state.tasks[i.closest('[data-id]').dataset.id], keys = !still && root.contains(i), at = keys ? openTicks().indexOf(i) : -1; if (!t) return;
+  setTick([t], i.dataset.tick, i.checked); if (keys) landTick(at);
 }
+/* Ticked with the keyboard: it goes on at the next one, not at the top of the page. still: the last thing used was a pointer. */
+let still = false; addEventListener('pointerdown', () => { still = true; }, true); addEventListener('keydown', () => { still = false; }, true);
+const openTicks = () => [...root.querySelectorAll('.tick')].filter(n => !leaving(n)), landTick = at => setTimeout(() => { const a = document.activeElement; if (a && a !== document.body && a.isConnected && !leaving(a)) return; const l = openTicks(), n = l[Math.min(at, l.length - 1)]; if (n) n.focus({ preventScroll: true }); }, 800);
 both('change', onTick); pop.addEventListener('change', onTick);
-const openCard = (id, from) => { hidePop(true); const d = from ? from.dataset : {}; if (d.line) Template.open(d.line, from, d.k); else openTask(id, { from }); };
+const openCard = (id, from) => { hidePop(true); const d = from ? from.dataset : {}; if (d.line) Template.open(d.line, from, d.k); else openTask(id, { from, asset: d.k === 'asset' }); };
 both('click', e => {
   if (e.target.closest('.tick')) return;
+  const hid = e.target.closest('[data-hid]'); if (hid) { Moves.flip(hid.dataset.hid); return; }
+  const dayb = e.target.closest('[data-dayb]'); if (dayb) { Moves.pickDay(dayb.dataset.dayb, dayb); return; }
+  const dots = e.target.closest('[data-more]'); if (dots) { const r = dots.getBoundingClientRect(); cardMenu(dots.closest('[data-id]'), r.left, r.bottom + 4); return; }
   const add = e.target.closest('.addc'); if (add) { const d = add.dataset, p = d.addD ? { day: d.addD } : { week: Number(d.addW), stage: d.addS, month: d.addM }; openTask(null, { preset: p, from: add }); return; }
   const el = e.target.closest('[data-id]'); if (el) openCard(el.dataset.id, el);
 });
@@ -674,9 +751,11 @@ pop.addEventListener('click', e => { if (e.target.closest('.tick')) return; cons
 function cardMenu(el, x, y) {
   if (!canWrite) return; if (el.dataset.line) { Template.menu(el, x, y); return; }
   const { id } = el.dataset, t = state.tasks[id]; if (!t) return;
-  const n = allTasks().filter(o => o.cid === t.cid).length; hidePop(true);
+  const n = allTasks().filter(o => o.cid === t.cid).length, own = el.dataset.k !== 'asset', day = own && (t.stage === 'post' || (SR.WORK_DAY_STAGES.includes(t.stage) && t.brand !== 'all')); hidePop(true);
   const copy = n > 1 ? [{ v: 'all', l: `Duplicate all ${n} stages` }, { v: 'one', l: `Duplicate only ${stageOf(t.stage).short}` }] : [{ v: 'all', l: 'Duplicate' }];
-  openMenu(el, [...(Notion.has(t.cid) ? [{ v: 'notion', l: 'Open in Notion' }] : []), ...copy, { v: 'del', l: 'Delete…', cls: 'del' }, ...Calendar.weekItems(el.closest('[data-mon]'))], { at: { x, y }, pick: v => v.startsWith('wk-') ? Calendar.pickWeek(v, el.closest('[data-mon]'), { x, y }) : v === 'notion' ? Notion.go(t.cid) : v === 'del' ? deleteTask(id, el.dataset.k === 'asset') : duplicateTask(id, v === 'one', el) });
+  const move = [{ v: 'edit', l: 'Edit' }, ...(own ? [{ v: 'week', l: 'Move to…' }] : []), ...(day ? [{ v: 'day', l: t.stage === 'post' ? 'Change posting day…' : 'Change day…' }] : [])], first = Notion.has(t.cid) ? { v: 'notion', l: 'Open in Notion', cls: 'sep' } : null; if (!first) copy[0].cls = 'sep';
+  const go = { edit: () => openCard(id, el), week: () => Moves.pickWeek(id, el, { x, y }), day: () => Moves.pickDay(id, { x, y }), notion: () => Notion.go(t.cid), del: () => deleteTask(id, !own) };
+  openMenu(el, [...move, ...(first ? [first] : []), ...copy, { v: 'del', l: 'Delete…', cls: 'del' }, ...Calendar.weekItems(el.closest('[data-mon]'))], { at: { x, y }, pick: v => v.startsWith('wk-') ? Calendar.pickWeek(v, el.closest('[data-mon]'), { x, y }) : go[v] ? go[v]() : duplicateTask(id, v === 'one', el) });
 }
 [root, $('#dash'), pop].forEach(n => n.addEventListener('contextmenu', e => {
   const el = e.target.closest('[data-id]'); if (!el || !canWrite) return; e.preventDefault();
@@ -702,7 +781,9 @@ root.addEventListener('pointerdown', e => {
   const onCal = d => !!(d.dataset.on || d.dataset.loose), fits = d => line ? d.dataset.line === line : !d.dataset.s || d.dataset.s === src.stage;
   const away = d => line ? Number(d.dataset.w) !== col : onCal(d) ? !Calendar.here(ids, d) : !(d.dataset.m === src.month && Number(d.dataset.w) === src.week);
   /* Only held, not moved: nowhere to go yet. */
-  const aim = () => { const d = moved ? spot() : null, ok = d && fits(d) && away(d) ? d : null; if (ok !== hot) { if (hot) hot.classList.remove('hot'); if (ok) ok.classList.add('hot'); hot = ok; } };
+  const aim = () => { const d = moved ? spot() : null, ok = d && fits(d) && away(d) ? d : null; if (ok !== hot) { if (hot) hot.classList.remove('hot'); if (ok) ok.classList.add('hot'); hot = ok; talk(); } };
+  /* What will happen, said while the card is still in the hand. */
+  const talk = () => { if (!fly || line) return; let s = fly.querySelector('.fly-say'); if (!hot) { if (s) s.remove(); return; } if (!s) { s = document.createElement('div'); s.className = 'fly-say'; fly.append(s); } s.innerHTML = Moves.tell(ids, hot.dataset).map((l, i) => `<${i ? 'small' : 'b'}>${esc(l)}</${i ? 'small' : 'b'}>`).join(''); };
   /* Near an edge the page, or the wide table, scrolls along. The top edge is where the bar ends. */
   const roll = () => {
     const push = (v, max) => v < 70 ? (v - 70) / 6 : v > max - 70 ? (v - max + 70) / 6 : 0, w = root.querySelector('.mx-wrap'), top = Math.min(bar.getBoundingClientRect().bottom, bar.offsetHeight + 20) + 40, dy = y < top ? Math.max(-16, (y - top) / 6) : Math.max(0, push(y, innerHeight));
@@ -733,11 +814,11 @@ root.addEventListener('pointerdown', e => {
     /* No preview for the card that just landed under the pointer: only once the pointer moves again. */
     dragging = false; quiet = true; addEventListener('pointermove', () => { quiet = false; }, { once: true });
     document.body.classList.remove('drag');
-    const d = ev && ev.type === 'pointerup' ? spot() : null, to = hot; if (hot) hot.classList.remove('hot');
+    const d = ev && ev.type === 'pointerup' ? spot() : null, to = hot; if (hot) hot.classList.remove('hot'); const words = fly.querySelector('.fly-say'); if (words) words.remove();
     if (d && !fits(d)) toast(line ? 'A step moves within its own line' : 'Cards move between weeks, not between stages'); else if (d && moved && !to && !line && onCal(d)) Calendar.stays(ids, d);
     let land = el; if (touch && !moved && ev && ev.type === 'pointerup' && el.dataset.id) cardMenu(el, x, y);
     if (d && to) {
-      if (line) Template.move(line, src.stage, col, Number(to.dataset.w)); else if (onCal(to)) Calendar.drop(ids, to, !!head); else moveCards(ids, to.dataset.m, Number(to.dataset.w), !!head);
+      if (line) Template.move(line, src.stage, col, Number(to.dataset.w)); else { const put = l => onCal(to) ? Calendar.drop(l, to, !!head) : Moves.toWeek(l, to.dataset.m, Number(to.dataset.w), !!head); if (head) Moves.whole(ids, 'Move', put); else put(ids); }
       const at = liveEl(ids); if (at) { land = head ? at.closest('.day') || at : at; land.classList.add('lifted'); }
     }
     const done = () => { cancelAnimationFrame(pan); land.classList.remove('lifted'); el.classList.remove('lifted'); fly.remove(); };
@@ -753,12 +834,6 @@ root.addEventListener('pointerdown', e => {
 /* The element that stays, not one that is folding away or sits in a box that is. */
 const leaving = n => { for (; n && n !== root; n = n.parentElement) if (n._leaving) return true; return false; };
 const liveEl = ids => [...root.querySelectorAll('[data-key^="t:"]')].find(n => ids.includes(n.dataset.id) && !leaving(n));
-function moveCards(ids, ym, w, whole) {
-  const list = ids.map(id => state.tasks[id]).filter(Boolean), p = SR.planMove(ids, ym, w, allTasks()); if (!p.writes.length) return;
-  const day = p.writes.find(x => ids.includes(x.id));
-  commit('Move ' + labelOf(list), p.writes, [], [...ids.map(id => 't:' + id), ...(whole ? ['d:' + SR.dayKey(day)] : [])]);
-  toast(`${labelOf(list)} moved to ${weekName(ym, w)}${day.workDate ? ' · ' + SR.dayShort(day.workDate) : ''}${p.dateCleared ? ' · Posting date cleared, set it again' : ''}${p.daysCleared ? ' · Fill in the days again' : ''}`, p.dateCleared || p.daysCleared ? 4200 : 2400);
-}
 
 /* ================= dialogs ================= */
 const lastFocus = new Map();
@@ -793,9 +868,25 @@ document.addEventListener('click', e => {
   else if (n) { const i = n.parentElement.querySelector('input'), v = Math.max(0, SR.halfRound((parseFloat(i.value) || 0) + Number(n.dataset.step))); i.value = v || ''; i.dispatchEvent(new Event('input', { bubbles: true })); }
   if (e.target.closest('.seg')) requestAnimationFrame(() => Motion.thumbs());
 });
-$('#prevBtn').onclick = () => { ui.month = addMonths(ui.month, -1); render(); };
-$('#nextBtn').onclick = () => { ui.month = addMonths(ui.month, 1); render(); };
-$('#todayBtn').onclick = () => { ui.month = nowWeek().ym; render(); if (ui.sub === 'cal') Calendar.toToday(); };
+$('#prevBtn').onclick = () => { ui.month = addMonths(ui.month, -1); ui.bweek = ''; render(); };
+$('#nextBtn').onclick = () => { ui.month = addMonths(ui.month, 1); ui.bweek = ''; render(); };
+/* Not only the month: this week comes into view, or today in the Calendar. */
+function goToday() {
+  ui.month = nowWeek().ym; ui.bweek = ''; render(); if (ui.sub === 'cal') { Calendar.toToday(); return; }
+  const n = root.querySelector('.mx tr.now,.wk.now,.bsk'); if (!n) return; n.scrollIntoView({ block: 'start', behavior: Motion.calm() ? 'auto' : 'smooth' });
+  if (!Motion.calm()) n.animate([{ filter: 'brightness(1)' }, { filter: 'brightness(1.07) saturate(1.25)' }, { filter: 'brightness(1)' }], { duration: 900, delay: 350 });
+}
+$('#todayBtn').onclick = goToday;
+/* The ways out of an empty page, the week a warning is about, and the Board on a phone. */
+root.addEventListener('click', e => {
+  const g = e.target.closest('[data-go]'), v = e.target.closest('[data-review]'), w = e.target.closest('[data-bweek]'), j = e.target.closest('[data-bjump]');
+  if (g) { const k = g.dataset.go; if (k === 'add') { openTask(null, { from: g }); return; } if (k === 'clear') { Profile.setOnly(false); Object.assign(ui, { owner: 'all', brand: 'all', type: 'all', months: [] }); } if (k === 'open' || k === 'all') ui.status = k; if (k === 'wide' || k === 'narrow') { ui.wide = k === 'wide'; saveUi(); } render(); }
+  if (v) { const n = Number(v.dataset.review); Object.assign(ui, { sub: 'week', status: 'open' }); if (!ui.weeksWeek.some(x => x.dm === 0 && x.w === Math.min(4, n))) ui.weeksWeek = [...ui.weeksWeek, { dm: 0, w: Math.min(4, n) }]; render(); const s = root.querySelector(`[data-key="w:${ui.month}:${n}"]`); if (s) s.scrollIntoView({ block: 'start', behavior: Motion.calm() ? 'auto' : 'smooth' }); }
+  if (w) { ui.bweek = w.dataset.bweek; render(); } if (j) { const s = root.querySelector('#bs-' + j.dataset.bjump); if (s) s.scrollIntoView({ block: 'start', behavior: Motion.calm() ? 'auto' : 'smooth' }); }
+});
+/* Only what is late, from the toolbar or from the number on the dashboard. */
+function showLate() { ui.status = 'late'; if (ui.sub === 'cal' || ui.sub === 'capacity') ui.sub = 'matrix'; render(); }
+$('#fToks').addEventListener('click', e => { if (e.target.closest('[data-late]')) showLate(); });
 $('#undoBtn').onclick = undo; $('#redoBtn').onclick = redo;
 $('#addBtn').onclick = e => { const from = e.currentTarget; if (ui.view === 'template') Template.add(from); else openTask(null, { from }); };
 $('#fMonth').addEventListener('click', e => { if (e.target.closest('#mAll')) { ui.months = []; render(); } if (e.target.closest('#mPick')) openMonths(e.target); });
@@ -938,4 +1029,4 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && Da
 let seenDay = today();
 
 /* ================= start ================= */
-function boot() { Look.start(); if (!SB_URL.startsWith('http')) loadLocal(); render(); setSync(); initDb(); }
+function boot() { Look.start(); loading = SB_URL.startsWith('http'); if (!loading) loadLocal(); render(); setSync(); initDb(); }

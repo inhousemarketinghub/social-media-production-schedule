@@ -113,3 +113,8 @@ test('what can be added: Reels has no Designing, other work can have every step'
 test('Duplicate: the same line under the next number, with ids of its own', () => {
   const l = TR.lines(REEL, BRANDS)[0], out = TR.copyLine(REEL, l, ids()), more = out.slice(6); assert.deepEqual([more.length, new Set(more.map(x => x.item)).size, more[0].item], [6, 1, 'Reels 2']); assert.equal(new Set(out.map(x => x.id)).size, 12); more.forEach(x => ['cid', 'people'].forEach(k => assert.equal(k in x, false)));
 });
+
+test('before a month is made: for each brand what comes, what is there, and what would be there twice', () => {
+  const t = (cid, brand, item, cycle = '2027-01') => ({ cid, brand, item, cycle, month: cycle, stage: 'post' }), made = [t('1', 'dc', 'Reels 1'), t('1', 'dc', 'Reels 1'), t('2', 'dc', 'Post 1'), t('3', '2990', 'Reels 1')], there = [t('9', 'dc', 'Reels 1'), t('8', 'dc', 'Reels'), t('7', '2990', 'Post', '2026-12')];
+  assert.deepEqual(TR.byBrand(made, there, '2027-01', ['dc', '2990']), [{ brand: 'dc', adds: 2, there: 2, twice: 1 }, { brand: '2990', adds: 1, there: 0, twice: 0 }]);
+});

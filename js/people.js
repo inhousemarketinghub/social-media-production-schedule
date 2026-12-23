@@ -4,7 +4,8 @@
 window.People = (function () {
   const LINKED = ['view', 'edit'], SCHEDULE = [['admin', 'Admin'], ['editor', 'Can edit'], ['viewer', 'View only'], ['off', 'Remove']];
   /* list: everybody, null while it could not be read. mine: my own Claude: no, ask, view or edit. seen: who asked before, told once. */
-  let src = null, me = null, list = null, mine = 'no', seen = new Set(), turn = 0, saving = 0, before = Promise.resolve(), err = '', typed = '', role = 'editor';
+  let src = null, me = null, list = null, mine = 'no', seen = new Set(), turn = 0, saving = 0, before = Promise.resolve(), err = '', typed = '', role = 'viewer';
+  let asking = false;
   const can = () => !!me && me.admin, waiting = () => (list || []).filter(p => p.claude === 'ask'), name = p => p.name || p.email, find = m => list.find(p => p.email === m);
 
   function cloud(sb) {
@@ -22,9 +23,9 @@ window.People = (function () {
   async function start(c, who) { src = c; me = who; await load(true); src.hear(() => load()); }
   /* Of two answers only the one that was asked for last counts, and none while something is being saved: saving reads again by itself. */
   async function load(quiet) {
-    if (!src) return; const at = ++turn; let l = null, m = null;
+    if (!src) return; const at = ++turn; let l = null, m = null; asking = true;
     try { [l, m] = await Promise.all([me.admin ? src.list() : [], src.mine(me.email)]); } catch (e) { /* what was known stays */ }
-    if (at !== turn || saving || !l) return; list = l; mine = m; const asks = waiting(), fresh = asks.filter(p => !seen.has(p.email)); seen = new Set(asks.map(p => p.email));
+    if (at === turn) asking = false; if (at !== turn || saving) return; if (!l) { show(); return; } list = l; mine = m; const asks = waiting(), fresh = asks.filter(p => !seen.has(p.email)); seen = new Set(asks.map(p => p.email));
     if (fresh.length && !quiet) toast(`${name(fresh[fresh.length - 1])} wants to link Claude. See People.`, 5000); show();
   }
   function show() { $('#meBtn').classList.toggle('ask', can() && !!waiting().length); if ($('#pplOv').classList.contains('show')) draw(); Profile.look(); }
@@ -35,12 +36,12 @@ window.People = (function () {
   const claudeOf = p => p.claude === 'ask' ? '<em>Waiting</em>' : !LINKED.includes(p.claude) ? '<em>Not linked</em>' : pick('claude', p, p.role === 'viewer' ? 'view' : p.claude, [...(p.role === 'viewer' ? [] : [['edit', 'Can edit']]), ['view', 'View only'], ['no', 'Turn off']]);
   const line = p => `<div class="gr pp" data-key="${esc(p.email)}">${who(p, p.name ? p.email : p.signed_in ? '' : 'Has not signed in yet')}${cell('Schedule', pick('role', p, p.role, SCHEDULE))}${cell('Claude', claudeOf(p))}</div>`;
   function draw() {
-    const body = $('#pplBody'); if (!list) { Motion.morph(body, '<p class="gf">Could not read the list. Check the internet, then open this window again.</p>'); return; }
+    const body = $('#pplBody'); if (!list) { Motion.morph(body, asking ? '<p class="gf first" role="status">Loading the list…</p>' : '<p class="gf first" role="alert">Could not read the list. Check the internet.</p><button type="button" class="btn" data-pa="reload">Try again</button>'); return; }
     const asks = waiting(), own = find(me.email) || {}, btn = (v, l, p, cls) => `<button type="button" class="btn pp-s${cls}" data-pa="${v}" data-m="${esc(p.email)}">${l}</button>`;
-    Motion.morph(body, `${asks.length ? `<h4 class="gh">Waiting for you</h4><div class="grp">${asks.map(p => `<div class="gr pp-w" data-key="ask ${esc(p.email)}">${who(p, 'Wants to link Claude')}<span class="pp-b">${btn('no', 'Decline', p, '')}${btn('yes', 'Approve', p, ' ink')}</span></div>`).join('')}</div>` : ''}
+    Motion.morph(body, `${asks.length ? `<h4 class="gh">Waiting for you</h4><div class="grp">${asks.map(p => `<div class="gr pp-w" data-key="ask ${esc(p.email)}">${who(p, 'Wants to link Claude')}<span class="pp-b">${btn('no', 'Decline', p, '')}${btn('yes', p.role === 'viewer' ? 'Approve, view only' : 'Approve, can edit', p, ' ink')}</span></div>`).join('')}</div>` : ''}
       <div class="gh pp-h"><span>${asks.length ? 'Everyone' : ''}</span><span>Schedule</span><span>Claude</span></div>
       <div class="grp"><div class="gr pp" data-key="me">${who({ name: 'You', email: me.email }, me.email)}${cell('Schedule', '<em class="r">Admin</em>')}${cell('Claude', `<em>${LINKED.includes(own.claude) ? 'Linked' : 'Not linked'}</em>`)}</div>${list.filter(p => p.email !== me.email).map(line).join('')}</div>
-      <p class="gf">Claude can never do more than the person can, and it can never delete.</p>
+      <p class="gf">Changes here count right away. Claude can never do more than the person can, and it can never delete.</p>
       <h4 class="gh">Add a person</h4><form class="grp" id="ppAdd" novalidate><div class="gr pp-a"><input type="email" id="ppMail" placeholder="Email" aria-label="Email" autocomplete="off" value="${esc(typed)}"><select id="ppRole" aria-label="Access">${SCHEDULE.slice(1, 3).map(([v, t]) => `<option value="${v}"${v === role ? ' selected' : ''}>${t}</option>`).join('')}</select><button class="btn ink pp-s">Add</button></div></form>
       <p class="gf${err ? ' pp-err' : ''}" role="status">${err || 'They sign in with Google, using this email. No email is sent, so tell them yourself.'}</p>`, true);
   }
@@ -70,7 +71,7 @@ window.People = (function () {
   const body = $('#pplBody');
   body.addEventListener('change', e => { const s = e.target, { pp, m } = s.dataset; if (s.id === 'ppRole') role = s.value; if (pp === 'role') setRole(m, s.value); if (pp === 'claude') setClaude(m, s.value); });
   body.addEventListener('input', e => { if (e.target.id === 'ppMail') typed = e.target.value; });
-  body.addEventListener('click', e => { const b = e.target.closest('[data-pa]'); if (b) answer(b.dataset.m, b.dataset.pa === 'yes'); });
+  body.addEventListener('click', e => { const b = e.target.closest('[data-pa]'); if (!b) return; if (b.dataset.pa === 'reload') { load(); draw(); } else answer(b.dataset.m, b.dataset.pa === 'yes'); });
   body.addEventListener('submit', e => { e.preventDefault(); add(); });
   return { cloud, start, load, open, can, leave, claude: () => mine, asks: () => can() ? waiting().length : 0 };
 })();

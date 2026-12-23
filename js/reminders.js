@@ -31,7 +31,7 @@ window.Reminders = (function () {
   /* ---------- the sheet ---------- */
   const step = (n, title, more = '') => `<li><i>${n}</i><div><b>${title}</b>${more}</div></li>`, small = s => `<p>${s}</p>`;
   const time = () => LookRules.clock(Look.get().remind);
-  const about = () => `<p class="gf first">At ${time()} your phone says what is planned for today, what is late and what may go wrong. On days with nothing to say it stays quiet. You can change the time in Settings.</p>`;
+  const about = () => `<p class="gf first">Your phone says what is planned for today, what is late and what may go wrong. On days with nothing to say it stays quiet.</p><div class="grp rtime" data-key="time"><div class="gr"><label for="rTime">Reminder time</label><div class="gv"><select id="rTime">${LookRules.TIMES.map(t => `<option value="${t}"${t === Look.get().remind ? ' selected' : ''}>${LookRules.clock(t)}</option>`).join('')}</select></div></div></div>`;
   const SHARE = '<svg viewBox="0 0 16 16" class="ln" aria-hidden="true"><path d="M8 1.8v8M5.2 4.4 8 1.6l2.8 2.8M4.6 7H3.2v7.2h9.6V7h-1.4"/></svg>';
   const addSteps = from => [step(from, `Tap Share ${SHARE}, then Add to Home Screen`), step(from + 1, 'Open Schedule from the Home Screen')];
   function computer() {
@@ -51,7 +51,7 @@ window.Reminders = (function () {
       ? `${about()}<div class="grp"><label class="gr"><span class="gl">Reminder at ${time()}</span><span class="gv"><span class="sw"><input type="checkbox" checked data-r="off"><i></i></span></span></label><button class="gr act" data-r="test"${busy === 'test' ? ' disabled' : ''}>${busy === 'test' ? 'Sending…' : 'Send one now'}</button></div>`
       : `${about()}<button class="btn ink wide" data-r="on"${busy === 'on' ? ' disabled' : ''}>${busy === 'on' ? 'Turning on…' : 'Turn on reminders'}</button><p class="gf">The phone asks once. Tap Allow.</p>`,
   };
-  const list = () => phones.length ? `<h4 class="gh">Your phones</h4><div class="grp">${phones.map(p => `<div class="gr"><span class="gl">${esc(p.label)}${p.id === here ? ' (this one)' : ''}</span><div class="gv"><span class="rsince">Since ${SR.dayLong(p.since)}</span><button class="link" data-r="drop" data-id="${esc(p.id)}">Remove</button></div></div>`).join('')}</div>` : '';
+  const list = () => phones.length ? `<h4 class="gh">Your phones</h4><div class="grp">${phones.map(p => `<div class="gr"><span class="gl">${esc(p.label)}${p.id === here ? ' (this one)' : ''}</span><div class="gv"><span class="rsince">Since ${SR.dayLong(p.since)}</span><button class="link" data-r="try" data-id="${esc(p.id)}"${busy === 'try' ? ' disabled' : ''}>Send a test</button><button class="link" data-r="drop" data-id="${esc(p.id)}">Remove</button></div></div>`).join('')}</div>` : '';
   function draw() { const p = place(); Motion.morph(body, VIEW[p]() + (problem ? `<p class="gf rbad" role="alert">${esc(problem)}</p>` : '') + (said ? `<p class="gf" role="status">${esc(said)}</p>` : '') + (p === 'computer' ? list() : '')); requestAnimationFrame(() => Motion.thumbs(body)); }
 
   async function doing(what, run) { if (busy) return; busy = what; problem = said = ''; draw(); try { await run(); } catch (e) { problem = e.message || 'That did not work. Try again.'; } busy = ''; draw(); strip(); }
@@ -64,10 +64,11 @@ window.Reminders = (function () {
     }),
     off: () => doing('off', async () => { await leave(); phones = await cloud.phones().catch(() => phones); }),
     test: () => doing('test', async () => { await cloud.test(here); said = 'Sent. It arrives in a few seconds.'; }),
+    try: b => doing('try', async () => { await cloud.test(b.dataset.id); said = 'Sent. It arrives on that phone in a few seconds.'; }),
     drop: b => doing('drop', async () => { await cloud.remove(b.dataset.id); phones = await cloud.phones(); }),
   };
   body.addEventListener('click', e => { const b = e.target.closest('button[data-r]'); if (b) DO[b.dataset.r](b); });
-  body.addEventListener('change', e => { if (e.target.dataset.r === 'off') DO.off(); });
+  body.addEventListener('change', e => { if (e.target.dataset.r === 'off') DO.off(); if (e.target.id === 'rTime') { Look.set({ remind: e.target.value }); said = `The next one comes at ${time()}.`; draw(); } });
   async function open(from) { problem = said = code = ''; draw(); openOv('#remOv', from); try { phones = await cloud.phones(); draw(); } catch (e) { /* the steps work without the list */ } }
 
   /* ---------- a line above the schedule, on a phone that could have reminders and does not ---------- */

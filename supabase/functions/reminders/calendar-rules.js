@@ -50,6 +50,11 @@
   /* The last day it can still be done in time. */
   const until = t => dayOf(t) || addDays(weekStart(t.month, t.week), 6);
   const isLate = (t, today) => !SR.stageDone(t) && until(t) < today;
+  /* How urgent, in the same words on every page. A shoot is not due: it happens on its day. */
+  function dueText(t, today) {
+    if (SR.stageDone(t)) return ''; const end = until(t), n = Math.round((Date.parse(today + 'T00:00Z') - Date.parse(end + 'T00:00Z')) / 864e5), shoot = t.stage === 'shoot';
+    return n > 0 ? `${n} day${n > 1 ? 's' : ''} late` : !dayOf(t) ? '' : n === 0 ? shoot ? 'Today' : 'Due today' : n === -1 ? shoot ? 'Tomorrow' : 'Due tomorrow' : '';
+  }
   /* What matters now: late, today, tomorrow, and what is left of this week. list: the tasks a filter lets through, boxes: the assets that are due. */
   function soon(list, boxes, today) {
     const { ym, w } = weekOf(today), next = addDays(today, 1), end = addDays(weekStart(ym, w), 6), late = list.filter(t => isLate(t, today)).sort((a, b) => until(a).localeCompare(until(b))), rest = list.filter(t => !late.includes(t));
@@ -58,5 +63,5 @@
       week: { ym, w, tasks: rest.filter(left).sort((a, b) => (dayOf(a) || '9').localeCompare(dayOf(b) || '9')), boxes: boxes.filter(b => b.due > next && b.due <= end) } };
   }
 
-  return { grid, rows, isLater, even, dayOf, place, planDay, planLoose, planWeek, isLate, until, soon };
+  return { grid, rows, isLater, even, dayOf, place, planDay, planLoose, planWeek, isLate, until, dueText, soon };
 });

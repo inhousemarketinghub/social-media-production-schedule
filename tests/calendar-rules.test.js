@@ -82,3 +82,10 @@ test('let go in the week it is in already, under This week: nothing changes, the
   const l = [T('p', 'post', { date: '2026-12-25' }), T('e', 'edit', { workDate: '2026-12-25' })]; assert.deepEqual(CR.planWeek(['p'], '2026-12', 3, l).writes, []); assert.deepEqual(CR.planWeek(['e'], '2026-12', 3, l).writes, []);
 });
 test('late work dragged to This week goes there, without a day', () => { const l = [T('e', 'edit', { workDate: '2026-12-16', week: 2 })], [w] = CR.planWeek(['e'], '2026-12', 3, l).writes; assert.deepEqual([w.week, w.workDate], [3, '']); });
+
+test('how late, said the same everywhere: days late, due today, due tomorrow, or nothing', () => {
+  const T = (o = {}) => ({ id: 'x', cid: 'c', stage: 'post', month: '2026-12', week: 3, date: '2026-12-22', workDate: '', done: false, ...o }), on = (t, d = '2026-12-24') => CR.dueText(t, d);
+  assert.equal(on(T()), '2 days late'); assert.equal(on(T({ date: '2026-12-23' })), '1 day late'); assert.equal(on(T({ date: '2026-12-24' })), 'Due today'); assert.equal(on(T({ date: '2026-12-25' })), 'Due tomorrow'); assert.equal(on(T({ date: '2026-12-26' })), '');
+  assert.equal(on(T({ done: true })), ''); assert.equal(on(T({ stage: 'shoot', workDate: '2026-12-24' })), 'Today', 'a shoot is not due, it happens'); assert.equal(on(T({ stage: 'shoot', workDate: '2026-12-25' })), 'Tomorrow');
+  assert.equal(on(T({ stage: 'edit', date: '2026-12-22', week: 2 })), '4 days late', 'without a day the whole week counts, until its Sunday'); assert.equal(on(T({ stage: 'edit', week: 3 })), '', 'its week is not over');
+});

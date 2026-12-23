@@ -85,8 +85,11 @@ window.Notion = (function () {
     const l = recent();
     put('nTrash', l.length ? `<h4 class="gh">Recently deleted</h4><div class="grp">${l.map(x => trow(x.cid, x.rows, `${x.by === 'notion' ? 'Deleted in Notion' : 'Deleted here'} · ${dayMonth(ymd(new Date(x.at)))} · ${x.left === 1 ? '1 day' : x.left + ' days'} left`, canWrite ? `<button class="btn sm" data-n="restore" data-c="${esc(x.cid)}">Restore</button>` : '')).join('')}</div><p class="gf">Press one to see what is in it.${canWrite ? ' Restore brings back the tasks here, and the page in Notion if it had one.' : ''}</p>` : '');
   }
+  /* A quiet line below the title: what is saved here goes to Notion by itself, and this says when that last happened. */
+  function when() { const n = $('#nAgo'), t = !on() ? '' : busy ? 'Syncing with Notion…' : okAt() ? `Synced with Notion ${ago(okAt())}` : ''; n.textContent = t; n.hidden = !t || stopped(); }
+  setInterval(() => { if (!document.hidden) when(); }, MIN);
   const seen = sel => $(sel).classList.contains('show');
-  function draw() { bar(); if (seen('#setOv')) settings(); if (seen('#revOv')) reviewRows(); }
+  function draw() { bar(); when(); if (seen('#setOv')) settings(); if (seen('#revOv')) reviewRows(); }
 
   /* ---------- what was deleted ---------- */
   const recent = () => [...links.values()].filter(l => l.state === 'trashed' && (l.saved_rows || []).length && !alive(l.content_id)).map(l => { const at = Date.parse(l.trashed_at) || Date.now(); return { cid: l.content_id, by: l.trashed_by, at, left: Math.min(KEEP, Math.max(1, KEEP - Math.floor((Date.now() - at) / 864e5))), rows: l.saved_rows.map(SR.rowToTask) }; }).sort((a, b) => b.at - a.at);

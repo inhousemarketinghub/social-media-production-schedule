@@ -4,7 +4,7 @@
 @property --glow{syntax:'<length>';inherits:false;initial-value:46px}
 :root{
   --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif;
-  --bg:#F0F5F2; --panel:#FFFFFF; --panel2:#F6F9F7; --sheet:#F0F4F2; --field:#FFFFFF;
+  --focus:#0B6B62; --bg:#F0F5F2; --panel:#FFFFFF; --panel2:#F6F9F7; --sheet:#F0F4F2; --field:#FFFFFF;
   --text:#04322F; --muted:#526764; --faint:#A3B1AD; --g:4 50 47;
   --accent:#BA4E33; --link:#A23C22; --red:#BC3315; --ok:#1B7F3A; --tickc:#1F9A45;
   --ink:#04322F; --ink-text:#FFFFFF; --today-line:#FFB82D; --today:#FFF4C2; --thumb:#FFFFFF;
@@ -22,9 +22,9 @@
 }
 :root[data-theme="dark"]{
   color-scheme:dark;
-  --bg:#0B1D1B; --panel:#132C2A; --panel2:#17322F; --sheet:#112826; --field:#1B3A37;
-  --text:#F2F6F4; --muted:#A9BAB6; --faint:#617874; --g:255 255 255;
-  --accent:#C4573A; --link:#FF9F80; --red:#FF8F75; --ok:#6FD68B; --tickc:#30B45A;
+  --focus:#FFC24D; --bg:#0B1D1B; --panel:#132C2A; --panel2:#17322F; --sheet:#112826; --field:#1B3A37;
+  --text:#F2F6F4; --muted:#BCCBC7; --faint:#617874; --g:255 255 255;
+  --accent:#B54A2D; --link:#FF9F80; --red:#FF8F75; --ok:#6FD68B; --tickc:#30B45A;
   --ink:#F2F6F4; --ink-text:#0B1D1B; --today:#3F3A18; --thumb:#3D5C58;
   --a1:.40; --a2:.26; --milk:rgb(14 35 33/.55); --rim-a:.62; --rim-b:.10; --sheen:.20; --pool:.10; --tray1:.13; --tray2:.05;
   --pop1:rgba(38,66,63,.84); --pop2:rgba(20,44,42,.76); --glass:rgba(17,40,38,.74);
@@ -43,7 +43,7 @@ button{font:inherit;letter-spacing:inherit;color:inherit;cursor:pointer;border:0
 button:disabled{opacity:.4;cursor:default}
 input,select,textarea{font:inherit;letter-spacing:inherit;color:var(--text)}
 input::placeholder,textarea::placeholder{color:var(--muted);opacity:.75}
-:focus-visible{outline:2.5px solid var(--today-line);outline-offset:2px}
+:focus-visible{outline:2.5px solid var(--focus);outline-offset:2px}
 [hidden]{display:none!important}
 .sub-t,.hint{color:var(--muted)}
 .hint{font-size:12px}
@@ -273,16 +273,16 @@ input[type=date].plain{width:auto;font-variant-numeric:tabular-nums}
 .tk:active{transform:scale(.955);transition-duration:.14s;transition-timing-function:ease-out}
 .tk-top{display:flex;align-items:flex-start;gap:6px;min-width:0}
 .tk-top .tick{margin-top:.5px}
-.tk-name{min-width:0;font-size:13px;line-height:1.3;font-weight:650;letter-spacing:-.012em;overflow-wrap:anywhere}
+.tk-name{min-width:0;font-size:14px;line-height:1.3;font-weight:650;letter-spacing:-.012em;overflow-wrap:anywhere}
 .tk :is(.logo),.day .logo{box-shadow:inset 0 1px 1px rgb(255 255 255/.5),0 1px 2px rgb(4 50 47/.25)}
 :is(.tk,.day) .logo:not(.ini){box-shadow:none}
 .tk .logo,.day .logo,.ditem .logo,.aitem .logo{height:17px}
 :is(.tk,.day,.abox) .logo.ini{width:17px;height:17px;font-size:8.5px}
-.tk-meta{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;font-size:12px;font-weight:600;padding-left:23px}
+.tk-meta{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;font-size:13px;font-weight:600;padding-left:23px}
 /* Circle, logo, name: what belongs to the name starts where the name starts. */
 :is(.mx,.wks) :is(.tk-meta,.tk-note){padding-left:46px}
 .tk-note{padding-left:23px;font-size:12px;opacity:.85;overflow-wrap:anywhere}
-.tg{display:inline-block;border-radius:999px;background:rgb(255 255 255/.62);font-size:11px;font-weight:700;line-height:1.55;padding:0 7px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.tg{display:inline-block;border-radius:999px;background:rgb(255 255 255/.62);font-size:12px;font-weight:700;line-height:1.5;padding:0 7px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 :root[data-theme="dark"] .tg{background:rgb(255 255 255/.16)}
 .tg.late{background:#C73A18!important;color:#fff}
 .tg.ask{background:var(--ink)!important;color:var(--ink-text)}
@@ -301,13 +301,13 @@ input[type=date].plain{width:auto;font-variant-numeric:tabular-nums}
 .tk.done{opacity:.6}
 
 /* ---------- trays: a shoot day, assets due ---------- */
-.day,.abox{--cd:4 50 47;border-radius:18px;padding:5px;font-size:12.5px;display:flex;flex-direction:column;gap:4px;
+.day,.abox{--cd:4 50 47;border-radius:18px;padding:5px;font-size:13.5px;display:flex;flex-direction:column;gap:4px;
   background:linear-gradient(168deg,rgb(255 255 255/var(--tray1)),rgb(255 255 255/var(--tray2)));
   box-shadow:inset 0 10px 12px -10px rgb(255 255 255/var(--sheen)),inset 0 -10px 14px -8px rgb(255 255 255/var(--pool)),0 0 0 .5px rgb(var(--g)/.2),0 1px 2px rgb(4 50 47/.08),0 14px 22px -14px rgb(4 50 47/.42)}
 .day .hd,.abox .hd{display:flex;align-items:center;gap:4px 5px;flex-wrap:wrap;padding:3px 5px 1px;font-weight:700}
 .day .hd{cursor:pointer}
 .day .hd b{white-space:nowrap}
-.abox .hd{color:var(--muted);font-size:12px}
+.abox .hd{color:var(--muted);font-size:13px}
 .day .tg{background:rgb(var(--g)/.09)}
 .ditem,.aitem{position:relative;display:flex;align-items:flex-start;gap:5px;padding:6px 5px 6px 6px;border-radius:13px;cursor:pointer;line-height:1.3;transition:background-color .2s ease-out,opacity .3s ease-out,transform var(--bouncy-t) var(--bouncy)}
 .ditem{background-color:color-mix(in srgb,rgb(var(--c)) 52%,rgb(255 255 255/.8))}
@@ -337,7 +337,7 @@ input[type=date].plain{width:auto;font-variant-numeric:tabular-nums}
 .tk::after{box-shadow:0 0 18px 3px rgb(255 184 45/.55)}
 :is(.tk,.ditem,.aitem).kin{outline-color:var(--today-line);transition:outline-color .18s ease-out calc(var(--i,0)*55ms),transform var(--bouncy-t) var(--bouncy),opacity .3s ease-out,background-color .2s ease-out}
 .tk.kin::after{opacity:1;transition-delay:calc(var(--i,0)*55ms),0s}
-:is(.tk,.ditem,.aitem):focus-visible{outline:2.5px solid var(--ink)}
+:is(.tk,.ditem,.aitem,.ob,.ow):focus-visible{outline:3px solid var(--focus);outline-offset:1.5px}
 
 /* The moving water, js/sea.js: behind everything in its panel. */
 .sea{position:absolute;inset:0;z-index:-1;width:100%;height:100%;border-radius:inherit;pointer-events:none}
@@ -353,7 +353,7 @@ table{border-collapse:separate;border-spacing:0;width:100%}
 .mx tr:last-child>td{border-bottom:0}
 .mx td:first-child{border-left:0;padding:10px 6px;text-align:center;font-weight:700;font-size:15px;background:rgb(255 255 255/.34)}
 :root[data-theme="dark"] .mx td:first-child{background:rgb(255 255 255/.04)}
-.mx td:first-child .r{display:block;font-size:11.5px;font-weight:500;color:var(--muted);line-height:1.35;margin-top:1px}
+.mx td:first-child .r{display:block;font-size:12px;font-weight:500;color:var(--muted);line-height:1.35;margin-top:1px}
 .mx tr.mgrp td{height:auto;padding:12px 14px 6px;text-align:left;font-size:13px;font-weight:650;color:var(--muted);background:none}
 .mx tr.mgrp.this td{color:var(--text)}
 .mx tr.other td:first-child{color:var(--muted)}
@@ -399,7 +399,7 @@ body.drag .cl.none{visibility:visible}
 .cl .tk{flex-direction:row;align-items:center;gap:6px;padding:5px 9px 5px 7px;border-radius:999px}
 .cl .tk-top{align-items:center;flex:1}
 .cl .tk-name,.cl .tk-name .tx{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cl .tk-name{font-size:12.5px}
+.cl .tk-name{font-size:13px}
 .cl .tk-meta{flex:none;flex-wrap:nowrap;padding:0}
 .cl .tk-note{display:none}
 /* A covered week: only its days, and silver dust below them, js/dust.js. */
@@ -431,8 +431,8 @@ body.drag .cl.none{visibility:visible}
 :is(.tk:hover,.tk:focus-within,.tk.done)>.tk-top .ct :is(svg,.ic){opacity:0;transform:scale(.5)}
 .cs{display:none}
 .cd .tk{padding:7px 8px 8px;border-radius:13px}
-.cd .tk-name,.cd .ditem{font-size:12.5px}
-.cd .abox .hd{font-size:11.5px}
+.cd .tk-name,.cd .ditem{font-size:13px}
+.cd .abox .hd{font-size:12px}
 /* Without a mouse there is nothing to point with, so the tick is always there. */
 @media (hover:none){.ct{display:flex;gap:5px;width:auto}.ct .tick{opacity:1;transform:none}.tk .ct :is(svg,.ic){opacity:1!important;transform:none!important}.cd>.addc{background:rgb(var(--g)/.09);color:var(--text)}.cd .dn small{display:none}}
 @media (prefers-reduced-transparency:reduce){.cl{background:var(--panel)}}
@@ -1097,3 +1097,85 @@ body.has-bd{padding-bottom:128px}
 .al-can{list-style:none;margin:0 0 20px;padding:4px 0;text-align:left;border-radius:18px;background:rgb(var(--g)/.05)}.al-can li{display:flex;align-items:center;gap:11px;padding:10px 14px;font-weight:500}.al-can li+li{border-top:.5px solid rgb(var(--g)/.17)}.al-can svg{width:18px;height:18px;flex:none;fill:none;stroke:var(--ok);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.al-can .no{color:var(--muted)}.al-can .no svg{stroke:var(--muted)}
 .al-big{width:64px;height:64px;margin:4px auto 0;border-radius:50%;display:grid;place-items:center;background:rgb(var(--g)/.07)}.al-big svg{width:30px;height:30px;fill:none;stroke:var(--ok);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.al-big.wait svg{stroke:var(--muted)}
 #box .btn+.btn{margin-top:8px}#box .al-foot{margin:14px 0 0;font-size:12px}#box .al-foot.err{color:var(--red)}
+
+/* ================= after the outside review, 24 December ================= */
+/* ---------- late, today, tomorrow ---------- */
+.tg.soon{background:#FFE08A!important;color:#04322F}
+.tok.over{background:#C73A18;color:#fff}.tok.over:hover{background:#A92F11}
+.oc .os button.bad{margin-left:9px;padding:2px 9px;border-radius:999px;background:rgb(199 58 24/.1);color:var(--red);font-weight:650;font-size:13px}.oc .os button.bad:hover{background:rgb(199 58 24/.18)}
+.ogh{display:flex;align-items:center;gap:7px;margin:4px 2px 5px;font-size:12.5px;font-weight:600;color:var(--muted)}.ogs{display:flex;flex-wrap:wrap;gap:10px 14px}.og{flex:var(--n) 1 250px;min-width:0}.ogh small{font-size:12px;font-weight:700}
+.prow .wh .late{white-space:nowrap}
+/* ---------- more: on a card, when it is pointed at; with a finger always, but quiet ---------- */
+.more{position:absolute;top:5px;right:5px;z-index:3;display:grid;place-items:center;width:26px;height:22px;border-radius:999px;background:rgb(255 255 255/.86);color:#04322F;box-shadow:0 0 0 .5px rgb(4 50 47/.2),0 3px 8px -3px rgb(4 50 47/.4);opacity:0;transform:scale(.7);transition:opacity .15s ease-out,transform var(--bouncy-t) var(--bouncy)}
+.more svg{width:15px;height:15px;fill:currentColor}
+:is(.tk,.ditem,.aitem):is(:hover,:focus-within)>.more,.more:focus-visible{opacity:1;transform:none}
+.cl .more{top:50%;margin-top:-11px}
+:root[data-theme="dark"] .more{background:rgb(32 62 58/.95);color:#F2F6F4;box-shadow:0 0 0 .5px rgb(255 255 255/.25)}
+@media (hover:none){.more{opacity:.55;transform:none;background:none;box-shadow:none;top:2px;right:2px;width:34px;height:30px}.more::after{content:"";position:absolute;inset:-6px -4px}:root[data-theme="dark"] .more{background:none;box-shadow:none}:is(.tk,.ditem,.aitem):has(>.more){padding-right:34px}}
+/* ---------- a shoot day's title ---------- */
+.dayb{padding:1px 6px;margin:-1px -2px;border-radius:8px;font-weight:700;font-size:inherit;white-space:nowrap;text-decoration:underline;text-decoration-color:rgb(var(--g)/.3);text-underline-offset:3px}.dayb:hover{background:rgb(var(--g)/.1);text-decoration-color:currentColor}
+.dlg{display:contents}.hidb{cursor:pointer;color:var(--text);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}.hidb:hover{background:rgb(var(--g)/.18)!important}
+@media (pointer:coarse){.dayb{min-height:36px;padding-inline:9px}.hidb{min-height:30px;padding-inline:11px}}
+/* ---------- the small month ---------- */
+.dpick{position:fixed;z-index:58;left:0;top:0;width:min(302px,calc(100vw - 20px));padding:14px 14px 12px;border-radius:24px;background:linear-gradient(168deg,var(--pop1),var(--pop2)),var(--panel2);box-shadow:var(--float);visibility:hidden;opacity:0;transform:scale(.6);transition:transform .2s ease-in,opacity .15s ease-in,visibility 0s .2s}
+.dpick.show{visibility:visible;opacity:1;transform:none;transition:transform var(--snappy-t) var(--snappy),opacity .12s ease-out,visibility 0s}
+.dp-t{margin:0 4px 8px;font-size:15px;font-weight:700}.dpick select{width:100%;text-align-last:left;min-height:36px;margin-bottom:8px;padding:4px 10px;border:0;border-radius:11px;background:rgb(var(--g)/.07);font-weight:600}
+.dp-m{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}.dp-m b{font-size:14px}
+.dp-g{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}.dp-g span{font-size:12px;font-weight:600;line-height:22px;color:var(--muted)}
+.dp-g button{height:36px;border-radius:50%;font-size:14px;font-weight:550;font-variant-numeric:tabular-nums}.dp-g button:hover{background:rgb(var(--g)/.09)}.dp-g .we{color:var(--muted)}.dp-g .oth{opacity:.45}.dp-g .now{box-shadow:inset 0 0 0 1.5px #D2452A}.dp-g .on,.dp-g .on:hover{background:var(--ink);color:var(--ink-text)}
+.dp-f{display:flex;align-items:center;justify-content:space-between;margin-top:10px;min-height:32px;padding-left:4px}
+/* ---------- what a move will do, under the card in the hand ---------- */
+.fly-say{position:absolute;left:50%;top:calc(100% + 9px);width:max-content;max-width:280px;transform:translateX(-50%);padding:8px 13px;border-radius:15px;background:#0B1F1D;color:#fff;text-align:center;font-size:13px;line-height:1.4;box-shadow:0 12px 24px -10px rgb(4 30 28/.7)}.fly-say b,.fly-say small{display:block}.fly-say b{font-weight:650}.fly-say small{font-size:12px;color:#FFD48A}
+/* ---------- saving ---------- */
+.acct{position:relative}.savesign{position:absolute;right:0;top:calc(100% + 1px);font-size:12px;font-weight:600;line-height:15px;white-space:nowrap;color:var(--muted);opacity:0;transform:translateY(-3px);transition:opacity .2s ease-out,transform .2s ease-out;pointer-events:none}.savesign.show{opacity:1;transform:none}.savesign.ok{color:var(--ok)}
+.nago::before{content:"·";margin:0 6px}
+/* ---------- the reasons why nothing is there ---------- */
+.spin{display:block;width:26px;height:26px;margin:0 auto 14px;border-radius:50%;border:3px solid rgb(var(--g)/.14);border-top-color:var(--ink);animation:spin .9s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+/* ---------- Workload says what to do ---------- */
+.capsays{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}
+.capsay{display:flex;align-items:center;gap:14px;padding:12px 14px 12px 18px;border-radius:18px;background:rgb(255 120 84/.15);box-shadow:0 0 0 .5px rgb(190 60 25/.4)}.capsay p{flex:1;margin:0;min-width:0}.capsay b{display:block;font-size:16px;letter-spacing:-.01em}.capsay small{font-size:13px;color:var(--muted)}
+.capsay.calm{background:rgb(52 199 89/.12);box-shadow:0 0 0 .5px rgb(27 127 58/.3)}
+/* ---------- the dashboard's bars: never by colour alone ---------- */
+.s-going{--pat:repeating-linear-gradient(135deg,rgb(255 255 255/.62) 0 2.5px,transparent 2.5px 7px)}.s-ready{--pat:none}.s-posted{--pat:none}
+.ob::before,.ol i,.onl i{background-image:var(--pat,none)}
+:root[data-theme="dark"] .s-going{--pat:repeating-linear-gradient(135deg,rgb(255 255 255/.34) 0 2.5px,transparent 2.5px 7px)}
+.ol i,.onl i{width:16px;height:8px;border-radius:3px}.ol .s-posted,.onl .s-posted{position:relative}
+.onm{width:100%;text-align:left;border-radius:9px;padding:3px 4px;margin:-3px -4px}.onm:hover{background:rgb(var(--g)/.05)}
+.onames{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:2px 12px;padding:4px 0 10px}.onl{display:flex;align-items:center;gap:9px;min-height:32px;padding:3px 8px;border-radius:9px;cursor:pointer;font-size:13px}.onl:hover{background:rgb(var(--g)/.05)}.onl i{flex:none;background-color:var(--o);box-shadow:var(--os,0 0 #0000)}.onl b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:550}.onl small{flex:none;font-size:12px;color:var(--muted)}.onl .late{color:var(--red);font-weight:650}
+/* ---------- the editor ---------- */
+.stabs .mid i{transform:scale(.8)}.stabs .mid{opacity:.85}
+.gr.lit{animation:lit 1.8s ease-out}@keyframes lit{0%,60%{background:rgb(255 184 45/.32)}to{background:transparent}}
+.ro :is(input,select,textarea):disabled{opacity:1;background:none;-webkit-text-fill-color:var(--text);cursor:default}.ro select{appearance:none;-webkit-appearance:none;padding-right:4px;background-image:none}.ro input[type=date]::-webkit-calendar-picker-indicator{display:none}
+.ro :is(.addb,.chip button,.step button,.stabs .add,.gv>.round){display:none!important}.ro .seg button:disabled{opacity:1}.ro .seg button:disabled:not(.on){opacity:.35}.ro .step,.ro .chip{background:none}.ro-t{margin-right:auto;font-size:13px;font-weight:600;color:var(--muted)}
+/* ---------- generate a month, by brand; the time of the reminder; jumping in Settings ---------- */
+.abr{margin-bottom:14px}.abr .gr{gap:11px;cursor:pointer}.abr .ab{display:flex;flex-direction:column;line-height:1.35}.abr .ab b{font-weight:600}.abr small{font-size:12.5px;color:var(--muted)}
+.rtime{margin:12px 0 16px}
+.set-j{position:sticky;top:-4px;z-index:5;display:flex;gap:6px;overflow-x:auto;margin:0 -18px 4px;padding:8px 18px;background:var(--sheet);scrollbar-width:none}.set-j button{flex:none;min-height:30px;padding:4px 12px;border-radius:999px;background:rgb(var(--g)/.07);font-size:13px;font-weight:600}.set-j button:hover{background:rgb(var(--g)/.13)}#setMine .gh{scroll-margin-top:52px}
+@media (pointer:coarse){.set-j button{min-height:40px}}
+/* ---------- this week comes into view below the bar ---------- */
+.mx tr.now,.wk,.bsk{scroll-margin-top:14px}
+/* ---------- the buddies make room ---------- */
+#bd{transition:transform .5s cubic-bezier(.32,1.3,.4,1)}#bd.duck,body.drag #bd{transform:translateY(76px);transition-duration:.26s}#bd.duck .bd-hit,#bd.duck .bd-dish{pointer-events:none}#bd.duck .bd-say{opacity:0;visibility:hidden}
+.bd-min{display:none}
+@media (pointer:coarse){.bd-min{position:absolute;right:4px;bottom:186px;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--glass);box-shadow:var(--float);color:var(--muted);pointer-events:auto}.bd-min::after{content:"";position:absolute;inset:-6px}.bd-min svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}}
+@media (pointer:coarse) and (min-width:700px){.bd-min{bottom:120px}}
+@media (max-width:699px){#bd.duck,body.drag #bd{transform:translateX(96px)}}
+/* ---------- the Board on a phone ---------- */
+.bsk{gap:12px;padding-top:10px}
+.bwk,.bjump{display:flex;gap:7px;overflow-x:auto;margin:0 -10px;padding:3px 10px;scrollbar-width:none}
+.bwk button{flex:none;display:flex;flex-direction:column;align-items:center;min-width:74px;min-height:50px;padding:6px 12px;border-radius:16px;background:rgb(var(--g)/.06);line-height:1.25}.bwk b{font-size:15px}.bwk small{font-size:12px;color:var(--muted);white-space:nowrap}
+.bwk .now{box-shadow:inset 0 0 0 1.5px var(--today-line)}.bwk .on{background:var(--ink);color:var(--ink-text)}.bwk .on small{color:inherit;opacity:.8}
+.bjump button{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:4px 13px;border-radius:999px;background:rgb(255 255 255/.6);font-size:13px;font-weight:600}.bjump b{font-size:12px;color:var(--muted)}:root[data-theme="dark"] .bjump button{background:rgb(255 255 255/.09)}
+.bs{position:relative;border-radius:18px;padding:2px 0 6px;scroll-margin-top:28px}.bs h3{display:flex;align-items:center;gap:8px;min-height:44px;margin:0 6px;font-size:16px}.bs h3 svg{width:17px;height:17px}.bs h3 small{font-size:13px;font-weight:500;color:var(--muted);letter-spacing:0}.bs.nil{padding:0}.bs.nil .stack{display:none}.bs>.addc{top:8px;right:6px;width:28px;height:28px}
+.bs .tk{padding-block:11px}.bs .tk-name{font-size:15px}.bs :is(.tk-meta,.tk-note){padding-left:46px}
+.bs-t{margin:0 0 10px}
+@media (max-width:600px){
+  .mx-wrap:has(.mx){max-height:74vh;overflow:auto}.mx th{position:sticky;top:0;z-index:6;background:var(--panel2)}.mx td:first-child,.mx th:first-child{position:sticky;left:0;z-index:5;background:var(--panel2)!important}.mx th:first-child{z-index:7}.mx tr.mgrp td:first-child{position:static;background:none!important}
+  .nago{display:block}.nago::before{display:none}
+  /* A finished week is one line. */
+  .wk.gone{padding-block:10px}.wk.gone :is(.load,.cap){display:none}.wk.gone h3{margin:0}.wk.gone .none{position:absolute;right:52px;top:13px;padding:0}
+  /* Reading downwards: only the four views stay at the top, only Add at the bottom. */
+  .bar{transition:top .28s ease-out}.tools{transition:bottom .28s ease-out,visibility 0s}
+  body.down .bar{top:calc(-50px + env(safe-area-inset-top,0px))}body.down .tools{bottom:-80px}
+}
+@media (prefers-reduced-motion:reduce){.spin{animation:spin 2.4s linear infinite!important}}

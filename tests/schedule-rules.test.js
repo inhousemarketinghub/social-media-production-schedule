@@ -471,3 +471,13 @@ test('both changed the very same thing: the later one counts, but an undo leaves
   const now = { planned: { '2027-01': ['dc'] } }; assert.deepEqual(R.merge(now, {}, { planned: { '2027-01': ['dc', '29'] } }, true), { planned: { '2027-01': ['29'] } });
 });
 test('the database gives the fields back in another order: that is no change', () => { const t = { b: 1, a: { d: 1, c: [1] } }; assert.equal(R.merge({ a: { c: [1], d: 1 }, b: 1 }, { a: { c: [1], d: 1 }, b: 1 }, t), t); assert.equal(R.equal({ a: 1, b: [1, 2] }, { b: [1, 2], a: 1 }), true); assert.equal(R.equal([1, 2], [2, 1]), false); });
+
+test('a shoot day counts once, with the same number whichever content comes first', () => {
+  const a = { id: 'a', stage: 'shoot', owner: 'personal', workDate: '2026-12-24', days: 0.5 }, b = { ...a, id: 'b', days: 1 }, e = { id: 'e', stage: 'edit', owner: 'personal', days: 2 };
+  assert.equal(R.selfDays([a, b, e]), 3); assert.equal(R.selfDays([b, a, e]), 3); assert.equal(R.dayTotal([a, b]), 1); assert.equal(R.dayTotal([]), 0);
+  assert.equal(R.dayUnsure([a, b]), true, 'two numbers for one day'); assert.equal(R.dayUnsure([a, { ...a, id: 'c' }]), false); assert.equal(R.dayUnsure([{ ...a, days: 0 }]), false, 'nobody said anything yet is another question');
+});
+test('a whole content starts with the steps of its type, one week after another, also over the end of a month', () => {
+  assert.deepEqual(R.flow('reels', '2026-12', 3), [{ stage: 'shoot', month: '2026-12', week: 3 }, { stage: 'edit', month: '2026-12', week: 4 }, { stage: 'post', month: '2027-01', week: 1 }]);
+  assert.deepEqual(R.flow('post', '2026-12', 1).map(x => x.stage), ['design', 'post']); assert.deepEqual(R.flow('other', '2026-12', 1), []);
+});

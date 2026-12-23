@@ -12,7 +12,7 @@ const curRow = () => ed.rows.find(r => r.id === ed.cur) || ed.rows[0];
 const byStage = (a, b) => stageIdx(a.stage) - stageIdx(b.stage) || a.id.localeCompare(b.id);
 const isSaved = r => !!state.tasks[r.id];
 const isDirty = () => JSON.stringify([ed.info, ed.rows, ed.picked]) !== JSON.stringify([ed.first.info, ed.first.rows, null]);
-const draftOf = () => ({ info: ed.info, rows: ed.rows, picked: ed.picked, out: ed.out, type: ed.type }), lookOf = () => ({ cur: ed.cur, infoOpen: ed.infoOpen, shootId: ed.shootId, crew: ed.crew, crew0: ed.crew0 });
+const draftOf = () => ({ info: ed.info, rows: ed.rows, picked: ed.picked, out: ed.out, type: ed.type, flow: !!ed.flow, own: ed.own || [] }), lookOf = () => ({ cur: ed.cur, infoOpen: ed.infoOpen, shootId: ed.shootId, crew: ed.crew, crew0: ed.crew0 });
 const startSteps = () => { ed.steps = SR.draftSteps(draftOf(), lookOf()); };
 /* The type of a new content: what the filters say, unless that type has no such stage. */
 const typeFor = p => { const v = p.type || 'reels'; return p.stage && !SR.stagesFor(v).includes(p.stage) ? 'post' : v; };
@@ -22,10 +22,26 @@ const timed = r => r.owner === 'personal' && r.stage !== 'post';
 const infoOf = t => ({ item: t.item, brand: t.brand, title: t.title, cycle: t.cycle, date: t.date });
 function openTask(id, o = {}) {
   const t = id && state.tasks[id]; if (id && !t) return;
-  if (t) { startEditor({ cid: t.cid, cur: t.id, info: infoOf(t), rows: [t, ...siblings(t)] }, o.from); return; }
+  if (t) { startEditor({ cid: t.cid, cur: t.id, info: infoOf(t), rows: [t, ...siblings(t)] }, o.from); if (o.asset) showAsset(); return; }
   const p = { ...filterPreset(), ...o.preset }, type = typeFor(p), at = p.day ? SR.weekOf(p.day) : null, month = at ? at.ym : p.month || ui.month, stage = p.stage || FIRST_STAGE[type];
-  const row = SR.newRow(stage, { id: uid(), month, week: at ? at.w : p.week || (month === NOW.ym ? NOW.w : 1), workDate: p.day && SR.WORK_DAY_STAGES.includes(stage) ? p.day : '', owner: stage === 'post' ? 'personal' : p.owner || 'personal' });
-  startEditor({ isNew: true, fixed: !!p.stage, info: { item: TYPES.find(x => x[0] === type)[1], brand: firstBrand(p), title: '', cycle: p.cycle || month, date: p.day && stage === 'post' ? p.day : '' }, rows: [row] }, o.from);
+  const week = at ? at.w : p.week || (month === NOW.ym ? NOW.w : 1), whole = o.preset ? [] : flowRows(type, month, week, p.owner);
+  /* From the toolbar: the whole content, stage after stage. From the plus of a week or a day: one stage, for a single job. */
+  if (whole.length) { startEditor({ isNew: true, flow: true, info: { item: TYPES.find(x => x[0] === type)[1], brand: firstBrand(p), title: '', cycle: p.cycle || month, date: '' }, rows: whole }, o.from); return; }
+  const row = SR.newRow(stage, { id: uid(), month, week, workDate: p.day && SR.WORK_DAY_STAGES.includes(stage) ? p.day : '', owner: stage === 'post' ? 'personal' : p.owner || 'personal' });
+  startEditor({ isNew: true, fixed: !!p.stage, flow: !o.preset, info: { item: TYPES.find(x => x[0] === type)[1], brand: firstBrand(p), title: '', cycle: p.cycle || month, date: p.day && stage === 'post' ? p.day : '' }, rows: [row] }, o.from);
+}
+/* The stages of a whole content, from the week it starts in. */
+const flowRows = (type, ym, w, owner) => SR.flow(type, ym, w).map(f => SR.newRow(f.stage, { id: uid(), month: f.month, week: f.week, owner: f.stage === 'post' ? 'personal' : owner || 'personal' }));
+/* on: every stage of its type, off: only the first. What is there of the same stage stays as it is. */
+function setFlow(on) {
+  ed.flow = on; const a = ed.rows[0], keep = r => { const x = ed.rows.find(y => y.stage === r.stage); return !x ? r : (ed.own || []).includes(x.id) || x === a ? x : { ...x, month: r.month, week: r.week }; }, want = on ? flowRows(ed.type, a.month, a.week) : [];
+  ed.rows = want.length ? want.map(keep) : [ed.rows.find(r => r.stage === FIRST_STAGE[ed.type]) || SR.newRow(FIRST_STAGE[ed.type], { id: uid(), month: a.month, week: a.week, note: a.note })];
+  if (!ed.rows.some(r => r.id === ed.cur)) ed.cur = ed.rows[0].id; watchCrew(true);
+}
+/* A whole content is planned a week apart. When its first stage moves the others follow, but not one whose week somebody chose. */
+function follow(r) {
+  if (!ed.flow || !ed.isNew) return; if (r !== ed.rows[0]) { ed.own = [...(ed.own || []), r.id]; return; }
+  SR.flow(ed.type, r.month, r.week).forEach((f, i) => { const x = i && ed.rows.find(y => y.stage === f.stage); if (x && !(ed.own || []).includes(x.id) && !(x.stage === 'post' && ed.info.date)) { x.month = f.month; x.week = f.week; x.workDate = ''; } });
 }
 const filterPreset = () => ({ ...(ui.brand !== 'all' && { brand: ui.brand }), ...(ui.owner !== 'all' && { owner: ui.owner }), ...(ui.type !== 'all' && { type: ui.type }), ...(ui.months.length === 1 && { cycle: ui.months[0] }) });
 const firstBrand = p => p.brand || (state.settings.brands[0] || GENERAL).id;
@@ -94,15 +110,18 @@ function infoHtml() {
   const i = ed.info, brands = [...state.settings.brands, GENERAL, ALLB]; if (!brands.some(b => b.id === i.brand)) brands.push(brandOf(i.brand));
   return `<div data-key="info" data-leave><div class="grp">${line('i:brand', 'Brand', `<select id="eBrand" data-i="brand">${brands.map(b => opt(b.id, b.name, i.brand)).join('')}</select>`, 'eBrand')}`
     + line('i:type', 'Type', `<select id="eType" data-i="type">${TYPES.map(([v, l]) => opt(v, l, ed.type)).join('')}</select>`, 'eType')
+    + (ed.isNew && !ed.copy && !ed.fixed && isContent() ? line('i:flow', 'Make', seg('flow', [[1, 'All stages'], [0, 'One stage']], ed.flow ? 1 : 0, 'How much to make')) : '')
     + (ed.type === 'other' ? line('i:item', 'Task', `<input class="plain" id="eItem" data-i="item" value="${esc(i.item)}" placeholder="Name of the task" maxlength="200">`, 'eItem') : '')
     + (isContent() || i.title ? line('i:title', 'Name', `<input class="plain" id="eTitle" data-i="title" value="${esc(i.title)}" placeholder="Sofa fabric guide" maxlength="300">`, 'eTitle') : '')
-    + line('i:cycle', 'Batch', `<select id="eCycle" data-i="cycle">${monthOpts(addMonths(NOW.ym, -8), addMonths(NOW.ym, 14), i.cycle)}</select>`, 'eCycle') + line('i:date', 'Posting date', dateField('eDate', 'data-i="date"', i.date), 'eDate')
+    + line('i:cycle', 'Content batch', `<select id="eCycle" data-i="cycle">${monthOpts(addMonths(NOW.ym, -8), addMonths(NOW.ym, 14), i.cycle)}</select>`, 'eCycle') + line('i:date', 'Posting date', dateField('eDate', 'data-i="date"', i.date), 'eDate')
     + '</div><p class="gf">Shared by every stage of this content.</p></div>';
 }
 function tabsHtml() {
   return `<div class="stabs" data-key="tabs" role="group" aria-label="Stages">${STAGES.map(s => {
-    const l = ed.rows.filter(r => r.stage === s.id);
-    return l.map(r => `<button type="button" data-key="tab:${esc(r.id)}" data-row="${esc(r.id)}" class="${r.id === ed.cur ? 'on' : ''}${SR.stageDone(r) ? ' ok' : ''}" aria-pressed="${r.id === ed.cur}"><i>${SR.stageDone(r) ? ICON.check : Look.icon(s.id)}</i>${s.short}</button>`).join('') || (canWrite && SR.stagesFor(ed.type).includes(s.id) ? `<button type="button" class="add" data-key="add:${s.id}" data-addst="${s.id}" aria-label="Add ${s.name}" title="Add ${s.name}"><i>+</i>${s.short}</button>` : '');
+    const l = ed.rows.filter(r => r.stage === s.id), at = l.find(r => s.id === 'shoot' && (r.done || assetInfo(r, ed.rows.filter(x => x.id !== r.id))));
+    /* Handing over the footage is no stage of its own, but it stands between them, so the line shows it too. */
+    const asset = at ? `<button type="button" class="mid${at.done ? ' ok' : ''}" data-key="tab:asset" data-asset="${esc(at.id)}" aria-label="Assets, ${at.done ? 'handed over' : 'not handed over yet'}"><i>${at.done ? ICON.check : Look.icon('asset')}</i>Assets</button>` : '';
+    return l.map(r => `<button type="button" data-key="tab:${esc(r.id)}" data-row="${esc(r.id)}" class="${r.id === ed.cur ? 'on' : ''}${SR.stageDone(r) ? ' ok' : ''}" aria-pressed="${r.id === ed.cur}"><i>${SR.stageDone(r) ? ICON.check : Look.icon(s.id)}</i>${s.short}</button>`).join('') + asset || (canWrite && SR.stagesFor(ed.type).includes(s.id) ? `<button type="button" class="add" data-key="add:${s.id}" data-addst="${s.id}" aria-label="Add ${s.name}" title="Add ${s.name}"><i>+</i>${s.short}</button>` : '');
   }).join('')}</div>`;
 }
 function whoHtml(r) {
@@ -132,11 +151,11 @@ function stageHtml(r) {
   let b = '', a = line('r:status', 'Status', `${on ? `<small>${stampText(stamp) || 'Time not recorded'}</small>` : ''}${seg('st', [[0, 'To do'], [1, word]], on ? 1 : 0, 'Status')}`)
     + line('r:week', 'Week', `<select id="eWeek" data-r="week">${weekOpts(r.month, r.week)}</select>`, 'eWeek');
   if (post) a += line('r:pdate', 'Posting date', dateField('ePost', 'data-i="date"', ed.info.date), 'ePost');
-  else if (SR.WORK_DAY_STAGES.includes(r.stage) && !all) a += line('r:day', 'Day', `${r.workDate ? '' : '<small>Optional</small>'}${dateField('eDay', 'data-r="day"', r.workDate)}`, 'eDay');
+  else if (SR.WORK_DAY_STAGES.includes(r.stage) && !all) a += line('r:day', stageOf(r.stage).short + ' date', `${r.workDate ? '' : '<small>Optional</small>'}${dateField('eDay', 'data-r="day"', r.workDate)}`, 'eDay');
   if (!post) {
     b = `<div class="gr" data-key="r:who"><span class="gl">Done by</span><div class="gv chips">${whoHtml(r)}</div></div>` + othersHtml(r);
-    if (timed(r)) b += line('r:days', 'Days', `<small>${shoot ? crew.length ? `Whole day · ${crew.length + 1} contents · Counted once` : 'This shoot' : ''}</small><span class="step"><button type="button" data-step="-0.5" aria-label="Less">−</button><input id="eDays" data-r="days" class="${ed.need === r.id && !r.days ? 'need' : ''}" inputmode="decimal" value="${r.days || ''}" placeholder="0"><button type="button" data-step="0.5" aria-label="More">+</button></span>`, 'eDays');
-    if (shoot && !all) b += `<div class="gr" data-key="r:crew"><span class="gl">Shot with</span><div class="gv chips">${crew.map(x => `<span class="chip"><span>${esc(nameOf(x))}</span><button type="button" data-e="uncrew" data-v="${esc(x.id)}" aria-label="Remove ${esc(nameOf(x))}">×</button></span>`).join('')}<button type="button" class="addb" data-e="crew">+ Add</button></div></div>` + assetLine(r);
+    if (timed(r)) b += line('r:days', 'Days', `<small>${shoot ? crew.length ? `Total for the day · ${crew.length + 1} contents` : 'This shoot' : ''}</small><span class="step"><button type="button" data-step="-0.5" aria-label="Less">−</button><input id="eDays" data-r="days" class="${ed.need === r.id && !r.days ? 'need' : ''}" inputmode="decimal" value="${r.days || ''}" placeholder="0"><button type="button" data-step="0.5" aria-label="More">+</button></span>`, 'eDays');
+    if (shoot && !all) b += `<div class="gr" data-key="r:crew"><span class="gl">Shot with</span><div class="gv chips">${crew.map(x => `<span class="chip"><span>${esc(nameOf(x))}</span><button type="button" data-e="uncrew" data-v="${esc(x.id)}" aria-label="Remove ${esc(nameOf(x))}">×</button></span>`).join('')}<button type="button" class="addb" data-e="crew">+ Add</button></div></div>` + (timed(r) && crew.length && SR.dayUnsure([r, ...crew]) ? '<div class="gr" data-key="r:unsure"><span class="late">The shoots of this day say different numbers. Fill in the total.</span></div>' : '') + assetLine(r);
   }
   const hint = post ? '' : r.owner === 'personal' ? `${esc(specialistName())} takes part · Solid card, days count` : 'Outsourced · Dashed card, no days';
   const soon = post ? SR.postTooEarly(ed.rows.map(x => x.stage === 'post' ? { ...x, date: ed.info.date } : x)) : '';
@@ -149,9 +168,16 @@ function drawEditor(move = true) {
   Motion.morph(sheet, `<header class="sh-h ed-h">${logoHtml(brandOf(i.brand))}<h3 id="taskTitle">${esc(name)}</h3><button type="button" class="round x" data-close aria-label="Close"></button></header>`
     + `<div class="ed-m"><span>${ed.copy ? '<b>Copy, not saved yet</b> · ' : ''}${esc(meta)}</span>${!ed.isNew ? Notion.link(ed.cid) : ''}<button type="button" class="link" data-e="info" aria-expanded="${ed.infoOpen}">${ed.infoOpen ? 'Hide info' : 'Edit info'}</button></div>`
     + `<div class="sh-b">${ed.infoOpen ? infoHtml() : ''}${tabsHtml()}<div data-key="row:${esc(r.id)}:${r.stage}" class="${ed.swap ? 'fresh' : ''}">${stageHtml(r)}</div></div>`
-    + `<footer class="sh-f">${canWrite && saved ? '<button type="button" class="btn danger" data-e="del">Delete</button>' : canWrite && ed.rows.length > 1 ? '<button type="button" class="btn danger" data-e="del">Remove stage</button>' : ''}${canWrite && !ed.isNew ? '<button type="button" class="btn" data-e="dup">Duplicate</button>' : ''}<span class="sp"></span><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn ink" data-e="save" ${canWrite ? '' : 'disabled'}>Save</button></footer>`, move);
-  Motion.thumbs(sheet);
+    + `<footer class="sh-f">${canWrite && saved ? '<button type="button" class="btn danger" data-e="del">Delete</button>' : canWrite && ed.rows.length > 1 ? '<button type="button" class="btn danger" data-e="del">Remove stage</button>' : ''}${canWrite && !ed.isNew ? '<button type="button" class="btn" data-e="dup">Duplicate</button>' : ''}<span class="sp"></span>${canWrite ? `<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn ink" data-e="save">${ed.isNew && !ed.copy && ed.rows.length > 1 ? `Create ${ed.rows.length} stages` : ed.isNew ? 'Create' : 'Save'}</button>` : '<span class="ro-t">View only</span><button type="button" class="btn ink" data-close>Close</button>'}</footer>`, move);
+  readOnly(); Motion.thumbs(sheet);
 }
+/* For somebody who may only look, nothing looks as if it could be changed. */
+function readOnly() {
+  sheet.classList.toggle('ro', !canWrite); if (canWrite) return;
+  sheet.querySelectorAll('input,select,textarea').forEach(n => { n.disabled = true; }); sheet.querySelectorAll('[data-e]:not([data-e="info"]),[data-step]').forEach(n => { n.disabled = true; n.tabIndex = -1; });
+}
+/* Opened from the Assets: the line about them comes into view and lights up. */
+function showAsset() { setTimeout(() => { const n = ed && sheet.querySelector('[data-key="r:asset"]'); if (!n) return; n.scrollIntoView({ block: 'center', behavior: Motion.calm() ? 'auto' : 'smooth' }); n.classList.add('lit'); setTimeout(() => n.classList.remove('lit'), 1800); }, 320); }
 /* The undo keys while the editor is open: one change of the draft back, or forward again. */
 function stepEditor(fwd) {
   if (!ed || ed.busy) return true;
@@ -167,23 +193,25 @@ function setType(v) {
   ed.type = v; const l = TYPES.find(x => x[0] === v)[1];
   ed.info.item = v === 'other' ? '' : l;
   /* A stage this type does not have goes, unless it is saved already. */
+  if (ed.isNew && ed.flow && !ed.copy) { setFlow(true); return; }
   const fits = r => SR.stagesFor(v).includes(r.stage) || isSaved(r), left = ed.rows.filter(fits);
   if (left.length && left.length < ed.rows.length) { ed.rows = left; if (!left.some(r => r.id === ed.cur)) ed.cur = left[0].id; }
   /* A new content with one stage nobody chose starts at the stage that suits its type. */
   if (ed.isNew && ed.rows.length === 1 && (!ed.fixed || !fits(ed.rows[0]))) { const r = ed.rows[0], s = FIRST_STAGE[v], dated = x => SR.WORK_DAY_STAGES.includes(x); if (dated(r.stage)) ed.day = r.workDate; if (r.stage !== s) { ed.rows = [SR.newRow(s, { id: r.id, month: r.month, week: r.week, workDate: dated(s) && ed.day || '', owner: r.owner, people: r.people, note: r.note })]; watchCrew(true); } }
 }
 sheet.addEventListener('input', e => {
-  if (!ed) return; const { i, r: f } = e.target.dataset, v = e.target.value, r = curRow();
+  if (!ed || !canWrite) return; const { i, r: f } = e.target.dataset, v = e.target.value, r = curRow();
   /* A year still being typed is not a date yet. */
   if (e.target.type === 'date' && v && v < '2000') return;
   if (i === 'type') setType(v);
   else if (i === 'date') setPostDate(v);
   else if (i) ed.info[i] = v;
-  if (f === 'week') { const [ym, w] = v.split('|'); setWeek(r, ym, Number(w)); }
-  if (f === 'day') setDay(r, v);
+  if (f === 'week') { const [ym, w] = v.split('|'); setWeek(r, ym, Number(w)); follow(r); }
+  if (f === 'day') { setDay(r, v); follow(r); }
   if (f === 'days') r.days = Math.max(0, SR.halfRound(parseFloat(v) || 0));
   if (f === 'note') r.note = v;
   if (f === 'oth') r.people = r.people.map((k, n) => n === Number(e.target.dataset.n) ? SR.OTHER + v : k);
+  if (f === 'asset' && e.target.checked && !SR.isShot(r)) toast('Ticked as shot too: what is handed over was filmed.', 3200);
   if (f === 'asset') Object.assign(r, SR.tick(r, 'asset', e.target.checked, new Date().toISOString()));
   if (e.target.matches('textarea,input:not([type=date],[type=checkbox])')) ed.field = e.target.id;
   if (i || f) drawEditor();
@@ -193,8 +221,12 @@ sheet.addEventListener('focusout', e => { if (ed && e.target.dataset && e.target
 sheet.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !ed) return; const { e: what, v, row, addst } = b.dataset, r = curRow();
   if (row) { showRow(row); return; }
+  if (b.dataset.asset) { showRow(b.dataset.asset); showAsset(); return; }
+  if (!canWrite && what !== 'info') return;
   if (addst) { addStage(addst); return; }
+  if (what === 'flow') { setFlow(v === '1'); drawEditor(); }
   if (what === 'info') { ed.infoOpen = !ed.infoOpen; drawEditor(); }
+  if (what === 'st' && v === '0' && r.stage === 'shoot' && r.done) toast('The assets are not handed over any more either.', 3200);
   if (what === 'st') { Object.assign(r, SR.tick(r, 'stage', v === '1', new Date().toISOString())); drawEditor(); }
   if (what === 'nodate') { if (v === 'eDay') setDay(r, ''); else setPostDate(''); drawEditor(); const f = $('#' + v); if (f) { f.value = ''; f.focus(); } }
   if (what === 'unwho') { setWho(r, SR.whoKeys(r, specialist()).filter(k => k !== v)); drawEditor(); }
@@ -232,10 +264,11 @@ function problem() {
   const was = new Map(ed.base.rows.map(x => [x.id, JSON.stringify(x)])), r = ed.rows.find(x => timed(x) && !(x.days > 0) && (x.id === ed.cur || was.get(x.id) !== JSON.stringify(x)));
   return r ? { msg: `Fill in the days for ${stageOf(r.stage).name}`, at: '#eDays', row: r.id } : null;
 }
-async function willOvertime(before, after) {
-  const o = SR.overtime(before, after, capDays()); if (!o) return true;
-  const ok = await ask('OMG! Are you willing to OT?😍', `${o.ym === 'tpl' ? 'W' + o.w : weekName(o.ym, o.w)} goes from ${o.from} to ${o.to} self days, over the ${capDays()}-day capacity.`, [{ label: "No...It's a prank...haha😅", value: null }, { label: 'Yes! I love my job🥲', value: 'yes', cls: 'ink' }]) === 'yes';
-  if (!ok) toast('Not saved yet. Change the days or the week.', 3200);
+/* The numbers first, then the joke; the buttons say what they do. quiet: nothing is open that could still be changed. */
+async function willOvertime(before, after, quiet) {
+  const o = SR.overtime(before, after, capDays()); if (!o) return true; const by = SR.halfRound(o.to - capDays());
+  const ok = await ask(`${o.ym === 'tpl' ? 'W' + o.w : weekName(o.ym, o.w)} would be ${by} day${by === 1 ? '' : 's'} over`, `${capDays()} days available, ${o.to} days planned. OMG, are you willing to OT? 😍`, [{ label: 'Choose another week', value: null }, { label: 'Save anyway', value: 'yes', cls: 'ink' }]) === 'yes';
+  if (!ok && !quiet) toast('Not saved yet. Change the days or the week.', 3200);
   return ok;
 }
 async function saveEditor() {
@@ -257,7 +290,7 @@ async function saveEditor() {
     /* Someone else may have changed something while the question was open. */
     const plan = make(); if (empty(plan)) { leave(); return; }
     shutEditor();
-    if (await commit(word + name, plan.writes, plan.dels)) toast(`${isNew ? 'Added' : 'Saved'} · ${name}`); else again();
+    if (await commit(word + name, plan.writes, plan.dels, undefined, true)) Moves.undoToast(`${isNew ? 'Added' : 'Saved'} · ${name}`, 4500); else again();
   } finally { mine.busy = false; }
 }
 async function deleteEditor() {
@@ -284,7 +317,7 @@ async function deleteTask(id, asset) {
 const askDelete = (name, n, stage, here, fate) => ask(`Delete ${name}?`, n > 1 ? `This content has ${n} stages. ${here}${fate === 'page' ? ` Deleting all ${n} also moves its Notion page to Trash. You can restore it for 30 days.` : fate ? ` After deleting all ${n}, you can restore it for 30 days.` : ''}` : fate === 'page' ? 'Also moves its Notion page to Trash. You can restore it for 30 days.' : fate ? 'You can restore it for 30 days.' : 'Undo brings it back.', n > 1 ? [{ label: `Only ${stage}`, value: 'one', cls: 'danger' }, { label: `All ${n} stages`, value: 'all', cls: 'danger' }, { label: 'Cancel', value: null }] : [{ label: 'Cancel', value: null }, { label: 'Delete', value: 'all', cls: 'danger' }]);
 async function removeTasks(ids, what) {
   const p = SR.planDelete(ids, allTasks()); if (!await commit(`Delete ${what}`, p.writes, p.dels)) return;
-  toast(`Deleted · ${what}`);
+  Moves.undoToast(`Deleted · ${what}`, 7000);
 }
 async function duplicateEditor() {
   const n = ed.rows.length, lost = isDirty() ? ' Changes to this one that are not saved are dropped.' : ''; let rows = ed.rows;

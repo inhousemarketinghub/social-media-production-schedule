@@ -83,6 +83,11 @@
   }
   const batchOf = t => t.cycle || t.month;
   function nextFree(tasks, from) { const used = new Set(tasks.map(batchOf)); let m = from; while (used.has(m)) m = addMonths(m, 1); return m; }
+  /* For each brand: how many contents come, how many this month has, and how many of the new ones it has already by the same name. */
+  function byBrand(made, tasks, ym, brands) {
+    const some = (l, b) => { const m = new Map(); l.forEach(t => { if (t.brand === b) m.set(t.cid, t.item); }); return [...m.values()]; }, old = tasks.filter(t => batchOf(t) === ym);
+    return brands.map(brand => { const come = some(made, brand), had = some(old, brand); return { brand, adds: come.length, there: had.length, twice: come.filter(i => had.includes(i)).length }; });
+  }
   const already = (tasks, ym) => new Set(tasks.filter(t => batchOf(t) === ym).map(t => t.cid)).size;
 
   /* ---------- the first template, from a month that has everything ----------
@@ -96,5 +101,5 @@
     return mine.map(t => { const k = SR.dayKey(t), again = k && days.has(k); if (k) days.add(k); return { id: o.uid(), item: names.get(t.cid), brand: t.brand, stage: t.stage, owner: t.owner, days: again || t.owner === 'outsource' || t.stage === 'post' ? 0 : Number(t.days) || 0, week: Math.min(4, t.week), cycleRel: gap(t), note: t.note || '' }; });
   }
 
-  return { fromMonth, col, place, weekText, dayOf, typeOf, lines, moveStep, turned, load, nextNo, draft, itemOf, allowed, fill, startSteps, fresh, wrong, planLine, copyLine, make, summary, nextFree, already };
+  return { fromMonth, col, place, weekText, dayOf, typeOf, lines, moveStep, turned, load, nextNo, draft, itemOf, allowed, fill, startSteps, fresh, wrong, planLine, copyLine, make, summary, byBrand, nextFree, already };
 });

@@ -8,7 +8,7 @@ const local = [...html.matchAll(/(?:src|href)="((?:js|css)\/[^"?]+)(?:\?v=(\w+))
 
 test('scripts load in the order they need each other, and the app starts last', () => {
   const order = local.map(m => m[1]).filter(f => f.endsWith('.js'));
-  assert.deepEqual(order, ['js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/sea.js', 'js/buddy-rules.js', 'js/food-rules.js', 'js/profile-rules.js', 'js/look-rules.js', 'js/look.js', 'js/dust.js', 'js/app.js', 'js/profile.js', 'js/people.js', 'js/top.js', 'js/editor.js', 'js/notion.js', 'js/calendar-rules.js', 'js/calendar.js', 'js/template-rules.js', 'js/template.js', 'js/reminders.js', 'js/dash-rules.js', 'js/dash.js', 'js/buddy-lines.js', 'js/buddy-bodies.js', 'js/buddy-food.js', 'js/buddy.js']);
+  assert.deepEqual(order, ['js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/sea.js', 'js/buddy-rules.js', 'js/food-rules.js', 'js/profile-rules.js', 'js/look-rules.js', 'js/look.js', 'js/dust.js', 'js/app.js', 'js/profile.js', 'js/people.js', 'js/top.js', 'js/editor.js', 'js/notion.js', 'js/calendar-rules.js', 'js/day-pick.js', 'js/moves.js', 'js/calendar.js', 'js/template-rules.js', 'js/template.js', 'js/reminders.js', 'js/dash-rules.js', 'js/dash.js', 'js/buddy-lines.js', 'js/buddy-bodies.js', 'js/buddy-food.js', 'js/buddy.js']);
   assert.ok(html.indexOf('<script>boot()</script>') > html.indexOf('js/buddy.js'));
 });
 
@@ -125,22 +125,22 @@ test('no email address of anybody is kept with the profile or sent along when it
 test('two Assets boxes in one week each say when they are due', () => {
   const cut = (from, to) => { const a = app.indexOf(from), b = app.indexOf(to, a); assert.ok(a > 0 && b > a, from); return app.slice(a, b); };
   const box = (due, id) => ({ key: id, ym: '2026-12', w: 4, due, late: false, items: [{ shoot: { id, cid: id, brand: 'x', item: 'Reels' } }] });
-  const draw = new Function('assets', 'state', `const visible = () => true, logoHtml = () => '', brandOf = () => ({}), SR = { dayShort: d => d }, esc = String, Look = { of: () => '' }, itemType = String, doneCls = () => '', tickHtml = () => '', nameOf = t => t.id; ${cut('function assetHtml(', 'const cardsHtml =')} return assetsIn('2026-12', 4);`);
+  const draw = new Function('assets', 'state', `const visible = () => true, logoHtml = () => '', brandOf = () => ({}), SR = { dayShort: d => d }, esc = String, Look = { of: () => '' }, itemType = String, doneCls = () => '', tickHtml = () => '', cardAttrs = () => '', moreHtml = () => '', ui = {}, nameOf = t => t.id; ${cut('function assetHtml(', 'const cardsHtml =')} return assetsIn('2026-12', 4);`);
   const html = draw({ boxes: [box('2026-12-24', 'a'), box('2026-12-25', 'b')] }, { tasks: {} });
   assert.match(html, /Due 2026-12-24/); assert.match(html, /Due 2026-12-25/);
 });
 
 /* One rule for every card: the circle in front of the name, the day below it. Only a day that is shared stands on top. */
 const between = (from, to) => { const a = app.indexOf(from), b = app.indexOf(to, a); assert.ok(a > 0 && b > a, from); return app.slice(a, b); };
-const drawCards = (run, given = {}) => new Function('assets', 'state', `const visible = () => true, logoHtml = () => '[logo]', brandOf = () => ({}), allTasks = () => [], ui = { card: { day: true } }, weekName = String, whoTag = () => '', daysTag = () => '', early = new Map(), rankMap = {}, stageOf = () => ({}), dayMonth = String, monthShort = String,
+const drawCards = (run, given = {}) => new Function('assets', 'state', `const visible = () => true, logoHtml = () => '[logo]', brandOf = () => ({}), allTasks = () => [], ui = { card: { day: true } }, weekName = String, whoTag = () => '', daysTag = () => '', early = new Map(), rankMap = {}, OUT = new Set(), today = () => '', window = { CalendarRules: { dueText: () => '' } }, cardAttrs = () => '', moreHtml = () => '', stageOf = () => ({ name: 'Editing' }), dayMonth = String, monthShort = String,
   SR = { dayShort: d => d, stageDone: () => false, dayBoxes: l => l.map(t => ({ t })) }, esc = String, Look = { of: () => 'c-reels' }, itemType = String, doneCls = on => on ? ' done' : '', tickHtml = (what, on, label) => '[tick ' + what + ' ' + label + ']', nameOf = t => 'Name ' + t.id; ${between('function metaTags(', '/* Shoots of one day')} ${between('function assetHtml(', 'const settled =')} return ${run};`)({ boxes: [], missing: new Set(), ...given }, { tasks: {} });
 const due = (n, more) => ({ key: 'k', ym: '2026-12', w: 4, due: 'Fri 25', late: false, items: ['a', 'b'].slice(0, n).map(id => ({ shoot: { id, cid: 'c' + id, brand: 'x', item: 'Reels' } })), ...more });
 const inOrder = (html, ...bits) => bits.reduce((at, b) => { const i = html.indexOf(b, at); assert.ok(i >= 0, `${b} in its place: ${html}`); return i; }, 0);
 
 test('a card on the Board and in the To-do has its circle in front and its day below the name', () => {
   const html = drawCards(`cardsHtml([{ id: 'a', cid: 'ca', stage: 'edit', workDate: 'Tue 22', item: 'Reels', brand: 'x' }])`);
-  inOrder(html, '[tick stage Done]', '[logo]', 'Name a', 'tk-meta', 'Tue 22');
-  assert.equal((app.match(/\$\{cardsHtml\(l\)\}/g) || []).length, 2, 'both views draw the same card');
+  inOrder(html, '[tick stage Editing done]', '[logo]', 'Name a', 'tk-meta', 'Tue 22');
+  assert.equal((app.match(/\$\{cardsHtml\(l\)\}/g) || []).length, 2, 'both views draw the same card'); assert.match(app, /html: s\.id === 'asset' \? assetsIn\(r\.m, r\.w\) : cardsHtml\(l\)/, 'and so does the Board on a phone');
 });
 test('one Assets to hand over is a card like the others, two share the day on top', () => {
   const one = drawCards(`assetsIn('2026-12', 4)`, { boxes: [due(1)] }); assert.doesNotMatch(one, /abox/); assert.match(one, /class="tk due c-reels"[^>]*data-key="a:k"[^>]*data-id="a" data-k="asset" data-c="ca"/);

@@ -7,18 +7,20 @@ window.Dash = (function () {
   let more = false, edit = false, shut = matchMedia('(max-width:700px)').matches;
   try { const f = localStorage.getItem(FOLD); if (f) shut = f === '1'; } catch (e) { /* private mode: it starts as the screen suggests */ }
   const month = ym => new Date(ym + '-15').toLocaleString('en', { month: 'long' }), given = () => ({ tasks: allTasks(), settings: state.settings, today: today() });
-  const attrs = (t, k = t.stage) => `data-id="${esc(t.id)}" data-k="${k}" data-c="${esc(t.cid)}" role="button" tabindex="0"`;
+  const attrs = (t, k = t.stage) => `data-id="${esc(t.id)}" data-k="${k}" data-c="${esc(t.cid)}" role="group" tabindex="0"`;
 
   /* foot: the last line of the card. */
   function progress(ym, behind, foot) {
     const cs = DR.contents(allTasks(), ym), n = s => cs.filter(c => c.state === s).length, left = cs.length - n('posted'), late = cs.filter(c => CR.isLate(c.post, today())).length;
     if (!cs.length) return `<section class="oc op" data-key="o:p"><div class="ot"><p class="oh"><b>0</b><span>to post in ${month(ym)}</span></p><p class="os">Nothing has a posting week in this month yet.</p></div>${foot}</section>`;
     const known = new Set(state.settings.brands.map(b => b.id)), rows = [...state.settings.brands.map(b => ({ b, l: cs.filter(c => c.post.brand === b.id) })), { b: { id: '', name: 'All projects' }, l: cs.filter(c => !known.has(c.post.brand)) }].filter(r => r.l.length);
-    const block = c => `<div class="ob s-${c.state}" data-key="ob:${esc(c.cid)}" ${attrs(c.post)} aria-label="${esc(nameOf(c.post))}, ${WORD[c.state]}"><span>${esc(nameOf(c.post))}</span></div>`;
-    return `<section class="oc op" data-key="o:p"><div class="ot"><p class="oh"><b>${n('posted')}</b><span>of ${cs.length} posted in ${month(ym)}</span></p><p class="os">${left ? `${left} to go until ${SR.dayLong(DR.lastDay(ym))}.` : 'Everything is out.'}${late ? `<em class="bad">${late} late</em>` : left && !behind ? '<em class="good">Nothing late</em>' : ''}</p>`
+    const block = c => `<div class="ob s-${c.state}" data-key="ob:${esc(c.cid)}" ${attrs(c.post)} aria-label="${esc(nameOf(c.post))}, ${WORD[c.state]}" title="${esc(nameOf(c.post))} · ${WORD[c.state]}"><span>${esc(nameOf(c.post))}</span></div>`;
+    return `<section class="oc op" data-key="o:p"><div class="ot"><p class="oh"><b>${n('posted')}</b><span>of ${cs.length} posted in ${month(ym)}</span></p><p class="os"><span title="The arrows and filters below do not change this">All brands.</span> ${left ? `${left} to go until ${SR.dayLong(DR.lastDay(ym))}.` : 'Everything is out.'}${late ? `<button type="button" class="bad" data-o="late" title="Show everything that is late">${late} posting${late > 1 ? 's' : ''} late</button>` : left && !behind ? '<em class="good">Nothing late</em>' : ''}</p>`
       + `<p class="ol">${DR.STATES.map(s => `<span><i class="s-${s}"></i>${WORD[s]}</span>`).join('')}</p></div>`
-      + rows.map(r => `<div class="or" data-key="or:${esc(r.b.id)}"><div class="onm">${r.b.id ? logoHtml(r.b) : ''}<b>${esc(r.b.name)}</b><small>${n2(r.l)}</small></div><div class="obs" style="--n:${Math.max(6, ...rows.map(x => x.l.length))}">${r.l.map(block).join('')}</div></div>`).join('') + foot + '</section>';
+      + rows.map(r => `<div class="or${wide.has(r.b.id) ? ' wide' : ''}" data-key="or:${esc(r.b.id)}"><button type="button" class="onm" data-o="row" data-b="${esc(r.b.id)}" aria-expanded="${wide.has(r.b.id)}" title="${wide.has(r.b.id) ? 'Hide the names' : 'Show the names'}">${r.b.id ? logoHtml(r.b) : ''}<b>${esc(r.b.name)}</b><small>${n2(r.l)}</small></button><div class="obs" style="--n:${Math.max(6, ...rows.map(x => x.l.length))}">${r.l.map(block).join('')}</div>${wide.has(r.b.id) ? `<div class="onames" data-key="on" data-leave>${r.l.map(c => `<div class="onl" ${attrs(c.post)}><i class="s-${c.state}"></i><b>${esc(nameOf(c.post))}</b><small>${WORD[c.state]}${CR.isLate(c.post, today()) ? ', <span class="late">late</span>' : ''}</small></div>`).join('')}</div>` : ''}</div>`).join('') + foot + '</section>';
   }
+  /* Projects whose contents are listed by name below their bars. */
+  const wide = new Set();
   const n2 = l => `${l.filter(c => c.state === 'posted').length} of ${l.length}`;
 
   /* From the second-to-last week on, one tick per project; all ticked, it becomes a few quiet words. ask: it stands by itself, for it wants something. */
@@ -40,9 +42,9 @@ window.Dash = (function () {
   function attention(l) {
     const show = more ? l : l.slice(0, FEW);
     if (!l.length) return '<div class="oa none" data-key="o:a"><h3>Needs attention</h3><p class="os">Nothing is late and nothing is in a hurry.</p></div>';
-    const line = x => `<div class="ow" data-key="da:${esc(x.t.id)}${x.asset ? ':a' : ''}" data-leave ${attrs(x.t, x.asset ? 'asset' : x.t.stage)}>${x.asset ? tickHtml('asset', x.t.done, 'Assets handed over') : tickHtml('stage', SR.stageDone(x.t), x.t.stage === 'shoot' ? 'Shot' : 'Done')}${logoHtml(brandOf(x.t.brand))}<span class="ox"><b>${esc(nameOf(x.t))}</b><small class="${x.kind}">${why(x)}</small></span></div>`;
+    const line = x => `<div class="ow" data-key="da:${esc(x.t.id)}${x.asset ? ':a' : ''}" data-leave ${attrs(x.t, x.asset ? 'asset' : x.t.stage)}>${x.asset ? tickHtml('asset', x.t.done, 'Assets handed over', nameOf(x.t)) : tickHtml('stage', SR.stageDone(x.t), x.t.stage === 'shoot' ? 'Shot' : stageOf(x.t.stage).name + ' done', nameOf(x.t))}${logoHtml(brandOf(x.t.brand))}<span class="ox"><b>${esc(nameOf(x.t))}</b><small class="${x.kind}">${why(x)}</small></span></div>`;
     return `<div class="oa${shut ? ' shut' : ''}" data-key="o:a"><h3><button type="button" class="ofold" data-o="fold" aria-expanded="${!shut}" aria-controls="oList">Needs attention<small class="${l.some(x => x.kind === 'late') ? 'bad' : ''}">${l.length}</small><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></button></h3>`
-      + `<div class="ofb" id="oList"${shut ? ' inert' : ''}><div><div class="ows">${show.map(line).join('')}</div>${l.length > FEW ? `<button type="button" class="btn sm" data-o="more">${more ? 'Show less' : `Show ${l.length - FEW} more`}</button>` : ''}</div></div></div>`;
+      + `<div class="ofb" id="oList"${shut ? ' inert' : ''}><div><div class="ogs">${[['late', 'Overdue'], ['risk', 'At risk']].map(([k, w]) => { const s = show.filter(x => x.kind === k), n = l.filter(x => x.kind === k).length; return s.length ? `<div class="og" data-key="g:${k}" style="--n:${s.length}"><h4 class="ogh">${w}<small>${n}</small></h4><div class="ows">${s.map(line).join('')}</div></div>` : ''; }).join('')}</div>${l.length > FEW ? `<button type="button" class="btn sm" data-o="more">${more ? 'Show less' : `Show ${l.length - FEW} more`}</button>` : ''}</div></div></div>`;
   }
   /* Nothing in the schedule yet: nothing to say about it. */
   function html() {
@@ -65,6 +67,8 @@ window.Dash = (function () {
   box.addEventListener('click', e => {
     const b = e.target.closest('[data-o]'), o = b && b.dataset.o; if (!o) return;
     if (o === 'gen') { Template.askMonth(b, DR.planning(today()).month); return; }
+    if (o === 'late') { showLate(); const v = document.querySelector('.bar'); if (v) v.scrollIntoView({ block: 'start', behavior: Motion.calm() ? 'auto' : 'smooth' }); return; }
+    if (o === 'row') { if (wide.has(b.dataset.b)) wide.delete(b.dataset.b); else wide.add(b.dataset.b); }
     if (o === 'more') more = !more; if (o === 'edit') edit = !edit;
     if (o === 'fold') { shut = !shut; try { localStorage.setItem(FOLD, shut ? '1' : '0'); } catch (err) { /* private mode: until the page closes */ } }
     render(true); if (o === 'edit') land(edit ? '[data-plan]' : '[data-o="edit"]');

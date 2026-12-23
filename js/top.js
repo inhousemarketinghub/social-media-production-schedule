@@ -14,6 +14,7 @@
   }
   function drop(k) {
     if (k === 'all' || k === 'who') Profile.setOnly(false);
+    if (ui.status === 'late' && (k === 'all' || k === 'status')) { ui.status = 'open'; if (k === 'status') { render(); return; } }
     if (k === 'all') Object.assign(ui, { owner: 'all', brand: 'all', type: 'all', months: [] }); else if (k === 'months') ui.months = []; else if (k !== 'who') ui[k] = 'all';
     render();
   }
@@ -23,6 +24,13 @@
   document.addEventListener('pointerdown', e => { if (isOpen() && !e.target.closest('#fPanel,#filterBtn,#fToks,.ov')) show(false); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen() && !topOv()) { e.stopPropagation(); show(false); btn.focus(); } }, true);
   addEventListener('resize', () => { if (isOpen()) place(); });
+
+  /* ---------- a phone: reading downwards, the bars make room; a little way back up and they return ---------- */
+  const thin = matchMedia('(max-width:600px)'); let last = 0, run = 0;
+  addEventListener('scroll', () => {
+    const y = Math.max(0, scrollY), d = y - last; last = y; if (!thin.matches) { document.body.classList.remove('down'); return; }
+    run = Math.sign(d) === Math.sign(run) ? run + d : d; if (y < 160 || run < -24) document.body.classList.remove('down'); else if (run > 48 && !isOpen()) document.body.classList.add('down');
+  }, { passive: true });
 
   /* ---------- menus ---------- */
   $('#viewBtn').onclick = e => {

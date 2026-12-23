@@ -11,17 +11,17 @@ function page(tasks, o = {}) {
     esc: s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'), nameOf: t => t.title || t.item, logoHtml: b => `[${b.id}]`, brandOf: id => ({ id }), stageOf: id => ({ name: names[id] }), weekName: (m, w) => 'W' + w, Sea: { html: () => '' },
     tickHtml: (what, on2, label) => `[tick ${label}]`, render: () => did.push('render'), setTick: (l, what, v) => did.push(['tick', ...l.map(t => t.id), v]), commitMeta: async (label, key, v) => { did.push([label, key, v]); return o.saves !== false; }, Template: { askMonth: (b, m) => did.push(['ask', m]) },
     assetOpt: () => ({ lead: 1, workDays: 5, today: o.today || '2026-12-23' }), setTimeout: f => f(), matchMedia: () => ({ matches: !!o.phone }), localStorage: { getItem: k => { if (o.shy) throw new Error('private'); return kept.get(k) ?? null; }, setItem: (k, v) => { if (o.shy) throw new Error('private'); kept.set(k, v); } }, document: { get activeElement() { return ctx.document.body; }, body: {}, querySelector: () => ({ addEventListener: (k, f) => { on[k] = f; }, contains: () => false, querySelector: s => ({ focus: () => { at.focus = s; } }), querySelectorAll: () => [] }) } };
-  ctx.window = ctx; vm.runInNewContext(code, ctx); const press = what => on.click({ target: { closest: s => s === '[data-o]' ? { dataset: { o: what } } : null } });
-  return { html: () => ctx.Dash.html(), did, at, kept, press, plan: (b, v) => on.change({ target: { dataset: { plan: b }, checked: v, closest: () => null } }) };
+  ctx.window = ctx; vm.runInNewContext(code, ctx); const pressRow = b => on.click({ target: { closest: s => s === '[data-o]' ? { dataset: { o: 'row', b } } : null } }), press = what => on.click({ target: { closest: s => s === '[data-o]' ? { dataset: { o: what } } : null } });
+  return { pressRow, html: () => ctx.Dash.html(), did, at, kept, press, plan: (b, v) => on.change({ target: { dataset: { plan: b }, checked: v, closest: () => null } }) };
 }
 const inOrder = (html, ...bits) => bits.reduce((at, b) => { const i = html.indexOf(b, at); assert.ok(i >= 0, `${b} in its place: ${html}`); return i + b.length; }, 0);
 const plain = v => JSON.parse(JSON.stringify(v));
 
 const month = () => [T('Out', 'post', DONE), T('Ready', 'edit', DONE), T('Ready', 'post'), T('Half', 'shoot', DONE), T('Half', 'edit'), T('Half', 'post', { week: 4 }), T('New', 'edit', { week: 4 }), T('New', 'post', { week: 4 }), T('Other', 'post', { brand: '2990', date: '2026-12-21' })];
-test('the number, what is left, and what is late', () => { const h = page(month()).html(); inOrder(h, '<b>1</b>', 'of 5 posted in December', '4 to go until Sun 3 Jan', '1 late'); });
+test('the number, what is left, and what is late', () => { const h = page(month()).html(); inOrder(h, '<b>1</b>', 'of 5 posted in December', 'All brands.', '4 to go until Sun 3 Jan', '1 posting late'); });
 test('the legend and the blocks go from not started to posted, one row per project', () => {
   const h = page(month()).html(); inOrder(h, 'Not started<', 'In progress<', 'Ready to post<', 'Posted<', 'Dream Crafter', '1 of 4', 's-none', '>New<', 's-going', '>Half<', 's-ready', '>Ready<', 's-posted', '>Out<', "2990's", '0 of 1', '>Other<');
-  assert.match(h, /aria-label="Half, In progress"/); assert.match(h, /data-c="Half"[^>]*role="button"/);
+  assert.match(h, /aria-label="Half, In progress"/); assert.match(h, /data-c="Half"[^>]*role="group"/);
 });
 test('nothing late, everything out, nothing to post, and no schedule yet', () => {
   assert.match(page([T('A', 'post')]).html(), /Nothing late/); assert.match(page([T('A', 'post', DONE)]).html(), /Everything is out/); assert.match(page([T('A', 'edit')]).html(), /<b>0<\/b><span>to post in December/); assert.equal(page([]).html(), '');
@@ -31,7 +31,7 @@ test('a name cannot bring its own markup', () => { const h = page([T('<img src=x
 const late = k => Array.from({ length: k }, (_, i) => T('L' + i, 'edit', { workDate: '2026-12-2' + (i % 2) }));
 test('needs attention: what, and why', () => {
   const p = page([T('A', 'edit', { workDate: '2026-12-22' }), T('B', 'design', { week: 2 }), T('C', 'edit'), T('C', 'post', { date: '2026-12-24' }), T('D', 'edit'), T('D', 'post')]); p.press('more');
-  inOrder(p.html(), 'Needs attention<small class="bad">4</small>', '[tick Done]', 'B', 'Designing was due in W2', 'A', 'Editing was due Tue 22 Dec', 'C', 'Posts Thu 24 Dec, editing is not done', 'D', 'Posts this week, editing is not done');
+  inOrder(p.html(), 'Needs attention<small class="bad">4</small>', 'Overdue<small>2</small>', '[tick Designing done]', 'B', 'Designing was due in W2', 'A', 'Editing was due Tue 22 Dec', 'At risk<small>2</small>', 'C', 'Posts Thu 24 Dec, editing is not done', 'D', 'Posts this week, editing is not done');
   assert.match(page([T('C', 'edit'), T('C', 'post', { date: '2026-12-23' })]).html(), /Needs attention<small class="">1<\/small>[\s\S]*Posts today, editing is not done/);
 });
 test('one card: what needs a hand and what is settled are its last line; only a reminder that asks for something stands by itself', () => {
@@ -82,4 +82,8 @@ test('Safari: what is on the screen stays there, also at the very bottom where t
   go(1000); change(-52); assert.equal(ctx.scrollY, 948); change(52); assert.equal(ctx.scrollY, 1000);
   for (const told of [false, true]) { go(9999); const y = ctx.scrollY; change(-52, told); assert.equal(ctx.scrollY, y - 52, 'at the bottom'); change(52); assert.equal(ctx.scrollY, y); go(y - 7); change(-52, told); assert.equal(ctx.scrollY, y - 59, 'just above it'); change(52); assert.equal(ctx.scrollY, y - 7); }
   go(200); change(-52); assert.equal(ctx.scrollY, 200, 'the dashboard itself is on the screen');
+});
+
+test('a project shows its contents by name when its row is pressed, with a word for how far each is', () => {
+  const p = page(month()); assert.doesNotMatch(p.html(), /onames/); p.pressRow('dc'); const h = p.html(); assert.match(h, /aria-expanded="true"/); inOrder(h, 'class="onames"', 'New', 'Not started', 'Half', 'In progress', 'Out', 'Posted'); p.pressRow('dc'); assert.doesNotMatch(p.html(), /onames/);
 });

@@ -177,14 +177,21 @@
     });
     return out;
   }
+  /* How long a shoot day takes: one number for all of its shoots. They hold the same one; should they not, the longest counts,
+     so that no two places on the page add up differently. dayUnsure: they do not agree, somebody has to say it. */
+  const dayTotal = list => (list || []).reduce((m, t) => Math.max(m, Number(t.days) || 0), 0), dayUnsure = list => new Set((list || []).map(t => Number(t.days) || 0)).size > 1;
   function selfDays(list) {
-    const seen = new Set();
-    return (list || []).reduce((s, t) => {
+    const shoots = new Map();
+    const rest = (list || []).reduce((s, t) => {
       if (t.owner !== 'personal' || t.stage === 'post') return s;
-      const k = dayKey(t); if (k) { if (seen.has(k)) return s; seen.add(k); }
+      const k = dayKey(t); if (k) { shoots.set(k, Math.max(shoots.get(k) || 0, Number(t.days) || 0)); return s; }
       return s + (Number(t.days) || 0);
     }, 0);
+    return [...shoots.values()].reduce((s, n) => s + n, rest);
   }
+  /* What a whole new content goes through, one week after another. Nothing for what is a single task. */
+  const FLOW = { reels: ['shoot', 'edit', 'post'], post: ['design', 'post'] };
+  function flow(type, ym, w) { const mon = weekStart(ym, w); return (FLOW[type] || []).map((stage, i) => { const k = weekOf(addDays(mon, 7 * i)); return { stage, month: k.ym, week: k.w }; }); }
 
   const overlay = (writes, dels, tasks) => { const m = new Map((tasks || []).map(t => [t.id, t])); writes.forEach(w => m.set(w.id, w)); dels.forEach(id => m.delete(id)); return [...m.values()]; };
   const mateIds = (t, tasks) => [t.id, ...dayMates(t, tasks).map(x => x.id)].sort().join(',');
@@ -428,7 +435,7 @@
     STAGE_ORDER, stagesFor, draftSteps, WORK_DAY_STAGES, ASSET_STAGES, DEFAULT_DAYS, DEFAULT_SPECIALIST, DEFAULT_NOTION, UNASSIGNED, OTHER, MAX_NAME, MAX_PEOPLE,
     rowToTask, taskToRow, normTask, newRow, cleanPeople, personName, specialistKey, whoKeys, applyWho, whoLabel, teamOptions, postTooEarly, readAll,
     shortTitle, isShot, stageDone, tick, addDays, weekStart, weekOf, inWeek, dayShort, dayLong, moveWeek,
-    dayKey, dayMates, dayBoxes, selfDays, settleDays, planMove, planDelete, shotWithOptions,
+    dayKey, dayMates, dayBoxes, dayTotal, dayUnsure, selfDays, flow, settleDays, planMove, planDelete, shotWithOptions,
     outOf, merge, equal, assetPlan, assetBoxes, planSave, postWeek, rowPatch, revert, takenOver, revertFields, revertList, overtime, halfRound, notionId, withDefaults,
   };
 });
