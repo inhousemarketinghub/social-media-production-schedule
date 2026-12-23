@@ -4,9 +4,10 @@ window.Profile = (function () {
   const PR = window.ProfileRules, MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'], ASKED = 'sm-who', LEFT = 'sm-to-notion', DAY = 864e5, SIDE = 184;
   const me = () => Look.get().me, put = o => Look.set({ me: { ...me(), ...o } }, true), mail = () => (session && session.user.email) || '';
   /* typed: the name while it is being typed. open: the pictures to choose from. was: how it stood when the window opened.
-     seek: 'busy' while Notion is asked who this is, 'fail' when it did not answer. linked: they linked their Notion account themselves.
+     seek: 'busy' while Notion is asked who this is, 'fail' when it did not answer. linked: they linked their Notion account themselves,
+     null while that is not known.
      came: how it went at Notion, when this page was opened by coming back from there; landing: that is being looked up. */
-  let typed = null, open = false, was = null, seek = '', linked = false, came = '', landing = false, links = null;
+  let typed = null, open = false, was = null, seek = '', linked = null, came = '', landing = false, links = null;
   const google = () => { const m = (session && session.user.user_metadata) || {}; return m.full_name || m.name || ''; }, name = () => typed === null ? PR.nameOf(me(), google()) : typed.trim();
 
   /* ---------- the picture: a photo, a buddy, or the first letters ---------- */
@@ -33,8 +34,8 @@ window.Profile = (function () {
   function whoRows(m) {
     if (!state.people.length) return `<div class="grp">${row('You in Notion', said('Not connected yet'))}</div><p class="gf">Once Notion is connected you can show only your own work.</p>`;
     const off = linked ? act('unlink', 'Unlink Notion') : '';
-    if (m.notion) return `<div class="grp">${row('You in Notion', said(esc(SR.personName(state.people, m.notion))))}${row('Only my work', `<span class="sw"><input type="checkbox" id="pMine" ${m.only ? 'checked' : ''}><i></i></span>`, 'pMine')}${off}</div>
-      <p class="gf">Only my work hides the cards of others. It is in Filter too.</p>`;
+    if (m.notion) return `<div class="grp">${row('You in Notion', said(esc(SR.personName(state.people, m.notion))))}${row('Only my work', `<span class="sw"><input type="checkbox" id="pMine" ${m.only ? 'checked' : ''}><i></i></span>`, 'pMine')}${off || (linked === false ? act('link', 'Use another Notion account') : '')}</div>
+      <p class="gf">${linked === null && seek === 'fail' ? 'Notion did not answer. Open this window again in a moment.' : `${linked === false ? 'Schedule knows you by the email you signed in with. ' : ''}Only my work hides the cards of others. It is in Filter too.`}</p>`;
     if (seek === 'fail' || landing) return `<div class="grp">${row('You in Notion', said(landing ? 'Checking…' : 'No answer'))}</div>${landing ? '' : '<p class="gf">Notion did not answer. Open this window again in a moment.</p>'}`;
     if (linked) return `<div class="grp">${off}</div><p class="gf">Your Notion is linked. Your name is not on any content yet.</p>`;
     return `<div class="grp">${act('link', 'Link Notion')}</div><p class="gf">Tells Schedule who you are in Notion, so you can show only your own work. Your Notion email can be a different one.</p>`;
@@ -61,8 +62,10 @@ window.Profile = (function () {
   const isOpen = () => $('#proOv').classList.contains('show');
   /* My view changed, here or on another device, or somebody signed in. */
   function look() { top(); if (isOpen()) draw(); }
-  function openUp(from) { const m = me(); was = { name: m.name, day: m.day, month: m.month }; open = false; draw(); openOv('#proOv', from); }
-  function show(from) { openUp(from); if (!me().notion && state.people.length) find(true); }
+  /* What Notion said last, on this device: { who, at, is, linked }. */
+  function recall() { let last = null; try { last = JSON.parse(localStorage.getItem(ASKED) || 'null'); } catch (e) { /* ask again */ } if (!last || !session || last.who !== session.user.id) return null; if ('linked' in last) linked = !!last.linked; return last; }
+  function openUp(from) { recall(); const m = me(); was = { name: m.name, day: m.day, month: m.month }; open = false; draw(); openOv('#proOv', from); }
+  function show(from) { openUp(from); if ((!me().notion || linked === null) && state.people.length) find(true); }
   /* What was changed is answered by a buddy as soon as the window is gone. */
   new MutationObserver(() => {
     if (isOpen() || !was) return; const w = was, m = me(); was = null; if (!window.Buddy) return; Buddy.dress();
@@ -116,7 +119,7 @@ window.Profile = (function () {
   }
   async function unlink() {
     try { await links.unlink(); } catch (e) { toast('Could not unlink. Try again in a moment.', 4500); return; }
-    linked = false; put({ notion: '', only: false }); toast('Notion is not linked any more.', 3000); look(); find(true);
+    try { localStorage.removeItem(ASKED); } catch (e) { /* private mode */ } linked = false; put({ notion: '', only: false }); toast('Notion is not linked any more.', 3000); look(); find(true);
   }
   async function cut() { toast(await People.leave() ? 'Claude is not linked any more.' : 'Could not unlink. Try again in a moment.', 3500); look(); }
 
@@ -125,8 +128,7 @@ window.Profile = (function () {
   async function find(now) {
     if (!session || seek === 'busy') return; const id = session.user.id, from = came; came = '';
     if (from) { landing = from === 'yes' && !!state.people.length; now = now || landing; openUp(); if (from !== 'yes') toast(from === 'taken' ? 'This Notion account is linked to somebody else here.' : 'Notion was not linked.', 5000); }
-    let last = null; try { last = JSON.parse(localStorage.getItem(ASKED) || 'null'); } catch (e) { /* ask again */ } if (last && last.who === id) linked = !!last.linked;
-    if (!now && last && last.who === id && last.is === me().notion && Date.now() - last.at < DAY) return; seek = 'busy'; look(); const is = await Notion.whoAmI(), landed = landing; landing = false; if (!session || session.user.id !== id) { seek = ''; return; }
+    const last = recall(); if (!now && last && linked !== null && last.is === me().notion && Date.now() - last.at < DAY) return; seek = 'busy'; look(); const is = await Notion.whoAmI(), landed = landing; landing = false; if (!session || session.user.id !== id) { seek = ''; return; }
     seek = is ? '' : 'fail'; if (is) { linked = is.linked; try { localStorage.setItem(ASKED, JSON.stringify({ who: id, at: Date.now(), is: is.person, linked })); } catch (e) { /* private mode */ } if (is.person !== me().notion) put({ notion: is.person }); } look();
     if (landed && is) toast(linked ? 'Notion is linked.' : 'Notion was not linked. Try again.', 3500);
   }

@@ -21,6 +21,7 @@
 - **每个人自己按 Link Notion（用户 2026-12-23 定的，已经做好，只在本地）。** 原因：登入用的 email 跟 Notion 注册的不是同一个。按了去 Notion 自己的页面按 Allow，回来就认得，证明是本人，所以还是不能选别人。用 Supabase 的 `linkIdentity`（Notion），同步程序从登入资料里读 Notion 的编号，没有编号对得上再比那个 email。email 刚好一样的人照旧自动认出，不必按。可以 Unlink。设计图里不放"账号还没写在日历上"的按钮（用户看不明白）。真的遇到时写 `Your Notion is linked. Your name is not on any content yet.`，写上以后自动认出。
   - 要先设：一个 Notion 的 OAuth integration（用户在自己当 owner 的 workspace 建），它的 ID 和 secret 由用户贴进 Supabase；Supabase 打开 Manual linking。
   - 要用真账号确认：只是 Guest 的人能不能按 Allow；在另一个 workspace 按 Allow，编号是不是同一个。
+- **换 Notion 账号**（用户 2026-12-23 问到）：自己按 Link 接的，先 Unlink Notion，再 Link Notion 接另一个；凭登入的 email 自动认出的，直接按 Use another Notion account。还不知道是哪一种时不放按钮，先问同步程序。
 - 不能自己选，也不能换成别人（用户 2026-12-23 定的）：一个人一个账号，登入的 email 说了算。窗口里只显示名字。
 - 对不到时显示 Not found，请对方用跟 Notion 一样的 email 登入，Only my work 不出现。
 - 每台设备一天问一次，Notion 的答案变了就跟着变。没认出的人打开 Profile 时马上再问。Notion 没有回答时，什么都不改。
