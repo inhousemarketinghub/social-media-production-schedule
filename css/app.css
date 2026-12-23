@@ -396,10 +396,13 @@ body.drag .cl.none{visibility:visible}
 /* A covered week: only its days, and silver dust below them, js/dust.js. */
 .cw.cov{grid-template-rows:auto 0 84px;padding-bottom:8px}
 .cov .cd{padding-bottom:0;margin-bottom:-8px}
+.cov .dn{position:relative;z-index:4;pointer-events:none}
+.cov .cd.oth .dn{opacity:.75}
+[data-theme=dark] .cov .dn{opacity:1;text-shadow:0 0 5px #06211F,0 0 10px #06211F}
 .dust{position:relative;z-index:3;grid-row:3;grid-column:1/-1;pointer-events:none}
 .dust canvas{position:absolute;display:block;max-width:none}
 .dust.go{position:absolute;z-index:6}
-.no-dust .dust:not(.go){margin:0 6px 8px;border-radius:17px;background:linear-gradient(105deg,#B4BEC2,#F3F6F7 28%,#C3CCD0 52%,#FAFBFC 74%,#B9C3C7)}
+.no-dust .dust:not(.go){margin:-18px 0 -4px;background:linear-gradient(105deg,#B4BEC2,#F3F6F7 28%,#C3CCD0 52%,#FAFBFC 74%,#B9C3C7);-webkit-mask-image:radial-gradient(closest-side,#000 25%,transparent);mask-image:radial-gradient(closest-side,#000 25%,transparent)}
 .cov-b{z-index:4;grid-row:3;grid-column:1/-1;display:grid;place-items:center;cursor:pointer}
 .cov-b span{display:inline-flex;align-items:baseline;gap:7px;padding:6px 14px;border-radius:999px;background:var(--glass);-webkit-backdrop-filter:blur(12px) saturate(1.6);backdrop-filter:blur(12px) saturate(1.6);box-shadow:0 0 0 .5px rgb(var(--g)/.18),0 6px 16px -8px rgb(4 50 47/.4);font-size:13px;font-weight:650;opacity:0;transform:scale(.9);transition:opacity .18s ease-out,transform var(--bouncy-t) var(--bouncy)}
 .cov-b small{font-size:12px;font-weight:550;color:var(--muted)}
@@ -466,6 +469,8 @@ body.drag .cl.none{visibility:visible}
 .mw.cov{grid-template-rows:38px 26px}
 .mw.cov .md{height:38px}
 .mw.cov .md i{display:none}
+.mw.cov .md b{position:relative;z-index:4}
+[data-theme=dark] .mw.cov .md b{text-shadow:0 0 5px #06211F,0 0 10px #06211F}
 .mw .dust,.mw .cov-b{grid-row:2;grid-column:1/-1}
 .mw .cov-b span{padding:2px 10px;font-size:12px}
 
