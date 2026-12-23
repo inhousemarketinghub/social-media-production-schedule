@@ -162,5 +162,5 @@ test('only the chosen figurines and only one fixed version of the library are fe
 test('what somebody types as a name is only ever text', () => {
   const lines = buddy.split('\n').filter(l => /innerHTML|return `/.test(l)); assert.ok(lines.length >= 3);
   /* Shown: through esc. Otherwise it only decides something. */
-  const uses = lines.flatMap(l => [...l.matchAll(/(.{0,12})(?:set\.names\[k\]|called\()(.{0,6})/g)]); assert.ok(uses.length >= 3); uses.forEach(m => assert.ok(/esc\($/.test(m[1]) || /^ \? ''/.test(m[2]), m[0]));
+  const uses = lines.flatMap(l => [...l.matchAll(/(.{0,12})(?:set\.names\[k\]|called\()(.{0,6})/g)]); assert.ok(uses.length >= 3); uses.forEach(m => assert.ok(/(esc\(|Content = )$/.test(m[1]) || /^ \? ''/.test(m[2]), m[0]));
 });

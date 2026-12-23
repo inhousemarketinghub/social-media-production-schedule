@@ -55,7 +55,13 @@
     if (WASH[v]) return WASH[v][theme]; const k = toHsl(v), c = rgb(theme === 'dark' ? fromHsl(k.h, Math.min(k.s, .75), Math.max(.3, Math.min(k.l, .42))) : fromHsl(k.h, k.s, Math.max(k.l, .66)));
     let a = theme === 'dark' ? .36 : .52; while (a > .08 && !clear(over(c, PAPER[theme], a), theme)) a -= .02; return [c, a];
   }
-  function water(bg) { const l = [bg.c1, bg.c2, bg.c3].filter(v => v !== GLASS); if (bg.mode === 'clean' || !l.length) return null; return Object.fromEntries(['light', 'dark'].map(t => [t, WHERE[l.length].map(i => wash(l[i], t)).map(([c, a]) => ({ c, a }))])); }
+  /* Where pools run into each other the water has a colour between them. The words stay readable there too. */
+  const PARTS = []; for (let i = 0; i <= 10; i++) for (let j = 0; i + j <= 10; j++) PARTS.push([i / 10, j / 10, (10 - i - j) / 10]);
+  function meet(l, t) {
+    const ok = () => PARTS.every(k => { if (!l[2] && k[2]) return true; const sum = f => l.reduce((s, x, i) => s + f(x) * k[i], 0); return clear(over([0, 1, 2].map(n => sum(x => x[0][n])), PAPER[t], sum(x => x[1])), t); });
+    if (l.length > 1) while (!ok() && l.some(x => x[1] > .08)) l = l.map(([c, a]) => [c, Math.max(.08, a - .02)]); return l;
+  }
+  function water(bg) { const l = [bg.c1, bg.c2, bg.c3].filter(v => v !== GLASS); if (bg.mode === 'clean' || !l.length) return null; return Object.fromEntries(['light', 'dark'].map(t => { const m = meet(l.map(v => wash(v, t)), t); return [t, WHERE[l.length].map(i => ({ c: m[i][0], a: m[i][1] }))]; })); }
 
   /* The same water at rest, as a CSS picture: every pool where it has its middle. k: how strong. CALM: under the moving water, and without it. */
   const SPOTS = ['44% 46% at 8% 96%', '50% 50% at 56% 80%', '40% 46% at 100% 84%', '42% 46% at 6% 20%', '50% 44% at 56% 6%', '42% 48% at 98% 26%'], PLAIN = { light: '#FBFCFA', dark: '#0E2321' }, CALM = { light: [.64, .92], dark: [.7, .92] };

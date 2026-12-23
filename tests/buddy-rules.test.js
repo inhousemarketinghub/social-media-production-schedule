@@ -87,3 +87,21 @@ test('nothing while somebody is busy, and only one thing when the moment comes',
 test('nothing to somebody who is not there', () => { const m = BR.arrive(null, at(9)); assert.equal(BR.careDue(m, at(11), D, {}), null); });
 test('a broken memory on the device is a fresh start', () => { for (const raw of [null, 'x', [], { since: 'a', last: 4 }, { since: at(23), touched: at(23) }]) { const m = BR.arrive(raw, at(9)); assert.equal(m.since, at(9)); assert.equal(BR.careDue(m, at(9), D, {}), null); } });
 test('loaded again in the middle of the work: the count goes on', () => { let m = BR.arrive(null, at(9)); for (let t = at(9); t <= at(9, 50); t += MIN) m = BR.touch(m, t); m = BR.arrive(JSON.parse(JSON.stringify(m)), at(9, 52)); for (let t = at(9, 52); t <= at(10); t += MIN) m = BR.touch(m, t); assert.ok(BR.careDue(m, at(10), D, {})); });
+
+/* ---------- most of the work happens in other programs ---------- */
+test('somebody who edits elsewhere and only looks in now and then is still looked after, about every hour', () => {
+  let m = BR.arrive(null, at(9)); const out = []; for (let t = at(9); t < at(12, 55); t += 25 * MIN) { m = BR.arrive(m, t); for (let s = 0; s <= 60000; s += 5000) { m = BR.touch(m, t + s); const k = BR.careDue(m, t + s, D, {}); if (k) { out.push([k, t + s]); m = BR.cared(m, k, t + s); } } }
+  assert.equal(out.length, 3, JSON.stringify(out)); out.forEach(([, t], i) => i && assert.ok(t - out[i - 1][1] >= 60 * MIN)); assert.equal(new Set(out.map(x => x[0])).size, 3);
+});
+test('nobody is met at the door with a reminder, and after a morning away the count starts again', () => {
+  let m = BR.arrive(BR.touch(BR.arrive(null, at(9)), at(9, 30)), at(10, 30)); assert.equal(BR.careDue(m, at(10, 30), D, {}), null); assert.ok(BR.careDue(BR.touch(m, at(10, 31)), at(10, 31), D, {}));
+  m = BR.arrive(BR.touch(BR.arrive(null, at(8)), at(8, 30)), at(12)); assert.equal(BR.careDue(BR.touch(m, at(12, 1)), at(12, 1), D, {}), null);
+});
+test('back from a break over lunch time: not told to eat again', () => {
+  const l = (a, b) => day({ care: 'hour' }, at(9), at(15), { away: [[a, b]] }).some(x => x[0] === 'lunch'); assert.equal(l(at(12, 30), at(13, 30)), false);
+  /* Only a short one, or one that ended before: lunch is still ahead. */
+  assert.equal(l(at(12, 55), at(13, 10)), true); assert.equal(l(at(11, 30), at(12, 30)), true);
+});
+test('"later" just before midnight does not use up the evening after', () => {
+  let m = BR.arrive(null, at(22)); m = BR.touch(m, at(22, 5)); m = BR.cared(m, 'home', at(22, 5)); for (let t = at(22, 5); t <= at(23, 55); t += 5 * MIN) m = BR.touch(m, t); m = BR.later(m, 'home', at(23, 55)); m = BR.touch(BR.touch(m, at(0, 1, 24)), at(0, 5, 24)); assert.notEqual(BR.careDue(m, at(0, 6, 24), D, {}), 'home');
+});

@@ -83,3 +83,10 @@ test('still and clean: nothing is drawn any more, and waves starts it again', ()
   ctx.Sea.wake(); run(); run(); assert.equal(pane.drawn, 2); ctx.Sea.use(w, false); run(); assert.equal(run(), 0); assert.equal(pane.drawn, 2); ctx.Sea.wake(); assert.equal(run(), 0);
   ctx.Sea.use(null, true); ctx.Sea.wake(); assert.equal(run(), 0); ctx.Sea.use(w, true); ctx.Sea.wake(); run(); assert.equal(pane.drawn, 3);
 });
+
+test('where two or three chosen colours run into each other the small words stay readable too', () => {
+  const list = LR.SWATCHES.filter(v => v !== 'glass'), some = spots.filter((_, i) => i % 3 === 0), few = times.filter((_, i) => i % 4 === 0); let worst = [9];
+  const look = (c1, c2, c3) => { Sea.use(LR.water({ mode: 'waves', c1, c2, c3 }), true); ['light', 'dark'].forEach(theme => few.forEach(t => some.forEach(([u, v]) => { const c = Sea.color(u, v, u * 1.3, v * 2, t, theme); [[c, muted[theme]], [milk[theme](c), muted[theme]], ...week[theme].map(f => [f(c), nowMuted[theme]])].forEach(([x, w]) => { const k = contrast(x, w); if (k < worst[0]) worst = [k, c1, c2, c3, theme]; }); }))); };
+  try { list.forEach((a, i) => { for (const b of list.slice(i + 1)) look(a, b, 'glass'); look(a, list[(i + 5) % list.length], list[(i + 9) % list.length]); }); } finally { Sea.use(LR.water(LR.DEFAULT.bg), true); }
+  assert.ok(worst[0] >= 4.5, worst.join(' '));
+});

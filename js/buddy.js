@@ -85,18 +85,18 @@ window.Buddy = (function () {
   const PACE = { rat: 88, ox: 34, tiger: 96, rabbit: 40, dragon: 54, snake: 62, horse: 124, goat: 36, monkey: 78, rooster: 84, dog: 104, pig: 58 };
 
   /* ---------- the stage ---------- */
-  const P = { w: 0, h: 0, s: 40, floor: 12, phone: false }, LOW = 270; let el = null, canvas, say, ren, scene, cam, crew = [], bits = [], raf = 0, last = 0, clock = 0, frame = 0, mouse = { x: 0, y: 0, at: 0 }, starting = null, failed = false, shades;
+  const P = { w: 0, h: 0, s: 40, floor: 12, phone: false }, LOW = 270; let el = null, canvas, say, heardBy, missed = false, ren, scene, cam, crew = [], bits = [], raf = 0, last = 0, clock = 0, frame = 0, mouse = { x: 0, y: 0, at: 0 }, starting = null, failed = false, shades;
   const home = b => { const i = crew.indexOf(b), n = crew.length, wide = P.phone ? 84 : 106; return P.w - (P.phone ? 50 : 60) - (n - 1 - i) * wide; }, roam = b => { const r = P.phone ? 34 : 110 / crew.length + 30; return lim(home(b) + between(-r * 1.6, r * .5), 60, P.w - 54); };
   function fit(high) {
     P.w = document.documentElement.clientWidth; P.phone = innerWidth < 700; P.s = P.phone ? 34 : 40; P.floor = P.phone ? 82 : 12; P.h = high ? innerHeight : Math.min(LOW, innerHeight);
     ren.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); ren.setSize(P.w, P.h); Object.assign(cam, { left: 0, right: P.w / P.s, bottom: -P.floor / P.s, top: (P.h - P.floor) / P.s }); cam.updateProjectionMatrix();
   }
   async function stage() {
-    await B.load([]); const T = B.T; canvas = document.createElement('canvas'); ren = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' }); el = document.createElement('div'); el.id = 'bd'; canvas.setAttribute('aria-hidden', 'true'); say = document.createElement('div'); say.className = 'bd-say'; say.setAttribute('role', 'status'); const veil = document.createElement('div'); veil.className = 'bd-dim'; el.append(veil, canvas, say); document.body.append(el);
+    await B.load([]); const T = B.T; canvas = document.createElement('canvas'); ren = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' }); el = document.createElement('div'); el.id = 'bd'; canvas.setAttribute('aria-hidden', 'true'); say = document.createElement('div'); say.className = 'bd-say'; heardBy = document.createElement('div'); heardBy.className = 'bd-live'; heardBy.setAttribute('role', 'status'); const veil = document.createElement('div'); veil.className = 'bd-dim'; el.append(veil, canvas, say, heardBy); document.body.append(el);
     scene = B.studio(ren); cam = new T.OrthographicCamera(0, 1, 1, 0, -30, 30); cam.rotation.x = -.13; fit();
     const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, 'rgba(4,40,38,.42)'); g.addColorStop(.5, 'rgba(4,40,38,.2)'); g.addColorStop(1, 'rgba(4,40,38,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); shades = new T.CanvasTexture(c);
     const heart = new T.Shape(); heart.moveTo(0, -.12); heart.bezierCurveTo(-.2, .02, -.13, .16, 0, .07); heart.bezierCurveTo(.13, .16, .2, .02, 0, -.12); GEO = { paper: new T.PlaneGeometry(.1, .16), heart: new T.ShapeGeometry(heart), drop: new T.SphereGeometry(.055, 14, 10), puff: new T.SphereGeometry(.13, 16, 12) };
-    addEventListener('resize', () => fit(P.h > LOW)); addEventListener('pointermove', e => { mouse = { x: e.clientX, y: e.clientY, at: clock }; }, { passive: true });
+    addEventListener('resize', () => { fit(P.h > LOW); stray(); }); addEventListener('pointermove', e => { mouse = { x: e.clientX, y: e.clientY, at: clock }; }, { passive: true });
   }
   let GEO = null;
   function join(kind, quiet) {
@@ -104,7 +104,11 @@ window.Buddy = (function () {
     b.shade = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: shades, transparent: true, depthWrite: false })); b.shade.renderOrder = -1; scene.add(b.shade, r.root);
     b.hit = document.createElement('button'); b.hit.type = 'button'; b.hit.className = 'bd-hit'; b.hit.setAttribute('aria-label', `${called(kind)}, your Working Buddy`); el.append(b.hit); hands(b); crew.push(b); b.x = P.w + 70; b.path = [home(b)]; b.fast = true; if (!quiet) setTimeout(() => feel(b, 'hi', {}, true), 1100); return b;
   }
-  function leave(b) { crew = crew.filter(x => x !== b); scene.remove(b.r.root, b.shade); b.r.free(); b.hit.remove(); if (speaker === b) hush(); }
+  function leave(b) { crew = crew.filter(x => x !== b); if (caring && caring.b === b) rested(true); scene.remove(b.r.root, b.shade); b.r.free(); b.shade.geometry.dispose(); b.shade.material.dispose(); b.hit.remove(); if (speaker === b) hush(); low(); }
+  /* The picture is only as high as the window while somebody is carried or falls. */
+  const low = () => { if (P.h > LOW && !crew.some(b => b.held || b.fell)) fit(false); };
+  /* Nobody stays outside: called back while still running off, or the window got narrower. */
+  const stray = () => crew.forEach(b => { if (b.held || ![b.x, b.tx ?? 0, ...b.path].some(x => x > P.w - 40)) return; b.tx = null; b.path = [home(b)]; b.fast = true; if (!b.asleep && b.until === 1e9) b.until = clock; });
   /* A phone has room for one: the first that was chosen. */
   const small = matchMedia('(max-width:699px)'), chosen = () => set.who.slice(0, small.matches ? 1 : MAX), team = () => chosen().filter(k => !away.includes(k)); small.addEventListener('change', () => sync(true));
   /* ---------- going home for a while ----------
@@ -132,10 +136,10 @@ window.Buddy = (function () {
   async function sync(quiet) {
     const none = () => !me || !set.on || !team().length; flap(); if (none()) { document.body.classList.remove('has-bd'); if (caring) rested(true); crew.slice().forEach(leave); if (ren) ren.clear(); cancelAnimationFrame(raf); raf = 0; return; }
     try { await (starting = starting || stage()); failed = false; } catch (e) { starting = null; failed = true; document.body.classList.remove('has-bd'); return; }
-    const was = crew.map(b => b.kind).join(); crew.slice().forEach(b => { if (!team().includes(b.kind)) leave(b); }); try { await B.load(team()); } catch (e) { toast('Could not fetch your buddy. Check your connection.', 3200); }
+    const was = crew.map(b => b.kind).join(); crew.slice().forEach(b => { if (!team().includes(b.kind)) leave(b); }); try { await B.load(team()); } catch (e) { if (!missed) toast('Could not fetch your buddy. Check your connection.', 3200); missed = true; }
     /* Settings may have changed while they were on their way. */
     if (none()) return; crew.slice().forEach(b => { if (!team().includes(b.kind)) leave(b); });
-    crew.forEach(b => b.hit.setAttribute('aria-label', `${called(b.kind)}, your Working Buddy`)); team().filter(B.has).forEach((k, i) => { if (!crew.some(b => b.kind === k)) join(k, quiet || i > 0); }); crew.sort((a, b) => set.who.indexOf(a.kind) - set.who.indexOf(b.kind)); if (was !== crew.map(b => b.kind).join()) crew.forEach(b => { if (!b.held) { b.tx = null; b.path = [home(b)]; } }); document.body.classList.toggle('has-bd', crew.length > 0); if (!raf && crew.length) { last = 0; raf = requestAnimationFrame(tick); }
+    crew.forEach(b => b.hit.setAttribute('aria-label', `${called(b.kind)}, your Working Buddy`)); team().filter(B.has).forEach((k, i) => { if (!crew.some(b => b.kind === k)) join(k, quiet || i > 0); }); crew.sort((a, b) => set.who.indexOf(a.kind) - set.who.indexOf(b.kind)); if (was !== crew.map(b => b.kind).join()) crew.forEach(b => { if (!b.held) { b.tx = null; b.path = [home(b)]; } }); stray(); document.body.classList.toggle('has-bd', crew.length > 0); if (!raf && crew.length) { last = 0; raf = requestAnimationFrame(tick); }
   }
   /* After signing in. id: whose buddies they are. */
   function start(id) { me = id || 'me'; recall(); set = Look.get().buddy; store(); return sync(); }
@@ -156,10 +160,11 @@ window.Buddy = (function () {
   /* ---------- talking: one at a time, letter by letter ---------- */
   const short = s => { let n = 0, out = ''; for (const c of s) { n += c > '\u2E7F' ? 2 : 1; if (n > 17) return out.replace(/[\s:,(（·-]+$/, '') + '…'; out += c; } return out; };
   let speaker = null, typed = 0, off = 0, told = {}, caring = null;
-  const hush = () => { if (caring && !caring.till) caring = null; clearInterval(typed); clearTimeout(off); say.classList.remove('show'); speaker = null; };
+  const hush = () => { if (!say) return; if (caring && !caring.till) caring = null; clearInterval(typed); clearTimeout(off); say.classList.remove('show'); speaker = null; };
   function talk(b, e, o = {}) {
-    const all = e.startsWith('care-') ? L[b.kind].care[e.slice(5)] : L[b.kind][e]; if (!all || !crew.includes(b)) return; const key = b.kind + e, { line: raw, had } = BR.pick(all, told[key] || [], !!o.t, Math.random); told[key] = had; hush(); speaker = b;
-    const text = raw.replace('{n}', o.t ? short(nameOf(o.t)) : '').replace('{d}', o.d || ''), w = [...text]; say.className = 'bd-say show' + (e === 'heavy' && b.face === 'angry' && !Motion.calm() ? ' angry' : ''); say.innerHTML = (crew.length > 1 ? `<small>${esc(called(b.kind))}</small>` : '') + '<span></span><i></i>' + (o.ask || ''); const [on, rest] = say.querySelectorAll('span,i'); let n = Motion.calm() ? w.length : 1;
+    /* What it asks or counts stays until it is answered. */
+    if (caring) return; const all = e.startsWith('care-') ? L[b.kind].care[e.slice(5)] : L[b.kind][e]; if (!all || !crew.includes(b)) return; const key = b.kind + e, { line: raw, had } = BR.pick(all, told[key] || [], !!o.t, Math.random); told[key] = had; hush(); speaker = b;
+    const text = raw.replace('{n}', o.t ? short(nameOf(o.t)) : '').replace('{d}', o.d || ''), w = [...text]; heardBy.textContent = called(b.kind) + ': ' + text; say.className = 'bd-say show'; say.innerHTML = (crew.length > 1 ? `<small>${esc(called(b.kind))}</small>` : '') + '<span></span><i></i>' + (o.ask || ''); const [on, rest] = say.querySelectorAll('span,i'); let n = Motion.calm() ? w.length : 1;
     const put = () => { on.textContent = w.slice(0, n).join(''); rest.textContent = w.slice(n).join(''); }; put(); if (n < w.length) typed = setInterval(() => { n++; put(); if (n >= w.length) clearInterval(typed); }, 42);
     /* As wide as its text, not wider. */
     say.getAnimations().forEach(a => a.cancel()); say.style.width = ''; say.style.left = '0px'; const range = document.createRange(); range.selectNodeContents(say); const box = [...range.getClientRects()], wide = Math.max(...box.map(r => r.right)) - Math.min(...box.map(r => r.left)); if (wide > 0) say.style.width = Math.ceil(wide) + 31 + 'px';
@@ -175,7 +180,7 @@ window.Buddy = (function () {
   }
   /* Everyone reacts, one of them says something. What came after wins: nobody reacts late to the thing before. */
   let turn = 0;
-  function on(e, o = {}) { if (!crew.length) return; const nth = ++turn, lead = any(crew.filter(b => !b.held)) || crew[0]; crew.forEach(b => { if (b.held) return; const mine = b === lead; setTimeout(() => nth === turn && crew.includes(b) && feel(b, e, o, mine && (set.talk === 'all' || BR.BIG.includes(e))), mine ? 0 : between(120, 420)); }); }
+  function on(e, o = {}) { if (!crew.length || (caring && caring.till)) return; const nth = ++turn, lead = any(crew.filter(b => !b.held)) || crew[0]; crew.forEach(b => { if (b.held) return; const mine = b === lead; setTimeout(() => nth === turn && crew.includes(b) && feel(b, e, o, mine && (set.talk === 'all' || BR.BIG.includes(e))), mine ? 0 : between(120, 420)); }); }
   function saw(before, after) { const x = crew.length && BR.eventOf(before, after, { today: today(), cap: capDays() }); if (x) on(x.e, x); }
 
   /* ---------- looking after the person ----------
@@ -188,34 +193,36 @@ window.Buddy = (function () {
   /* Some of it takes a while: the buddies do it together with the person, and count. */
   function begin() {
     const c = caring, b = c.b, k = c.k; c.till = Date.now() + SECS[k] * 1000; if (k === 'eyes') { crew.forEach(nap); el.classList.add('dim'); } else crew.forEach(x => { x.face = 'calm'; x.until = 1e9; x.path = []; x.tx = null; x.moves = Motion.calm() ? [] : k === 'far' ? ['gaze', 'gaze', 'gaze', 'gaze'] : ['breathe']; x.move = null; });
-    clearInterval(typed); clearTimeout(off); speaker = b; say.className = 'bd-say show count'; say.style.width = ''; say.innerHTML = '<b></b><div class="bd-ask"><button type="button" data-care="stop">停</button></div>'; const t = say.firstChild, from = Date.now();
+    const at = say.contains(document.activeElement); clearInterval(typed); clearTimeout(off); speaker = b; say.className = 'bd-say show count'; say.style.width = ''; say.innerHTML = '<b></b><div class="bd-ask"><button type="button" data-care="stop">停</button></div>'; if (at) say.querySelector('button').focus({ preventScroll: true }); const t = say.firstChild, from = Date.now();
     const show = () => { const left = Math.max(0, Math.ceil((c.till - Date.now()) / 1000)), s = (Date.now() - from) / 1000; t.textContent = k === 'breath' ? (s % 8 < 4 ? '吸……' : '呼……') : left >= 60 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : left; if (!left) rested(); }; c.tick = setInterval(show, 200); show();
   }
   function rested(cut) { const c = caring; if (!c) return; clearInterval(c.tick); caring = null; el.classList.remove('dim'); hush(); crew.forEach(x => { x.asleep = false; x.moves = []; x.move = null; x.face = 'calm'; x.until = clock; }); if (!cut) praise(c.b); }
   const praise = b => { const x = crew.includes(b) ? b : crew[0]; if (x) crew.forEach(y => feel(y, 'well', {}, y === x)); };
   document.addEventListener('click', e => { if (!caring || !el) return; const a = e.target.closest && e.target.closest('[data-care]'), v = a && a.dataset.care; if (v === 'yes') { if (SECS[caring.k]) begin(); else { const b = caring.b; caring = null; praise(b); } } else if (v === 'later') { const b = caring.b; mem = BR.later(mem, caring.k, Date.now()); store(); caring = null; hush(); crew.forEach(x => { if (x === b) feel(x, 'poke', {}); else { x.moves = []; x.move = null; x.path = []; x.tx = null; x.until = clock; } }); } else if (v === 'stop' || e.target.classList.contains('bd-dim')) rested(true); });
-  addEventListener('keydown', e => { if (e.key === 'Escape' && caring && caring.till) { e.stopPropagation(); rested(true); } }, true);
+  addEventListener('keydown', e => { if (e.key === 'Escape' && caring && caring.till && !topOv()) { e.stopPropagation(); rested(true); } }, true);
 
   /* ---------- nobody asked ----------
      care: when it is time, see buddy-rules.js. idle: nothing was touched for five minutes. Said once, then quiet until somebody is back.
      chat: now and then, only to a person who is there and wants to hear everything. None of it while a window or a menu is open, while
      something is typed or dragged, while they look after somebody, on a page nobody looks at, or from one that sleeps. */
-  const WAIT = { idle: 300, chat: [600, 1200], look: 5 }; let touched = Date.now(), still = touched, wrote = 0, nudged = false, joke = 0; const awake = () => crew.filter(b => !b.asleep && !b.held);
+  const WAIT = { idle: 300, chat: [600, 1200], look: 5 }; let touched = Date.now(), still = touched, wrote = 0, elsewhere = false, nudged = false, joke = 0; const awake = () => crew.filter(b => !b.asleep && !b.held);
   ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(n => addEventListener(n, () => { touched = still = Date.now(); nudged = false; if (n === 'keydown' && inField()) wrote = touched; }, { passive: true, capture: true }));
-  const busy = now => !!(topOv() || menuFor || speaker || now - wrote < 15000 || document.body.classList.contains('drag'));
+  addEventListener('blur', () => { elsewhere = true; });
+  const busy = now => !!(topOv() || menuFor || document.querySelector('#fPanel.show') || speaker || now - wrote < 15000 || document.body.classList.contains('drag'));
   /* This week holds more than fits. */
   const full = () => { const n = nowWeek(); return SR.selfDays(allTasks().filter(t => t.month === n.ym && t.week === n.w)) > capDays(); };
   function idle() { const l = awake(), b = any(l); if (b) l.forEach(x => feel(x, 'idle', {}, x === b)); }
   function chat() { const b = any(awake()); if (b) feel(b, 'chat', {}, true); }
   function watch() {
-    if (!me) return; const now = Date.now(); if (!joke) joke = now + between(...WAIT.chat) * 1000; if (touched > mem.touched) { mem = BR.touch(mem, touched); if (now - kept > 30000) store(); }
+    if (!me) return; const now = Date.now(); if (!joke) joke = now + between(...WAIT.chat) * 1000; if (touched > mem.touched) { mem = (elsewhere ? BR.arrive : BR.touch)(mem, touched); elsewhere = !document.hasFocus(); if (now - kept > 30000) store(); }
     if (document.hidden || caring) { still = now; return; } if (busy(now) || !awake().length) return;
     const k = BR.careDue(mem, now, set, { full: full() }); if (k) return care(k);
     if (!nudged && now - still > WAIT.idle * 1000) { nudged = true; idle(); } else if (now > joke && now - touched < 60000) { joke = 0; if (set.talk === 'all') chat(); }
   }
   setInterval(watch, WAIT.look * 1000);
   addEventListener('online', () => { if (me) sync(true); });
-  /* Another tab may have reminded meanwhile, or sent them home. */
+  /* Another tab may have reminded meanwhile, or sent them home. Two windows side by side hear it at once. */
+  addEventListener('storage', e => { if (!me || e.key !== DAY) return; const was = away.join(); recall(); if (was !== away.join()) sync(true); });
   document.addEventListener('visibilitychange', () => { if (!me) return; if (document.hidden) store(); else { touched = still = Date.now(); recall(); sync(true); } });
 
   /* ---------- hands: stroke, carry, right-click ---------- */
@@ -226,13 +233,13 @@ window.Buddy = (function () {
       if (!from) return; if (!far && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 6) return; if (!far) { far = true; clearTimeout(hold); b.held = true; b.asleep = false; b.face = ((OWN[b.kind].pick || [])[0]) || 'surprised'; b.until = 1e9; b.moves = []; b.move = null; b.path = []; b.tx = null; fit(true); talk(b, 'pick'); }
       const x = lim(e.clientX - from.dx, 40, P.w - 40), y = Math.max(0, (innerHeight - e.clientY - P.floor - from.dy) / P.s); b.vx = b.vx * .7 + (x - b.x) * 12 * .3; b.x = x; b.y = y; b.vy = 0;
     });
-    const end = e => { clearTimeout(hold); if (!from) return; from = null; if (far) { b.held = false; b.fell = b.y > .6; b.vx = lim(b.vx, -900, 900); b.until = clock + 1.2; } else if (e.type === 'pointerup') feel(b, 'poke', {}, true); };
+    const end = e => { clearTimeout(hold); if (!from) return; from = null; if (far) { b.held = false; b.fell = b.y > .6; b.vx = lim(b.vx, -900, 900); b.until = clock + 1.2; low(); } else if (e.type === 'pointerup') feel(b, 'poke', {}, true); };
     h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end); h.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); feel(b, 'poke', {}, true); } });
     h.addEventListener('contextmenu', e => { e.preventDefault(); if (e.pointerType !== 'touch') { const r = h.getBoundingClientRect(); menu(b, e.clientX || r.left + 20, e.clientY || r.top + 20); } });
   }
   function rename(k) { openSettings(null, 'mine'); setTimeout(() => { const n = document.getElementById('bdn-' + k); if (n) { n.scrollIntoView({ block: 'center' }); n.focus(); n.select(); } }, 450); }
   function menu(b, x, y) { openMenu(b.hit, [{ v: 'name', l: 'Rename' }, { v: 'who', l: 'Choose buddies' }, { v: 'nap', l: b.asleep ? 'Wake up' : 'Take a nap' }, ...(away.some(k => chosen().includes(k)) ? [{ v: 'back', l: 'Call the others back', hint: 'B', cls: 'sep' }, { v: 'home', l: 'Send home' }] : crew.length > 1 ? [{ v: 'home', l: 'Send home', cls: 'sep' }, { v: 'all', l: 'Send everyone home', hint: 'B' }] : [{ v: 'home', l: 'Send home', hint: 'B', cls: 'sep' }])], { at: { x, y }, pick: v => { if (v === 'name') rename(b.kind); if (v === 'who') { openSettings(null, 'mine'); setTimeout(() => { const n = document.querySelector('.bd-who'); if (n) n.scrollIntoView({ block: 'center' }); }, 450); } if (v === 'nap') { if (b.asleep) feel(b, 'wake', {}, true); else nap(b); } if (v === 'home') send([b.kind]); if (v === 'all') send(chosen()); if (v === 'back') back(); } }); }
-  const nap = b => { b.asleep = true; b.face = 'sleepy'; b.until = 1e9; b.moves = []; b.move = null; b.path = []; b.tx = null; if (speaker === b) hush(); };
+  const nap = b => { b.asleep = true; b.face = 'sleepy'; b.until = 1e9; b.moves = []; b.move = null; b.path = []; b.tx = null; if (speaker === b && !(caring && caring.till)) hush(); };
 
   /* ---------- every frame ---------- */
   const SLOW = new Set(['lid', 'low', 'brow', 'browY', 'mw', 'mc', 'mo', 'blush', 'glow', 'lx', 'ly']);
@@ -251,7 +258,7 @@ window.Buddy = (function () {
     } else if (!b.held && Math.abs(b.vx) > 1 && b.y > 0) { b.x = lim(b.x + b.vx * dt, 40, P.w - 40); } else if (!b.held) b.vx = 0;
     /* gravity, and the soft landing */
     if (b.held) { const k = Math.sin(clock * 20); g.armL = 2.2 + k * .5; g.armR = 2.2 - k * .5; g.legL = k * .7; g.legR = -k * .7; g.tip += lim(-b.vx * .0016, -.6, .6); b.vx *= 1 - 5 * dt; }
-    else if (b.y > 0 || b.vy > 0) { b.vy -= 21 * dt; b.y += b.vy * dt; if (b.y <= 0) { b.vsq -= lim(-b.vy * .42, 0, 6); b.y = 0; const hard = -b.vy; b.vy = b.fell && hard > 7 ? hard * .32 : 0; if (b.fell && !b.vy) { b.fell = false; feel(b, 'land', {}, true); b.path = [roam(b)]; if (!crew.some(c => c.held)) fit(false); } } }
+    else if (b.y > 0 || b.vy > 0) { b.vy -= 21 * dt; b.y += b.vy * dt; if (b.y <= 0) { b.vsq -= lim(-b.vy * .42, 0, 6); b.y = 0; const hard = -b.vy; b.vy = b.fell && hard > 7 ? hard * .32 : 0; if (b.fell && !b.vy) { b.fell = false; feel(b, 'land', {}, true); b.path = [roam(b)]; low(); } } }
     b.vsq += (-190 * b.sq - 13 * b.vsq) * dt; b.sq = lim(b.sq + b.vsq * dt, -.3, .3); g.sq += b.sq; if (b.asleep) g.sq += Math.sin(clock * 1.8) * .025; else g.sq += Math.sin(clock * 2.3 + b.r.w * 9) * .009;
     /* ears, leaf and lamp come after the body */
     const w = b.wob; w.vx += (-120 * (w.x - lim(b.vx * .0016, -.9, .9)) - 7 * w.vx) * dt; w.x += w.vx * dt; w.vy += (-150 * (w.y - lim(-b.vy * .07, -.7, .7)) - 7 * w.vy) * dt; w.y += w.vy * dt;

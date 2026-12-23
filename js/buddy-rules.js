@@ -41,21 +41,28 @@
   }
 
   /* ---------- when to look after somebody ----------
-     What the device remembers: start: since when it counts at all, since: at work without a real break, touched: the last sign of life,
-     shown: the last time something was said, last: when each thing was, snooze: what comes back in a moment, lunch and home: the day they were said. */
-  const BREAK = 10 * MIN, AGAIN = 10 * MIN, HERE = MIN, SETTLE = 2 * MIN, GAP = { hour: 60 * MIN, half: 30 * MIN };
+     What the device remembers: start: since when it counts at all, since: at work without a real break, back: here again since,
+     touched: the last sign of life, shown: the last time something was said, last: when each thing was, snooze: what comes back in a moment, lunch and home: the day they were said. */
+  const BREAK = 10 * MIN, AWAY = 180 * MIN, AGAIN = 10 * MIN, HERE = MIN, SETTLE = 20000, GAP = { hour: 60 * MIN, half: 30 * MIN };
   const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; }, clock = t => { const d = new Date(t); return d.getHours() + d.getMinutes() / 60; };
-  function touch(m, now) { return now - m.touched >= BREAK || now < m.touched ? { ...m, since: now, touched: now, snooze: null } : { ...m, touched: now }; }
+  /* A sign of life. Ten minutes without one, with the page open in front of them: that was a break, and around one o'clock it was lunch. */
+  function touch(m, now) {
+    const gap = now - m.touched, h = clock(now); if (gap >= 0 && gap < BREAK) return { ...m, touched: now };
+    return { ...m, since: now, back: now, touched: now, snooze: null, ...(gap >= 20 * MIN && gap <= 150 * MIN && h > 13 && h < 15 ? { lunch: dayKey(now) } : {}) };
+  }
+  /* Here again from another program or another tab, or the page was loaded. Most of the work happens elsewhere, so that was no break,
+     unless it took half a day. */
   function arrive(raw, now) {
     const o = raw && typeof raw === 'object' ? raw : {}, time = v => Number.isFinite(v) && v > 0 && v <= now, last = o.last && typeof o.last === 'object' ? o.last : {}, s = o.snooze;
-    if (![o.start, o.since, o.touched].every(time)) return { start: now, since: now, touched: now, shown: 0, last: {}, snooze: null, lunch: '', home: '' };
-    return touch({ start: o.start, since: o.since, touched: o.touched, shown: time(o.shown) ? o.shown : 0, last: Object.fromEntries(CARES.filter(k => time(last[k])).map(k => [k, last[k]])), snooze: s && CARES.includes(s.k) && Number.isFinite(s.at) && s.at <= now + AGAIN ? { k: s.k, at: s.at } : null, lunch: String(o.lunch || ''), home: String(o.home || '') }, now);
+    if (![o.start, o.since, o.touched].every(time)) return { start: now, since: now, back: now, touched: now, shown: 0, last: {}, snooze: null, lunch: '', home: '' };
+    const m = { start: o.start, since: o.since, back: time(o.back) ? o.back : o.since, touched: now, shown: time(o.shown) ? o.shown : 0, last: Object.fromEntries(CARES.filter(k => time(last[k])).map(k => [k, last[k]])), snooze: s && CARES.includes(s.k) && Number.isFinite(s.at) && s.at <= now + AGAIN ? { k: s.k, at: s.at } : null, lunch: String(o.lunch || ''), home: String(o.home || '') }, gap = now - o.touched;
+    return gap < BREAK ? m : gap < AWAY && dayKey(o.touched) === dayKey(now) ? { ...m, back: now } : { ...m, since: now, back: now, snooze: null };
   }
   /* set: the person's choice. o.full: this week holds more than fits. Nothing for somebody who is not there right now. */
   function careDue(m, now, set, o) {
-    const wants = k => !set.skip.includes(k); if (set.care === 'off' || now - m.touched > HERE) return null;
-    if (m.snooze && wants(m.snooze.k)) return now >= m.snooze.at ? m.snooze.k : null;
-    const h = clock(now), today = dayKey(now); if (now - m.since >= SETTLE) { if (h >= 13 && h < 15 && m.lunch !== today && wants('lunch')) return 'lunch'; if (h >= 18 && m.home !== today && wants('home')) return 'home'; }
+    const wants = k => !set.skip.includes(k); if (set.care === 'off' || now - m.touched > HERE || now - m.back < SETTLE) return null;
+    const h = clock(now), today = dayKey(now), s = m.snooze, stale = s && !NEED[s.k] && dayKey(s.at - AGAIN) !== today; if (s && !stale && wants(s.k)) return now >= s.at ? s.k : null;
+    if (h >= 13 && h < 15 && m.lunch !== today && wants('lunch')) return 'lunch'; if (h >= 18 && m.home !== today && wants('home')) return 'home';
     if (now - Math.max(m.since, m.shown) < GAP[set.care]) return null;
     const l = CARES.filter(k => NEED[k] && wants(k) && (k !== 'breath' || o.full)), before = l.reduce((a, k) => (m.last[k] || 0) > (m.last[a] || 0) ? k : a, l[0]), waits = k => (now - (m.last[k] || m.start)) / NEED[k];
     const turn = l.length > 1 && m.last[before] ? l.filter(k => k !== before) : l; return turn.length ? turn.reduce((a, k) => waits(k) > waits(a) ? k : a) : null;
