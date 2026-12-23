@@ -46,7 +46,7 @@ window.Calendar = (function () {
 
   /* ---------- a phone ---------- */
   function part(key, name, small, s, o = {}) {
-    const where = o.on ? `data-on="${o.on}"` : o.week ? `data-loose="1" data-m="${o.week.ym}" data-w="${o.week.w}"` : '', body = due(s.boxes) + (o.flat ? s.tasks.map(t => card(t, { late: o.late })).join('') : cards(s.tasks));
+    const where = o.on ? `data-on="${o.on}"` : o.week ? `data-loose="${o.any ? 'any' : '1'}" data-m="${o.week.ym}" data-w="${o.week.w}"` : '', body = due(s.boxes) + (o.flat ? s.tasks.map(t => card(t, { late: o.late })).join('') : cards(s.tasks));
     return `<section class="ag${where ? ' drop' : ''}${o.cls ? ' ' + o.cls : ''}" data-key="ag:${key}" ${where}><h3>${name}${small ? `<small>${small}</small>` : ''}</h3>${o.on ? add(o.on) : ''}<div class="stack">${body || '<p class="hint">Nothing planned</p>'}</div></section>`;
   }
   function mini(list, ym) {
@@ -60,15 +60,18 @@ window.Calendar = (function () {
   function list(pool, ym) {
     const now = ym === NOW.ym, s = CR.soon(pool, boxes(), today()), any = x => x.tasks.length + x.boxes.length, open = more || !now;
     return `<div class="agl" data-key="v:agenda">${Sea.html(48, 96)}` + (now ? (any(s.late) ? part('late', 'Late', any(s.late), s.late, { flat: true, late: true, cls: 'late' }) : '') + part('today', 'Today', SR.dayLong(s.today.date), s.today, { on: s.today.date, cls: 'now' }) + part('tomorrow', 'Tomorrow', SR.dayLong(s.tomorrow.date), s.tomorrow, { on: s.tomorrow.date })
-      + (any(s.week) ? part('week', 'This week', '', s.week, { week: s.week, flat: true }) : '') + `<button type="button" class="btn sm" data-key="more" data-cal="more" aria-expanded="${open}">${open ? 'Show less' : 'Show more'}</button>` : '') + (open ? mini(pool, ym) : '') + '</div>';
+      + (any(s.week) ? part('week', 'This week', '', s.week, { week: s.week, any: true, flat: true }) : '') + `<button type="button" class="btn sm" data-key="more" data-cal="more" aria-expanded="${open}">${open ? 'Show less' : 'Show more'}</button>` : '') + (open ? mini(pool, ym) : '') + '</div>';
   }
   const html = (pool, ym) => phone.matches ? list(pool, ym) : weeks(pool, ym);
   const hint = () => phone.matches ? 'Tap a card to open it, hold it to drag.' : 'Drag a card to a day to plan it. What has no day yet waits at the top of its week.';
 
   /* ---------- dropping ---------- */
-  const planAt = (ids, d) => d.on ? CR.planDay(ids, d.on, allTasks()) : CR.planLoose(ids, d.m, Number(d.w), allTasks());
+  /* "This week" on a phone holds cards with and without a day, the row "No day yet" only those without. */
+  const planAt = (ids, d) => d.on ? CR.planDay(ids, d.on, allTasks()) : (d.loose === 'any' ? CR.planWeek : CR.planLoose)(ids, d.m, Number(d.w), allTasks());
   /* Nothing would change there. */
   const here = (ids, el) => !planAt(ids, el.dataset).writes.length;
+  /* Let go on a day of the week it is in: it goes back, and says why. */
+  const stays = (ids, el) => { const t = state.tasks[ids[0]]; if (el.dataset.on && t && t.stage === 'pre') toast(`${labelOf([t])} is in ${weekName(t.month, t.week)}. Pre-production has no day`, 4200); };
   function drop(ids, el, whole) {
     const d = el.dataset, list = ids.map(id => state.tasks[id]).filter(Boolean), p = planAt(ids, d); if (!p.writes.length) return;
     const t = p.writes.find(x => ids.includes(x.id)), day = CR.dayOf(t), name = labelOf(list), sec = el.closest('.cov'); if (sec) show(sec);
@@ -87,7 +90,10 @@ window.Calendar = (function () {
   /* The dust scatters from the pointer, and the cards come up behind it as it runs outwards. */
   function show(sec, e) {
     const mon = sec.dataset.mon, was = sec.offsetHeight, d = sec.querySelector(':scope>.dust'), r = sec.getBoundingClientRect(), x = e && e.clientX ? e.clientX : r.left + r.width / 2, y = e && e.clientY ? e.clientY : r.top + r.height / 2;
-    still = { x, y }; if (d) Dust.scatter(d, layer(), e && e.clientX ? e : null); keepShown([...ui.shown, mon]); render(); size(sec, was); if (Motion.calm()) return;
+    const keys = e && !e.clientX && sec.contains(document.activeElement); still = { x, y }; if (d) Dust.scatter(d, layer(), e && e.clientX ? e : null); keepShown([...ui.shown, mon]); render(); size(sec, was);
+    /* Opened with the keyboard: the button is gone, so the keyboard goes on at the first card. */
+    if (keys) { const f = sec.querySelector('[data-id]') || sec.querySelector('button'); if (f) f.focus({ preventScroll: true }); }
+    if (Motion.calm()) return;
     sec.querySelectorAll('.tk,.day,.abox,.cl>b,.md i').forEach(n => { const b = n.getBoundingClientRect(); n.animate([{ opacity: 0, filter: 'blur(9px)', scale: .94 }, { opacity: 1, filter: 'blur(0)', scale: 1 }], { duration: 460, delay: 90 + Math.hypot(b.left + b.width / 2 - x, b.top + b.height / 2 - y) / 1.7, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'backwards' }); });
   }
   /* The dust flies in while what was there fades below it. */
@@ -125,5 +131,5 @@ window.Calendar = (function () {
   });
   phone.addEventListener('change', () => render());
   const toToday = () => { const n = view.querySelector('.cd.now,.ag.now'); if (n) n.scrollIntoView({ block: phone.matches ? 'start' : 'center', behavior: Motion.calm() ? 'auto' : 'smooth' }); };
-  return { html, hint, here, drop, toToday, weekItems, pickWeek };
+  return { html, hint, here, stays, drop, toToday, weekItems, pickWeek };
 })();

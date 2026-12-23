@@ -24,11 +24,12 @@ export function makeDoor({ env, fetch, sleep = ms => new Promise(r => setTimeout
     const [rows, people, links, [meta]] = await Promise.all([all('sm_tasks', 'id'), all('sm_notion_people', 'id'), all('sm_notion_links', 'content_id'), ask('GET', 'sm_meta', { select: 'value', key: 'eq.settings' })]);
     return morning({ tasks: rows.map(SR.rowToTask), today: todayIn(now()), people, settings: SR.withDefaults(meta ? meta.value : null), status: Object.fromEntries(links.map(l => [l.content_id, l.base && l.base.status])), lang: LANG });
   }
-  async function deliver(phones, note, open) {
+  /* missed: what else to write down for a phone that could not be reached. */
+  async function deliver(phones, note, open, missed = () => ({})) {
     const k = await keys(), out = { sent: 0, gone: 0, failed: 0 };
     await Promise.all(phones.map(async p => {
       const r = await send(p, { ...note, open: SITE + open }, { keys: k, subject: SITE, fetch, now, sleep }); out[r.ok ? 'sent' : r.gone ? 'gone' : 'failed']++;
-      if (r.gone) await ask('DELETE', PHONES, { id: eq(p.id) }); else await ask('PATCH', PHONES, { id: eq(p.id) }, r.ok ? { last_ok_at: new Date(now()).toISOString(), last_error: null } : { last_error: r.error }, 'return=minimal');
+      if (r.gone) await ask('DELETE', PHONES, { id: eq(p.id) }); else await ask('PATCH', PHONES, { id: eq(p.id) }, r.ok ? { last_ok_at: new Date(now()).toISOString(), last_error: null } : { last_error: r.error, ...missed(p) }, 'return=minimal');
     }));
     return out;
   }
@@ -40,7 +41,7 @@ export function makeDoor({ env, fetch, sleep = ms => new Promise(r => setTimeout
     phones: async (b, me) => ({ phones: (await phonesOf(me)).map(show) }),
     async save(b, me) {
       const s = b.subscription, p = s && { endpoint: s.endpoint, p256dh: s.keys && s.keys.p256dh, auth: s.keys && s.keys.auth }; if (!isPhone(p) || typeof b.label !== 'string' || !b.label.trim() || b.label.length > 40) return null;
-      const row = { ...p, email: me, label: b.label.trim(), last_error: null }; await add(PHONES, 'endpoint', { ...row, id: crypto.randomUUID(), created_at: new Date(now()).toISOString() });
+      const row = { ...p, email: me, label: b.label.trim(), last_error: null }; await add(PHONES, 'endpoint', { ...row, id: crypto.randomUUID(), said_on: '2000-01-01', created_at: new Date(now()).toISOString() });
       const [saved] = await ask('PATCH', PHONES, { endpoint: eq(p.endpoint) }, row, 'return=representation'); return { phone: show(saved) };
     },
     async remove(b, me) { if (!isId(b.id)) return null; await ask('DELETE', PHONES, { id: eq(b.id), email: eq(me) }); return {}; },
@@ -55,7 +56,11 @@ export function makeDoor({ env, fetch, sleep = ms => new Promise(r => setTimeout
     },
   };
   const TIMER = {
-    async daily() { const note = await ofToday(); return note ? deliver(await phonesFor(), note, '?open=today') : { quiet: true }; },
+    /* The timer comes twice. A phone is marked before it gets the message, so nobody gets it twice, and unmarked when it could not be reached. */
+    async daily() {
+      const note = await ofToday(); if (!note) return { quiet: true }; const today = todayIn(now()), mark = p => ask('PATCH', PHONES, { id: eq(p.id), said_on: 'lt.' + today }, { said_on: today }, 'return=representation');
+      const due = await Promise.all((await phonesFor()).map(async p => (await mark(p)).length ? p : null)); return deliver(due.filter(Boolean), note, '?open=today', p => ({ said_on: p.said_on }));
+    },
     async feedback(b) { if (!isId(b.id)) return null; const [f] = await ask('GET', 'sm_feedback', { select: 'kind,message', id: eq(b.id) }); return f ? deliver(await phonesFor(['admin']), feedbackNote(f, LANG), '?open=feedback') : { quiet: true }; },
   };
   return doorway(async req => {

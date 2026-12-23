@@ -77,3 +77,8 @@ test('late: its day has passed, or its whole week has, and it is not finished', 
   assert.deepEqual([L({ workDate: '2026-12-22' }), L({ workDate: TODAY }), L({ week: 2 }), L({}), L({ week: 2, done: true })], [true, false, true, false, false]);
   assert.equal(L({ workDate: '2026-12-22', shot: true }, 'shoot'), false, 'filmed, assets not handed over: that is what the assets box is for'); assert.equal(L({ date: '2026-12-22' }, 'post'), true);
 });
+/* "This week" on a phone: what is in it already may have a day, and keeps it. */
+test('let go in the week it is in already, under This week: nothing changes, the day stays', () => {
+  const l = [T('p', 'post', { date: '2026-12-25' }), T('e', 'edit', { workDate: '2026-12-25' })]; assert.deepEqual(CR.planWeek(['p'], '2026-12', 3, l).writes, []); assert.deepEqual(CR.planWeek(['e'], '2026-12', 3, l).writes, []);
+});
+test('late work dragged to This week goes there, without a day', () => { const l = [T('e', 'edit', { workDate: '2026-12-16', week: 2 })], [w] = CR.planWeek(['e'], '2026-12', 3, l).writes; assert.deepEqual([w.week, w.workDate], [3, '']); });

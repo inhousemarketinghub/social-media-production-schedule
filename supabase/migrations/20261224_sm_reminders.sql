@@ -18,6 +18,7 @@ create table if not exists public.sm_push_phones (
   p256dh text not null,                                 -- the two keys that seal a message for this phone only
   auth text not null,
   created_at timestamptz not null default now(),
+  said_on date not null default '2000-01-01',           -- the last day it got the message of the day
   last_ok_at timestamptz,
   last_error text                                       -- why the last message did not arrive, in the words of the phone's maker
 );

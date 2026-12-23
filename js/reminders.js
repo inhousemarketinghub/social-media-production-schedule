@@ -12,6 +12,8 @@ window.Reminders = (function () {
     async current() { const r = await navigator.serviceWorker.getRegistration(); return r ? r.pushManager.getSubscription() : null; },
     async start(key) { key = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)); await navigator.serviceWorker.register('sw.js'); const r = await navigator.serviceWorker.ready; return r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }); },
   };
+  /* Which one of the phones on the list this is. The list decides: what was removed there stays off. */
+  const KEPT = 'sm-reminders-phone', keep = id => { here = id; if (id) localStorage.setItem(KEPT, id); else localStorage.removeItem(KEPT); };
   let cloud = null, phones = [], here = '', show = 'iphone', code = '', busy = '', problem = '', said = '';
   const place = () => device.kind === 'computer' ? 'computer' : device.kind === 'iphone' && !device.home ? 'add' : !device.can() ? 'none' : device.allowed() === 'denied' ? 'blocked' : 'switch';
   const NAME = { iphone: 'iPhone', android: 'Android phone', computer: 'Computer' };
@@ -57,9 +59,9 @@ window.Reminders = (function () {
     code: () => doing('code', async () => { code = (await cloud.code()).replace(/^(\d{3})(\d{3})$/, '$1 $2'); }),
     on: () => doing('on', async () => {
       if (await device.ask() !== 'granted') throw new Error('The phone did not allow it. Try again and tap Allow.');
-      const row = await cloud.save(await device.start(await cloud.key()), NAME[device.kind]); here = row.id; phones = await cloud.phones(); said = 'You will hear from Schedule at 8:00.';
+      const row = await cloud.save(await device.start(await cloud.key()), NAME[device.kind]); keep(row.id); phones = await cloud.phones(); said = 'You will hear from Schedule at 8:00.';
     }),
-    off: () => doing('off', async () => { const s = await device.current(); await cloud.remove(here); if (s) await s.unsubscribe(); here = ''; phones = await cloud.phones(); }),
+    off: () => doing('off', async () => { await leave(); phones = await cloud.phones().catch(() => phones); }),
     test: () => doing('test', async () => { await cloud.test(here); said = 'Sent. It arrives in a few seconds.'; }),
     drop: b => doing('drop', async () => { await cloud.remove(b.dataset.id); phones = await cloud.phones(); }),
   };
@@ -72,10 +74,14 @@ window.Reminders = (function () {
   function strip() { bar.hidden = !(cloud && place() === 'switch' && !here && !localStorage.getItem(LATER)); if (!bar.hidden && !bar.innerHTML) bar.innerHTML = '<p><b>Get a reminder at 8:00</b><small>What is planned for today, what is late and what may go wrong</small></p><button class="btn sm ink" data-r="open">Turn on</button><button class="round x" data-r="later" aria-label="Not now"></button>'; }
   bar.addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (!b) return; if (b.dataset.r === 'open') open(b); else { localStorage.setItem(LATER, '1'); strip(); } });
 
-  /* After signing in. A phone may renew its address by itself, so what it has now is saved again. */
+  /* After signing in. A phone may renew its address by itself, so what it has now is saved again. One that is not on the list any more,
+     or was switched on by someone else, goes quiet. */
   async function start(c) {
     cloud = c; const asked = new URLSearchParams(location.search).get('open'); if (asked) { history.replaceState(null, '', location.pathname); go(asked); }
-    try { const s = device.kind !== 'computer' && device.can() && device.allowed() === 'granted' ? await device.current() : null; if (s) here = (await cloud.save(s, NAME[device.kind])).id; strip(); } catch (e) { /* the schedule works without it */ }
+    try { const s = device.kind !== 'computer' && device.can() && device.allowed() === 'granted' ? await device.current() : null; const was = localStorage.getItem(KEPT) || '';
+      if (s) { here = was; if (was && (await cloud.phones()).some(p => p.id === was)) { keep((await cloud.save(s, NAME[device.kind])).id); if (here !== was) await cloud.remove(was); } else { await s.unsubscribe(); keep(''); } }
+    } catch (e) { /* the schedule works without it */ }
+    strip();
   }
   /* Where a tapped reminder leads: the list of today, or the feedback. An open window hears it from sw.js. */
   function go(where) {
@@ -84,7 +90,11 @@ window.Reminders = (function () {
   }
   if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', e => { if (cloud && e.data && e.data.open) go(e.data.open); });
   /* Signing out on a phone also stops its reminders: the next one who signs in there may be someone else. */
-  async function leave() { if (!here) return; try { const s = await device.current(); await cloud.remove(here); if (s) await s.unsubscribe(); } catch (e) { /* signing out goes on */ } }
+  async function leave() {
+    const id = here || localStorage.getItem(KEPT); keep('');
+    /* The phone first: once it is silent, the list may be late. */
+    try { const s = await device.current(); if (s) await s.unsubscribe(); } catch (e) { /* signing out goes on */ } if (id && cloud) try { await cloud.remove(id); } catch (e) { /* the next message finds it gone */ }
+  }
 
   /* ---------- signing in with a code. The app on an iPhone's Home Screen has no other way: links and Google open in Safari ---------- */
   function gate() {

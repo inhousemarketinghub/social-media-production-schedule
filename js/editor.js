@@ -43,8 +43,7 @@ function startEditor(o, from) {
   ed = { tpl: false, isNew: false, cid: cidOf(), cur: rows[0].id, picked: null, out: [], infoOpen: !!o.isNew, ...o, rows };
   ed.type = typeOf(ed.info.item); ed.num = ed.tpl && isContent() ? (ed.info.item.match(/\d+/) || [''])[0] : '';
   ed.base = ed.isNew ? { info: {}, rows: [] } : { info: clone(ed.info), rows: clone(rows) };
-  ed.first = { info: clone(ed.info), rows: clone(rows) };
-  watchCrew(); startSteps(); drawEditor(false); openOv('#taskOv', from); sheet.querySelector('.sh-b').scrollTop = 0;
+  watchCrew(ed.isNew); ed.first = { info: clone(ed.info), rows: clone(ed.rows) }; startSteps(); drawEditor(false); openOv('#taskOv', from); sheet.querySelector('.sh-b').scrollTop = 0;
   if (ed.isNew && matchMedia('(pointer:fine)').matches) setTimeout(() => { const f = sheet.querySelector('#eTitle,#eItem'); if (f && ed && ed.isNew) { f.focus({ preventScroll: true }); if (ed.copy) f.select(); } }, 60);
 }
 function shutEditor() { ed = null; closeMenu(); closeOv('#taskOv'); }
@@ -59,7 +58,8 @@ async function closeEditor() {
 const crewNow = r => { const on = SR.dayMates(r, allTasks()); if (!ed.picked || r.id !== ed.shootId) return on; const add = ed.picked.filter(id => !on.some(x => x.id === id)).map(id => state.tasks[id]).filter(Boolean); return [...on.filter(x => !ed.out.includes(x.id)), ...add]; };
 const crewOf = r => ed.tpl || r.stage !== 'shoot' || ed.info.brand === 'all' ? [] : crewNow(r);
 const crewKey = r => crewOf(r).map(x => x.id).sort().join(',');
-function watchCrew() { const s = curRow().stage === 'shoot' ? curRow() : ed.rows.find(r => r.stage === 'shoot'); ed.shootId = s ? s.id : ''; ed.crew = s ? crewKey(s) : ''; ed.crew0 = { key: ed.crew, days: s ? s.days : 0 }; }
+/* fresh: a new shoot. When its day has others already, it does not bring its usual days along: how long the day takes together is asked. */
+function watchCrew(fresh) { const s = curRow().stage === 'shoot' ? curRow() : ed.rows.find(r => r.stage === 'shoot'); ed.shootId = s ? s.id : ''; ed.crew = s ? crewKey(s) : ''; ed.crew0 = { key: fresh ? '' : ed.crew, days: s ? s.days : 0 }; if (fresh && ed.crew) s.days = 0; }
 const asSaved = () => { ed.picked = null; ed.out = []; };
 /* Other people on the day: its total is not known any more. The same people again: the old total is back. All shot: it happened. */
 function recount(r) {
@@ -183,7 +183,7 @@ function setType(v) {
   const fits = r => SR.stagesFor(v).includes(r.stage) || isSaved(r), left = ed.rows.filter(fits);
   if (left.length && left.length < ed.rows.length) { ed.rows = left; if (!left.some(r => r.id === ed.cur)) ed.cur = left[0].id; }
   /* A new content with one stage nobody chose starts at the stage that suits its type. */
-  if (ed.isNew && ed.rows.length === 1 && (!ed.fixed || !fits(ed.rows[0]))) { const r = ed.rows[0], s = FIRST_STAGE[v]; if (r.stage !== s) { ed.rows = [SR.newRow(s, { id: r.id, month: r.month, week: r.week, owner: r.owner, people: r.people, note: r.note })]; watchCrew(); } }
+  if (ed.isNew && ed.rows.length === 1 && (!ed.fixed || !fits(ed.rows[0]))) { const r = ed.rows[0], s = FIRST_STAGE[v], dated = x => SR.WORK_DAY_STAGES.includes(x); if (dated(r.stage)) ed.day = r.workDate; if (r.stage !== s) { ed.rows = [SR.newRow(s, { id: r.id, month: r.month, week: r.week, workDate: dated(s) && ed.day || '', owner: r.owner, people: r.people, note: r.note })]; watchCrew(true); } }
 }
 sheet.addEventListener('input', e => {
   if (!ed) return; const { i, r: f } = e.target.dataset, v = e.target.value, r = curRow();

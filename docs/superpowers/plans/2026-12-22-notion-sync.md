@@ -211,7 +211,7 @@
 
 **A. 数据库和网页**
 1. 记下上线前每周的天数和完成数。照次序套用 `20261222`、`20261223`、`20261224`、`20261225` 四份 migrations，跑 `supabase/tests/` 的 SQL 测试（`base.sql` 不要跑），每份 Expected：`ALL PASS`；`get_advisors` 没有新警告。同步是关的。
-2. 部署函数 `reminders`，**JWT 检查要关**（`verify_jwt: false`，函数自己检查是谁）。没登录地问一次，Expected：401，内容是 `Sign in first`。
+2. 部署函数 `reminders`，**JWT 检查要关**（`verify_jwt: false`，函数自己检查是谁）。没登录地问一次，Expected：401，内容是 `Sign in first`。接着跑 `supabase/ops/reminders-cron.sql`：网页一上线，手机就可以打开提醒，闹钟要先在。没有手机打开时它什么都不做。
 3. 推新网页（`main`）。这时 Settings 的 Notion 一组写 `Not connected yet`，其他照常用。跟第 1 步的数字对一遍。换一个颜色，重新打开，颜色还在。
 4. 两位使用者把开着的 Schedule 分页（电脑和手机）全部关掉重开。看到新的样子才算。
 
@@ -236,8 +236,8 @@
 **E. 手机提醒（跟 B、C 无关，A 之后随时可以做）**
 
 14. 登录，按 `Show my code`，用另一个浏览器真的登录一次。不行的话，用 Google 登录的 Android 不受影响，iPhone 要先修好。
-15. 在一台真的 iPhone 上照 app 里的 5 步做，按 `Send one now`。
-16. 跑 `supabase/ops/reminders-cron.sql`。第二天 8:00 看有没有收到。
+15. 在一台真的 iPhone 上照 app 里的 5 步做，按 `Send one now`。写到一半时点通知，写的东西要还在。
+16. 第二天 8:00 看有没有收到，8:10 不会再来一次。
 17. 交一条测试反馈，看 admin 的手机有没有响。测试反馈要删，先问用户。
 
 **退回去的办法：** 把 `enabled` 改成 false，同步马上停，两边的资料都留在原地。第一次同步之前还可以跑 `undo.sql`，Schedule 完全回到写入前；有人改过以后它会拒绝，免得盖掉别人的工作。

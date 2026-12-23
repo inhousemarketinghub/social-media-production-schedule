@@ -23,25 +23,25 @@ window.Look = (function () {
   let look = LR.withDefaults(null, ICONS), open = '', timer = 0; const css = document.head.appendChild(document.createElement('style')), $ = s => document.querySelector(s);
 
   /* ---------- kept with the account ----------
-     The row in the database is the real one. This device keeps a copy, whose it is, and whether it was saved: the page has its colours
-     before the database answers, and a change made without a connection is saved the next time. */
-  let cloud = null, who = '', saved = true, busy = false, told = false;
-  try { const c = JSON.parse(localStorage.getItem(KEY) || 'null') || {}; who = c.who || ''; saved = c.saved !== false; look = LR.withDefaults(c.look, ICONS); } catch (e) { /* a broken copy falls back to the defaults */ }
-  const note = () => { try { localStorage.setItem(KEY, JSON.stringify({ who, saved, look })); } catch (e) { /* private mode */ } };
+     The row in the database is the real one. This device keeps a copy, whose it is, whether it was saved and when it was chosen: the page
+     has its colours before the database answers, and a change made without a connection is saved the next time, unless there is a newer one. */
+  let cloud = null, who = '', chosen = '', saved = true, busy = false, told = false;
+  try { const c = JSON.parse(localStorage.getItem(KEY) || 'null') || {}; who = c.who || ''; chosen = c.at || ''; saved = c.saved !== false; look = LR.withDefaults(c.look, ICONS); } catch (e) { /* a broken copy falls back to the defaults */ }
+  const note = () => { try { localStorage.setItem(KEY, JSON.stringify({ who, saved, at: chosen, look })); } catch (e) { /* private mode */ } };
   const cloudOf = (sb, mail) => { const email = mail.toLowerCase(), row = () => sb.from('sm_user_settings'); return {
-    load: async () => { const { data, error } = await row().select('value').eq('email', email).maybeSingle(); if (error) throw error; return data && data.value; },
-    save: async value => { const { error } = await row().upsert({ email, value, updated_at: new Date().toISOString() }); if (error) throw error; } }; };
+    load: async () => { const { data, error } = await row().select('value,updated_at').eq('email', email).maybeSingle(); if (error) throw error; return data && { value: data.value, at: data.updated_at }; },
+    save: async (value, when) => { const { error } = await row().upsert({ email, value, updated_at: when }); if (error) throw error; } }; };
   /* One after the other, so an older choice never arrives last. */
   async function push() {
     if (busy || !cloud) return; busy = true;
-    try { while (!saved) { const was = look; await cloud.save(was); told = false; if (was === look) { saved = true; note(); } } } catch (e) { if (!told) toast('Your view is on this device only for now. It is saved to your account as soon as that works.', 5000); told = true; }
+    try { while (!saved) { const was = look; await cloud.save(was, chosen || new Date().toISOString()); told = false; if (was === look) { saved = true; note(); } } } catch (e) { if (!told) toast('Your view is on this device only for now. It is saved to your account as soon as that works.', 5000); told = true; }
     busy = false;
   }
   function fresh(v) { const next = LR.withDefaults(v, ICONS); if (JSON.stringify(next) === JSON.stringify(look)) return; look = next; draw(); if ($('#setOv.show')) panel(); render(); }
-  /* What the account has now. A change that is not saved yet is newer. */
-  async function pull() { if (!cloud) return; let v; try { v = await cloud.load(); } catch (e) { return; } if (!saved) { await push(); return; } fresh(v); note(); }
+  /* What the account has now. Of that and a change that is not saved yet, the later choice stays. */
+  async function pull() { if (!cloud) return; let v; try { v = await cloud.load(); } catch (e) { return; } if (!saved && !(v && chosen && Date.parse(v.at) > Date.parse(chosen))) { await push(); return; } saved = true; fresh(v && v.value); note(); }
   /* After signing in. id: whose view it is. What someone else left on this computer is not theirs. */
-  function use(c, id) { cloud = c; if (who !== id) { who = id; saved = true; fresh(null); note(); } return pull(); }
+  function use(c, id) { cloud = c; if (who !== id) { who = id; saved = true; chosen = ''; fresh(null); note(); } return pull(); }
 
   /* ---------- what the rest of the page asks for ---------- */
   const three = c => c.join(' '), group = () => look[look.by];
@@ -55,7 +55,7 @@ window.Look = (function () {
   const legend = () => Object.keys(group()).map(k => ({ cls: cls(look.by, k), name: (look.by === 'stage' ? STAGE : NAMES)[k] }));
 
   function set(next, still) {
-    look = LR.withDefaults(next, ICONS); saved = false; draw(); note(); clearTimeout(timer); timer = setTimeout(push, 600); if (!still) panel(); render();
+    look = LR.withDefaults(next, ICONS); saved = false; chosen = new Date().toISOString(); draw(); note(); clearTimeout(timer); timer = setTimeout(push, 600); if (!still) panel(); render();
   }
   const put = (g, k, v, still) => set({ ...look, [g]: { ...look[g], [k]: v } }, still);
 

@@ -6,7 +6,7 @@
 
 **Architecture:** 说什么是纯函数 `supabase/functions/reminders/rules.js`，跟网页用同一份排程规则。云端函数 `reminders` 负责看是谁在问、记住哪些手机开了、加密和发送（`push.js`，只用内置的 WebCrypto）。网页多一个 `js/reminders.js`（开关、步骤、验证码登录），手机上多一个 `sw.js` 显示通知。
 
-**Tech Stack:** Web Push（RFC 8291、RFC 8292，iPhone 18.4 以上是 Declarative Web Push）、Supabase Edge Function、pg_cron、pg_net、Vault、`node:test`、PGlite。
+**Tech Stack:** Web Push（RFC 8291、RFC 8292，全部由 `sw.js` 显示，不用 Declarative Web Push）、Supabase Edge Function、pg_cron、pg_net、Vault、`node:test`、PGlite。
 
 **Spec:** `docs/superpowers/specs/2026-12-20-notion-sync-calendar-reminders-design.md` 的 5.5。
 
@@ -74,6 +74,7 @@
 ### Task 5: 收尾
 
 - [x] spec 5.5 改成实际做的样子；上线清单并进第 3 份的那一张。
+- [x] 新的审阅者看过，找到的都修了：通知格式、8:10 补发和 `said_on`、Remove 之后不会自己开回来、登出一定静音。
 - [ ] 重新做本地预览给用户试。
 
 ---

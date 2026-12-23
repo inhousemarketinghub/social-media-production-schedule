@@ -43,6 +43,8 @@
   const planDay = (ids, ds, tasks) => { const k = weekOf(ds); return plan(ids, tasks, k.ym, k.w, ds); };
   /* At the top of a week: no day any more, only that week. */
   const planLoose = (ids, ym, w, tasks) => plan(ids, tasks, ym, w, '');
+  /* Just into that week: what has a day in it already keeps it. */
+  const planWeek = (ids, ym, w, tasks) => planLoose(tasks.filter(t => ids.includes(t.id) && !(dayOf(t) && SR.inWeek(dayOf(t), ym, w))).map(t => t.id), ym, w, tasks);
 
   /* ---------- the list on a phone ---------- */
   /* The last day it can still be done in time. */
@@ -56,5 +58,5 @@
       week: { ym, w, tasks: rest.filter(left).sort((a, b) => (dayOf(a) || '9').localeCompare(dayOf(b) || '9')), boxes: boxes.filter(b => b.due > next && b.due <= end) } };
   }
 
-  return { grid, rows, isLater, even, dayOf, place, planDay, planLoose, isLate, until, soon };
+  return { grid, rows, isLater, even, dayOf, place, planDay, planLoose, planWeek, isLate, until, soon };
 });

@@ -8,7 +8,8 @@ do $$ begin
   end if;
 end $$;
 -- Every day at 0:00 in London time without summer time, which is 8:00 in Kuala Lumpur, and only when a phone is switched on.
-select cron.schedule('reminders', '0 0 * * *', $job$
+-- Again at 8:10, for phones that could not be reached at 8:00. Whoever has the message already does not get it twice.
+select cron.schedule('reminders', '0,10 0 * * *', $job$
   select net.http_post(
     url := 'https://annzpzubmtrzmejgbqjk.supabase.co/functions/v1/reminders',
     body := '{"action":"daily"}'::jsonb,

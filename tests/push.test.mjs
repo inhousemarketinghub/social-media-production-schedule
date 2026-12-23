@@ -34,11 +34,11 @@ test('a hiccup gets one more try; a refusal does not', async () => {
   for (const a of [500, 429, 'down']) { const { r, calls, waits } = await sent([a, 201]); assert.deepEqual(r, { ok: true }, String(a)); assert.equal(calls.length, 2); assert.equal(waits.length, 1); }
   const no = await sent([403]); assert.equal(no.calls.length, 1); assert.equal(no.r.ok, false); assert.match(no.r.error, /403.*why/); const down = await sent(['down']); assert.equal(down.calls.length, 2); assert.match(down.r.error, /fetch failed/);
 });
-test('the phone can read it: an iPhone shows it by itself, others through sw.js', async () => {
+test('the phone can read it, and every phone shows it through sw.js: a form an iPhone opens by itself would load the page again and lose what is half-written', async () => {
   const pair = await c.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']), pub = Buffer.from(await c.subtle.exportKey('raw', pair.publicKey)), auth = c.getRandomValues(new Uint8Array(16)); let body;
   await send({ endpoint: APPLE.endpoint, p256dh: b64(pub), auth: b64(auth) }, { title: '今天 1 件事', body: 'Post：A\nEdit：B', open: SITE + '?open=today' }, { keys: await newKeys(), subject: SITE, now: () => NOW, sleep: async () => {}, fetch: async (u, i) => { body = Buffer.from(i.body); return new Response(null, { status: 201 }); } });
   const salt = body.subarray(0, 16), from = body.subarray(21, 86), hk = async (salt, key, info, n) => Buffer.from(await c.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, await c.subtle.importKey('raw', key, 'HKDF', false, ['deriveBits']), n * 8));
   const shared = await c.subtle.deriveBits({ name: 'ECDH', public: await c.subtle.importKey('raw', from, { name: 'ECDH', namedCurve: 'P-256' }, false, []) }, pair.privateKey, 256), ikm = await hk(auth, shared, Buffer.concat([Buffer.from('WebPush: info\0'), pub, from]), 32);
   const key = await c.subtle.importKey('raw', await hk(salt, ikm, Buffer.from('Content-Encoding: aes128gcm\0'), 16), 'AES-GCM', false, ['decrypt']), plain = Buffer.from(await c.subtle.decrypt({ name: 'AES-GCM', iv: await hk(salt, ikm, Buffer.from('Content-Encoding: nonce\0'), 12) }, key, body.subarray(86)));
-  assert.equal(plain.at(-1), 2); assert.deepEqual(JSON.parse(plain.subarray(0, -1)), { web_push: 8030, notification: { title: '今天 1 件事', body: 'Post：A\nEdit：B', navigate: SITE + '?open=today' } });
+  assert.equal(plain.at(-1), 2); assert.deepEqual(JSON.parse(plain.subarray(0, -1)), { notification: { title: '今天 1 件事', body: 'Post：A\nEdit：B', navigate: SITE + '?open=today' } });
 });

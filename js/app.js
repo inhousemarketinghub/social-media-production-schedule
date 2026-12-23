@@ -254,7 +254,8 @@ function setSync() {
   $('#meBtn').dataset.state = ok ? 'ok' : live ? 'warn' : '';
   $('#addBtn').disabled = !canWrite;
 }
-const showGate = on => $('#gate').classList.toggle('show', on);
+/* wait: signed in already, only the connection is missing. */
+const showGate = (on, wait) => { $('#gate').classList.toggle('show', on); $('#gate').classList.toggle('wait', !!wait); };
 function gateMsg(t, cls) { const m = $('#gMsg'); m.textContent = t; m.className = 'msg ' + (cls || ''); }
 async function initDb() {
   if (!window.supabase || !SB_URL.startsWith('http')) { mode = 'local'; setSync(); return; }
@@ -288,10 +289,16 @@ async function reload() {
 async function catchUp() { if (mode === 'live' && session && await reload()) { renderSoon(); Notion.load(); Look.pull(); } }
 /* Only here: signing out on the computer must not sign the phone out. */
 async function signOut() { await Reminders.leave(); await sb.auth.signOut({ scope: 'local' }); location.reload(); }
-async function loadAll() {
+/* No answer is not a no: the sign-in stays, and it goes on by itself. */
+function tryLater() {
+  showGate(true, true); gateMsg('Could not reach the schedule. Check the internet. It tries again by itself.');
+  const go = () => { clearTimeout(t); removeEventListener('online', go); loadAll(true); }, t = setTimeout(go, 5000); addEventListener('online', go);
+}
+async function loadAll(again) {
   const email = (session && session.user && session.user.email) || '';
-  const { data: me, error: e0 } = await sb.from('sm_allowed_users').select('role').eq('email', email.toLowerCase()).maybeSingle();
-  if (e0 || !me) { showGate(true); gateMsg('This email is not on the access list. Ask Josiah to add you.', 'err'); await sb.auth.signOut(); return; }
+  let me = null; try { const a = await sb.from('sm_allowed_users').select('role').eq('email', email.toLowerCase()).maybeSingle(); if (a.error) throw a.error; me = a.data; } catch (e) { tryLater(); return; }
+  if (!me) { showGate(true); gateMsg('This email is not on the access list. Ask Josiah to add you.', 'err'); await sb.auth.signOut({ scope: 'local' }); return; }
+  if (again) { gateMsg(''); showGate(false); }
   canWrite = me.role !== 'viewer'; mode = 'live'; setSync();
   if (window.Feedback) { try { Feedback.start({ role: me.role, email, uid: session.user.id }); } catch (e) { /* the schedule works without it */ } }
   Look.use(Look.cloud(sb, email), session.user.id);
@@ -316,7 +323,7 @@ $('#gSend').onclick = async () => {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { gateMsg('Enter a valid email.', 'err'); return; }
   $('#gSend').disabled = true; gateMsg('Checking…');
   const { data: ok, error: e0 } = await sb.rpc('sm_can_login', { p_email: email });
-  if (e0 || !ok) { gateMsg('This email is not on the access list. Ask Josiah to add you.', 'err'); $('#gSend').disabled = false; return; }
+  if (e0 || !ok) { gateMsg(e0 ? 'Could not check this email. Check the internet and try again.' : 'This email is not on the access list. Ask Josiah to add you.', 'err'); $('#gSend').disabled = false; return; }
   const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } });
   $('#gSend').disabled = false;
   if (error) gateMsg('Could not send: ' + error.message, 'err'); else gateMsg('Link sent. Check your inbox and spam, then open it on this device.', 'ok');
@@ -659,7 +666,8 @@ root.addEventListener('pointerdown', e => {
   /* What lies under the pointer. A message at the bottom does not get in the way, the bar at the top does. */
   const spot = () => { const all = document.elementsFromPoint(x, y); return all.some(n => n.closest('.bar')) ? null : all.find(n => n.matches('.drop') && root.contains(n)) || null; };
   const onCal = d => !!(d.dataset.on || d.dataset.loose), fits = d => !d.dataset.s || d.dataset.s === src.stage;
-  const aim = () => { const d = spot(), ok = d && fits(d) && (onCal(d) ? !Calendar.here(ids, d) : !(d.dataset.m === src.month && Number(d.dataset.w) === src.week)) && !(tpl && Number(d.dataset.w) === src.week) ? d : null; if (ok !== hot) { if (hot) hot.classList.remove('hot'); if (ok) ok.classList.add('hot'); hot = ok; } };
+  /* Only held, not moved: nowhere to go yet. */
+  const aim = () => { const d = moved ? spot() : null, ok = d && fits(d) && (onCal(d) ? !Calendar.here(ids, d) : !(d.dataset.m === src.month && Number(d.dataset.w) === src.week)) && !(tpl && Number(d.dataset.w) === src.week) ? d : null; if (ok !== hot) { if (hot) hot.classList.remove('hot'); if (ok) ok.classList.add('hot'); hot = ok; } };
   /* Near an edge the page, or the wide table, scrolls along. The top edge is where the bar ends. */
   const roll = () => {
     const push = (v, max) => v < 70 ? (v - 70) / 6 : v > max - 70 ? (v - max + 70) / 6 : 0, w = root.querySelector('.mx-wrap'), top = Math.min(bar.getBoundingClientRect().bottom, bar.offsetHeight + 20) + 40, dy = y < top ? Math.max(-16, (y - top) / 6) : Math.max(0, push(y, innerHeight));
@@ -691,7 +699,7 @@ root.addEventListener('pointerdown', e => {
     dragging = false; quiet = true; addEventListener('pointermove', () => { quiet = false; }, { once: true });
     document.body.classList.remove('drag');
     const d = ev && ev.type === 'pointerup' ? spot() : null, to = hot; if (hot) hot.classList.remove('hot');
-    if (d && !fits(d)) toast('Cards move between weeks, not between stages');
+    if (d && !fits(d)) toast('Cards move between weeks, not between stages'); else if (d && moved && !to && !tpl && onCal(d)) Calendar.stays(ids, d);
     let land = el; if (touch && !moved && ev && ev.type === 'pointerup' && el.dataset.id) cardMenu(el, x, y);
     if (d && to) {
       if (tpl) moveTpl(src.id, Number(to.dataset.w)); else if (onCal(to)) Calendar.drop(ids, to, !!head); else moveCards(ids, to.dataset.m, Number(to.dataset.w), !!head);

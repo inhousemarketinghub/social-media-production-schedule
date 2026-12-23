@@ -38,12 +38,12 @@ test('the timer makes its own key, sends it along only while the sync is on, and
   const ok = async k => (await db.query('select public.sm_notion_cron_ok($1) as ok', [k])).rows[0].ok; assert.equal(await ok(sent.headers['x-cron-key']), true); assert.equal(await ok(keys[0].secret + 'x'), false); assert.equal(await ok(''), false);
 });
 /* Runs after the test above, which sets up the stand-ins for the timer and for sending. */
-test('the reminders: their own key, every day at 8:00 in Kuala Lumpur, and only when a phone is switched on', { skip }, async () => {
+test('the reminders: their own key, every day at 8:00 in Kuala Lumpur and once more at 8:10, and only when a phone is switched on', { skip }, async () => {
   const sql = read('ops/reminders-cron.sql').replace(/^create extension.*$/gm, ''), q = async (t, a) => (await db.query(t, a)).rows, feedback = (say = 'Hello') => db.exec(`insert into public.sm_feedback(submitted_by, kind, message) values ('x', 'idea', '${say}')`); await db.exec('delete from net.sent');
   await feedback(); assert.equal((await q('select * from net.sent')).length, 0, 'no key and no phone yet'); await db.exec(sql); await db.exec(sql);
-  const [job] = await q("select * from cron.job where jobname = 'reminders'"), [key] = await q("select secret from vault.secrets where name = 'reminders_cron_key'"); assert.equal(job.schedule, '0 0 * * *'); assert.ok(key.secret.length >= 48); assert.ok(!job.command.includes(key.secret));
+  const [job] = await q("select * from cron.job where jobname = 'reminders'"), [key] = await q("select secret from vault.secrets where name = 'reminders_cron_key'"); assert.equal(job.schedule, '0,10 0 * * *'); assert.ok(key.secret.length >= 48); assert.ok(!job.command.includes(key.secret));
   await db.exec(job.command); await feedback(); assert.equal((await q('select * from net.sent')).length, 0, 'no phone yet');
-  await db.exec("insert into public.sm_push_phones(email, label, endpoint, p256dh, auth) values ('a@x.test', 'iPhone', 'https://web.push.apple.com/1', 'x', 'y')"); await db.exec(job.command); await feedback('Third');
+  await db.exec("insert into public.sm_push_phones(email, label, endpoint, p256dh, auth) values ('a@x.test', 'iPhone', 'https://web.push.apple.com/1', 'x', 'y')"); assert.equal((await q("select said_on < current_date as due from public.sm_push_phones"))[0].due, true, 'a new phone waits for its first message'); await db.exec(job.command); await feedback('Third');
   const sent = await q('select * from net.sent'), last = (await q("select id from public.sm_feedback where message = 'Third'"))[0].id; assert.deepEqual(sent.map(s => s.body), [{ action: 'daily' }, { action: 'feedback', id: last }]);
   for (const s of sent) { assert.match(s.url, /^https:\/\/annzpzubmtrzmejgbqjk\.supabase\.co\/functions\/v1\/reminders$/); assert.equal(s.headers['x-cron-key'], key.secret); }
   const ok = async k => (await q('select public.sm_push_cron_ok($1) as ok', [k]))[0].ok; assert.equal(await ok(key.secret), true); const [other] = await q("select secret from vault.secrets where name = 'notion_cron_key'"); assert.equal(await ok(other.secret), false);

@@ -32,9 +32,10 @@ export async function sign(endpoint, keys, { now, subject }) {
   const by = await C.sign({ name: 'ECDSA', hash: 'SHA-256' }, await C.importKey('jwk', jwk(keys), { name: 'ECDSA', ...P256 }, false, ['sign']), utf(words)); return `vapid t=${words}.${b64(by)}, k=${keys.publicKey}`;
 }
 
-/* { ok }, { gone } when the phone switched it off itself, or { error }. An iPhone shows this form by itself; other phones do it through sw.js. */
+/* { ok }, { gone } when the phone switched it off itself, or { error }. Every phone shows it through sw.js. The form that an iPhone shows by itself
+   (web_push: 8030) is left out on purpose: a tap on it loads the page again, and what is half-written there would be lost. */
 export async function send(phone, note, { keys, subject, fetch, now, sleep }) {
-  const body = await seal(JSON.stringify({ web_push: 8030, notification: { title: note.title, body: note.body, navigate: note.open } }), phone); let error = '';
+  const body = await seal(JSON.stringify({ notification: { title: note.title, body: note.body, navigate: note.open } }), phone); let error = '';
   for (let tries = 0; tries < 2; tries++) {
     if (tries) await sleep(2000);
     try {
