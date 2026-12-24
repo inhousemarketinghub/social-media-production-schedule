@@ -9,8 +9,9 @@ const DAY = 864e5, titleOf = page => { const p = Object.values(page.properties |
 const newId = () => 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const nameOf = (cid, rows, link) => { const r = rows.find(x => (x.content_id || 'c_' + x.id) === cid) || ((link && link.saved_rows) || (link && link.base && link.base.rows) || [])[0]; return r ? r.title || r.item : ''; };
 
-/* action: 'run', 'dry' (only says what it would do), 'restore' or 'confirm-deletes' (with contentIds). */
-export async function runSync({ db, notion, now = Date.now, sleep = ms => new Promise(r => setTimeout(r, ms)), uid = newId, action = 'run', contentIds = [], budgetMs = 100000 }) {
+/* settle: wait for the templates of new pages and look once more; whoever comes back anyway does without. moved: { pageId: when it was last seen to change }.
+   action: 'run', 'dry' (only says what it would do), 'restore' or 'confirm-deletes' (with contentIds). */
+export async function runSync({ db, notion, now = Date.now, sleep = ms => new Promise(r => setTimeout(r, ms)), uid = newId, action = 'run', contentIds = [], budgetMs = 100000, settle = true, moved = {} }) {
   const began = now(), dry = action === 'dry', iso = () => new Date(now()).toISOString(), late = () => now() - began > budgetMs;
   const sum = { created: 0, updated: 0, pulled: 0, deleted: 0, restored: 0, held: [], lost: [], problems: [], left: 0, resting: 0 };
   if (!dry && !(await db.lock())) return { ok: true, busy: true, ...sum };
@@ -27,7 +28,7 @@ export async function runSync({ db, notion, now = Date.now, sleep = ms => new Pr
     /* Templates are only asked for when one may have been laid over a page: a new page, or a page with another name. */
     const isNew = links.some(l => l.page_id && (l.state === 'new' || (l.base && named.has(l.page_id) && named.get(l.page_id) !== l.base.title))) || rows.some(r => r.stage === 'post' && !linked.has(r.content_id || 'c_' + r.id));
     const templates = isNew ? await notion.templates() : {}, chosen = a => first && action === a ? contentIds : [];
-    const plan = planRun({ rows, deleted, pages, links, settings: settings && SR.withDefaults(settings), people: everyone, schema, props: state.props, templates, gone, confirmed: chosen('confirm-deletes'), restore: chosen('restore'), waiting: (state.summary && state.summary.held) || [], now: iso(), uid });
+    const plan = planRun({ rows, deleted, pages, links, settings: settings && SR.withDefaults(settings), people: everyone, schema, props: state.props, templates, gone, confirmed: chosen('confirm-deletes'), restore: chosen('restore'), waiting: (state.summary && state.summary.held) || [], now: iso(), uid, moved });
     sum.resting = plan.resting;
     /* Chosen to come back, but Notion does not have them any more. */
     if (first) sum.lost = chosen('restore').filter(cid => links.some(l => l.content_id === cid && l.page_id && l.page_id in gone && gone[l.page_id] !== 'trash'));
@@ -117,7 +118,7 @@ export async function runSync({ db, notion, now = Date.now, sleep = ms => new Pr
   try {
     /* Templates arrive a few seconds after a page is made and may write over what was filled in. So look once more. */
     const made = await pass(true);
-    if (made && !sum.left && now() - began < budgetMs / 2) { await sleep(6000); await pass(false); }
+    if (settle && made && !sum.left && now() - began < budgetMs / 2) { await sleep(6000); await pass(false); }
     if (!dry) await db.saveState({ last_ok_at: iso(), last_error: null, summary: { ...sum, at: iso() } });
     return { ok: true, ...sum };
   } catch (e) {

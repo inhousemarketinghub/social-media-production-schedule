@@ -16,7 +16,7 @@ const FIELDS = {
 const STATUS = ['Planning', 'Done Planning', 'Producing', 'Done Production', 'Posted'], POSTED = 'Posted';
 const STAGES = [['shoot', 'shootDate', 'shootBy', 'Shoot'], ['edit', 'editDate', 'editBy', 'Edit'], ['design', 'designDate', 'designBy', 'Design']];
 const DATES = ['post', 'shootDate', 'editDate', 'designDate'], BYS = ['shootBy', 'editBy', 'designBy'], WORDS = ['title', 'batch', 'project'];
-const MANY = 5, MINUTE = 60e3, LATELY = 10 * MINUTE, REST = 90e3;
+const MANY = 5, MINUTE = 60e3, LATELY = 10 * MINUTE, REST = 90e3, PAUSE = 8e3;
 
 /* ---------- small things ---------- */
 const deep = (a, b) => a === b || (!!a && !!b && typeof a === 'object' && typeof b === 'object' && Array.isArray(a) === Array.isArray(b) && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => deep(a[k], b[k])));
@@ -108,11 +108,12 @@ const usable = (k, n, settings) => k === 'title' ? !!n : k === 'batch' ? /^\d{4}
 
 /* Somebody may be in the middle of it: a name, batch or project is empty that was not, a date was taken away, or a stage would be made that the
    content does not have. Answered at once, the old value would come back under their fingers, or a slip would leave a stage behind. So the
-   content is left alone until nobody has touched the page for a while. Notion only says the minute. */
-function halfway({ n, base, has, type, now, settings }) {
-  if (!base || Date.parse(now) - Date.parse(n.edited) > REST) return false;
-  return WORDS.some(k => !usable(k, n[k], settings) && !says(k, n[k], base[k], settings)) || DATES.some(k => !n[k] && base[k])
-    || STAGES.some(([stage, date, by]) => !has(stage) && !(stage === 'design' && type === 'Reels') && ((n[date] && !says(date, n[date], base[date], settings)) || (n[by].length && !says(by, n[by], base[by], settings))));
+   content is left alone until nobody has touched the page for a while: longer for what was taken away. Notion only says the minute; moved is
+   when the page was seen to change, if somebody was looking. */
+function halfway({ n, base, has, type, now, settings, moved }) {
+  if (!base) return false; const ago = Date.parse(now) - Date.parse(n.edited), still = moved ? Date.parse(now) - Date.parse(moved) : 0;
+  if (ago <= REST && (WORDS.some(k => !usable(k, n[k], settings) && !says(k, n[k], base[k], settings)) || DATES.some(k => !n[k] && base[k]))) return true;
+  return (moved ? still < PAUSE : ago <= REST) && STAGES.some(([stage, date, by]) => !has(stage) && !(stage === 'design' && type === 'Reels') && ((n[date] && !says(date, n[date], base[date], settings)) || (n[by].length && !says(by, n[by], base[by], settings))));
 }
 /* What the Schedule takes over from Notion. fresh: a page that was just made, where a template may still be filling in fields. */
 function takeOver({ s, n, base, fresh, template, newer, settings, has, type }) {
@@ -226,7 +227,7 @@ export const missing = (links, pages) => { const here = new Set(pages.map(p => p
    An item: { kind, content_id, pageId, template, notion, writes, dels, link, log }. took: the fields that come from Notion. resting: how many were left alone because somebody is still at it.
    kind: create, sync, trash and restore (the page), delete and putback (the tasks), note (only the link is updated),
    remember (the same for a content without a page). */
-export function planRun({ rows, deleted = [], pages, links: allLinks, settings, people, schema, props: saved, templates, gone = {}, confirmed = [], restore = [], waiting = [], now, uid }) {
+export function planRun({ rows, deleted = [], pages, links: allLinks, settings, people, schema, props: saved, templates, gone = {}, confirmed = [], restore = [], waiting = [], now, uid, moved = {} }) {
   if (!rows || !rows.length) throw new SyncStop('The Schedule came back empty');
   if (!settings || !Array.isArray(settings.brands)) throw new SyncStop('The settings could not be read');
   /* A page that could not be made leaves a link without a page, only to show why. */
@@ -300,7 +301,7 @@ export function planRun({ rows, deleted = [], pages, links: allLinks, settings, 
     /* The page suddenly has the name of a template: the template was laid over it, late or again. Then nothing on it is a choice somebody made. */
     const over = base && n.title !== base.title && Object.values(model).find(m => m.title && m.title === n.title), fresh = link.state === 'new' || !!over;
     const edited = mineNow.map(t => (raw.get(t.id) || {}).updated_at || '').map(v => Date.parse(v) || 0), newer = Date.parse(n.edited) > Math.max(...edited);
-    if (!fresh && halfway({ n, base, has: stage => mineNow.some(t => t.stage === stage), type, now, settings: set })) { resting++; continue; }
+    if (!fresh && halfway({ n, base, has: stage => mineNow.some(t => t.stage === stage), type, now, settings: set, moved: moved[page.id] })) { resting++; continue; }
     const change = takeOver({ s, n, base, fresh, template: over || model[type.toLowerCase()], newer, settings: set, has: stage => mineNow.some(t => t.stage === stage), type }), step = statusStep({ s: s.status, n: n.status, base, fresh });
     if ('tick' in step && mineNow.some(t => t.stage === 'post')) change.posted = step.tick;
     const writes = Object.keys(change).length ? applyToSchedule(change, mineNow, all(), { settings: set, now, uid }) : [];

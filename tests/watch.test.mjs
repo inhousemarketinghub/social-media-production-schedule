@@ -31,12 +31,12 @@ async function world(o = {}) {
 }
 
 test('nothing changes: a look every few seconds for a minute, no sync and nothing written', async () => {
-  const x = await world(); await x.go(); assert.equal(x.d.runs, 0); assert.equal(x.d.writes, 0); assert.ok(x.at.took >= 55 && x.at.took < 62, x.at.took + ' s'); assert.ok(x.w.calls.length >= 15 && x.w.calls.length <= 30, x.w.calls.length + ' questions to Notion'); assert.ok(x.w.calls.every(c => /query$/.test(c.path)));
+  const x = await world(); await x.go(); assert.equal(x.d.runs, 0); assert.equal(x.d.writes, 0); assert.ok(x.at.took >= 55 && x.at.took < 62, x.at.took + ' s'); assert.ok(x.w.calls.length >= 40 && x.w.calls.length <= 90, x.w.calls.length + ' questions to Notion'); assert.ok(x.w.calls.every(c => c.method === 'GET' || /query$/.test(c.path)));
 });
-test('a name changed in Notion is here within ten seconds', async () => { const x = await world(); await x.go([[10, () => x.type('c1', 'New name')]], () => x.title('t1p') === 'New name'); assert.ok(x.at.done < 10, x.at.done + ' s'); assert.equal(x.title('t1s'), 'New name'); assert.ok(x.d.runs <= 2, x.d.runs + ' syncs'); });
-test('a change here is in Notion within ten seconds, and does not wait for a second look', async () => { const x = await world(); await x.go([[10, () => ['t1s', 't1e', 't1p'].forEach(id => x.move(id, { title: 'From here' }))]], () => x.w.value(x.page('c1'), 'Topic') === 'From here'); assert.ok(x.at.done < 10, x.at.done + ' s'); assert.ok(x.d.runs <= 2, x.d.runs + ' syncs'); });
+test('a name changed in Notion is here within six seconds', async () => { const x = await world(); await x.go([[10, () => x.type('c1', 'New name')]], () => x.title('t1p') === 'New name'); assert.ok(x.at.done < 6, x.at.done + ' s'); assert.equal(x.title('t1s'), 'New name'); assert.ok(x.d.runs <= 2, x.d.runs + ' syncs'); });
+test('a change here is in Notion within four seconds, and does not wait for a second look', async () => { const x = await world(); await x.go([[10, () => ['t1s', 't1e', 't1p'].forEach(id => x.move(id, { title: 'From here' }))]], () => x.w.value(x.page('c1'), 'Topic') === 'From here'); assert.ok(x.at.done < 4, x.at.done + ' s'); assert.equal(x.d.runs, 1, 'what the sync wrote itself is not taken for another change'); });
 test('while somebody is typing in Notion it waits until they stop, so half a name is never taken', async () => {
-  const x = await world(); await x.go(['N', 'New', 'New na', 'New name'].map((t, i) => [10 + i * 2, () => x.type('c1', t)]), () => x.title('t1p') === 'New name'); assert.ok(x.at.done < 10, x.at.done + ' s'); assert.deepEqual(x.d.log.filter(l => l.field === 'title').map(l => l.now), ['New name']);
+  const x = await world(); await x.go(['N', 'New', 'New na', 'New name'].map((t, i) => [10 + i, () => x.type('c1', t)]), () => x.title('t1p') === 'New name'); assert.ok(x.at.done < 10, x.at.done + ' s'); assert.deepEqual(x.d.log.filter(l => l.field === 'title').map(l => l.now), ['New name']);
 });
 test('somebody who does not stop typing does not hold it up for long', async () => { const x = await world(); let first = 0; await x.go(Array.from({ length: 20 }, (_, i) => [5 + i * 2, () => { x.type('c1', 'Name ' + i); if (!first && x.title('t1p') !== 'Title c1') first = i * 2; }])); assert.ok(first > 0 && first <= 26, first + ' s'); });
 test('a change between two rounds is not lost', async () => { const x = await world(); x.type('c2', 'In between'); await x.w.sleep(20000); await x.go([], () => x.title('t2p') === 'In between'); assert.ok(x.at.done < 10, x.at.done + ' s'); x.move('t1p', { note: 'Hello' }); await x.w.sleep(3000); await x.go(); assert.ok(x.d.runs >= 1); });
@@ -78,3 +78,21 @@ test('the list of Notion is behind: what was just written there is not taken for
   const x = await world(), p = x.page('c1'), names = []; x.w.behind = 6000; await x.go([[5, () => ['t1s', 't1e', 't1p'].forEach(id => x.move(id, { title: 'One' }))], [9, () => x.move('t1p', { note: 'a' })], [13, () => x.move('t1p', { note: 'b' })]], () => { if (names.at(-1) !== x.title('t1p')) names.push(x.title('t1p')); return false; });
   assert.deepEqual(names, ['One']); assert.equal(x.w.value(p, 'Topic'), 'One');
 });
+
+/* ---------- as fast as it goes ---------- */
+test('a day chosen in Notion does not wait for a second look, only a name does', async () => { const x = await world(); await x.go([[10, () => x.set('c1', 'Shoot Date', { start: '2026-12-23', end: null })]], () => x.d.rows.find(r => r.id === 't1s').work_date === '2026-12-23'); assert.ok(x.at.done < 4, x.at.done + ' s'); });
+test('one change reads one page again, not the whole calendar', async () => {
+  const x = await world(); let from = 0; await x.go([[20, () => { from = x.w.calls.length; ['t1s', 't1e', 't1p'].forEach(id => x.move(id, { title: 'One' })); }]], () => x.w.value(x.page('c1'), 'Topic') === 'One'); assert.ok(x.at.done < 4, x.at.done + ' s');
+  const l = x.w.calls.slice(from).map(c => c.method + ' ' + c.path.replace(/[0-9a-f-]{32,36}/g, '#')); assert.equal(l.filter(c => c === 'GET /data_sources/#').length + l.filter(c => /users|templates/.test(c)).length, 0, l.join()); assert.equal(l.filter(c => c.startsWith('PATCH')).length, 1);
+});
+test('ten changes within one minute all arrive, none waits for the next minute', async () => {
+  const x = await world(), late = []; await x.go(Array.from({ length: 10 }, (_, i) => [4 + i * 5, () => { if (i) late.push(x.w.value(x.page('c1'), 'Topic') === 'Name ' + (i - 1)); ['t1s', 't1e', 't1p'].forEach(id => x.move(id, { title: 'Name ' + i })); }]), () => x.w.value(x.page('c1'), 'Topic') === 'Name 9'); assert.deepEqual(late, Array(9).fill(true)); assert.ok(x.at.done < 5, x.at.done + ' s');
+});
+test('a new stage from Notion is there soon after the day was chosen', async () => {
+  const x = await world({ rows: [{ ...content(1)[2], item: 'Post 1' }, ...content(2)] }), came = await x.minutes(2, [[5, () => x.set('c1', 'Edit Date', { start: '2026-12-24', end: null })]], () => x.d.rows.some(r => r.content_id === 'c1' && r.stage === 'edit')); assert.ok(came !== null && came >= 8 && came < 20, came + ' s');
+});
+test('a page deleted in Notion is gone here within fifteen seconds', async () => { const x = await world(), p = x.page('c2'); await x.go([[10, () => { p.in_trash = true; }]], () => !x.d.rows.some(r => r.content_id === 'c2')); assert.ok(x.at.done < 15, x.at.done + ' s'); });
+test('a new content has its page within a few seconds, filled in again after the template came', async () => {
+  const x = await world(), at = () => x.page('c3'); await x.go([[10, () => x.d.rows.push(...content(3).map(r => ({ ...r, updated_at: stamp(x) })))]], () => !!at()); assert.ok(x.at.done < 6, x.at.done + ' s'); await x.go(); assert.equal([...x.w.pages.values()].filter(p => x.w.value(p, 'Schedule ID') === 'c3').length, 1); assert.equal(x.w.value(at(), 'Topic'), 'Title c3');
+});
+test('at night it looks less often', async () => { const x = await world(); await x.w.sleep(((23 + 24 - (new Date(x.w.now()).getUTCHours() + 8) % 24) % 24) * 3600e3 + 600e3); await x.go(); await x.go(); assert.ok(x.w.calls.length < 30, x.w.calls.length + ' questions'); });
