@@ -14,7 +14,7 @@ window.Settings = (function () {
     return `<h4 class="gh">Only for you</h4><div class="grp">${row('buddy', 'heart', 'Who keeps you company', faces)}${row('cards', 'layers', 'Colours and stage icons', Look.glance('cards'))}${row('bg', 'picture', 'Colours behind the schedule', Look.glance('bg'))}`
       + (w ? `<div class="gr nav" data-key="s:open">${tile('globe')}<label class="two" for="nOpen">${words('Open Notion pages in', 'Only on this computer')}</label><div class="gv"><select id="nOpen">${[['app', 'Desktop app'], ['web', 'Browser']].map(([v, l]) => `<option value="${v}"${v === w ? ' selected' : ''}>${l}</option>`).join('')}</select></div></div>` : '') + '</div>'
       + `<h4 class="gh">For the whole team</h4><div class="grp">${row('brands', 'star', 'Names, logos and Notion projects', f.brands)}${row('plan', 'calendar', 'Specialist, work days, assets', esc(f.plan))}${row('notion', 'note', 'The sync, and what was deleted', esc(n.text), n.bad)}${row('copy', 'folder', 'Use one month again for another')}</div>`
-      + `<p class="gf">${canWrite ? 'Everyone sees a change here. Anyone who can edit the schedule may make one.' : 'You can look at these, but not change them.'}</p>`;
+      + `<p class="gf">${canWrite ? 'The whole team sees what is changed here. Admins and editors can change it, viewers cannot.' : 'You can look at these, but not change them.'}</p>`;
   }
   const isOpen = () => $('#setOv').classList.contains('show');
   function draw() { if (isOpen() && !page) Motion.morph($('#setHome'), home()); foot(); }
