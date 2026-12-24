@@ -95,3 +95,9 @@ test('a number shows its contents when it is pressed, each with the tick for wha
 test('next month: how many of its contents are not planned yet', () => {
   const j = (cid, o) => T(cid, 'post', { month: '2027-01', week: 2, ...o }), h = page([j('A'), j('B', { phase: 'planned' }), j('C'), T('X', 'post')]).html(); assert.match(h, /3 already in January, 2 not planned yet/); assert.match(page([j('B', { phase: 'planned' }), T('X', 'post')]).html(), /<small>1 already in January<\/small>/);
 });
+test('a content that is still Planning in a drafted batch stands under Needs attention, and is planned from there', () => {
+  const h = page([T('Draft', 'pre', { item: 'Content Drafting', cycle: '2027-01', month: '2027-01', week: 1, done: true }), T('Lamp', 'post', { cycle: '2027-01', month: '2027-01', week: 2 })]).html(); inOrder(h, 'Needs attention<small class="">1</small>', 'Not planned<small>1</small>', '[tick Planned]', 'Lamp', 'January batch, not planned yet');
+});
+test('many late things never hide who is not planned yet', () => {
+  const p = page([...late(5), T('Draft', 'pre', { item: 'Content Drafting', cycle: '2027-01', month: '2027-01', week: 1, done: true }), T('Lamp', 'post', { cycle: '2027-01', month: '2027-01', week: 2 })]), h = p.html(); inOrder(h, 'Needs attention<small class="bad">6</small>', 'Overdue<small>5</small>', 'Not planned<small>1</small>', 'Lamp', 'Show 2 more'); p.press('more'); assert.match(p.html(), /Show less/);
+});

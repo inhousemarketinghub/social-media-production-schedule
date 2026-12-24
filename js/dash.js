@@ -42,15 +42,17 @@ window.Dash = (function () {
   }
 
   function why(x) {
+    if (x.kind === 'plan') return `${month(x.t.cycle || x.t.month)} batch, not planned yet`;
     if (x.asset) return `Assets were due ${SR.dayLong(x.due)}`; const s = stageOf(x.t.stage).name, d = CR.dayOf(x.t), out = x.post && CR.dayOf(x.post);
     return x.kind === 'late' ? `${s} was due ${d ? SR.dayLong(d) : 'in ' + weekName(x.t.month, x.t.week)}` : `Posts ${out ? out === today() ? 'today' : SR.dayLong(out) : 'this week'}, ${s.toLowerCase()} is not done`;
   }
   function attention(l) {
-    const show = more ? l : l.slice(0, FEW);
+    /* Who is not planned yet has places of its own: behind many late things nobody would see it. */
+    const wait = l.filter(x => x.kind === 'plan'), show = more ? l : [...l.filter(x => x.kind !== 'plan').slice(0, FEW), ...wait.slice(0, FEW)], rest = more ? 0 : l.length - show.length;
     if (!l.length) return '<div class="oa none" data-key="o:a"><h3>Needs attention</h3><p class="os">Nothing is late and nothing is in a hurry.</p></div>';
-    const line = x => `<div class="ow" data-key="da:${esc(x.t.id)}${x.asset ? ':a' : ''}" data-leave ${attrs(x.t, x.asset ? 'asset' : x.t.stage)}>${x.asset ? tickHtml('asset', x.t.done, 'Assets handed over', nameOf(x.t)) : tickHtml('stage', SR.stageDone(x.t), x.t.stage === 'shoot' ? 'Shot' : stageOf(x.t.stage).name + ' done', nameOf(x.t))}${logoHtml(brandOf(x.t.brand))}<span class="ox"><b>${esc(nameOf(x.t))}</b><small class="${x.kind}">${why(x)}</small></span></div>`;
+    const line = x => `<div class="ow" data-key="da:${esc(x.t.id)}${x.asset ? ':a' : ''}" data-leave ${attrs(x.t, x.asset ? 'asset' : x.t.stage)}>${x.kind === 'plan' ? tickHtml('plan', false, 'Planned', nameOf(x.t)) : x.asset ? tickHtml('asset', x.t.done, 'Assets handed over', nameOf(x.t)) : tickHtml('stage', SR.stageDone(x.t), x.t.stage === 'shoot' ? 'Shot' : stageOf(x.t.stage).name + ' done', nameOf(x.t))}${logoHtml(brandOf(x.t.brand))}<span class="ox"><b>${esc(nameOf(x.t))}</b><small class="${x.kind}">${why(x)}</small></span></div>`;
     return `<div class="oa${shut ? ' shut' : ''}" data-key="o:a"><h3><button type="button" class="ofold" data-o="fold" aria-expanded="${!shut}" aria-controls="oList">Needs attention<small class="${l.some(x => x.kind === 'late') ? 'bad' : ''}">${l.length}</small><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></button></h3>`
-      + `<div class="ofb" id="oList"${shut ? ' inert' : ''}><div><div class="ogs">${[['late', 'Overdue'], ['risk', 'At risk']].map(([k, w]) => { const s = show.filter(x => x.kind === k), n = l.filter(x => x.kind === k).length; return s.length ? `<div class="og" data-key="g:${k}" style="--n:${s.length}"><h4 class="ogh">${w}<small>${n}</small></h4><div class="ows">${s.map(line).join('')}</div></div>` : ''; }).join('')}</div>${l.length > FEW ? `<button type="button" class="btn sm" data-o="more">${more ? 'Show less' : `Show ${l.length - FEW} more`}</button>` : ''}</div></div></div>`;
+      + `<div class="ofb" id="oList"${shut ? ' inert' : ''}><div><div class="ogs">${[['late', 'Overdue'], ['risk', 'At risk'], ['plan', 'Not planned']].map(([k, w]) => { const s = show.filter(x => x.kind === k), n = l.filter(x => x.kind === k).length; return s.length ? `<div class="og" data-key="g:${k}" style="--n:${s.length}"><h4 class="ogh">${w}<small>${n}</small></h4><div class="ows">${s.map(line).join('')}</div></div>` : ''; }).join('')}</div>${more || rest ? `<button type="button" class="btn sm" data-o="more">${more ? 'Show less' : `Show ${rest} more`}</button>` : ''}</div></div></div>`;
   }
   /* Nothing in the schedule yet: nothing to say about it. */
   function html() {

@@ -153,3 +153,8 @@ test('not filmed after all, but the assets were handed over meanwhile: it asks b
   const x = world(); await x.call('tick', { content_id: 'c1', stage: 'Shooting', done: true, what: 'assets' }); const n = x.writes().length, r = await x.call('tick', { content_id: 'c1', stage: 'Shooting', done: false }); assert.equal(r.bad, true); assert.match(r.t, /handed over/); assert.equal(x.writes().length, n);
   await x.call('tick', { content_id: 'c1', stage: 'Shooting', done: false, what: 'assets' }); assert.equal((await x.call('tick', { content_id: 'c1', stage: 'Shooting', done: false })).bad, false); assert.deepEqual([x.get('s1').shot, x.get('s1').done], [false, false]);
 });
+test('Content Drafting ticked by Claude plans its whole batch, and says so without listing every card', async () => {
+  const kid = (id, cid, stage, o = {}) => row(id, cid, stage, { cycle: '2027-01', month: '2027-01', week: 2, post_date: '2027-01-15', ...o }), x = world({ rows: [row('d1', 'cd', 'pre', { item: 'Content Drafting', title: '', week: 4, post_date: null }), kid('k1', 'k', 'edit'), kid('k2', 'k', 'post'), kid('o1', 'o', 'post', { brand: '2990' })] });
+  const r = await x.call('tick', { content_id: 'cd', stage: 'Pre-production', done: true }); assert.equal(r.bad, false, r.t); assert.deepEqual(['k1', 'k2', 'o1'].map(i => x.get(i).phase || ''), ['planned', 'planned', '']); assert.equal(r.v.changes.length, 1); assert.match(r.v.also, /1 content of the 2027-01 batch.*Done Planning/); assert.equal(x.writes().at(-1).query ? x.get('d1').done : x.get('d1').done, true);
+  const b = await x.call('tick', { content_id: 'cd', stage: 'Pre-production', done: false }); assert.equal(x.get('k1').phase, ''); assert.match(b.v.also, /back to Planning/);
+});

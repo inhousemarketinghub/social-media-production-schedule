@@ -58,9 +58,10 @@ test('Posting taken out of a new content takes its date along, and the button co
 
 /* ---------- saved, then asked about the calendar ---------- */
 function saving(tasks, o = {}) {
+  const DR = require('../js/dash-rules.js');
   const p = page(tasks), did = [], all = p.ctx.allTasks(), offer = { label: 'Add to Calendar', ask: { title: 'Add the shoot to your calendar?', msg: 'The shoot is on Fri 25 Dec.' }, run: () => did.push('calendar') }; p.ctx.document.querySelector = () => o.other ? {} : null; p.ctx.$().querySelector = () => ({ scrollTop: 0, focus() {}, scrollIntoView() {} });
-  Object.assign(p.ctx, { capDays: () => 5, stageOf: s => ({ name: s, short: s }), weekName: (m, w) => 'W' + w, toast: m => did.push(m), openOv: id => did.push('open ' + id), ask: async (t, m, b) => { did.push([t, m, ...b.map(x => x.label)]); return o.yes ? 'yes' : null; }, Invite: { tip: () => 'tip' in o ? o.tip : offer },
-    Moves: { mark: () => 1, undoToast: (m, ms, e, t) => did.push('undo ' + m + (t === null ? '' : ' with offer')) }, commit: async (l, writes) => { if (o.fail) return false; writes.forEach(w => { const t = SR.normTask(w), at = all.findIndex(x => x.id === w.id); if (at < 0) all.push(t); else all[at] = t; p.ctx.state.tasks[w.id] = t; }); return true; } });
+  Object.assign(p.ctx, { DashRules: DR, Batch: { say: (m, on2) => `${m.n} of ${m.month} ${on2 ? 'planned' : 'back'}`, offer: id => 'check ' + id }, capDays: () => 5, stageOf: s => ({ name: s, short: s }), weekName: (m, w) => 'W' + w, toast: m => did.push(m), openOv: id => did.push('open ' + id), ask: async (t, m, b) => { did.push([t, m, ...b.map(x => x.label)]); return o.yes ? 'yes' : null; }, Invite: { tip: () => 'tip' in o ? o.tip : offer },
+    Moves: { mark: () => 1, undoToast: (m, ms, e, t) => did.push('undo ' + m + (t === null ? '' : typeof t === 'string' ? ' ' + t : ' with offer')) }, commit: async (l, writes) => { if (o.fail) return false; writes.forEach(w => { const t = SR.normTask(w), at = all.findIndex(x => x.id === w.id); if (at < 0) all.push(t); else all[at] = t; p.ctx.state.tasks[w.id] = t; }); return true; } });
   return { ...p, did, all, save: () => p.ctx.saveEditor(), hello: (title = 'Hello') => { p.fresh(); p.run(`ed.info.title = '${title}', setDay(ed.rows[0], '${FRI}'), 1`); did.length = 0; } };
 }
 const QUESTION = how => ['Add the shoot to your calendar?', how + ' The shoot is on Fri 25 Dec.', 'Not now', 'Add to Calendar'];
@@ -138,4 +139,8 @@ test('a copy is not planned yet, and keeps its Format', () => { const p = page(w
 test('Format has the names of Notion; the short word on the cards stays, and going from one Post to the other changes nothing else', () => {
   const p = page(whole({ item: 'Post 3' })); assert.deepEqual(p.run('TYPES.slice(0, 3).map(x => x[1])'), SR.FORMATS); p.edit('s0'); assert.equal(p.run('typeKey()'), 'post'); p.type('single'); assert.deepEqual(p.run('[ed.type, typeKey(), ed.info.item, ed.info.format, ed.rows.length]'), ['post', 'single', 'Post 3', SR.SINGLE, 3]); p.type('reels'); assert.deepEqual(p.run('[typeKey(), ed.info.item, ed.info.format]'), ['reels', 'Reels', '']);
   const q = page(); q.ctx.ui.type = 'single'; q.fresh(); assert.deepEqual(q.run('[ed.type, ed.info.item, ed.info.format, ed.rows.map(r => r.stage)]'), ['post', 'Post', SR.SINGLE, ['design', 'post']]);
+});
+test('Content Drafting saved as done plans its batch, and the message offers to look through it; taken back, they go back', async () => {
+  const p = saving([{ id: 'd', stage: 'pre', item: 'Content Drafting', title: '', month: '2027-01', week: 1, cycle: '2027-01' }, { id: 'x', stage: 'post', month: '2027-01', week: 2, cycle: '2027-01' }]), phase = () => p.all.find(t => t.id === 'x').phase;
+  p.edit('d'); p.did.length = 0; p.run("pressStep(curRow(), '1'), 1"); await p.save(); assert.equal(phase(), 'planned'); assert.deepEqual(p.did, ['undo 1 of 2027-01 planned check d']); p.edit('d'); p.did.length = 0; p.run("pressStep(curRow(), '0'), 1"); await p.save(); assert.equal(phase(), ''); assert.deepEqual(p.did, ['undo 1 of 2027-01 back']);
 });

@@ -211,6 +211,8 @@ function stageHtml(r) {
     if (timed(r)) b += line('r:days', 'Days', `<small>${shoot ? crew.length ? `Total for the day · ${crew.length + 1} contents` : 'This shoot' : ''}</small><span class="step"><button type="button" data-step="-0.5" aria-label="Less">−</button><input id="eDays" data-r="days" class="${ed.need === r.id && !r.days ? 'need' : ''}" inputmode="decimal" value="${r.days || ''}" placeholder="0"><button type="button" data-step="0.5" aria-label="More">+</button></span>`, 'eDays');
     if (shoot && !all) b += `<div class="gr" data-key="r:crew"><span class="gl">Same-day shoots</span><div class="gv chips">${crew.length ? '' : '<small>Other contents filmed that day</small>'}${crew.map(x => `<span class="chip"><span>${esc(nameOf(x))}</span><button type="button" data-e="uncrew" data-v="${esc(x.id)}" aria-label="Remove ${esc(nameOf(x))}">×</button></span>`).join('')}<button type="button" class="addb" data-e="crew">+ Add</button></div></div>` + (timed(r) && crew.length && SR.dayUnsure([r, ...crew]) ? '<div class="gr" data-key="r:unsure"><span class="late">The shoots of this day say different numbers. Fill in the total.</span></div>' : '') + assetLine(r);
   }
+  /* What a tick here does to the contents of its batch, and how far they are. */
+  if (ed.type === 'draft' && r.stage === 'pre') { const f = Batch.far({ ...r, ...ed.info }); a += line('r:batch', `${monthShort(f.month)} contents`, `<small>${f.text}</small>${f.n && canWrite ? '<button type="button" class="addb" data-e="batch">Check</button>' : ''}`); }
   const hint = post ? '' : r.owner === 'personal' ? `${esc(specialistName())} takes part · Solid card, days count` : 'Outsourced · Dashed card, no days';
   const soon = post ? SR.postTooEarly(ed.rows.map(x => x.stage === 'post' ? { ...x, date: ed.info.date } : x)) : '';
   return `<div class="grp">${a}</div>${b ? `<div class="grp">${b}</div>` : ''}${soon ? `<p class="gf late">${earlyText(soon)}</p>` : ''}${hint ? `<p class="gf">${hint}</p>` : ''}<div class="grp nt"><div class="gr col"><textarea id="eNote" data-r="note" rows="2" placeholder="Note" aria-label="Note" maxlength="5000">${esc(r.note)}</textarea></div></div>`;
@@ -318,6 +320,7 @@ sheet.addEventListener('click', e => {
   if (what === 'plan') pressPlan();
   if (what === 'info') { ed.infoOpen = !ed.infoOpen; drawEditor(); }
   if (what === 'st') { pressStep(r, v); drawEditor(); }
+  if (what === 'batch') Batch.open({ ...r, ...ed.info }, b);
   if (what === 'kind') { pressKind(v); drawEditor(); }
   if (what === 'ast' && (v === '1') !== !!r.done) { setAsset(r, v === '1'); drawEditor(); }
   if (what === 'nodate') { if (v === 'eDay') setDay(r, ''); else setPostDate(''); drawEditor(); const f = $('#' + v); if (f) f.focus(); }
@@ -385,8 +388,10 @@ async function saveEditor() {
     /* Someone else may have changed something while the question was open. */
     const plan = make(); if (empty(plan)) { leave(); return; }
     shutEditor();
-    const saved = commit(word + name, plan.writes, plan.dels, undefined, true), step = Moves.mark(), said = `${isNew ? 'Added' : 'Saved'} · ${name}`; if (!await saved) { again(); return; }
+    const more = window.DashRules.carry(allTasks(), plan.writes), on = more.writes.some(t => t.phase), told = more.n && (plan.writes.find(window.DashRules.isDraft) || {});
+    const saved = commit(word + name, [...plan.writes, ...more.writes], plan.dels, undefined, true), step = Moves.mark(), said = told ? Batch.say(more, on) : `${isNew ? 'Added' : 'Saved'} · ${name}`; if (!await saved) { again(); return; }
     /* A shoot got a day: into their calendar with it? Not asked over a window that was opened while the save was on its way. */
+    if (told) { Moves.undoToast(said, 9000, step, on ? Batch.offer(told.id) : null); return; }
     const offer = Invite.tip(step), q = offer && !document.querySelector('.ov.show') && offer.ask; if (!q) { Moves.undoToast(said, 4500, step); return; }
     if (await ask(q.title, `${name} is ${isNew ? 'created' : 'saved'}. ${q.msg}`, [{ label: 'Not now', value: null }, { label: offer.label, value: 'yes', cls: 'ink' }]) === 'yes') offer.run(); else Moves.undoToast(said, 4500, step, null);
   } finally { mine.busy = false; }

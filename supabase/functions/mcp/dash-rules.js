@@ -20,7 +20,7 @@
   }
 
   /* One line per content that is not out yet, the most urgent thing about it. late: its day, or its week, is over. asset: it is about the assets of that shoot, due: when they were.
-     risk: it goes out this week or within two days, and something before that is still open. */
+     risk: it goes out this week or within two days, and something before that is still open. plan: its batch is drafted, but it is still Planning. */
   function attention(tasks, today, opt) {
     const k = SR.weekOf(today), end = SR.addDays(SR.weekStart(k.ym, k.w), 6), two = SR.addDays(today, 2), limit = two > end ? two : end, late = [], risk = [], due = new Map(), out = SR.outOf(tasks);
     const rank = x => order(x.t) + (x.asset ? .5 : 0), day = x => x.asset ? x.due : CR.until(x.t), sooner = (a, b) => day(a).localeCompare(day(b)) || rank(a) - rank(b);
@@ -29,7 +29,9 @@
       const open = l.filter(t => !SR.stageDone(t)).sort(first), task = open.find(t => CR.isLate(t, today)), over = [...(task ? [{ kind: 'late', t: task }] : []), ...(due.has(l[0].cid) ? [due.get(l[0].cid)] : [])].sort(sooner)[0], post = open.find(t => t.stage === 'post'), before = open.filter(t => t.stage !== 'post').sort((a, b) => order(a) - order(b));
       if (over) late.push(over); else if (post && before.length && CR.until(post) <= limit) risk.push({ kind: 'risk', t: before[0], post });
     });
-    return [...late.sort(sooner), ...risk.sort((a, b) => first(a.post, b.post))];
+    /* What is late or in a hurry is said already. */
+    const said = new Set([...late, ...risk].map(x => x.t.cid)), wait = unplanned(tasks), plan = tasks.filter(t => wait.get(t.cid) === t.id && !said.has(t.cid)).sort(first).map(t => ({ kind: 'plan', t }));
+    return [...late.sort(sooner), ...risk.sort((a, b) => first(a.post, b.post)), ...plan];
   }
 
   /* ---------- planning the next month ----------
@@ -56,5 +58,35 @@
     return { ...(done.length ? { tasks: done } : {}), ...(was || lost.length ? { planned: write([...rest, ...lost]) } : {}) };
   }
 
-  return { STATES, contents, nextOf, attention, planning, toPlan, isPlanned, planCards, tickPlan, lastDay };
+  /* ---------- Content Drafting ----------
+     The detailed planning of a whole batch. Ticked, it says for every content of that batch which is still Planning that it is planned. One that
+     is not can be put back, and is marked until it is. A card in the last two weeks of a month is about the next month, whatever batch it says. */
+  const isDraft = t => t.stage === 'pre' && /^\s*content drafting\b/i.test(t.item);
+  const draftMonth = t => { const next = nextMonth(t.month); return t.week >= weeksIn(t.month) - 1 && !(t.cycle > next) ? next : t.cycle || t.month; };
+  const covers = (card, l, ym = draftMonth(card)) => SR.hasStatus(l) && (l[0].cycle || l[0].month) === ym && (card.brand === 'all' || l[0].brand === card.brand);
+  /* What a change of the schedule brings along: the cards to write besides, the month they are of, and how many contents that is.
+     Taken back, only what that very tick has planned goes back: plannedAt is the moment of the tick. */
+  function carry(tasks, writes) {
+    const by = new Map(tasks.map(t => [t.id, t])), busy = new Set(writes.map(w => w.cid)), out = new Map(); let month = '', all = null; const others = tasks.filter(t => isDraft(t) && t.done && !writes.some(w => w.id === t.id));
+    writes.filter(isDraft).forEach(w => {
+      const was = by.get(w.id), on = !!w.done; if (on === !!(was && was.done)) return; const ym = month = draftMonth(w), at = on ? w.doneAt : was.doneAt; all = all || byContent(tasks);
+      all.filter(l => !busy.has(l[0].cid) && !out.has(l[0].cid) && covers(w, l, ym) && (on || !others.some(c => covers(c, l)))).forEach(l => {
+        const state = SR.stateOf(l), mine = state === 'planned' && SR.phaseOf(l) === 'planned' && at && l.some(t => t.plannedAt && Date.parse(t.plannedAt) === Date.parse(at));
+        if (on ? state === 'none' : mine) out.set(l[0].cid, l.map(t => SR.setPhase({ ...t, plannedAt: '' }, on ? 'planned' : '', at)));
+      });
+    });
+    return { writes: [...out.values()].flat(), month, n: out.size };
+  }
+  /* The contents that are still Planning although their batch is drafted: content -> the card that says so, its first open step. */
+  function unplanned(tasks) {
+    const cards = tasks.filter(t => isDraft(t) && t.done), out = new Map(); if (!cards.length) return out;
+    byContent(tasks).forEach(l => { if (!cards.some(c => covers(c, l)) || SR.stateOf(l) !== 'none') return; const t = l.filter(x => !SR.stageDone(x)).sort((a, b) => order(a) - order(b) || first(a, b))[0]; if (t) out.set(t.cid, t.id); }); return out;
+  }
+  /* The batch of a drafting card, to look through. further: how many are being made already, or out. */
+  function batchOf(tasks, card) {
+    const month = draftMonth(card), l = byContent(tasks).filter(x => covers(card, x, month)).map(x => { const s = [...x].sort((a, b) => order(a) - order(b)); return { cid: x[0].cid, t: x.find(t => t.title) || x[0], post: s.find(t => t.stage === 'post') || s[0], state: SR.stateOf(x) }; }).sort((a, b) => first(a.post, b.post)), open = l.filter(c => c.state === 'none' || c.state === 'planned');
+    return { month, list: open, further: l.length - open.length };
+  }
+
+  return { isDraft, draftMonth, carry, unplanned, batchOf, STATES, contents, nextOf, attention, planning, toPlan, isPlanned, planCards, tickPlan, lastDay };
 });

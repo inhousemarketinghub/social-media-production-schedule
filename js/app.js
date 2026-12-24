@@ -403,7 +403,7 @@ $('#gEmail').addEventListener('keydown', e => { if (e.key === 'Enter') $('#gSend
 
 /* ================= cards ================= */
 /* Everything a render looks up more than once. */
-let rankMap = {}, assets = { boxes: [], missing: new Set() }, early = new Map(), NOW = nowWeek(), OUT = new Set();
+let rankMap = {}, assets = { boxes: [], missing: new Set() }, early = new Map(), WAITS = new Map(), NOW = nowWeek(), OUT = new Set();
 /* Place of each content among the same brand, type and batch, by posting date (undated last). */
 function buildRanks() {
   rankMap = {}; const g = {};
@@ -433,6 +433,8 @@ const moreHtml = t => canWrite ? `<button type="button" class="more" data-more a
 /* A card holds a tick and a menu, so it is a group with a name, not one big button. Enter opens it. */
 const cardAttrs = (t, k = t.stage) => { const day = t.stage === 'post' ? t.date : t.workDate; return `role="group" tabindex="0" aria-label="${esc(nameOf(t))}, ${k === 'asset' ? 'Assets' : stageOf(t.stage).name}${day && k !== 'asset' ? ', ' + SR.dayLong(day) : ''}. Press Enter to open."`; };
 const daysTag = t => t.owner !== 'personal' || t.stage === 'post' ? '' : t.days > 0 ? (ui.card.days ? `<span class="tg">${t.days}d</span>` : '') : '<span class="tg ask" title="Nobody has said how many days this takes">Days?</span>';
+/* Its batch is drafted, but this one is still Planning: said once, on its first step that is open. */
+const waitTag = t => WAITS.get(t.cid) === t.id ? '<span class="tg soon" title="Content Drafting of this batch is done, but this content is still Planning">Not planned</span>' : '';
 const whoTag = t => { const w = ui.card.who ? SR.whoLabel(t, specialist(), personName) : ''; return w ? `<span class="tg">${esc(w)}</span>` : ''; };
 function metaTags(t, o) {
   const F = ui.card, out = [];
@@ -442,7 +444,7 @@ function metaTags(t, o) {
   if (o.late) out.push(`<span class="lt">${d ? SR.dayShort(d) : weekName(t.month, t.week)}</span>`); else if (F.day && d && !o.noDay) out.push(`<span>${SR.dayShort(d)}</span>`);
   if (due && (late || !o.noDay)) out.push(`<span class="tg ${late ? 'late' : 'soon'}">${due}</span>`);
   if (t.stage === 'post' && early.has(t.cid)) out.push(`<span class="tg late">⚠️ Before ${stageOf(early.get(t.cid)).name}</span>`);
-  out.push(daysTag(t), whoTag(t));
+  out.push(waitTag(t), daysTag(t), whoTag(t));
   if (F.date && t.date && t.stage !== 'post') out.push(`<span>Posts ${dayMonth(t.date)}</span>`);
   if (F.mo && t.cycle) out.push(`<span class="tg">${monthShort(t.cycle)}</span>`);
   if (F.rank && rankMap[t.cid]) out.push(`<span class="tg">${rankMap[t.cid]}</span>`);
@@ -458,7 +460,7 @@ function cardHtml(t) {
 function dayHtml(b) {
   const f = b.all[0], one = b.all.every(x => x.brand === f.brand);
   return `<div class="day${f.owner === 'outsource' ? ' out' : ''}" data-key="d:${b.key}" data-leave><div class="hd" data-day="${b.key}" title="Drag to move the whole day">${tickHtml('day', b.all.every(SR.isShot), 'All shot', 'Shoot on ' + SR.dayLong(b.date))}${dayLogo(one, f)}${dayBtn(b, SR.dayShort(b.date))}${dayTags(b)}</div>`
-    + Moves.show(b).members.map((t, i) => `<div class="ditem ${Look.of(itemType(t.item), 'shoot')}${doneCls(SR.isShot(t))}" style="--n:${i}" data-key="t:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="shoot" data-c="${esc(t.cid)}" ${cardAttrs(t)}>${tickHtml('stage', SR.isShot(t), 'Shot', nameOf(t))}${one ? '' : logoHtml(brandOf(t.brand))}<b><span class="tx">${esc(nameOf(t))}</span></b>${moreHtml(t)}</div>`).join('') + '</div>';
+    + Moves.show(b).members.map((t, i) => `<div class="ditem ${Look.of(itemType(t.item), 'shoot')}${doneCls(SR.isShot(t))}" style="--n:${i}" data-key="t:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="shoot" data-c="${esc(t.cid)}" ${cardAttrs(t)}>${tickHtml('stage', SR.isShot(t), 'Shot', nameOf(t))}${one ? '' : logoHtml(brandOf(t.brand))}<b><span class="tx">${esc(nameOf(t))}</span>${waitTag(t)}</b>${moreHtml(t)}</div>`).join('') + '</div>';
 }
 /* The title of a shoot day: its day can be pressed to choose another one. Then how long it takes, how late it is, and what a filter hides. */
 const dayBtn = (b, word) => canWrite ? `<button type="button" class="dayb" data-dayb="${esc(b.all[0].id)}" title="Change the day" aria-label="Shoot on ${SR.dayLong(b.date)}, change the day">${word}</button>` : `<b>${word}</b>`;
@@ -486,7 +488,7 @@ let soon = 0;
 function renderSoon() { cancelAnimationFrame(soon); soon = requestAnimationFrame(() => render(true)); }
 /* move: the same view with new data, so things may fold, glide and grow. held: see Motion.morph. */
 function render(move, held) {
-  NOW = nowWeek(); OUT = SR.outOf(allTasks()); buildRanks(); buildAssets(); buildEarly();
+  NOW = nowWeek(); OUT = SR.outOf(allTasks()); buildRanks(); buildAssets(); buildEarly(); WAITS = window.DashRules.unplanned(allTasks());
   const tpl = ui.view === 'template';
   $('#subtitle').textContent = state.settings.subtitle || '';
   Motion.morph($('#viewSeg'), segHtml([{ v: 'schedule', l: 'Schedule' }, { v: 'template', l: 'Template' }], ui.view, 'view'));
@@ -498,7 +500,7 @@ function render(move, held) {
   Motion.morph($('#navExtra'), v.extra); Motion.morph($('#batchSum'), tpl ? `<button class="btn sm" id="copyOpen" ${canWrite ? '' : 'disabled'}>Copy a month</button><button class="btn sm ink" id="applyBtn" ${canWrite ? '' : 'disabled'}>Generate a month</button>` : batchSum());
   Motion.morph($('#dash'), tpl ? '' : dashHtml(), move, held); Motion.morph($('#viewRoot'), v.html, move, held);
   Motion.morph($('#legend'), legendHtml()); showWeek();
-  Motion.thumbs(); refreshPop(); Sea.wake(); Dust.wake(); Notion.draw();
+  Motion.thumbs(); refreshPop(); Sea.wake(); Dust.wake(); Notion.draw(); if (window.Batch) Batch.look();
 }
 const availMonths = () => [...new Set(allTasks().map(t => t.cycle || t.month))].filter(Boolean).sort();
 function renderFilters() {
@@ -733,11 +735,13 @@ function setTick(list, what, on) {
   /* One tick can carry another along: what was handed over was shot, and what was not shot was not handed over. The words say both. */
   const st = stageOf(list[0].stage).name, too = what === 'asset' ? on && list.some(t => !SR.isShot(t)) : !on && list.some(t => t.stage === 'shoot' && t.done);
   const word = what === 'asset' ? on ? too ? 'Shot, and assets handed over' : 'Assets handed over' : 'Assets not handed over' : list[0].stage === 'shoot' ? on ? 'Shot' : too ? 'Back to shoot, assets too' : 'Back to shoot' : on ? st + ' done' : st + ' not done';
-  commit(`${word} · ${labelOf(list)}`, writes); Moves.undoToast(`${word} · ${labelOf(list)}`, 4000);
+  /* Content Drafting takes the contents of its batch along. */
+  const more = window.DashRules.carry(allTasks(), writes), say = more.n ? Batch.say(more, on) : `${word} · ${labelOf(list)}`;
+  commit(say, [...writes, ...more.writes]); Moves.undoToast(say, more.n ? 9000 : 4000, undefined, more.n && on ? Batch.offer(writes[0].id) : undefined);
 }
-/* That a content is planned stands on all of its cards. */
-function setPlan(t, on) {
-  const now = new Date().toISOString(), word = `${on ? 'Planned' : 'Not planned'} · ${nameOf(t)}`; commit(word, allTasks().filter(x => x.cid === t.cid).map(x => SR.setPhase(x, on ? 'planned' : '', now))); Moves.undoToast(word, 4000);
+/* That a content is planned stands on all of its cards. quiet: where it was pressed it can be pressed again, so no message. */
+function setPlan(t, on, quiet) {
+  const now = new Date().toISOString(), word = `${on ? 'Planned' : 'Not planned'} · ${nameOf(t)}`; commit(word, allTasks().filter(x => x.cid === t.cid).map(x => SR.setPhase(x, on ? 'planned' : '', now))); if (!quiet) Moves.undoToast(word, 4000);
 }
 function onTick(e) {
   const i = e.target.closest('[data-tick]'); if (!i) return;
