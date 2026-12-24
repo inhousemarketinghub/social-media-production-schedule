@@ -23,6 +23,10 @@ test('only people of the schedule, and only our own page; Claude does not come i
 });
 test('before the Google keys are there it says so and does nothing else', async () => { const x = world({ env: { GOOGLE_CLIENT_SECRET: '' } }), r = await x.ask('editor', 'state'); assert.deepEqual([r.ok, r.ready], [true, false]); assert.equal((await x.ask('editor', 'start', { state: STATE, back: BACK })).ok, false); assert.equal(x.g.calls.length, 0); });
 
+test('a key pasted with a line break or a space around it works all the same; only blanks count as no key', async () => {
+  const x = world({ linked: false, env: { GOOGLE_CLIENT_ID: ' cid\n', GOOGLE_CLIENT_SECRET: 'csecret\r\n' } }), r = await x.ask('editor', 'start', { state: STATE, back: BACK }); assert.equal(new URL(r.url).searchParams.get('client_id'), 'cid');
+  assert.equal((await x.ask('editor', 'finish', { code: 'good', back: BACK })).ok, true, 'Google takes both'); assert.equal((await world({ env: { GOOGLE_CLIENT_SECRET: ' \n' } }).ask('editor', 'state')).ready, false);
+});
 test('linking: Google is asked for as little as possible, and for a key that lasts', async () => {
   const x = world({ linked: false }); let r = await x.ask('editor', 'state'); assert.deepEqual([r.ready, r.google, r.events], [true, '', []]);
   r = await x.ask('editor', 'start', { state: STATE, back: BACK }); const u = new URL(r.url), q = Object.fromEntries(u.searchParams); assert.equal(u.origin + u.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');

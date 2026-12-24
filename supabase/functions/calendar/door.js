@@ -33,7 +33,7 @@ function readOf(e, was) {
 }
 
 export function makeDoor({ env, fetch }) {
-  const { ask, who } = makeRest({ url: env.SUPABASE_URL, key: databaseKey(env), fetch }), ID = env.GOOGLE_CLIENT_ID || '', SECRET = env.GOOGLE_CLIENT_SECRET || '', ready = !!(ID && SECRET);
+  const { ask, who } = makeRest({ url: env.SUPABASE_URL, key: databaseKey(env), fetch }), ID = (env.GOOGLE_CLIENT_ID || '').trim(), SECRET = (env.GOOGLE_CLIENT_SECRET || '').trim(), ready = !!(ID && SECRET);
   const linkOf = async email => (await ask('GET', LINKS, { select: 'email,google,refresh,linked_at', email: eq(email) }))[0] || null;
   /* Only this link: another one may have been made a second ago. */
   const cut = l => ask('DELETE', LINKS, { email: eq(l.email), linked_at: eq(l.linked_at) }), rowsAll = () => ask('GET', EVENTS, { select: '*', order: 'day.desc', limit: '500' });
