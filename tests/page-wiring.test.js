@@ -289,7 +289,7 @@ test('picking the hand-over day, going back to the automatic one, and copies sta
   for (const [f, s] of [['editor', editor.slice(editor.indexOf('function startCopy('))], ['app', app.slice(app.indexOf("$('#copyBtn').onclick"))]]) assert.match(s.slice(0, 1500), /workDate: '', assetDate: ''/, f);
 });
 test('the day something was finished can be put right: pressed where it is written, never a day to come, never the planned day', () => {
-  assert.match(editor, /line\('a:status', 'Status', `\$\{r\.done \? stampBtn\(r, true\)/); assert.match(editor, /line\('r:status', 'Status', `\$\{on \? stampBtn\(r, false\)/); assert.match(editor, /if \(what === 'stamp'\) pickStamp\(b\);/);
+  assert.match(editor, /line\('a:status', 'This step', `\$\{r\.done \? stampBtn\(r, true\)/); assert.match(editor, /line\('r:status', 'This step', `\$\{on \? stampBtn\(r, false\)/); assert.match(editor, /if \(what === 'stamp'\) pickStamp\(b\);/);
   const src = editor.slice(editor.indexOf('/* When it was finished'), editor.indexOf('/* A tap on one of the circles'));
   const go = (row, asset = false) => { let ask = null, said = ''; const ed = { rows: [row], cur: row.id }, f = new Function('ed', 'DayPick', 'curRow', 'onAsset', 'SR', 'stampText', 'today', 'toast', 'drawEditor', '$', 'pad2', src + '; return { stampBtn, pickStamp, stampDay };')(ed, { open: a => { ask = a; } }, () => row, () => asset, { dayLong: d => 'day ' + d }, s => s ? 'T' : '', () => '2026-12-24', t => { said = t; }, () => {}, () => null, n => String(n).padStart(2, '0')); f.pickStamp('at'); return { ...f, ask, said: () => said }; };
   const at = (d, h, m) => new Date(2026, 11, d, h, m).toISOString(), e = { id: 'e', stage: 'edit', done: true, workDate: '2026-12-21', doneAt: at(23, 15, 10) }, x = go(e); assert.deepEqual([x.ask.title, x.ask.value, x.ask.none], ['Done on', '2026-12-23', undefined]);
@@ -320,4 +320,7 @@ test('ticking Plan from a list writes it on every card of the content, with one 
 test('the filter knows the two kinds of Post apart, and a copied month is not planned yet', () => {
   const f = new Function('SR', 'itemType', app.match(/const formatKey = [^\n]+/)[0] + '; return formatKey;')({ SINGLE: 'one' }, i => i === 'Reels' ? 'reels' : i === 'Post' ? 'post' : 'general'); assert.deepEqual([f({ item: 'Reels' }), f({ item: 'Post' }), f({ item: 'Post', format: 'one' }), f({ item: 'x' })], ['reels', 'post', 'single', 'general']);
   assert.match(app, /formatKey\(t\) === ui\.type/); assert.match(html, /<select id="fType"/); assert.match(app, /shotAt: '', phase: '', plannedAt: ''/);
+});
+test('Status means one thing: how far a content is, as in Notion; a single step and the filter have words of their own', () => {
+  assert.doesNotMatch(editor, /'Status'/); assert.doesNotMatch(html, />Status</); assert.match(html, /<span class="flabel">Show<\/span><div class="seg" id="fStatus" role="group" aria-label="Show">/);
 });

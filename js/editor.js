@@ -189,14 +189,14 @@ function assetLine(r) {
 /* The page of the assets: handed over or not, until when, for which step, and from which day. The day is worked out until somebody picks one. */
 function assetPage(r) {
   const p = assetInfo(r, ed.rows.filter(x => x.id !== r.id)), late = !r.done && !!p && today() > p.due, gap = p ? Math.round((new Date(SR.weekStart(p.use.month, p.use.week)) - new Date(SR.weekStart(p.ym, p.w))) / 6048e5) : 0;
-  return `<div class="grp">${line('a:status', 'Status', `${r.done ? stampBtn(r, true) : ''}${seg('ast', [[0, 'To do'], [1, 'Handed over']], r.done ? 1 : 0, 'Status')}`)}`
+  return `<div class="grp">${line('a:status', 'This step', `${r.done ? stampBtn(r, true) : ''}${seg('ast', [[0, 'To do'], [1, 'Handed over']], r.done ? 1 : 0, 'This step')}`)}`
     + (p ? line('a:due', 'Assets Date', `${late ? '<small class="late">Late</small>' : ''}${dayPill('eHand', 'Assets Date', p.due)}`, 'eHand') + line('a:for', 'Needed for', `<span>${stageOf(p.use.stage).name} · ${weekName(p.use.month, p.use.week)}${gap > 0 ? `, ${gap} week${gap > 1 ? 's' : ''} later` : gap ? '' : ', same week'}</span>`) : '')
     + line('a:shoot', 'Shoot Date', `<span>${r.workDate ? SR.dayLong(r.workDate) : 'No day yet'} · ${SR.isShot(r) ? 'Shot' : 'Not shot yet'}</span>`)
     + `</div>${p && p.clash ? `<p class="gf late">${p.clash === 'shoot' ? 'This is before the shoot.' : `This is after ${stageOf(p.use.stage).name} starts.`}</p>` : ''}<p class="gf">The raw files from this shoot. Handed over means the next person has them.${p && !p.own ? ' The date is worked out for you. Pick another one to set it yourself.' : ''}</p>`;
 }
 function stageHtml(r) {
   const post = r.stage === 'post', shoot = r.stage === 'shoot', on = SR.stageDone(r), word = shoot ? 'Shot' : 'Done', crew = crewOf(r), all = ed.info.brand === 'all';
-  let b = '', a = line('r:status', 'Status', `${on ? stampBtn(r, false) : ''}${seg('st', [[0, 'To do'], [1, word]], on ? 1 : 0, 'Status')}`)
+  let b = '', a = line('r:status', 'This step', `${on ? stampBtn(r, false) : ''}${seg('st', [[0, 'To do'], [1, word]], on ? 1 : 0, 'This step')}`)
     + line('r:week', 'Week', `<select id="eWeek" data-r="week">${weekOpts(r.month, r.week)}</select>`, 'eWeek');
   if (post) a += line('r:pdate', 'Posting Date', dateField('ePost', 'Posting Date', ed.info.date), 'ePost');
   else if (SR.WORK_DAY_STAGES.includes(r.stage) && !all) a += line('r:day', stageOf(r.stage).short + ' Date', `${r.workDate ? '' : '<small>Optional</small>'}${dateField('eDay', stageOf(r.stage).short + ' Date', r.workDate)}`, 'eDay');
