@@ -122,7 +122,7 @@ function sameTopic() {
   const seen = new Set([ed.cid]); return allTasks().filter(t => key(t.title) === k && !seen.has(t.cid) && seen.add(t.cid));
 }
 function topicNote() {
-  const l = sameTopic(); return l.length ? `<div class="gr" data-key="i:same" data-leave role="status"><span class="late">This topic is there already: ${esc(metaLine(l[0]))}${l.length > 1 ? ` and ${l.length - 1} more` : ''}</span></div>` : '';
+  const l = sameTopic(); return l.length ? `<div class="gr" data-key="i:same" data-leave role="status"><span class="late">Topic already used: ${esc(metaLine(l[0]))}${l.length > 1 ? ` and ${l.length - 1} more` : ''}</span></div>` : '';
 }
 function infoHtml() {
   const i = ed.info, brands = [...state.settings.brands, GENERAL, ALLB]; if (!brands.some(b => b.id === i.brand)) brands.push(brandOf(i.brand));
