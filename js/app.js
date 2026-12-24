@@ -60,6 +60,9 @@ const stageIdx = id => STAGES.findIndex(s => s.id === id);
 function itemType(item) { const s = (item || '').toLowerCase(); return s.startsWith('reel') ? 'reels' : s.startsWith('post') ? 'post' : 'general'; }
 /* On the schedule the number is only a label; people see the type alone. */
 function typeLabel(item) { const t = itemType(item); return t === 'reels' ? 'Reels' : t === 'post' ? 'Post' : item; }
+/* What the Format filter goes by: the two kinds of Post apart. */
+const formatKey = t => { const k = itemType(t.item); return k === 'post' && t.format === SR.SINGLE ? 'single' : k; };
+const FORMAT_NAME = { reels: SR.FORMATS[0], post: SR.FORMATS[1], single: SR.SINGLE };
 function itemSort(a, b) { const o = { general: 0, reels: 1, post: 2 }, n = s => parseInt((s.match(/\d+/) || [0])[0], 10); return o[itemType(a)] - o[itemType(b)] || n(a) - n(b) || a.localeCompare(b); }
 const nameOf = t => SR.shortTitle(t.title) || typeLabel(t.item);
 /* "Ep 2: Sofa Process" -> "Ep 2", for short lists. */
@@ -141,7 +144,7 @@ function visible(t, anyStatus) {
   if (ui.owner !== 'all' && SR.WORK_DAY_STAGES.includes(t.stage) && t.owner !== ui.owner) return false;
   if (ui.brand !== 'all' && t.brand !== ui.brand && t.brand !== 'all') return false;
   if (ui.months.length && t.month && !ui.months.includes(t.cycle || t.month)) return false;
-  return ui.type === 'all' || itemType(t.item) === ui.type;
+  return ui.type === 'all' || formatKey(t) === ui.type;
 }
 
 /* ================= saving ================= */
@@ -502,7 +505,7 @@ function renderFilters() {
   const S = (id, items, key) => Motion.morph($(id), segHtml(items, ui[key], key));
   S('#fOwner', [{ v: 'all', l: 'All' }, { v: 'personal', l: 'Self' }, { v: 'outsource', l: 'Outsource' }], 'owner');
   S('#fBrand', [{ v: 'all', l: 'All' }, ...state.settings.brands.map(b => ({ v: b.id, l: b.name, logo: logoHtml(b) }))], 'brand');
-  S('#fType', [{ v: 'all', l: 'All' }, { v: 'reels', l: 'Reels' }, { v: 'post', l: 'Post' }], 'type');
+  $('#fType').innerHTML = Object.entries({ all: 'All', ...FORMAT_NAME }).map(([v, l]) => `<option value="${v}"${v === ui.type ? ' selected' : ''}>${l}</option>`).join('');
   S('#fStatus', [{ v: 'all', l: 'All' }, { v: 'open', l: 'Hide done' }, { v: 'late', l: 'Late only' }], 'status');
   /* Workload counts everything, done or not, so there is nothing to choose there. */
   const counts = ui.view === 'schedule' && ui.sub === 'capacity', onBoard = ui.view !== 'template' && !counts; $('#rowStatus').hidden = !onBoard;
@@ -513,7 +516,7 @@ function renderFilters() {
   const who = Profile.known() && ui.view !== 'template', mineOnly = who && Profile.only(); $('#rowWho').hidden = !who; if (who) Motion.morph($('#fWho'), segHtml([{ v: 'all', l: 'Everyone' }, { v: 'me', l: 'Me', logo: Profile.face() }], mineOnly ? 'me' : 'all', 'who'));
   /* What is on shows as labels under the toolbar, each with its own ×. Hiding finished work is how the page opens, so it is not counted. */
   const b = state.settings.brands.find(x => x.id === ui.brand), on = [
-    mineOnly && ['who', Profile.face() + 'Only my work'], b && ['brand', logoHtml(b) + esc(b.name)], ui.type !== 'all' && ['type', ui.type === 'reels' ? 'Reels' : 'Post'], ui.owner !== 'all' && ['owner', ui.owner === 'personal' ? 'Self' : 'Outsource'],
+    mineOnly && ['who', Profile.face() + 'Only my work'], b && ['brand', logoHtml(b) + esc(b.name)], ui.type !== 'all' && ['type', FORMAT_NAME[ui.type]], ui.owner !== 'all' && ['owner', ui.owner === 'personal' ? 'Self' : 'Outsource'],
     n && ui.view !== 'template' && ['months', (n < 3 ? ui.months.map(monthLabel).join(' + ') : n + ' months') + ' batch'], ui.status === 'late' && onBoard && ['status', 'Late only'],
   ].filter(Boolean), late = onBoard && ui.status !== 'late' ? lateCount() : 0, tok = ([k, l]) => `<button type="button" class="tok" data-key="k:${k}" data-tok="${k}" title="${k === 'status' && ui.status === 'open' ? 'Show finished work' : 'Remove this filter'}"><span>${l}</span><i>×</i></button>`;
   $('#fCnt').hidden = $('#fClear').hidden = !on.length; $('#fCnt').textContent = on.length || ''; $('#filterBtn').classList.toggle('on', on.length > 0); $('#navHint').hidden = on.length > 0;
@@ -731,6 +734,10 @@ function setTick(list, what, on) {
   const word = what === 'asset' ? on ? too ? 'Shot, and assets handed over' : 'Assets handed over' : 'Assets not handed over' : list[0].stage === 'shoot' ? on ? 'Shot' : too ? 'Back to shoot, assets too' : 'Back to shoot' : on ? st + ' done' : st + ' not done';
   commit(`${word} · ${labelOf(list)}`, writes); Moves.undoToast(`${word} · ${labelOf(list)}`, 4000);
 }
+/* That a content is planned stands on all of its cards. */
+function setPlan(t, on) {
+  const now = new Date().toISOString(), word = `${on ? 'Planned' : 'Not planned'} · ${nameOf(t)}`; commit(word, allTasks().filter(x => x.cid === t.cid).map(x => SR.setPhase(x, on ? 'planned' : '', now))); Moves.undoToast(word, 4000);
+}
 function onTick(e) {
   const i = e.target.closest('[data-tick]'); if (!i) return;
   if (i.dataset.tick === 'day') {
@@ -738,6 +745,7 @@ function onTick(e) {
     Moves.whole(ids, on ? 'Tick' : 'Untick', l => { box.classList.add('cas'); setTimeout(() => box.classList.remove('cas'), 900); setTick(l.map(id => state.tasks[id]).filter(Boolean), 'stage', on); }); return;
   }
   const t = state.tasks[i.closest('[data-id]').dataset.id], keys = !still && root.contains(i), at = keys ? openTicks().indexOf(i) : -1; if (!t) return;
+  if (i.dataset.tick === 'plan') { setPlan(t, i.checked); return; }
   setTick([t], i.dataset.tick, i.checked); if (keys) landTick(at);
 }
 /* Ticked with the keyboard: it goes on at the next one, not at the top of the page. still: the last thing used was a pointer. */
@@ -987,7 +995,7 @@ $('#copyBtn').onclick = async () => {
   const src = allTasks().filter(t => t.month === from), shift = monthDiff(from, to); if (!src.length) { toast('Nothing to copy in ' + monthLabel(from)); return; }
   if (!await onTop(to, 'Add the copies on top of them?')) return;
   /* Days belong to the old month, so copies have none. A shoot day's total goes to its first shoot, so the copy adds up to the same. */
-  const cids = {}, seen = new Set(), writes = src.map(t => { cids[t.cid] = cids[t.cid] || cidOf(); const k = SR.dayKey(t), again = k && seen.has(k), days = k ? SR.dayTotal(src.filter(x => SR.dayKey(x) === k)) : t.days; if (k) seen.add(k); return SR.postWeek(SR.normTask({ ...t, id: uid(), cid: cids[t.cid], month: to, week: Math.min(t.week, weeksIn(to)), cycle: addMonths(t.cycle || t.month, shift), date: t.date ? shiftDate(t.date, shift) : '', workDate: '', assetDate: '', days: again ? 0 : days, done: false, shot: false, doneAt: '', shotAt: '' })); });
+  const cids = {}, seen = new Set(), writes = src.map(t => { cids[t.cid] = cids[t.cid] || cidOf(); const k = SR.dayKey(t), again = k && seen.has(k), days = k ? SR.dayTotal(src.filter(x => SR.dayKey(x) === k)) : t.days; if (k) seen.add(k); return SR.postWeek(SR.normTask({ ...t, id: uid(), cid: cids[t.cid], month: to, week: Math.min(t.week, weeksIn(to)), cycle: addMonths(t.cycle || t.month, shift), date: t.date ? shiftDate(t.date, shift) : '', workDate: '', assetDate: '', days: again ? 0 : days, done: false, shot: false, doneAt: '', shotAt: '', phase: '', plannedAt: '' })); });
   if (await commit('Copy to ' + monthLabel(to), writes)) { closeOv('#copyOv'); toast(`Copied ${writes.length} task(s) to ${monthLabel(to)}`); }
 };
 

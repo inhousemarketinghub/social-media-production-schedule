@@ -121,3 +121,10 @@ test('before a month is made: for each brand what comes, what is there, and what
 test('a shoot day whose shoots say different numbers: the longest goes into the template, whichever comes first', () => {
   const l = [['A', .5], ['B', 1]].map(([c, days]) => S('s' + c, c, 'shoot', '2026-12', 2, { workDate: '2026-12-09', days })); assert.deepEqual(TR.fromMonth(l, '2026-12', ids()).map(x => x.days), [1, 0]);
 });
+
+test('a line can be a Static Post - Single Image: it is kept, changed, copied, and goes into the month that is made', () => {
+  const t = [{ id: 'a', item: 'Post 1', brand: 'dc', stage: 'design', owner: 'personal', days: 1, week: 2, note: '' }, { id: 'b', item: 'Post 1', brand: 'dc', stage: 'post', owner: 'personal', days: 0, week: 3, note: '' }], ids = () => { let n = 0; return { uid: () => 'n' + ++n, cid: () => 'c' + ++n }; }, SINGLE = 'Static Post - Single Image';
+  const d = TR.draft(TR.lines(t, ['dc'])[0]); assert.equal(d.single, false); assert.equal(TR.planLine(d, t, ids()), null); d.single = true; const out = TR.planLine(d, t, ids()); assert.deepEqual(out.map(x => x.format), [SINGLE, SINGLE]); const l = TR.lines(out, ['dc'])[0]; assert.equal(TR.draft(l).single, true);
+  assert.ok(TR.make(out, '2027-01', ['dc'], ids()).every(x => x.format === SINGLE)); assert.ok(TR.copyLine(out, l, ids()).slice(2).every(x => x.format === SINGLE)); const back = TR.draft(l); back.single = false; assert.ok(TR.planLine(back, out, ids()).every(x => !x.format));
+  assert.ok(TR.fromMonth(TR.make(out, '2027-01', ['dc'], ids()), '2027-01', ids()).every(x => x.format === SINGLE));
+});

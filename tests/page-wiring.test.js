@@ -247,7 +247,7 @@ test('a shoot day goes into Google Calendar from the editor, a card\'s menu, the
   assert.match(app, /Profile\.back\(\); Invite\.back\(\); sb = supabase\.createClient/); assert.doesNotMatch(invite, /client_secret|refresh_token/); for (const c of ['.inv-top', '.inv-warn', '.inv-g.off', '.inv-add', '.toast.act.two']) assert.ok(css.includes(c), c);
 });
 test('the title is typed in directly: the line about a topic that is there already stands under it, and Enter saves', () => {
-  assert.match(editor, /<h3 id="taskTitle">\$\{titleBox\(\)\}<\/h3>[\s\S]{0,120}<\/header>`\s*\+ topicNote\(\)/); assert.match(app, /tag !== 'TEXTAREA' \|\| e\.target\.closest\('\.ed-t'\) \|\|/); assert.match(read('css/app.css'), /\.ed-t::after\{content:attr\(data-t\)/);
+  assert.match(editor, /<h3 id="taskTitle">\$\{titleBox\(\)\}<\/h3>[\s\S]{0,320}<\/header>`\s*\+ topicNote\(\)/); assert.match(app, /tag !== 'TEXTAREA' \|\| e\.target\.closest\('\.ed-t'\) \|\|/); assert.match(read('css/app.css'), /\.ed-t::after\{content:attr\(data-t\)/);
 });
 test('a message may offer two things, each with its own button', () => {
   const box = { classList: { on: new Set(), add(c) { this.on.add(c); }, remove(c) { this.on.delete(c); }, toggle(c, v) { v ? this.on.add(c) : this.on.delete(c); } }, kids: [], get children() { return this.kids; }, get firstChild() { return this.kids[0]; }, set innerHTML(h) { this.kids = Array.from({ length: h.split('</').length - 1 }, () => ({})); } }, src = app.slice(app.indexOf('function toast('), app.indexOf('/* The buddies hear'));
@@ -260,10 +260,10 @@ test('the small pieces of a Settings row have styles of their own: the note in t
 });
 test('the names in the editor are the ones in Notion', async () => {
   const { FIELDS } = await import('../supabase/functions/notion-sync/sync-rules.js').then(m => ({ FIELDS: fs.readFileSync(path.join(__dirname, '../supabase/functions/notion-sync/sync-rules.js'), 'utf8') }));
-  for (const n of ['Topic', 'Posting Date', 'Project', 'Content Type', 'Batch', 'Others']) { assert.ok(FIELDS.includes(`['${n}', `), n); assert.ok(editor.includes(`'${n}', `), n); }
+  for (const n of ['Topic', 'Posting Date', 'Project', 'Format', 'Batch', 'Others']) { assert.ok(FIELDS.includes(`['${n}', `), n); assert.ok(editor.includes(`'${n}', `), n); }
   /* Made from the short name of the stage: Shoot Date, Shoot by. */
   assert.match(editor, /stageOf\(r\.stage\)\.short \+ ' Date'/); assert.match(editor, /\$\{stageOf\(r\.stage\)\.short\} by</); for (const s of ['Shoot', 'Edit', 'Design']) { assert.ok(FIELDS.includes(`['${s} Date', `) && FIELDS.includes(`['${s} by', `)); assert.match(app, new RegExp(`short: '${s}'`)); }
-  for (const f of [html, app, editor, read('js/settings.js'), read('js/template.js'), read('js/dash.js')]) assert.doesNotMatch(f, /['">](Done by|All brands|Brands?|Content batch|Posting date)\b/);
+  for (const f of [html, app, editor, read('js/settings.js'), read('js/template.js'), read('js/dash.js')]) assert.doesNotMatch(f, /['">](Content Type|Done by|All brands|Brands?|Content batch|Posting date)\b/);
 });
 test('Assets have a page of their own in the editor: its circle is lit, not the one of Shoot', () => {
   const src = editor.slice(editor.indexOf('/* ---------- drawing'), editor.indexOf('function whoHtml(')) + editor.slice(editor.indexOf('/* The page of the assets'), editor.indexOf('function stageHtml('));
@@ -310,4 +310,14 @@ test('the files of the page share one space for names: no name is made twice', (
   const seen = new Map(), twice = [], files = [...html.matchAll(/<script[^>]*src="(js\/[\w-]+\.js)/g)].map(m => m[1]); assert.ok(files.length > 15);
   for (const f of files) for (const m of read(f).matchAll(/^(?:async )?(?:function|const|let|var|class)\s+(\w+)/gm)) { if (seen.has(m[1])) twice.push(`${m[1]}: ${seen.get(m[1])}, ${f}`); seen.set(m[1], f); }
   assert.deepEqual(twice, []);
+});
+
+test('ticking Plan from a list writes it on every card of the content, with one step to undo', () => {
+  const src = app.slice(app.indexOf('function setPlan('), app.indexOf('function onTick(')), SR = require('../js/schedule-rules.js'), did = [];
+  new Function('SR', 'allTasks', 'nameOf', 'commit', 'Moves', src + '; setPlan({ cid: "a", title: "Sofa" }, true);')(SR, () => [{ id: 1, cid: 'a' }, { id: 2, cid: 'b' }, { id: 3, cid: 'a' }], t => t.title, (w, l) => did.push([w, l.map(t => [t.id, t.phase, !!t.plannedAt])]), { undoToast: w => did.push(w) });
+  assert.deepEqual(did, [['Planned · Sofa', [[1, 'planned', true], [3, 'planned', true]]], 'Planned · Sofa']); assert.match(app, /i\.dataset\.tick === 'plan'/);
+});
+test('the filter knows the two kinds of Post apart, and a copied month is not planned yet', () => {
+  const f = new Function('SR', 'itemType', app.match(/const formatKey = [^\n]+/)[0] + '; return formatKey;')({ SINGLE: 'one' }, i => i === 'Reels' ? 'reels' : i === 'Post' ? 'post' : 'general'); assert.deepEqual([f({ item: 'Reels' }), f({ item: 'Post' }), f({ item: 'Post', format: 'one' }), f({ item: 'x' })], ['reels', 'post', 'single', 'general']);
+  assert.match(app, /formatKey\(t\) === ui\.type/); assert.match(html, /<select id="fType"/); assert.match(app, /shotAt: '', phase: '', plannedAt: ''/);
 });

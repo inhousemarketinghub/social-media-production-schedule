@@ -19,6 +19,7 @@
     render();
   }
   btn.onclick = () => show(!isOpen());
+  $('#fType').onchange = e => { ui.type = e.target.value; hidePop(true); render(); };
   $('#fClear').onclick = () => drop('all');
   $('#fToks').addEventListener('click', e => { const b = e.target.closest('[data-tok]'); if (b) drop(b.dataset.tok); });
   document.addEventListener('pointerdown', e => { if (isOpen() && !e.target.closest('#fPanel,#filterBtn,#fToks,.ov')) show(false); });

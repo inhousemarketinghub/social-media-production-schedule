@@ -26,7 +26,7 @@
     return out.sort((a, b) => KIND[a.type] - KIND[b.type] || (a.type === 'general' ? a.a - b.a : 0) || numOf(a.item) - numOf(b.item) || a.item.localeCompare(b.item) || rank(a.brands[0]) - rank(b.brands[0]));
   }
   const inOrder = (a, b) => a.col - b.col || ORDER.indexOf(a.stage) - ORDER.indexOf(b.stage);
-  function patched(t, p) { const n = { ...t, ...p }; if ('cycleRel' in p) delete n.cycleNext; if ('day' in p && p.day === undefined) delete n.day; return n; }
+  function patched(t, p) { const n = { ...t, ...p }; if ('cycleRel' in p) delete n.cycleNext; ['day', 'format'].forEach(k => { if (k in p && p[k] === undefined) delete n[k]; }); return n; }
   /* The new list, or null when there is nothing to write. */
   function moveStep(tasks, line, stage, from, to) {
     const ids = line.steps.filter(s => s.stage === stage && s.col === from).flatMap(s => s.tasks.map(t => t.id)); if (from === to || !tasks.some(t => ids.includes(t.id))) return null;
@@ -39,9 +39,9 @@
   const nextNo = (tasks, type) => Math.max(0, ...tasks.filter(t => typeOf(t.item) === type).map(t => Number(numOf(t.item)) || 0)) + 1;
 
   /* ---------- the sheet of one line ----------
-     A draft: { ids, base, type, num, name, brands, steps: [{ stage, col, by: { brand: { id, owner, days, day, note } } }] }. base: the rows as they were. */
+     A draft: { ids, base, type, single: a Static Post - Single Image, num, name, brands, steps: [{ stage, col, by: { brand: { id, owner, days, day, note } } }] }. base: the rows as they were. */
   function draft(l) {
-    const d = { ids: l.steps.flatMap(s => s.tasks.map(t => t.id)), type: l.type, num: numOf(l.item), name: l.item, brands: [...l.brands], steps: l.steps.map(s => ({ stage: s.stage, col: s.col, by: Object.fromEntries(s.tasks.map(t => [t.brand, { id: t.id, owner: t.owner === 'outsource' ? 'outsource' : 'personal', days: Number(t.days) || 0, day: dayOf(t), note: t.note || '' }])) })) };
+    const d = { ids: l.steps.flatMap(s => s.tasks.map(t => t.id)), type: l.type, single: l.steps.some(s => s.tasks.some(t => t.format === SR.SINGLE)), num: numOf(l.item), name: l.item, brands: [...l.brands], steps: l.steps.map(s => ({ stage: s.stage, col: s.col, by: Object.fromEntries(s.tasks.map(t => [t.brand, { id: t.id, owner: t.owner === 'outsource' ? 'outsource' : 'personal', days: Number(t.days) || 0, day: dayOf(t), note: t.note || '' }])) })) };
     /* Something like "Reels, extra" has no number: it keeps its name. */
     if (d.type !== 'general' && itemOf(d) !== l.item) d.type = 'general'; d.base = rows(d); return d;
   }
@@ -49,13 +49,13 @@
   const allowed = d => CAN[d.type === 'general' ? typeOf(d.name) : d.type];
   function fill(s, brands) { brands.forEach(b => { if (!s.by[b]) s.by[b] = { owner: 'personal', days: SR.DEFAULT_DAYS[s.stage], day: null, note: '', ...Object.values(s.by)[0], id: null }; }); return s; }
   const startSteps = (type, brands) => NEED[type].map(s => fill({ stage: s, col: AT[s], by: {} }, brands));
-  const fresh = (type, tasks, brands) => ({ ids: [], base: [], type, num: type === 'general' ? '' : String(nextNo(tasks, type)), name: '', brands: [...brands], steps: startSteps(type, brands) });
+  const fresh = (type, tasks, brands) => ({ ids: [], base: [], type, single: false, num: type === 'general' ? '' : String(nextNo(tasks, type)), name: '', brands: [...brands], steps: startSteps(type, brands) });
   /* What stands in the way of saving: a sentence, or { twice, item } when that brand has this content already. */
   function wrong(d, tasks) {
     const item = itemOf(d); if (d.type !== 'general' && !Number(d.num)) return 'Give it a number, like 5 for Reels 5.'; if (!item) return 'Give it a name first.'; if (!d.brands.length) return 'Pick at least one project.'; if (!d.steps.length) return 'Add at least one step.';
     const twice = d.brands.find(b => tasks.some(t => t.item === item && t.brand === b && !d.ids.includes(t.id))); return twice === undefined ? null : { twice, item };
   }
-  const rows = d => d.steps.flatMap(s => d.brands.map(b => { const t = s.by[b], post = s.stage === 'post', out = !post && t.owner === 'outsource'; return { id: t.id, item: itemOf(d), brand: b, stage: s.stage, owner: out ? 'outsource' : 'personal', days: post || out ? 0 : Number(t.days) || 0, ...place(s.col), note: String(t.note || '').trim(), ...(post && dayOf(t) !== null ? { day: dayOf(t) } : {}) }; }));
+  const rows = d => d.steps.flatMap(s => d.brands.map(b => { const t = s.by[b], post = s.stage === 'post', out = !post && t.owner === 'outsource'; return { id: t.id, item: itemOf(d), brand: b, stage: s.stage, owner: out ? 'outsource' : 'personal', days: post || out ? 0 : Number(t.days) || 0, ...place(s.col), note: String(t.note || '').trim(), ...(post && dayOf(t) !== null ? { day: dayOf(t) } : {}), ...(d.single ? { format: SR.SINGLE } : {}) }; }));
   /* Only what was changed here is written, so a change someone else made meanwhile stays. The new list, or null when there is nothing to write. */
   function planLine(d, tasks, o) {
     const want = rows(d), live = new Set(tasks.map(t => t.id)), base = new Map(d.base.map(r => [r.id, r])), keep = new Set(want.map(r => r.id)), diff = (a, b) => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].filter(k => a[k] !== b[k]).map(k => [k, b[k]]));
@@ -73,7 +73,7 @@
     return lines(tasks, brands).flatMap(l => l.brands.flatMap(b => (b === 'all' ? brands : [b]).flatMap(brand => {
       const share = b === 'all' ? brands.length : 1, mine = l.steps.flatMap(s => s.tasks.filter(t => t.brand === b).map(t => ({ t, stage: s.stage, week: place(s.col).week, month: addMonths(to, -place(s.col).cycleRel) })));
       const p = mine.find(s => s.stage === 'post' && dayOf(s.t) !== null), date = p ? SR.addDays(SR.weekStart(p.month, p.week), dayOf(p.t)) : '', cid = o.cid();
-      return mine.map(({ t, stage, week, month }) => SR.normTask(SR.newRow(stage, { id: o.uid(), cid, item: l.item, title: '', brand, owner: t.owner, days: share > 1 ? SR.halfRound((Number(t.days) || 0) / share) : Number(t.days) || 0, note: t.note || '', month, week, cycle: to, date })));
+      return mine.map(({ t, stage, week, month }) => SR.normTask(SR.newRow(stage, { id: o.uid(), cid, item: l.item, title: '', brand, owner: t.owner, days: share > 1 ? SR.halfRound((Number(t.days) || 0) / share) : Number(t.days) || 0, note: t.note || '', month, week, cycle: to, date, format: t.format || '' })));
     })));
   }
   /* What a month will be, said before it is made. */
@@ -98,7 +98,7 @@
     const list = [...by].map(([cid, l]) => ({ cid, t: l[0], type: typeOf(l[0].item), date: (l.find(t => t.date) || {}).date || '9' })).sort((a, b) => a.date.localeCompare(b.date) || a.cid.localeCompare(b.cid)), give = (c, item) => { used.add(key(c.t, item)); names.set(c.cid, item); };
     list.forEach(c => { if ((c.type === 'general' || Number(numOf(c.t.item))) && !used.has(key(c.t, c.t.item))) give(c, c.t.item); });
     list.filter(c => !names.has(c.cid)).forEach(c => { const word = c.type === 'general' ? c.t.item : c.type === 'reels' ? 'Reels' : 'Post'; let n = c.type === 'general' ? 2 : 1; while (used.has(key(c.t, `${word} ${n}`))) n++; give(c, `${word} ${n}`); });
-    return mine.map(t => { const k = SR.dayKey(t), again = k && days.has(k); if (k) days.add(k); return { id: o.uid(), item: names.get(t.cid), brand: t.brand, stage: t.stage, owner: t.owner, days: again || t.owner === 'outsource' || t.stage === 'post' ? 0 : k ? SR.dayTotal(mine.filter(x => SR.dayKey(x) === k)) : Number(t.days) || 0, week: Math.min(4, t.week), cycleRel: gap(t), note: t.note || '' }; });
+    return mine.map(t => { const k = SR.dayKey(t), again = k && days.has(k); if (k) days.add(k); return { id: o.uid(), item: names.get(t.cid), brand: t.brand, stage: t.stage, owner: t.owner, days: again || t.owner === 'outsource' || t.stage === 'post' ? 0 : k ? SR.dayTotal(mine.filter(x => SR.dayKey(x) === k)) : Number(t.days) || 0, week: Math.min(4, t.week), cycleRel: gap(t), note: t.note || '', ...(t.format ? { format: t.format } : {}) }; });
   }
 
   return { fromMonth, col, place, weekText, dayOf, typeOf, lines, moveStep, turned, load, nextNo, draft, itemOf, allowed, fill, startSteps, fresh, wrong, planLine, copyLine, make, summary, byBrand, nextFree, already };

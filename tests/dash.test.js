@@ -8,20 +8,20 @@ const DONE = { done: true, shot: true }, BRANDS = [{ id: 'dc', name: 'Dream Craf
 function page(tasks, o = {}) {
   const on = {}, kept = new Map(o.kept || []), did = [], at = {}, names = { pre: 'Pre-production', shoot: 'Shooting', edit: 'Editing', design: 'Designing', post: 'Posting' };
   const ctx = { ScheduleRules: SR, CalendarRules: CR, DashRules: DR, SR, today: () => o.today || '2026-12-23', nowWeek: () => SR.weekOf(o.today || '2026-12-23'), allTasks: () => tasks, state: { settings: { brands: BRANDS, ...o.settings } }, canWrite: o.canWrite !== false,
-    esc: s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'), nameOf: t => t.title || t.item, logoHtml: b => `[${b.id}]`, brandOf: id => ({ id }), stageOf: id => ({ name: names[id] }), weekName: (m, w) => 'W' + w, Sea: { html: () => '' },
+    esc: s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'), nameOf: t => t.title || t.item, logoHtml: b => `[${b.id}]`, brandOf: id => ({ id }), stageOf: id => ({ name: names[id], short: names[id].slice(0, 4) }), weekName: (m, w) => 'W' + w, Sea: { html: () => '' },
     tickHtml: (what, on2, label) => `[tick ${label}]`, render: () => did.push('render'), setTick: (l, what, v) => did.push(['tick', ...l.map(t => t.id), v]), commitMeta: async (label, key, v) => { did.push([label, key, v]); return o.saves !== false; }, Template: { askMonth: (b, m) => did.push(['ask', m]) },
     assetOpt: () => ({ lead: 1, workDays: 5, today: o.today || '2026-12-23' }), setTimeout: f => f(), matchMedia: () => ({ matches: !!o.phone }), localStorage: { getItem: k => { if (o.shy) throw new Error('private'); return kept.get(k) ?? null; }, setItem: (k, v) => { if (o.shy) throw new Error('private'); kept.set(k, v); } }, document: { get activeElement() { return ctx.document.body; }, body: {}, querySelector: () => ({ addEventListener: (k, f) => { on[k] = f; }, contains: () => false, querySelector: s => ({ focus: () => { at.focus = s; } }), querySelectorAll: () => [] }) } };
   ctx.window = ctx; vm.runInNewContext(code, ctx); const pressRow = b => on.click({ target: { closest: s => s === '[data-o]' ? { dataset: { o: 'row', b } } : null } }), press = what => on.click({ target: { closest: s => s === '[data-o]' ? { dataset: { o: what } } : null } });
-  return { pressRow, html: () => ctx.Dash.html(), did, at, kept, press, plan: (b, v) => on.change({ target: { dataset: { plan: b }, checked: v, closest: () => null } }) };
+  return { state: s => on.click({ target: { closest: q => q === '[data-o]' ? { dataset: { o: 'state', s } } : null } }), pressRow, html: () => ctx.Dash.html(), did, at, kept, press, plan: (b, v) => on.change({ target: { dataset: { plan: b }, checked: v, closest: () => null } }) };
 }
 const inOrder = (html, ...bits) => bits.reduce((at, b) => { const i = html.indexOf(b, at); assert.ok(i >= 0, `${b} in its place: ${html}`); return i + b.length; }, 0);
 const plain = v => JSON.parse(JSON.stringify(v));
 
 const month = () => [T('Out', 'post', DONE), T('Ready', 'edit', DONE), T('Ready', 'post'), T('Half', 'shoot', DONE), T('Half', 'edit'), T('Half', 'post', { week: 4 }), T('New', 'edit', { week: 4 }), T('New', 'post', { week: 4 }), T('Other', 'post', { brand: '2990', date: '2026-12-21' })];
 test('the number, what is left, and what is late', () => { const h = page(month()).html(); inOrder(h, '<b>1</b>', 'of 5 posted in December', 'All projects.', '4 to go until Sun 3 Jan', '1 posting late'); });
-test('the legend and the blocks go from not started to posted, one row per project', () => {
-  const h = page(month()).html(); inOrder(h, 'Not started<', 'In progress<', 'Ready to post<', 'Posted<', 'Dream Crafter', '1 of 4', 's-none', '>New<', 's-going', '>Half<', 's-ready', '>Ready<', 's-posted', '>Out<', "2990's", '0 of 1', '>Other<');
-  assert.match(h, /aria-label="Half, In progress"/); assert.match(h, /data-c="Half"[^>]*role="group"/);
+test('the five numbers and the blocks go from planning to posted, one row per project', () => {
+  const h = page(month()).html(); inOrder(h, '<b>2</b>', 'Planning<', '<b>0</b>', 'Done Planning<', '<b>1</b>', 'Producing<', '<b>1</b>', 'Done Production<', '<b>1</b>', 'Posted<', 'Dream Crafter', '1 of 4', 's-none', '>New<', 's-going', '>Half<', 's-ready', '>Ready<', 's-posted', '>Out<', "2990's", '0 of 1', '>Other<');
+  assert.match(h, /aria-label="Half, Producing"/); assert.match(h, /data-c="Half"[^>]*role="group"/);
 });
 test('nothing late, everything out, nothing to post, and no schedule yet', () => {
   assert.match(page([T('A', 'post')]).html(), /Nothing late/); assert.match(page([T('A', 'post', DONE)]).html(), /Everything is out/); assert.match(page([T('A', 'edit')]).html(), /<b>0<\/b><span>to post in December/); assert.equal(page([]).html(), '');
@@ -52,7 +52,7 @@ test('a phone starts folded; a browser that keeps nothing still works', () => {
 
 test('the reminder to plan: only from the second-to-last week, with what is there already', () => {
   const l = [T('J', 'post', { month: '2027-01', week: 1, brand: '2990' }), T('A', 'post')]; assert.doesNotMatch(page(l, { today: '2026-12-20' }).html(), /Plan January/);
-  inOrder(page(l).html(), 'Plan January', 'Starts Mon 4 Jan', 'data-plan="dc"', 'Dream Crafter', 'Nothing in January yet', 'data-plan="2990"', "2990's", '1 already in January', 'Generate January');
+  inOrder(page(l).html(), 'Plan January', 'Starts Mon 4 Jan', 'data-plan="dc"', 'Dream Crafter', 'Nothing in January yet', 'data-plan="2990"', "2990's", '1 already in January, not planned yet', 'Generate January');
 });
 test('a tick is written once: on the card, or in the settings with everything else in them kept', () => {
   const card = T('P', 'pre', { item: 'Content Planning', week: 4 }), p = page([card, T('A', 'post')], { settings: { workDays: 4 } }); p.plan('dc', true); assert.deepEqual(p.did, [['tick', card.id, true]]);
@@ -76,7 +76,7 @@ test('the keyboard goes on where the work goes on', async () => {
 });
 test('Safari: what is on the screen stays there, also at the very bottom where the browser has already pulled the page up', () => {
   const on = {}, box = { offsetHeight: 400, top: 100, addEventListener() {}, getBoundingClientRect: () => ({ bottom: box.top + box.offsetHeight - ctx.scrollY }) }; let look;
-  const ctx = { DashRules: DR, CalendarRules: CR, matchMedia: () => ({ matches: false }), localStorage: { getItem: () => null }, document: { querySelector: () => box, documentElement: { scrollHeight: 3000 } }, innerHeight: 800, scrollY: 0, CSS: { supports: () => false }, addEventListener: (k, f) => { on[k] = f; }, scrollTo: (x, y) => { ctx.scrollY = Math.max(0, Math.min(y, ctx.document.documentElement.scrollHeight - ctx.innerHeight)); }, scrollBy: (x, y) => ctx.scrollTo(0, ctx.scrollY + y), ResizeObserver: class { constructor(f) { look = f; } observe() { f0(); } } }, f0 = () => look();
+  const ctx = { SR, DashRules: DR, CalendarRules: CR, matchMedia: () => ({ matches: false }), localStorage: { getItem: () => null }, document: { querySelector: () => box, documentElement: { scrollHeight: 3000 } }, innerHeight: 800, scrollY: 0, CSS: { supports: () => false }, addEventListener: (k, f) => { on[k] = f; }, scrollTo: (x, y) => { ctx.scrollY = Math.max(0, Math.min(y, ctx.document.documentElement.scrollHeight - ctx.innerHeight)); }, scrollBy: (x, y) => ctx.scrollTo(0, ctx.scrollY + y), ResizeObserver: class { constructor(f) { look = f; } observe() { f0(); } } }, f0 = () => look();
   ctx.window = ctx; vm.runInNewContext(code, ctx); const go = y => { ctx.scrollTo(0, y); if (on.scroll) on.scroll(); };
   const change = (d, told) => { box.offsetHeight += d; ctx.document.documentElement.scrollHeight += d; const y = ctx.scrollY; ctx.scrollTo(0, y); if (told && ctx.scrollY !== y && on.scroll) on.scroll(); look(); };
   go(1000); change(-52); assert.equal(ctx.scrollY, 948); change(52); assert.equal(ctx.scrollY, 1000);
@@ -85,5 +85,13 @@ test('Safari: what is on the screen stays there, also at the very bottom where t
 });
 
 test('a project shows its contents by name when its row is pressed, with a word for how far each is', () => {
-  const p = page(month()); assert.doesNotMatch(p.html(), /onames/); p.pressRow('dc'); const h = p.html(); assert.match(h, /aria-expanded="true"/); inOrder(h, 'class="onames"', 'New', 'Not started', 'Half', 'In progress', 'Out', 'Posted'); p.pressRow('dc'); assert.doesNotMatch(p.html(), /onames/);
+  const p = page(month()); assert.doesNotMatch(p.html(), /onames/); p.pressRow('dc'); const h = p.html(); assert.match(h, /aria-expanded="true"/); inOrder(h, 'class="onames"', 'New', 'Planning', 'Half', 'Producing', 'Out', 'Posted'); p.pressRow('dc'); assert.doesNotMatch(p.html(), /onames/);
+});
+
+test('a number shows its contents when it is pressed, each with the tick for what comes next, and pressing it again closes the list', () => {
+  const p = page(month()), list = () => p.html().split('class="ows stl"')[1]; assert.equal(list(), undefined); p.state('none'); assert.match(p.html(), /data-s="none"[^>]*aria-expanded="true"/); inOrder(list(), '[tick Planned]', '[2990]', 'Other', 'Next: Plan', 'late', '[tick Planned]', '[dc]', 'New', 'Next: Plan');
+  p.state('going'); inOrder(list(), 'data-k="edit"', '[tick Editing done]', 'Half', 'Next: Edit'); assert.doesNotMatch(list().split('class="or')[0], /New/); p.state('ready'); inOrder(list(), '[tick Posting done]', 'Ready', 'Next: Post'); p.state('posted'); assert.doesNotMatch(list().split('class="or')[0], /\[tick/); inOrder(list(), 'Out'); p.state('planned'); assert.match(list(), /Nothing here/); p.state('planned'); assert.equal(list(), undefined);
+});
+test('next month: how many of its contents are not planned yet', () => {
+  const j = (cid, o) => T(cid, 'post', { month: '2027-01', week: 2, ...o }), h = page([j('A'), j('B', { phase: 'planned' }), j('C'), T('X', 'post')]).html(); assert.match(h, /3 already in January, 2 not planned yet/); assert.match(page([j('B', { phase: 'planned' }), T('X', 'post')]).html(), /<small>1 already in January<\/small>/);
 });

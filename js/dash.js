@@ -2,9 +2,9 @@
    Always this month and all projects: it stands above the toolbar, so neither the arrows nor the filters change it.
    The rules are in js/dash-rules.js. In the page this is window.Dash; js/app.js draws it on every render(). */
 window.Dash = (function () {
-  const DR = window.DashRules, CR = window.CalendarRules, WORD = { none: 'Not started', going: 'In progress', ready: 'Ready to post', posted: 'Posted' }, FOLD = 'sm-dash-fold', FEW = 3;
-  /* more: all lines of Needs attention, edit: the ticks are open although every project is planned, shut: Needs attention is folded. */
-  let more = false, edit = false, shut = matchMedia('(max-width:700px)').matches;
+  const DR = window.DashRules, CR = window.CalendarRules, WORD = SR.STATUS, FOLD = 'sm-dash-fold', FEW = 3;
+  /* pick: the Status whose contents are listed, more: all lines of Needs attention, edit: the ticks are open although every project is planned, shut: Needs attention is folded. */
+  let pick = '', more = false, edit = false, shut = matchMedia('(max-width:700px)').matches;
   try { const f = localStorage.getItem(FOLD); if (f) shut = f === '1'; } catch (e) { /* private mode: it starts as the screen suggests */ }
   const month = ym => new Date(ym + '-15').toLocaleString('en', { month: 'long' }), given = () => ({ tasks: allTasks(), settings: state.settings, today: today() });
   const attrs = (t, k = t.stage) => `data-id="${esc(t.id)}" data-k="${k}" data-c="${esc(t.cid)}" role="group" tabindex="0"`;
@@ -16,8 +16,14 @@ window.Dash = (function () {
     const known = new Set(state.settings.brands.map(b => b.id)), rows = [...state.settings.brands.map(b => ({ b, l: cs.filter(c => c.post.brand === b.id) })), { b: { id: '', name: 'All projects' }, l: cs.filter(c => !known.has(c.post.brand)) }].filter(r => r.l.length);
     const block = c => `<div class="ob s-${c.state}" data-key="ob:${esc(c.cid)}" ${attrs(c.post)} aria-label="${esc(nameOf(c.post))}, ${WORD[c.state]}" title="${esc(nameOf(c.post))} · ${WORD[c.state]}"><span>${esc(nameOf(c.post))}</span></div>`;
     return `<section class="oc op" data-key="o:p"><div class="ot"><p class="oh"><b>${n('posted')}</b><span>of ${cs.length} posted in ${month(ym)}</span></p><p class="os"><span title="The arrows and filters below do not change this">All projects.</span> ${left ? `${left} to go until ${SR.dayLong(DR.lastDay(ym))}.` : 'Everything is out.'}${late ? `<button type="button" class="bad" data-o="late" title="Show everything that is late">${late} posting${late > 1 ? 's' : ''} late</button>` : left && !behind ? '<em class="good">Nothing late</em>' : ''}</p>`
-      + `<p class="ol">${DR.STATES.map(s => `<span><i class="s-${s}"></i>${WORD[s]}</span>`).join('')}</p></div>`
+      + `</div><div class="ost" role="group" aria-label="Status">${DR.STATES.map(s => `<button type="button" class="osb${pick === s ? ' on' : ''}" data-key="os:${s}" data-o="state" data-s="${s}" aria-expanded="${pick === s}" title="${pick === s ? 'Hide' : 'Show'} these contents"><b>${n(s)}</b><span><i class="s-${s}"></i>${WORD[s]}</span></button>`).join('')}</div>${pick ? listed(cs.filter(c => c.state === pick)) : ''}`
       + rows.map(r => `<div class="or${wide.has(r.b.id) ? ' wide' : ''}" data-key="or:${esc(r.b.id)}"><button type="button" class="onm" data-o="row" data-b="${esc(r.b.id)}" aria-expanded="${wide.has(r.b.id)}" title="${wide.has(r.b.id) ? 'Hide the names' : 'Show the names'}">${r.b.id ? logoHtml(r.b) : ''}<b>${esc(r.b.name)}</b><small>${n2(r.l)}</small></button><div class="obs" style="--n:${Math.max(6, ...rows.map(x => x.l.length))}">${r.l.map(block).join('')}</div>${wide.has(r.b.id) ? `<div class="onames" data-key="on" data-leave>${r.l.map(c => `<div class="onl" ${attrs(c.post)}><i class="s-${c.state}"></i><b>${esc(nameOf(c.post))}</b><small>${WORD[c.state]}${CR.isLate(c.post, today()) ? ', <span class="late">late</span>' : ''}</small></div>`).join('')}</div>` : ''}</div>`).join('') + foot + '</section>';
+  }
+  /* The contents of one Status, each with the tick for what comes next. */
+  function listed(l) {
+    const line = c => { const x = DR.nextOf(c.l), t = x && (x.plan ? x.t : x), name = esc(nameOf(c.post)), late = t && CR.isLate(x.plan ? c.post : t, today());
+      return `<div class="ow" data-key="ol:${esc(c.cid)}" data-leave ${attrs(t || c.post)}>${!t ? '<span class="okd" aria-hidden="true">✓</span>' : x.plan ? tickHtml('plan', false, 'Planned', nameOf(t)) : tickHtml('stage', false, t.stage === 'shoot' ? 'Shot' : stageOf(t.stage).name + ' done', nameOf(t))}${logoHtml(brandOf(c.post.brand))}<span class="ox"><b>${name}</b><small>${t ? `Next: ${x.plan ? 'Plan' : stageOf(t.stage).short}${late ? ', <span class="late">late</span>' : ''}` : WORD.posted}</small></span></div>`; };
+    return `<div class="ows stl" data-key="ol">${l.map(line).join('') || '<p class="os">Nothing here now.</p>'}</div>`;
   }
   /* Projects whose contents are listed by name below their bars. */
   const wide = new Set();
@@ -28,8 +34,8 @@ window.Dash = (function () {
     const all = given(), p = DR.planning(all.today), left = DR.toPlan(all); if (!left) return { html: '' }; const name = month(p.month), there = DR.contents(all.tasks, p.month);
     if (!left.length && !edit) return { html: `<div class="on-ok" data-key="o:n"><h3><span class="okd" aria-hidden="true">✓</span>${name} is planned</h3><button type="button" data-o="edit">Change</button></div>` };
     const row = b => {
-      const n = there.filter(c => c.post.brand === b.id).length, on = !left.includes(b.id);
-      return `<label class="ow${on ? ' done' : ''}" data-key="on:${esc(b.id)}"><input type="checkbox" class="tick" data-plan="${esc(b.id)}" ${on ? 'checked' : ''} ${canWrite ? '' : 'disabled'} aria-label="${esc(b.name)} is planned">${logoHtml(b)}<span class="ox"><b>${esc(b.name)}</b><small>${on ? 'Planned' : n ? `${n} already in ${name}` : `Nothing in ${name} yet`}</small></span></label>`;
+      const its = there.filter(c => c.post.brand === b.id), n = its.length, bare = its.filter(c => c.state === 'none').length, on = !left.includes(b.id);
+      return `<label class="ow${on ? ' done' : ''}" data-key="on:${esc(b.id)}"><input type="checkbox" class="tick" data-plan="${esc(b.id)}" ${on ? 'checked' : ''} ${canWrite ? '' : 'disabled'} aria-label="${esc(b.name)} is planned">${logoHtml(b)}<span class="ox"><b>${esc(b.name)}</b><small>${on ? 'Planned' : n ? `${n} already in ${name}${bare ? `, ${bare === n ? '' : bare + ' '}not planned yet` : ''}` : `Nothing in ${name} yet`}</small></span></label>`;
     };
     return { ask: true, html: `<section class="oc on-ask" data-key="o:n"><div><h3>Plan ${name}</h3><p class="os">Starts ${SR.dayLong(SR.weekStart(p.month, 1))}. Tick a project once its contents are decided.</p></div><div class="ows">${state.settings.brands.map(row).join('')}</div>`
       + `<div class="onb">${left.length ? '' : '<button type="button" class="btn" data-o="edit">Done</button>'}<button type="button" class="btn ink" data-o="gen" ${canWrite ? '' : 'disabled'}>Generate ${name}</button></div></section>` };
@@ -56,8 +62,9 @@ window.Dash = (function () {
   /* What was pressed may be gone once it has done its work. The keyboard then goes on with what is there instead, not at the top of the page. */
   const gone = n => { for (; n && n !== box; n = n.parentElement) if (n._leaving) return true; return false; };
   const land = (...to) => setTimeout(() => { const a = document.activeElement; if (a && a !== document.body && !gone(a)) return; const n = to.map(s => typeof s === 'string' ? box.querySelector(s) : s()).find(Boolean); if (n) n.focus({ preventScroll: true }); }, 0);
-  const ticks = () => [...box.querySelectorAll('.oa .tick')].filter(n => !gone(n));
+  const ticks = (w = '.oa') => [...box.querySelectorAll(w + ' .tick')].filter(n => !gone(n));
   box.addEventListener('change', async e => {
+    if (e.target.closest('.stl')) { const at = ticks('.stl').indexOf(e.target); land(() => ticks('.stl')[at] || ticks('.stl').at(-1), '.osb.on'); return; }
     if (e.target.closest('.oa')) { const at = ticks().indexOf(e.target); land(() => ticks()[at] || ticks().at(-1), '.ofold', '.oa .ow'); return; }
     const id = e.target.dataset.plan, on = e.target.checked, w = id === undefined ? null : DR.tickPlan(id, on, given()); if (!w) return; edit = false;
     if (w.tasks) { setTick(w.tasks, 'stage', on); land('[data-o="edit"]'); }
@@ -69,6 +76,7 @@ window.Dash = (function () {
     if (o === 'gen') { Template.askMonth(b, DR.planning(today()).month); return; }
     if (o === 'late') { showLate(true); const v = document.querySelector('.bar'); if (v) v.scrollIntoView({ block: 'start', behavior: Motion.calm() ? 'auto' : 'smooth' }); return; }
     if (o === 'row') { if (wide.has(b.dataset.b)) wide.delete(b.dataset.b); else wide.add(b.dataset.b); }
+    if (o === 'state') pick = pick === b.dataset.s ? '' : b.dataset.s;
     if (o === 'more') more = !more; if (o === 'edit') edit = !edit;
     if (o === 'fold') { shut = !shut; try { localStorage.setItem(FOLD, shut ? '1' : '0'); } catch (err) { /* private mode: until the page closes */ } }
     render(true); if (o === 'edit') land(edit ? '[data-plan]' : '[data-o="edit"]');

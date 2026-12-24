@@ -97,3 +97,24 @@ test('a task that is no Reels or Post: its own name is typed there, a fixed name
 });
 test('a line break in a name becomes a space', () => { const p = page(); assert.equal(p.run("oneLine('Sofa\\r\\n  guide\\n')"), 'Sofa guide '); assert.equal(p.run("oneLine('Sofa  guide ')"), 'Sofa  guide '); });
 
+
+
+/* ---------- Plan, Status and Format ---------- */
+const NAMES = "const STAGES = [['pre', 'Pre-prod'], ['shoot', 'Shoot'], ['edit', 'Edit'], ['design', 'Design'], ['post', 'Post']].map(([id, short]) => ({ id, short, name: short })), ICON = { check: 'V' }, Look = { icon: s => '<' + s + '>' }, esc = String, assetInfo = () => null, stampText = s => s ? 'at ' + s.slice(0, 10) : ''; 1";
+const whole = (o = {}) => ['shoot', 'edit', 'post'].map((stage, i) => ({ id: 's' + i, cid: 'c1', stage, month: '2026-12', week: 1 + i, title: 'Sofa', ...o }));
+test('the first circle of a Reels or a Post is Plan: one press says it is planned, one more takes it back, and it is saved with the rest', () => {
+  const p = page(whole()); p.run(NAMES); p.edit('s1'); assert.equal(p.run('statusNow()'), 'none'); assert.match(p.run('tabsHtml()'), /data-e="plan"[^>]*aria-pressed="false"[^>]*><i><pre><\/i>Plan<\/button>/); assert.doesNotMatch(p.run('tabsHtml()'), /Pre-prod/);
+  p.run('pressPlan(), 1'); assert.equal(p.run('statusNow()'), 'planned'); assert.equal(p.dirty(), true); assert.match(p.run('tabsHtml()'), /class="ok"[^>]*data-e="plan"[^>]*aria-pressed="true"[^>]*><i>V</); const w = p.run("SR.planSave(ed, allTasks(), { uid, brands: ['dc'] }).writes"); assert.deepEqual(w.map(t => [t.id, t.phase, !!t.plannedAt]), [['s0', 'planned', true], ['s1', 'planned', true], ['s2', 'planned', true]]);
+  p.run('pressPlan(), 1'); assert.equal(p.dirty(), false);
+});
+test('a step that is done says it was planned: Plan is lit, and pressing it only says why', () => {
+  const p = page(whole()), said = []; p.ctx.toast = m => said.push(m); p.run(NAMES); p.edit('s0'); p.run('ed.rows[0].shot = true, 1'); assert.equal(p.run('statusNow()'), 'going'); assert.match(p.run('tabsHtml()'), /class="ok"[^>]*data-e="plan"/); p.run('pressPlan(), 1'); assert.equal(p.run('ed.info.phase'), ''); assert.match(said[0], /done already/);
+});
+test('one card that knows it is planned is enough, and other tasks keep their Pre-prod', () => {
+  const l = whole(); l[1].phase = 'planned'; const p = page(l); p.edit('s0'); assert.equal(p.run('statusNow()'), 'planned'); const q = page([{ id: 'k', stage: 'pre', item: 'Content Planning', month: '2026-12', week: 3 }]); q.run(NAMES); q.edit('k'); assert.match(q.run('tabsHtml()'), /Pre-prod/); assert.doesNotMatch(q.run('tabsHtml()'), /data-e="plan"/);
+});
+test('a copy is not planned yet, and keeps its Format', () => { const p = page(whole({ phase: 'planned', plannedAt: '2026-12-01T00:00:00Z', item: 'Post', format: SR.SINGLE })); p.edit('s0'); p.run('startCopy(ed.info, ed.rows, "s0"), 1'); assert.deepEqual(p.run('[ed.info.phase, ed.info.plannedAt, ed.info.format, statusNow()]'), ['', '', SR.SINGLE, 'none']); });
+test('Format has the names of Notion; the short word on the cards stays, and going from one Post to the other changes nothing else', () => {
+  const p = page(whole({ item: 'Post 3' })); assert.deepEqual(p.run('TYPES.slice(0, 3).map(x => x[1])'), SR.FORMATS); p.edit('s0'); assert.equal(p.run('typeKey()'), 'post'); p.type('single'); assert.deepEqual(p.run('[ed.type, typeKey(), ed.info.item, ed.info.format, ed.rows.length]'), ['post', 'single', 'Post 3', SR.SINGLE, 3]); p.type('reels'); assert.deepEqual(p.run('[typeKey(), ed.info.item, ed.info.format]'), ['reels', 'Reels', '']);
+  const q = page(); q.ctx.ui.type = 'single'; q.fresh(); assert.deepEqual(q.run('[ed.type, ed.info.item, ed.info.format, ed.rows.map(r => r.stage)]'), ['post', 'Post', SR.SINGLE, ['design', 'post']]);
+});

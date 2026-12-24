@@ -4,9 +4,11 @@
    base: what the schedule held when it opened. first: the draft as it opened, to know whether something changed. */
 let ed = null;
 const sheet = $('#taskSheet');
-const TYPES = [['reels', 'Reels'], ['post', 'Post'], ['plan', 'Content Planning'], ['draft', 'Content Drafting'], ['other', 'Other']];
+/* What is picked under Format, by the names of Notion. single is a Post too, only its Format differs. ITEM: the short word on the cards. */
+const TYPES = [['reels', SR.FORMATS[0]], ['post', SR.FORMATS[1]], ['single', SR.SINGLE], ['plan', 'Content Planning'], ['draft', 'Content Drafting'], ['other', 'Other']];
+const ITEM = { reels: 'Reels', post: 'Post' }, itemFor = type => ITEM[type] || TYPES.find(x => x[0] === type)[1];
 const typeOf = item => { const t = itemType(item); return t !== 'general' ? t : item === 'Content Planning' ? 'plan' : item === 'Content Drafting' ? 'draft' : 'other'; };
-const isContent = () => ed.type === 'reels' || ed.type === 'post';
+const isContent = () => ed.type === 'reels' || ed.type === 'post', typeKey = () => ed.type === 'post' && ed.info.format === SR.SINGLE ? 'single' : ed.type;
 const FIRST_STAGE = { reels: 'shoot', post: 'design', plan: 'pre', draft: 'pre', other: 'design' };
 const curRow = () => ed.rows.find(r => r.id === ed.cur) || ed.rows[0];
 const byStage = (a, b) => stageIdx(a.stage) - stageIdx(b.stage) || a.id.localeCompare(b.id);
@@ -15,20 +17,22 @@ const isDirty = () => JSON.stringify([ed.info, ed.rows, ed.picked]) !== JSON.str
 const draftOf = () => ({ info: ed.info, rows: ed.rows, picked: ed.picked, out: ed.out, type: ed.type, flow: !!ed.flow, own: ed.own || [] }), lookOf = () => ({ cur: ed.cur, asset: ed.asset, infoOpen: ed.infoOpen, shootId: ed.shootId, crew: ed.crew, crew0: ed.crew0 });
 const startSteps = () => { ed.steps = SR.draftSteps(draftOf(), lookOf()); };
 /* The type of a new content: what the filters say, unless that type has no such stage. */
-const typeFor = p => { const v = p.type || 'reels'; return p.stage && !SR.stagesFor(v).includes(p.stage) ? 'post' : v; };
+const typeFor = p => { const v = p.type === 'single' ? 'post' : p.type || 'reels'; return p.stage && !SR.stagesFor(v).includes(p.stage) ? 'post' : v; };
 const timed = r => r.owner === 'personal' && r.stage !== 'post';
 
 /* ---------- open and close ---------- */
-const infoOf = t => ({ item: t.item, brand: t.brand, title: t.title, cycle: t.cycle, date: t.date });
+/* phase: planned or not, format: which kind of Post. They are about the whole content, so one card that knows is enough. */
+const infoOf = t => { const l = [t, ...siblings(t)]; return { item: t.item, brand: t.brand, title: t.title, cycle: t.cycle, date: t.date, phase: SR.phaseOf(l), plannedAt: (l.find(x => x.plannedAt) || {}).plannedAt || '', format: l.some(x => x.format === SR.SINGLE) ? SR.SINGLE : '' }; };
+const newInfo = (type, p, month, date) => ({ item: itemFor(type), brand: firstBrand(p), title: '', cycle: p.cycle || month, date, phase: '', plannedAt: '', format: p.type === 'single' && type === 'post' ? SR.SINGLE : '' });
 function openTask(id, o = {}) {
   const t = id && state.tasks[id]; if (id && !t) return;
   if (t) { startEditor({ cid: t.cid, cur: t.id, info: infoOf(t), rows: [t, ...siblings(t)], asset: !!o.asset }, o.from); return; }
   const p = { ...filterPreset(), ...o.preset }, type = typeFor(p), at = p.day ? SR.weekOf(p.day) : null, month = at ? at.ym : p.month || ui.month, stage = p.stage || FIRST_STAGE[type];
   const week = at ? at.w : p.week || (month === NOW.ym ? NOW.w : 1), who = p.owner || 'personal', whole = o.preset ? [] : flowRows(type, month, week, p.owner);
   /* From the toolbar: the whole content, stage after stage. From the plus of a week or a day: one stage, for a single job. */
-  if (whole.length) { startEditor({ isNew: true, flow: true, who, info: { item: TYPES.find(x => x[0] === type)[1], brand: firstBrand(p), title: '', cycle: p.cycle || month, date: '' }, rows: whole }, o.from); return; }
+  if (whole.length) { startEditor({ isNew: true, flow: true, who, info: newInfo(type, p, month, ''), rows: whole }, o.from); return; }
   const row = SR.newRow(stage, { id: uid(), month, week, workDate: p.day && SR.WORK_DAY_STAGES.includes(stage) ? p.day : '', owner: stage === 'post' ? 'personal' : p.owner || 'personal' });
-  startEditor({ isNew: true, fixed: !!p.stage, flow: !o.preset, who, info: { item: TYPES.find(x => x[0] === type)[1], brand: firstBrand(p), title: '', cycle: p.cycle || month, date: p.day && stage === 'post' ? p.day : '' }, rows: [row] }, o.from);
+  startEditor({ isNew: true, fixed: !!p.stage, flow: !o.preset, who, info: newInfo(type, p, month, p.day && stage === 'post' ? p.day : ''), rows: [row] }, o.from);
 }
 /* The stages of a whole content, from the week it starts in. */
 const flowRows = (type, ym, w, owner) => SR.flow(type, ym, w).map(f => SR.newRow(f.stage, { id: uid(), month: f.month, week: f.week, owner: f.stage === 'post' ? 'personal' : owner || 'personal' }));
@@ -136,18 +140,25 @@ function topicNote() {
 function infoHtml() {
   const i = ed.info, brands = [...state.settings.brands, GENERAL, ALLB]; if (!brands.some(b => b.id === i.brand)) brands.push(brandOf(i.brand));
   return `<div data-key="info" data-leave><div class="grp">${line('i:brand', 'Project', `<select id="eBrand" data-i="brand">${brands.map(b => opt(b.id, b.name, i.brand)).join('')}</select>`, 'eBrand')}`
-    + line('i:type', 'Content Type', `<select id="eType" data-i="type">${TYPES.map(([v, l]) => opt(v, l, ed.type)).join('')}</select>`, 'eType')
+    + line('i:type', 'Format', `<select id="eType" data-i="type">${TYPES.map(([v, l]) => opt(v, l, typeKey())).join('')}</select>`, 'eType')
     + (ed.isNew && !ed.copy && !ed.fixed && isContent() ? line('i:flow', 'Make', seg('flow', [[1, 'All stages'], [0, 'One stage']], ed.flow ? 1 : 0, 'How much to make')) : '')
     + (ed.type === 'other' && named() !== 'item' ? line('i:item', 'Task', `<input class="plain" id="eItem" data-i="item" value="${esc(i.item)}" placeholder="Name of the task" maxlength="200">`, 'eItem') : '')
     + line('i:cycle', 'Batch', `<select id="eCycle" data-i="cycle">${monthOpts(addMonths(NOW.ym, -8), addMonths(NOW.ym, 14), i.cycle)}</select>`, 'eCycle') + line('i:date', 'Posting Date', dateField('eDate', 'Posting Date', i.date), 'eDate')
     + '</div><p class="gf">Shared by every stage of this content.</p></div>';
+}
+/* The Status follows from the steps. Only that a content is planned has to be said, with the first circle; a step that is done says it too. */
+const stateWith = phase => SR.stateOf(ed.rows.map(r => ({ ...r, phase }))), statusNow = () => stateWith(ed.info.phase);
+const planTab = () => { const on = statusNow() !== 'none', at = on && stampText(ed.info.plannedAt); return `<button type="button"${on ? ' class="ok"' : ''} data-key="tab:plan" data-e="plan" aria-pressed="${on}" title="${on ? 'Planned' + (at ? ' · ' + at : '') : 'Press when the content is planned'}"><i>${on ? ICON.check : Look.icon('pre')}</i>Plan</button>`; };
+function pressPlan() {
+  if (stateWith('') !== 'none') { toast('A step is done already, so it counts as planned.', 3200); return; }
+  Object.assign(ed.info, ed.info.phase ? { phase: '', plannedAt: '' } : { phase: 'planned', plannedAt: new Date().toISOString() }); drawEditor();
 }
 /* Assets are no card of their own: they are ticked on the shoot they come from. But they have a page here, with only what is about them. */
 const hasAssets = r => r.stage === 'shoot' && ed.info.brand !== 'all' && (r.done || !!assetInfo(r, ed.rows.filter(x => x.id !== r.id))), onAsset = () => !!ed.asset && hasAssets(curRow());
 function tabsHtml() {
   const mid = onAsset();
   return `<div class="stabs" data-key="tabs" role="group" aria-label="Stages">${STAGES.map(s => {
-    const l = ed.rows.filter(r => r.stage === s.id), at = l.find(hasAssets), lit = !!at && mid;
+    const l = ed.rows.filter(r => r.stage === s.id), at = l.find(hasAssets), lit = !!at && mid; if (s.id === 'pre' && isContent() && !l.length) return planTab();
     /* Handing over the footage is no stage of its own, but it stands between them, so the line shows it too. */
     const asset = at ? `<button type="button" class="mid${lit ? ' on' : ''}${at.done ? ' ok' : ''}" data-key="tab:asset" data-asset="${esc(at.id)}" aria-pressed="${lit}" aria-label="Assets, ${at.done ? 'handed over' : 'not handed over yet'}"><i>${at.done ? ICON.check : Look.icon('asset')}</i>Assets</button>` : '';
     return l.map(r => `<button type="button" data-key="tab:${esc(r.id)}" data-row="${esc(r.id)}" class="${r.id === ed.cur && !mid ? 'on' : ''}${SR.stageDone(r) ? ' ok' : ''}" aria-pressed="${r.id === ed.cur && !mid}"><i>${SR.stageDone(r) ? ICON.check : Look.icon(s.id)}</i>${s.short}</button>`).join('') + asset || (canWrite && SR.stagesFor(ed.type).includes(s.id) ? `<button type="button" class="add" data-key="add:${s.id}" data-addst="${s.id}" aria-label="Add ${s.name}" title="Add ${s.name}"><i>+</i>${s.short}</button>` : '');
@@ -205,7 +216,7 @@ function drawEditor(move = true) {
   const r = curRow(), i = ed.info, saved = isSaved(r);
   const meta = metaLine({ ...i, cid: ed.cid }) + (i.date ? ' · Posting ' + SR.dayLong(i.date) : '');
   const mid = onAsset();
-  Motion.morph(sheet, `<header class="sh-h ed-h">${logoHtml(brandOf(i.brand))}<h3 id="taskTitle">${titleBox()}</h3><button type="button" class="round x" data-close aria-label="Close"></button></header>`
+  Motion.morph(sheet, `<header class="sh-h ed-h">${logoHtml(brandOf(i.brand))}<h3 id="taskTitle">${titleBox()}</h3>${isContent() ? `<span class="stp s-${statusNow()}" data-key="stp" title="Status">${SR.STATUS[statusNow()]}</span>` : ''}<button type="button" class="round x" data-close aria-label="Close"></button></header>`
     + topicNote()
     + `<div class="ed-m"><span>${ed.copy ? '<b>Copy, not saved yet</b> · ' : ''}${esc(meta)}</span>${!ed.isNew ? Notion.link(ed.cid) : ''}<button type="button" class="link" data-e="info" aria-expanded="${ed.infoOpen}">${ed.infoOpen ? 'Hide info' : 'Edit info'}</button></div>`
     + `<div class="sh-b">${ed.infoOpen ? infoHtml() : ''}${tabsHtml()}<div data-key="row:${esc(r.id)}:${mid ? 'asset' : r.stage}" class="${ed.swap ? 'fresh' : ''}">${mid ? assetPage(r) : stageHtml(r)}</div></div>`
@@ -254,8 +265,8 @@ function showRow(id, asset = false) { if (id === ed.cur && asset === onAsset()) 
 /* ---------- typing and tapping ---------- */
 function setAsset(r, on) { if (on && !SR.isShot(r)) toast('Ticked as shot too: what is handed over was filmed.', 3200); Object.assign(r, SR.tick(r, 'asset', on, new Date().toISOString())); }
 function setType(v) {
-  ed.type = v; const l = TYPES.find(x => x[0] === v)[1];
-  ed.info.item = v === 'other' ? '' : l;
+  const single = v === 'single'; if (single) v = 'post'; ed.info.format = single ? SR.SINGLE : ''; if (v === ed.type) return;
+  ed.type = v; ed.info.item = v === 'other' ? '' : itemFor(v);
   /* A stage this type does not have goes, unless it is saved already. */
   if (ed.isNew && ed.flow && !ed.copy) { setFlow(true); return; }
   const fits = r => SR.stagesFor(v).includes(r.stage) || isSaved(r), left = ed.rows.filter(fits);
@@ -284,6 +295,7 @@ sheet.addEventListener('click', e => {
   if (!canWrite && what !== 'info') return;
   if (addst) { addStage(addst); return; }
   if (what === 'flow') { setFlow(v === '1'); drawEditor(); }
+  if (what === 'plan') pressPlan();
   if (what === 'info') { ed.infoOpen = !ed.infoOpen; drawEditor(); }
   if (what === 'st' && v === '0' && r.stage === 'shoot' && r.done) toast('The assets are not handed over any more either.', 3200);
   if (what === 'st') { Object.assign(r, SR.tick(r, 'stage', v === '1', new Date().toISOString())); drawEditor(); }
@@ -399,7 +411,7 @@ function duplicateTask(id, one, from) {
 }
 /* A copy is a draft: nothing is written before Save. It has no dates and nothing ticked. */
 function startCopy(of, list, cur, from) {
-  const info = { ...clone(of), date: '' }, rows = clone(list).map(r => ({ ...r, was: r.id, id: uid(), workDate: '', assetDate: '', done: false, shot: false, doneAt: '', shotAt: '' }));
+  const info = { ...clone(of), date: '', phase: '', plannedAt: '' }, rows = clone(list).map(r => ({ ...r, was: r.id, id: uid(), workDate: '', assetDate: '', done: false, shot: false, doneAt: '', shotAt: '', phase: '', plannedAt: '' }));
   const at = (rows.find(r => r.was === cur) || rows[0]).id; rows.forEach(r => { delete r.was; });
   startEditor({ isNew: true, copy: true, fixed: true, cur: at, info, rows }, from);
 }

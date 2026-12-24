@@ -51,7 +51,7 @@ window.Template = (function () {
   /* ---------- the sheet of one line ----------
      d: the draft (see TR.draft), plus isNew, busy, first: how it opened, odd: brands that are not in Settings, type0: its own type with its steps. */
   let d = null, made = 0;
-  const plain = () => JSON.stringify([d.type, d.num, d.name, d.brands, d.steps]), named = steps => { steps.forEach(s => { s.key = s.key || 's' + ++made; }); return steps; };
+  const plain = () => JSON.stringify([d.type, d.single, d.num, d.name, d.brands, d.steps]), named = steps => { steps.forEach(s => { s.key = s.key || 's' + ++made; }); return steps; };
   const seg = (attr, items, cur, label) => `<div class="seg" role="group" aria-label="${label}"><i class="thumb" data-live></i>${items.map(([v, l]) => `<button type="button" ${attr} data-v="${v}" class="${v === cur ? 'on' : ''}" aria-pressed="${v === cur}">${esc(l)}</button>`).join('')}</div>`;
   const line = (key, label, value, id) => `<div class="gr" data-key="${key}">${id ? `<label for="${id}">${label}</label>` : `<span class="gl">${label}</span>`}<div class="gv">${value}</div></div>`;
   const stepper = (by, input, off) => `<span class="step${off ? ' off' : ''}"><button type="button" data-step="-${by}" aria-label="Less">−</button>${input}<button type="button" data-step="${by}" aria-label="More">+</button></span>`;
@@ -60,7 +60,7 @@ window.Template = (function () {
     const l = find(key); if (!l) return; hidePop(true); start(TR.draft(l), false, from);
     if (stage) setTimeout(() => { const n = body.querySelector(`[data-stage="${stage}"]`); if (n) n.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 260);
   }
-  function add(from) { if (!canWrite) return; const want = ui.brand !== 'all' ? [ui.brand] : brandIds(); start(TR.fresh(ui.type === 'post' ? 'post' : 'reels', list(), want), true, from); }
+  function add(from) { if (!canWrite) return; const want = ui.brand !== 'all' ? [ui.brand] : brandIds(); start({ ...TR.fresh(['post', 'single'].includes(ui.type) ? 'post' : 'reels', list(), want), single: ui.type === 'single' }, true, from); }
   function brandRow(s, i, b) {
     const t = s.by[b], n = esc(nameOfBrand(b)), at = `data-i="${i}" data-b="${esc(b)}"`, away = t.owner === 'outsource';
     return line('b:' + esc(b), logoHtml(brandOf(b)) + n, s.stage === 'post' ? `<select ${at} data-day aria-label="Posting day of ${n}"><option value="">Any day</option>${DAYS.map((l, k) => `<option value="${k}"${t.day === k ? ' selected' : ''}>${l}</option>`).join('')}</select>`
@@ -73,7 +73,7 @@ window.Template = (function () {
   function draw(live = true) {
     $('#tplTitle').textContent = d.isNew ? 'New content' : TR.itemOf(d) || 'Content'; $('#tDel').hidden = d.isNew || !canWrite; $('#tSave').textContent = d.isNew ? 'Add' : 'Save'; $('#tSave').disabled = !canWrite;
     d.steps.sort((a, b) => a.col - b.col || stageIdx(a.stage) - stageIdx(b.stage)); const at = d.steps.map(s => s.col), lo = Math.min(0, ...at), hi = Math.max(6, ...at), left = canWrite ? TR.allowed(d).filter(s => !d.steps.some(x => x.stage === s)) : [];
-    Motion.morph(body, `<div class="grp" data-key="info">${line('type', 'Content Type', seg('data-type', [['reels', 'Reels'], ['post', 'Post'], ['general', 'Other']], d.type, 'Type'))}`
+    Motion.morph(body, `<div class="grp" data-key="info">${line('type', 'Format', `<select id="tType">${Object.entries({ ...FORMAT_NAME, general: 'Other' }).map(([v, l]) => `<option value="${v}"${v === (d.single ? 'single' : d.type) ? ' selected' : ''}>${l}</option>`).join('')}</select>`, 'tType')}`
       + (d.type === 'general' ? line('name', 'Name', `<input class="plain" id="tName" value="${esc(d.name)}" placeholder="Content Planning" maxlength="200">`, 'tName') : line('num', 'No.', stepper(1, `<input id="tNum" inputmode="numeric" value="${esc(d.num)}">`), 'tNum'))
       + line('brands', 'Projects', [...state.settings.brands.map(b => b.id), ...d.odd].map(b => `<button type="button" class="bpick${d.brands.includes(b) ? ' on' : ''}" data-brand="${esc(b)}" aria-pressed="${d.brands.includes(b)}">${logoHtml(brandOf(b))}${esc(nameOfBrand(b))}</button>`).join('')) + '</div>'
       + d.steps.map((s, i) => stepHtml(s, i, lo, hi)).join('')
@@ -84,22 +84,21 @@ window.Template = (function () {
   const say = m => { const n = $('#tBad'); n.textContent = m; n.hidden = !m; if (m) n.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
   /* Another type has other steps. Back to its own type: its own steps are back too. */
   function setType(v) {
-    if (v === d.type) return; const own = d.type0;
-    if (v === own.type) Object.assign(d, clone(own)); else { d.type = v; d.num = v === 'general' ? '' : String(TR.nextNo(list(), v)); d.steps = d.isNew ? [] : d.steps.filter(s => TR.allowed(d).includes(s.stage)); if (!d.steps.length) d.steps = named(TR.startSteps(v, d.brands)); }
+    d.single = v === 'single'; if (d.single) v = 'post'; if (v === d.type) { draw(); return; } const own = d.type0, single = d.single;
+    if (v === own.type) Object.assign(d, clone(own), { single }); else { d.type = v; d.num = v === 'general' ? '' : String(TR.nextNo(list(), v)); d.steps = d.isNew ? [] : d.steps.filter(s => TR.allowed(d).includes(s.stage)); if (!d.steps.length) d.steps = named(TR.startSteps(v, d.brands)); }
     d.steps.forEach(s => TR.fill(s, d.brands)); draw();
   }
   function addStep(stage) { const last = d.steps[d.steps.length - 1]; d.steps.push(...named([TR.fill({ stage, col: last ? Math.min(6, last.col + 1) : 1, by: {} }, d.brands)])); draw(); }
   function press(e) {
     const b = e.target.closest('button'); if (!b || !d || !canWrite) return; const x = b.dataset;
-    if ('type' in x) setType(x.v);
-    else if ('brand' in x) { d.brands = [...brandIds(), ...d.odd].filter(y => y === x.brand ? !d.brands.includes(y) : d.brands.includes(y)); d.steps.forEach(s => TR.fill(s, d.brands)); draw(); }
+    if ('brand' in x) { d.brands = [...brandIds(), ...d.odd].filter(y => y === x.brand ? !d.brands.includes(y) : d.brands.includes(y)); d.steps.forEach(s => TR.fill(s, d.brands)); draw(); }
     else if (x.rm) { d.steps.splice(Number(x.rm), 1); draw(); } else if (x.addst) addStep(x.addst);
     else if ('who' in x) { const s = d.steps[x.i], t = s.by[x.b]; t.owner = x.v; if (x.v === 'personal' && !t.days) t.days = SR.DEFAULT_DAYS[s.stage]; draw(); }
     else if (b.id === 'tSave') save(); else if (b.id === 'tDel') remove(d.ids, d.type0.name);
   }
   function type(e) {
     const t = e.target, x = t.dataset; if (!d) return;
-    if (t.id === 'tName') d.name = t.value; else if (t.id === 'tNum') d.num = t.value.replace(/\D/g, '').replace(/^0+/, ''); else if ('days' in x) d.steps[x.i].by[x.b].days = Math.max(0, SR.halfRound(parseFloat(t.value) || 0));
+    if (t.id === 'tType') setType(t.value); else if (t.id === 'tName') d.name = t.value; else if (t.id === 'tNum') d.num = t.value.replace(/\D/g, '').replace(/^0+/, ''); else if ('days' in x) d.steps[x.i].by[x.b].days = Math.max(0, SR.halfRound(parseFloat(t.value) || 0));
     else if (x.week) { d.steps[x.week].col = Number(t.value); draw(); } else if ('day' in x) d.steps[x.i].by[x.b].day = t.value === '' ? null : Number(t.value);
     if (!d.isNew) $('#tplTitle').textContent = TR.itemOf(d) || 'Content'; say('');
   }
