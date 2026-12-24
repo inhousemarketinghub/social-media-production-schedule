@@ -246,6 +246,7 @@ test('a shoot day goes into Google Calendar from the editor, a card\'s menu, the
   /* What Google sent back is taken out of the address before the sign-in reads it. */
   assert.match(app, /Profile\.back\(\); Invite\.back\(\); sb = supabase\.createClient/); assert.doesNotMatch(invite, /client_secret|refresh_token/); for (const c of ['.inv-top', '.inv-warn', '.inv-g.off', '.inv-add', '.toast.act.two']) assert.ok(css.includes(c), c);
 });
+test('the line about a topic that is there already stands right under the Topic', () => { assert.match(editor, /'eTitle'\) \+ topicNote\(\) : ''\)/); assert.match(editor, /data-key="i:same"/); });
 test('a message may offer two things, each with its own button', () => {
   const box = { classList: { on: new Set(), add(c) { this.on.add(c); }, remove(c) { this.on.delete(c); }, toggle(c, v) { v ? this.on.add(c) : this.on.delete(c); } }, kids: [], get children() { return this.kids; }, get firstChild() { return this.kids[0]; }, set innerHTML(h) { this.kids = Array.from({ length: h.split('</').length - 1 }, () => ({})); } }, src = app.slice(app.indexOf('function toast('), app.indexOf('/* The buddies hear'));
   const toast = new Function('$', 'setTimeout', 'clearTimeout', src + '; return toast;')(() => box, () => 0, () => {}), ran = []; toast('Moved', 100, null, { label: 'Undo', run: () => ran.push('undo') }); assert.deepEqual([box.kids.length, box.kids[1].textContent, box.classList.on.has('two')], [2, 'Undo', false]);

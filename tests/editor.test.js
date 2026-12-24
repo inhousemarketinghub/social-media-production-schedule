@@ -72,3 +72,16 @@ test('no question when there is nothing to put in, when it was not saved, or ove
   p = saving([]); p.hello(''); await p.save(); assert.deepEqual(p.did, ['Fill in the Topic']); assert.equal(p.all.length, 0);
   p = saving([], { fail: true }); p.hello(); await p.save(); assert.deepEqual(p.did, ['open #taskOv'], 'the editor is back with everything in it'); p = saving([], { other: true }); p.hello(); await p.save(); assert.deepEqual(p.did, ['undo Added · Hello with offer']);
 });
+
+/* ---------- a topic that is there already ---------- */
+test('a topic that another content has is said while it is typed, whatever the project, and however it is written', () => {
+  const p = page([on('a', { title: "Dec - Reels - Hana's Sofa" }), on('b', { title: 'Other' })]), same = t => p.run(`ed.info.title = ${JSON.stringify(t)}, sameTopic().map(t => t.id)`); p.fresh();
+  for (const t of ["Hana's Sofa", "  hana's  SOFA ", 'Hana\u2019s sofa', "Jan - Reels - Hana's sofa"]) assert.deepEqual(same(t), ['a'], t); for (const t of ['', '  ', 'Hana', "Hana's Sofa 2"]) assert.deepEqual(same(t), [], t);
+});
+test('its own other stages are not another content, and one content counts once', () => {
+  const p = page([on('a', { cid: 'c1', title: 'Sofa' }), { id: 'a2', stage: 'edit', cid: 'c1', title: 'Sofa', month: '2026-12', week: 4 }, on('b', { cid: 'c2', title: 'Chair' })]); p.edit('b'); assert.deepEqual(p.run("ed.info.title = 'sofa', sameTopic().map(t => t.id)"), ['a']); p.edit('a'); assert.deepEqual(p.run('sameTopic()'), []);
+});
+test('two that share a topic already are left alone until the topic is changed; a copy is told at once', () => {
+  const p = page([on('a', { title: 'Sofa' }), on('b', { title: 'Sofa' }), on('c', { title: 'Chair' })]); p.edit('a'); assert.deepEqual(p.run('sameTopic()'), []); assert.deepEqual(p.run("ed.info.title = 'chair', sameTopic().map(t => t.id)"), ['c']); assert.deepEqual(p.run("ed.info.title = 'Sofa ', sameTopic()"), []);
+  p.ctx.duplicateTask('c', true); assert.deepEqual(p.run('sameTopic().map(t => t.id)'), ['c']);
+});

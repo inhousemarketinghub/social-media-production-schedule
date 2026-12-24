@@ -115,13 +115,22 @@ function weekOpts(ym, w) {
   const months = new Set([ym]); for (let m = addMonths(NOW.ym, -4), end = addMonths(NOW.ym, 9); m <= end; m = addMonths(m, 1)) months.add(m);
   return [...months].sort().map(m => `<optgroup label="${monthLabel(m)}">${Array.from({ length: weeksIn(m) }, (_, i) => opt(m + '|' + (i + 1), `${weekName(m, i + 1)} · ${weekRange(m, i + 1)}`, ym + '|' + w)).join('')}</optgroup>`).join('');
 }
+/* Other contents with the same topic, one card of each. Capitals, blanks and the kind of apostrophe make no difference, and neither does
+   the month in front. Two that share a topic already are left alone: it is said about a new content, or when the topic is changed. */
+function sameTopic() {
+  const key = t => SR.shortTitle(String(t || '').normalize('NFKC')).toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ').trim(), k = key(ed.info.title); if (!k || k === key(ed.base.info.title)) return [];
+  const seen = new Set([ed.cid]); return allTasks().filter(t => key(t.title) === k && !seen.has(t.cid) && seen.add(t.cid));
+}
+function topicNote() {
+  const l = sameTopic(); return l.length ? `<div class="gr" data-key="i:same" data-leave role="status"><span class="late">This topic is there already: ${esc(metaLine(l[0]))}${l.length > 1 ? ` and ${l.length - 1} more` : ''}</span></div>` : '';
+}
 function infoHtml() {
   const i = ed.info, brands = [...state.settings.brands, GENERAL, ALLB]; if (!brands.some(b => b.id === i.brand)) brands.push(brandOf(i.brand));
   return `<div data-key="info" data-leave><div class="grp">${line('i:brand', 'Project', `<select id="eBrand" data-i="brand">${brands.map(b => opt(b.id, b.name, i.brand)).join('')}</select>`, 'eBrand')}`
     + line('i:type', 'Content Type', `<select id="eType" data-i="type">${TYPES.map(([v, l]) => opt(v, l, ed.type)).join('')}</select>`, 'eType')
     + (ed.isNew && !ed.copy && !ed.fixed && isContent() ? line('i:flow', 'Make', seg('flow', [[1, 'All stages'], [0, 'One stage']], ed.flow ? 1 : 0, 'How much to make')) : '')
     + (ed.type === 'other' ? line('i:item', 'Task', `<input class="plain" id="eItem" data-i="item" value="${esc(i.item)}" placeholder="Name of the task" maxlength="200">`, 'eItem') : '')
-    + (isContent() || i.title ? line('i:title', 'Topic', `<input class="plain" id="eTitle" data-i="title" value="${esc(i.title)}" placeholder="Sofa fabric guide" maxlength="300">`, 'eTitle') : '')
+    + (isContent() || i.title ? line('i:title', 'Topic', `<input class="plain" id="eTitle" data-i="title" value="${esc(i.title)}" placeholder="Sofa fabric guide" maxlength="300">`, 'eTitle') + topicNote() : '')
     + line('i:cycle', 'Batch', `<select id="eCycle" data-i="cycle">${monthOpts(addMonths(NOW.ym, -8), addMonths(NOW.ym, 14), i.cycle)}</select>`, 'eCycle') + line('i:date', 'Posting Date', dateField('eDate', 'Posting Date', i.date), 'eDate')
     + '</div><p class="gf">Shared by every stage of this content.</p></div>';
 }
