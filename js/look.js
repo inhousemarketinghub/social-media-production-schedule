@@ -35,20 +35,33 @@ window.Look = (function () {
     load: async () => { const { data, error } = await row().select('value,updated_at').eq('email', email).maybeSingle(); if (error) throw error; return data && { value: data.value, at: data.updated_at }; },
     save: async (value, when) => { const { error } = await row().upsert({ email, value, updated_at: when }); if (error) throw error; } }; };
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  /* A page from before a part of the view existed saves the view without that part, and a device that signs in after that finds
+     nothing and saves the part as nobody ever touched it. Neither means it was emptied: what was set by hand carries the time of
+     that (IR.touch). So a copy that lacks the part, or has it untouched, leaves it as it is here, and it goes back to the account.
+     LATER: the parts that came after the first release. Nothing set here, nothing to keep. */
+  const LATER = ['cal'], untouched = (v, k) => !(k in v) || same(LR.withDefaults({ [k]: v[k] }, ICONS)[k], LR.DEFAULT[k]);
+  const lacks = v => v && typeof v === 'object' ? LATER.filter(k => !same(look[k], LR.DEFAULT[k]) && untouched(v, k)) : [], whole = v => { const l = lacks(v); return l.length ? { ...v, ...Object.fromEntries(l.map(k => [k, look[k]])) } : v; };
   /* One after the other, so an older choice never arrives last. got: what the account has, when that was just read. */
   async function push(got) {
     if (busy || !cloud) return; busy = true;
     try {
       while (!saved) {
-        const c = cloud, v = got || await c.load(), theirs = v && LR.withDefaults(v.value, ICONS); got = null; if (c !== cloud) continue; if (theirs) fresh(ScheduleRules.merge(base, look, theirs, !!chosen && Date.parse(v.at) > Date.parse(chosen)));
-        const was = look; if (!theirs || !same(was, theirs)) await c.save(was, chosen || new Date().toISOString()); if (c !== cloud) continue; told = false; base = was; if (was === look) { saved = true; note(); }
+        const c = cloud, v = got || await c.load(), short = !!v && lacks(v.value).length > 0; let theirs = v && LR.withDefaults(whole(v.value), ICONS); got = null;
+        /* The guests began a second time on a device that could not see them: joined, and written back as one list. */
+        const split = !!theirs && LR.apart(look, theirs); if (split) theirs = LR.rejoin(look, theirs); if (c !== cloud) continue; if (theirs) fresh(ScheduleRules.merge(base, look, theirs, !!chosen && Date.parse(v.at) > Date.parse(chosen)));
+        const was = look; if (!theirs || short || split || !same(was, theirs)) await c.save(was, chosen || new Date().toISOString()); if (c !== cloud) continue; told = false; base = was; if (was === look) { saved = true; note(); }
       }
     } catch (e) { if (!told) toast('Your view is on this device only for now. It is saved to your account as soon as that works.', 5000); told = true; }
     busy = false;
   }
   function fresh(v) { const next = LR.withDefaults(v, ICONS); if (same(next, look)) return; look = next; draw(); if ($('#setOv.show')) panel(); render(); }
   /* What the account has now. A change that is not saved yet goes on top of it. False: no answer. */
-  async function pull() { if (!cloud) return false; let v; try { v = await cloud.load(); } catch (e) { return false; } if (!saved) await push(v); else { fresh(v && v.value); note(); } return true; }
+  async function pull() { if (!cloud) return false; let v; try { v = await cloud.load(); } catch (e) { return false; } if (!saved) { await push(v); return true; }
+    /* What the account has cannot simply be taken when it lacks a part that is kept here, or holds a list of guests that began apart. */
+    const t = v && LR.withDefaults(v.value, ICONS), split = !!t && LR.apart(look, t);
+    if (v && (split || lacks(v.value).length)) { fresh(split ? LR.rejoin(look, t) : whole(v.value)); base = look; saved = false; chosen = new Date().toISOString(); note(); await push(); } else { fresh(v && v.value); note(); }
+    return true;
+  }
   /* After signing in. id: whose view it is. What someone else left on this computer is not theirs. */
   function use(c, id) { cloud = c; if (who !== id) { who = id; saved = true; chosen = ''; fresh(null); note(); } return pull(); }
 
@@ -64,7 +77,9 @@ window.Look = (function () {
   const buddy = f => { try { return (window.Buddy && Buddy[f]()) || ''; } catch (e) { return ''; } };
   /* The profile is part of the view: the picture at the top, the name and whose work is shown. */
   const profile = () => { try { if (window.Profile) Profile.look(); } catch (e) { /* the page goes on without it */ } };
-  function draw() { profile(); buddy('look'); css.textContent = ground() + ['type', 'stage'].flatMap(g => Object.entries(look[g]).map(([k, v]) => { const p = LR.paint(v); return `.c-${g}-${k}{--c:${three(p.c)};--cd:${three(p.cd)}}`; })).join('\n'); }
+  /* So are the guests of a shoot: the small window follows when they change on another device. */
+  const invite = () => { try { if (window.Invite) Invite.look(); } catch (e) { /* the page goes on without it */ } };
+  function draw() { profile(); invite(); buddy('look'); css.textContent = ground() + ['type', 'stage'].flatMap(g => Object.entries(look[g]).map(([k, v]) => { const p = LR.paint(v); return `.c-${g}-${k}{--c:${three(p.c)};--cd:${three(p.cd)}}`; })).join('\n'); }
   /* A card's colour, as classes. */
   const cls = (g, k) => { const p = LR.paint(look[g][k]); return `c-${g}-${k}${p.glass ? ' glass' : ''}${p.deep ? ' deep' : ''}`; };
   const of = (type, stage) => look.by === 'stage' ? cls('stage', stage) : cls('type', type);

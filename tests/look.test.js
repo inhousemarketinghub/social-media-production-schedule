@@ -78,3 +78,45 @@ test('the buddies are told when the view changes, and a mistake of theirs does n
 test('the speed of the waves is a choice like the colours, and a ready-made set of colours leaves it alone', () => {
   const p = page(); p.L.draw(); assert.equal(p.ctx.tempo, 1); p.L.set({ bg: { ...LR.DEFAULT.bg, speed: 20 } }); assert.equal(p.ctx.tempo, LR.tempo(20)); assert.match(code, /data-bgs|d\.bgs/); assert.match(code, /bg: \{ \.\.\.look\.bg, c1: s\[1\]/);
 });
+
+/* A page from before the guests of a shoot existed saves the view without them. What such a copy lacks is not gone. */
+const GUESTS = { guests: [{ id: 'mei@example.com' }], at: '2026-12-23T10:00:00.000Z', since: '2026-12-20T10:00:00.000Z' }, old = v => { const o = plain(LR.withDefaults(v)); delete o.cal; return o; }, who = c => c.guests.map(g => g.id).sort();
+test('an older page saved the view without the guests: they stay here, and go back to the account', async () => {
+  const p = page(), c = cloud({ cal: GUESTS, weeks: 2 }); await p.L.use(c, 'a'); assert.equal(p.L.get().cal.guests.length, 1);
+  c.value = old({ weeks: 5 }); c.at = '2026-12-24T01:00:00+00:00'; const saves = c.saves; assert.equal(await p.L.pull(), true); await p.wait();
+  assert.equal(p.weeks(), 5, 'what the older page changed is taken'); assert.deepEqual(plain(p.L.get().cal.guests), GUESTS.guests);
+  assert.equal(c.saves, saves + 1, 'written back once'); assert.deepEqual(c.value.cal.guests, GUESTS.guests); assert.equal(c.value.weeks, 5);
+  assert.equal(await p.L.pull(), true); await p.wait(); assert.equal(c.saves, saves + 1, 'and not again');
+});
+test('an older page saved while a change waited here: both stay, the guests too', async () => {
+  const p = page(), c = cloud({ cal: GUESTS }); await p.L.use(c, 'a'); c.value = old({ weeks: 5 }); c.at = '2026-12-24T01:00:00+00:00';
+  p.L.set({ cover: true }); await p.wait(); assert.deepEqual([p.weeks(), p.L.get().cover, p.L.get().cal.guests.length], [5, true, 1]); assert.deepEqual([c.value.weeks, c.value.cover, c.value.cal.guests.length], [5, true, 1]);
+});
+test('a device that never knew the guests saved its empty start: that is not a list somebody emptied', async () => {
+  /* The older page took the guests out of the account, then a new device signed in, found none, and saved a setting of its own. */
+  const p = page(), c = cloud({ cal: GUESTS }); await p.L.use(c, 'a'); c.value = plain(LR.withDefaults({ weeks: 7 })); c.at = '2026-12-24T01:00:00+00:00'; assert.equal(c.value.cal.at, ''); const saves = c.saves;
+  await p.L.pull(); await p.wait(); assert.deepEqual([p.weeks(), who(p.L.get().cal)], [7, ['mei@example.com']]); assert.equal(c.saves, saves + 1); assert.deepEqual(who(c.value.cal), ['mei@example.com']);
+  const q = page(), d = cloud({ cal: GUESTS }); await q.L.use(d, 'a'); d.value = plain(LR.withDefaults({ weeks: 7 })); q.L.set({ cover: true }); await q.wait(); assert.deepEqual([q.weeks(), q.L.get().cover, who(q.L.get().cal), who(d.value.cal)], [7, true, ['mei@example.com'], ['mei@example.com']], 'the same while a change waited here');
+});
+test('a new device found no guests and began a list of its own: the two lists are joined, here and in the account', async () => {
+  /* The older page took the guests out of the account; a new device then signed in, saw nobody, and added somebody itself. */
+  const theirs = { guests: [{ id: 'kim@example.org' }], from: '09:00', to: '11:00', at: '2026-12-24T01:00:00.000Z', since: '2026-12-24T00:50:00.000Z' };
+  const p = page(), c = cloud({ cal: GUESTS }); await p.L.use(c, 'a'); c.value = plain(LR.withDefaults({ weeks: 7, cal: theirs })); c.at = '2026-12-24T01:00:00+00:00'; const saves = c.saves;
+  await p.L.pull(); await p.wait(); assert.deepEqual([p.weeks(), who(p.L.get().cal), p.L.get().cal.from], [7, ['kim@example.org', 'mei@example.com'], '09:00']);
+  assert.equal(c.saves, saves + 1); assert.deepEqual([who(c.value.cal), c.value.cal.since], [['kim@example.org', 'mei@example.com'], GUESTS.since], 'one list from now on'); await p.L.pull(); await p.wait(); assert.equal(c.saves, saves + 1);
+  /* The new device hears of it: it joins too, and has nothing left to write. */
+  const b = page(), d = cloud({ weeks: 7, cal: theirs }); await b.L.use(d, 'a'); d.value = plain(c.value); const n = d.saves; await b.L.pull(); await b.wait(); assert.deepEqual([who(b.L.get().cal), b.L.get().cal.since, d.saves], [['kim@example.org', 'mei@example.com'], GUESTS.since, n]);
+  /* The same while a change waited here. */
+  const q = page(), e = cloud({ cal: GUESTS }); await q.L.use(e, 'a'); e.value = plain(LR.withDefaults({ cal: theirs })); q.L.set({ cover: true }); await q.wait(); assert.deepEqual([q.L.get().cover, who(q.L.get().cal), who(e.value.cal)], [true, ['kim@example.org', 'mei@example.com'], ['kim@example.org', 'mei@example.com']]);
+});
+test('nobody was ever invited: an older copy is left as it is, and a list emptied on purpose stays empty', async () => {
+  const p = page(), c = cloud(old({ weeks: 5 })); await p.L.use(c, 'a'); await p.wait(); assert.equal(c.saves, 0); assert.equal(p.weeks(), 5);
+  const q = page(), d = cloud({ cal: GUESTS }); await q.L.use(d, 'a'); d.value = plain(LR.withDefaults({ weeks: 3, cal: { at: '2026-12-24T02:00:00.000Z', since: GUESTS.since } })); await q.L.pull(); await q.wait();
+  assert.deepEqual(plain(q.L.get().cal), { ...LR.DEFAULT.cal, at: '2026-12-24T02:00:00.000Z', since: GUESTS.since }, 'a page that knows the guests took them all off: the change carries its time, and it is the same list');
+});
+test('two devices each added a guest, and one of them took somebody off: every change stays', async () => {
+  const start = { ...GUESTS, guests: [{ id: 'mei@example.com' }, { id: 'old@example.com' }] }, p = page(), c = cloud({ cal: start }); await p.L.use(c, 'a');
+  c.value = plain(LR.withDefaults({ cal: { ...start, guests: [{ id: 'mei@example.com' }, { id: 'sam@example.com' }], at: '2026-12-24T01:00:00.000Z' } })); c.at = '2026-12-24T01:00:00+00:00';
+  p.L.set({ cal: { ...p.L.get().cal, guests: [...start.guests, { id: 'kim@example.org' }], at: '2026-12-24T01:05:00.000Z' } }); await p.wait();
+  assert.deepEqual(who(p.L.get().cal), ['kim@example.org', 'mei@example.com', 'sam@example.com']); assert.deepEqual(who(c.value.cal), ['kim@example.org', 'mei@example.com', 'sam@example.com']);
+});

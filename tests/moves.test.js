@@ -4,12 +4,12 @@ const SR = require('../js/schedule-rules.js'), CR = require('../js/calendar-rule
 const T = (id, stage, o = {}) => SR.normTask(SR.newRow(stage, { id, cid: 'c' + id, brand: 'dc', item: 'Reels', title: id, cycle: '2026-12', month: '2026-12', week: 3, date: '', days: stage === 'post' ? 0 : 1, ...o })), THU = '2026-12-24';
 
 function page(tasks, { cap = 5, hide = () => false, answer = null } = {}) {
-  const state = { tasks: Object.fromEntries(tasks.map(t => [t.id, t])) }, did = [], asked = [], toasts = [], undoStack = []; let pick = null;
+  const state = { tasks: Object.fromEntries(tasks.map(t => [t.id, t])) }, did = [], asked = [], toasts = [], undoStack = [], tips = []; let pick = null;
   const ctx = { SR, CalendarRules: CR, state, allTasks: () => Object.values(state.tasks), siblings: t => Object.values(state.tasks).filter(x => x.cid === t.cid && x.id !== t.id), visible: t => !hide(t), capDays: () => cap, canWrite: true, esc: String, nameOf: t => t.title, labelOf: l => l[0].title + (l.length > 1 ? ' +' + (l.length - 1) : ''), stageOf: s => ({ name: s, short: s }), weekName: (m, w) => ({ '2026-12': 'Dec', '2027-01': 'Jan' })[m] + ' W' + w,
-    assetInfo: () => null, undoStack, undo: () => { did.push('undo'); undoStack.pop(); }, toast: (m, ms, act) => toasts.push({ m, act }), render: () => did.push('render'), innerWidth: 1000, innerHeight: 800, DayPick: { open: a => { pick = a; } },
-    ask: async (title, msg, btns) => { asked.push({ title, msg, btns: plain(btns.map(b => b.label)) }); return typeof answer === 'function' ? answer(asked.length) : answer; }, willOvertime: async () => { asked.push('overtime'); return answer; },
+    assetInfo: () => null, undoStack, undo: () => { did.push('undo'); undoStack.pop(); }, toast: (m, ms, ...acts) => toasts.push({ m, act: acts.filter(Boolean)[0] }), render: () => did.push('render'), innerWidth: 1000, innerHeight: 800, DayPick: { open: a => { pick = a; } },
+    ask: async (title, msg, btns) => { asked.push({ title, msg, btns: plain(btns.map(b => b.label)) }); return typeof answer === 'function' ? answer(asked.length) : answer; }, Invite: { tip: e => { tips.push(e); return null; } }, willOvertime: async () => { asked.push('overtime'); return answer; },
     commit: (label, writes, dels, held) => { undoStack.push({ label }); writes.forEach(w => { state.tasks[w.id] = w; }); did.push({ label, ids: writes.map(w => w.id).sort(), held: plain(held) }); }, Calendar: { leaves: () => false, planAt: (ids, d) => d.on ? CR.planDay(ids, d.on, Object.values(state.tasks)) : CR.planLoose(ids, d.m, Number(d.w), Object.values(state.tasks)) } };
-  ctx.window = ctx; vm.runInNewContext(code, ctx); return { M: ctx.Moves, state, did, asked, toasts, undoStack, picked: () => pick, turn: () => new Promise(r => setImmediate(r)) };
+  ctx.window = ctx; vm.runInNewContext(code, ctx); return { tips, M: ctx.Moves, state, did, asked, toasts, undoStack, picked: () => pick, turn: () => new Promise(r => setImmediate(r)) };
 }
 const SHOOTS = () => [T('A', 'shoot', { workDate: THU }), T('B', 'shoot', { workDate: THU })];
 
@@ -20,7 +20,7 @@ test('while a card is held: from which day to which, and what else that does', (
   const full = page([T('E', 'edit', { days: 3 }), T('G', 'edit', { week: 4, days: 3.5 })]); assert.deepEqual(plain(full.M.tell(['E'], { m: '2026-12', w: '4' })), ['Dec W3 → Dec W4', 'Dec W4 would be 1.5 days over']);
 });
 test('a move can be taken back from its own message, but only while it is the last thing that was done', () => {
-  const p = page([T('E', 'edit', { workDate: THU })]); assert.equal(p.M.toWeek(['E'], '2026-12', 4), true); assert.equal(p.state.tasks.E.workDate, '2026-12-31'); assert.match(p.toasts[0].m, /^E moved to Dec W4 · Thu 31$/); assert.equal(p.toasts[0].act.label, 'Undo'); p.toasts[0].act.run(); assert.equal(p.did.at(-1), 'undo');
+  const p = page([T('E', 'edit', { workDate: THU })]); assert.equal(p.M.toWeek(['E'], '2026-12', 4), true); assert.equal(p.state.tasks.E.workDate, '2026-12-31'); assert.match(p.toasts[0].m, /^E moved to Dec W4 · Thu 31$/); assert.equal(p.toasts[0].act.label, 'Undo'); assert.deepEqual(plain(p.tips), [{ label: 'Move E' }], 'the calendar hears which step it was'); p.toasts[0].act.run(); assert.equal(p.did.at(-1), 'undo');
   const q = page([T('E', 'edit')]); q.M.toWeek(['E'], '2026-12', 4); q.undoStack.push({ label: 'other' }); q.toasts[0].act.run(); assert.notEqual(q.did.at(-1), 'undo'); assert.match(q.toasts.at(-1).m, /Something else was changed/);
 });
 test('a posting with a day asks where that day goes: the same weekday, another one, or none', async () => {

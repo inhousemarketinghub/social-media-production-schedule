@@ -1180,3 +1180,22 @@ body.has-bd{padding-bottom:128px}
 .nt{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:rgb(var(--g)/.065)}.nt svg{width:18px;height:18px}
 .nv{flex:none;display:flex;align-items:center;gap:8px;max-width:46%;overflow:hidden;font-size:13.5px;color:var(--muted);white-space:nowrap}.nc{flex:none;width:14px;height:14px;fill:none;stroke:var(--faint);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:translate .3s cubic-bezier(.32,1.6,.4,1)}.nav:hover .nc{translate:2px 0}
 .nd,.nf{display:flex}.nd .swd{width:20px;height:20px}.nd .swd+.swd{margin-left:-6px}.nf img{width:38px;height:38px;margin:-4px 0;object-fit:contain}.nf img+img{margin-left:-10px}
+
+/* ---------- a shoot day into the calendar (js/invite.js) ---------- */
+.inv-top{display:flex;flex-direction:column;gap:2px;padding:2px 4px 14px}.inv-top b{font-size:16px;font-weight:700;letter-spacing:-.01em;overflow-wrap:anywhere}.inv-top span{color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* The calendar has the shoot on another day: said in the red of what is late, with the two ways out underneath. */
+.inv-warn{margin:0 0 14px;padding:12px 14px 8px;border-radius:16px;background:rgb(255 120 84/.14);box-shadow:0 0 0 .5px rgb(190 60 25/.35)}.inv-warn p{margin:0;font-size:13px;line-height:1.45}.inv-warn b{color:var(--red)}
+.inv-do{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 0 -12px}
+.inv-warn.soft{background:rgb(var(--g)/.06);box-shadow:none;padding-bottom:12px}
+.inv-t{flex-wrap:nowrap!important;gap:6px!important}.inv-t span{color:var(--muted);font-size:13px}input[type=time].plain{width:auto;font-variant-numeric:tabular-nums}
+/* A guest is a chip of two buttons: the address leaves them out for once, the cross takes them off the list. */
+.inv-l{justify-content:flex-start!important}.inv-none{color:var(--muted);font-size:13px;padding:5px 0}
+/* A long address gives way: the cross to take it off stays in reach. */
+.chip.inv-g{min-width:0;padding-left:4px;transition:opacity .2s ease-out}.chip .inv-n{flex:0 1 auto;width:auto;height:auto;min-width:0;padding:3px 4px 3px 9px;border-radius:999px;color:inherit;font:inherit;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chip .inv-n:hover{background:none;color:inherit}
+.inv-g.off{opacity:.5}.inv-g.off .inv-n{text-decoration:line-through;text-decoration-thickness:1px}
+.inv-add{gap:6px}.inv-add .plain{flex:1;min-width:0;text-align:left;padding-left:0}
+.inv-n em{font-style:normal;color:var(--muted);font-weight:500}
+.inv-how{margin-top:14px}
+/* Two things to do about a message: on a phone the words keep a line of their own. */
+@media (max-width:600px){.toast.act.two{flex-wrap:wrap;justify-content:flex-end;gap:6px 8px;border-radius:24px;padding:12px}.toast.act.two span{flex:1 0 100%;padding:0 6px;white-space:normal}}
+@media (max-width:600px){.chip .inv-n{min-height:36px}}

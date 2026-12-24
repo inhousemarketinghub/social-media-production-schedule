@@ -46,6 +46,13 @@ window.Profile = (function () {
     if (now === 'no') return `<div class="grp"><a class="gr act pr-lk" href="${esc(links.claude)}" target="_blank" rel="noopener">${LINK}<span>Link Claude</span></a></div><p class="gf">Then you can ask Claude, or Claude Duet, about the schedule and let it change cards for you.</p>`;
     return `<div class="grp">${row('Claude', said(now === 'ask' ? 'Waiting for approval' : 'Connected'))}${act('cut', 'Unlink Claude')}</div>`;
   }
+  /* Their own Google Calendar, whichever Gmail it is (js/invite.js). Not there for somebody who only looks on. */
+  function calRows() {
+    const c = Invite.state(); if (!session || !c.shown) return '';
+    if (c.landing) return `<div class="grp">${row('Google Calendar', said('Checking…'))}</div>`;
+    if (!c.google) return `<div class="grp">${act('cal', 'Link Google Calendar')}</div><p class="gf">Then shoot days go into your calendar from here, and Google invites the guests. It can be another Gmail than the one you sign in with.</p>`;
+    return `<div class="grp">${row('Google Calendar', said(esc(c.google)))}${act('uncal', 'Unlink Google Calendar')}</div><p class="gf">Shoot days go into this calendar when you press Add to Calendar.</p>`;
+  }
   function draw() {
     const m = me();
     Motion.morph($('#proBody'), `<div class="pr-top"><button type="button" class="pr-av" data-p="pic" aria-expanded="${open}" aria-controls="prPick" aria-label="Change picture">${face(m.pic, 'big')}<i>${CAM}</i></button><h4 id="prName">${esc(name() || 'Add your name')}</h4><p>${esc(mail())}</p></div>
@@ -54,6 +61,7 @@ window.Profile = (function () {
       ${row('Birthday', `<select id="pDay" aria-label="Day">${opt(0, 'Day', !m.day)}${Array.from({ length: PR.LAST[(m.month || 1) - 1] }, (_, i) => opt(i + 1, String(i + 1), m.day === i + 1)).join('')}</select><select id="pMon" aria-label="Month">${opt(0, 'Month', !m.month)}${MONTHS.map((l, i) => opt(i + 1, l, m.month === i + 1)).join('')}</select>`)}</div>
       <p class="gf">Your buddies call you by your name, and they never forget a birthday.</p>
       ${whoRows(m)}
+      ${calRows()}
       ${claudeRows()}
       <div class="grp">${row('Access', `<span class="pr-ro">${People.can() ? 'Admin' : canWrite ? 'Can edit' : 'View only'}</span>`)}</div>
       ${session ? `<div class="grp"><button type="button" class="gr act pr-out" data-p="out">${OUT}<span>Sign out</span></button></div>` : ''}
@@ -85,7 +93,7 @@ window.Profile = (function () {
   };
   body.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return; const { p, pic } = b.dataset;
-    if (p === 'link') toNotion(); if (p === 'unlink') unlink(); if (p === 'cut') cut();
+    if (p === 'link') toNotion(); if (p === 'unlink') unlink(); if (p === 'cut') cut(); if (p === 'cal') Invite.link(); if (p === 'uncal') Invite.unlink();
     if (p === 'pic') { open = !open; draw(); } else if (p === 'out') { closeOv('#proOv'); signOut(); } else if (pic === 'own') file.click();
     else if (pic !== undefined) { put({ pic }); if (!Motion.calm()) body.querySelector('.av.big').animate([{ transform: 'scale(.8)' }, { transform: 'scale(1)' }], { duration: 480, easing: 'cubic-bezier(.3,1.6,.45,1)' }); }
   });

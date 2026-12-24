@@ -74,9 +74,10 @@ function logoHtml(b, lg) {
   return `<span class="logo ini${lg ? ' lg' : ''}" style="background:${c}" title="${esc(b.name)}">${esc((b.short || b.name).replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase())}</span>`;
 }
 /* act: { label, run }, a button beside the words. */
-function toast(msg, ms = 2400, act) {
-  const t = $('#toast'); t.textContent = msg; t.classList.toggle('act', !!act);
-  if (act) { t.innerHTML = '<span></span><button type="button"></button>'; t.firstChild.textContent = msg; t.lastChild.textContent = act.label; t.lastChild.onclick = () => { t.classList.remove('show'); act.run(); }; }
+/* act: what can be done about it, at most two. */
+function toast(msg, ms = 2400, ...acts) {
+  const t = $('#toast'); t.textContent = msg; acts = acts.filter(Boolean); t.classList.toggle('act', !!acts.length); t.classList.toggle('two', acts.length > 1);
+  if (acts.length) { t.innerHTML = '<span></span>' + '<button type="button"></button>'.repeat(acts.length); t.firstChild.textContent = msg; acts.forEach((a, i) => { const b = t.children[i + 1]; b.textContent = a.label; b.onclick = () => { t.classList.remove('show'); a.run(); }; }); }
   t.classList.add('show');
   clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms);
 }
@@ -316,7 +317,7 @@ const showGate = (on, wait) => { $('#gate').classList.toggle('show', on); $('#ga
 function gateMsg(t, cls) { const m = $('#gMsg'); m.textContent = t; m.className = 'msg ' + (cls || ''); }
 async function initDb() {
   if (!window.supabase || !SB_URL.startsWith('http')) { mode = 'local'; setSync(); return; }
-  Profile.back(); sb = supabase.createClient(SB_URL, SB_KEY);
+  Profile.back(); Invite.back(); sb = supabase.createClient(SB_URL, SB_KEY);
   const { data: { session: s0 } } = await sb.auth.getSession(); session = s0;
   if (!session) { showGate(true); sb.auth.onAuthStateChange((ev, s1) => { if (s1 && !session) { session = s1; showGate(false); loadAll(); } }); return; }
   await loadAll();
@@ -343,7 +344,7 @@ async function reload() {
   loadedAt = Date.now(); loading = false; return true;
 }
 /* The live channel sleeps when the laptop does, or the network is gone: catch up as soon as it is back. */
-async function catchUp() { if (mode === 'live' && session) { const [ok, role] = await Promise.all([reload(), roleNow()]); if (role === '' && !ok) { await leaveIfOff(); return; } if (role) { setRole(role); setSync(); Settings.draw(); } if (ok) { renderSoon(); Notion.load(); Look.pull(); People.load(); } } }
+async function catchUp() { if (mode === 'live' && session) { const [ok, role] = await Promise.all([reload(), roleNow()]); if (role === '' && !ok) { await leaveIfOff(); return; } if (role) { setRole(role); setSync(); Settings.draw(); } if (ok) { renderSoon(); Notion.load(); Look.pull(); People.load(); Invite.load(); } } }
 function setRole(role) { canWrite = role !== 'viewer'; isAdmin = role === 'admin'; }
 /* What the signed-in person may do: admin, editor or viewer, '' when they are not on the list, null when there was no answer. */
 async function roleNow() {
@@ -368,7 +369,7 @@ async function loadAll(again) {
   if (again) { gateMsg(''); $('#gAgain').hidden = true; showGate(false); }
   setRole(role); mode = 'live'; setSync();
   if (window.Feedback) { try { Feedback.start({ role, email, uid: session.user.id }); } catch (e) { /* the schedule works without it */ } }
-  People.start(People.cloud(sb), { email: email.toLowerCase(), admin: role === 'admin' }); render(); const notion = Notion.use(Notion.cloud(sb)); Reminders.start(Reminders.cloud(sb));
+  People.start(People.cloud(sb), { email: email.toLowerCase(), admin: role === 'admin' }); render(); const notion = Notion.use(Notion.cloud(sb)); Reminders.start(Reminders.cloud(sb)); Invite.use(Invite.cloud(sb));
   /* Only once it is known what the account has, nobody looks up something the person already chose. */
   view.then(async there => { buddy('start', session.user.id); await notion; if (there) Profile.find(); });
   sb.channel('sm-live')
@@ -432,6 +433,7 @@ const daysTag = t => t.owner !== 'personal' || t.stage === 'post' ? '' : t.days 
 const whoTag = t => { const w = ui.card.who ? SR.whoLabel(t, specialist(), personName) : ''; return w ? `<span class="tg">${esc(w)}</span>` : ''; };
 function metaTags(t, o) {
   const F = ui.card, out = [];
+  const cal = Invite.tag(t); if (cal) out.push(cal);
   if (assets.missing.has(t.id)) out.push('<span class="tg late">No assets yet</span>');
   const d = t.stage === 'post' ? t.date : t.workDate, due = OUT.has(t.cid) && t.stage !== 'post' ? '' : window.CalendarRules.dueText(t, today()), late = due.endsWith('late');
   if (o.late) out.push(`<span class="lt">${d ? SR.dayShort(d) : weekName(t.month, t.week)}</span>`); else if (F.day && d && !o.noDay) out.push(`<span>${SR.dayShort(d)}</span>`);
@@ -459,7 +461,7 @@ function dayHtml(b) {
 const dayBtn = (b, word) => canWrite ? `<button type="button" class="dayb" data-dayb="${esc(b.all[0].id)}" title="Change the day" aria-label="Shoot on ${SR.dayLong(b.date)}, change the day">${word}</button>` : `<b>${word}</b>`;
 /* Under its own key: redrawn without a logo, its colour must not stay behind on what takes its place. */
 const dayLogo = (one, f) => `<span class="dlg" data-key="lg">${one ? logoHtml(brandOf(f.brand)) : ''}</span>`;
-const dayTags = b => { const f = b.all[0], over = b.all.find(isOver); return (SR.dayUnsure(b.all) && f.owner === 'personal' ? '<span class="tg ask" title="The shoots of this day do not agree on how long it takes. Open one and say it.">Days?</span>' : daysTag({ ...f, days: SR.dayTotal(b.all) })) + (over ? `<span class="tg late">${window.CalendarRules.dueText(over, today())}</span>` : '') + Moves.tag(b) + whoTag(f); };
+const dayTags = b => { const f = b.all[0], over = b.all.find(isOver); return (b.all.map(Invite.tag).find(Boolean) || '') + (SR.dayUnsure(b.all) && f.owner === 'personal' ? '<span class="tg ask" title="The shoots of this day do not agree on how long it takes. Open one and say it.">Days?</span>' : daysTag({ ...f, days: SR.dayTotal(b.all) })) + (over ? `<span class="tg late">${window.CalendarRules.dueText(over, today())}</span>` : '') + Moves.tag(b) + whoTag(f); };
 /* One content to hand over is a card like any other, only lighter. Two or more share the day, so it stands on top of a box.
    title: instead of the day it is due, always in a box. */
 function assetHtml(b, title) {
@@ -761,9 +763,9 @@ function cardMenu(el, x, y) {
   const { id } = el.dataset, t = state.tasks[id]; if (!t) return;
   const n = allTasks().filter(o => o.cid === t.cid).length, own = el.dataset.k !== 'asset', day = own && (t.stage === 'post' || (SR.WORK_DAY_STAGES.includes(t.stage) && t.brand !== 'all')); hidePop(true);
   const copy = n > 1 ? [{ v: 'all', l: `Duplicate all ${n} stages` }, { v: 'one', l: `Duplicate only ${stageOf(t.stage).short}` }] : [{ v: 'all', l: 'Duplicate' }];
-  const move = [{ v: 'edit', l: 'Edit' }, ...(own ? [{ v: 'week', l: 'Move to…' }] : []), ...(day ? [{ v: 'day', l: t.stage === 'post' ? 'Change posting day…' : 'Change day…' }] : [])], first = Notion.has(t.cid) ? { v: 'notion', l: 'Open in Notion', cls: 'sep' } : null; if (!first) copy[0].cls = 'sep';
-  const go = { edit: () => openCard(id, el), week: () => Moves.pickWeek(id, el, { x, y }), day: () => Moves.pickDay(id, { x, y }), notion: () => Notion.go(t.cid), del: () => deleteTask(id, !own) };
-  openMenu(el, [...move, ...(first ? [first] : []), ...copy, { v: 'del', l: 'Delete…', cls: 'del' }, ...Calendar.weekItems(el.closest('[data-mon]'))], { at: { x, y }, pick: v => v.startsWith('wk-') ? Calendar.pickWeek(v, el.closest('[data-mon]'), { x, y }) : go[v] ? go[v]() : duplicateTask(id, v === 'one', el) });
+  const move = [{ v: 'edit', l: 'Edit' }, ...(own ? [{ v: 'week', l: 'Move to…' }] : []), ...(day ? [{ v: 'day', l: t.stage === 'post' ? 'Change posting day…' : 'Change day…' }] : [])], first = Notion.has(t.cid) ? { v: 'notion', l: 'Open in Notion', cls: 'sep' } : null, cal = own ? Invite.menu(t) : []; if (!first) copy[0].cls = 'sep';
+  const go = { edit: () => openCard(id, el), week: () => Moves.pickWeek(id, el, { x, y }), day: () => Moves.pickDay(id, { x, y }), notion: () => Notion.go(t.cid), cal: () => Invite.open(t, el), del: () => deleteTask(id, !own) };
+  openMenu(el, [...move, ...cal, ...(first ? [first] : []), ...copy, { v: 'del', l: 'Delete…', cls: 'del' }, ...Calendar.weekItems(el.closest('[data-mon]'))], { at: { x, y }, pick: v => v.startsWith('wk-') ? Calendar.pickWeek(v, el.closest('[data-mon]'), { x, y }) : go[v] ? go[v]() : duplicateTask(id, v === 'one', el) });
 }
 [root, $('#dash'), pop].forEach(n => n.addEventListener('contextmenu', e => {
   const el = e.target.closest('[data-id]'); if (!el || !canWrite) return; e.preventDefault();

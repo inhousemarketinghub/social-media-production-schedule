@@ -43,7 +43,7 @@ window.Moves = (function () {
   const mark = () => undoStack[undoStack.length - 1];
   function undoToast(msg, ms = 6000, e = mark()) {
     if (!canWrite || !e) { toast(msg, ms); return; }
-    toast(msg, ms, { label: 'Undo', run: () => { if (mark() === e) undo(); else toast('Something else was changed since. Use the undo button above.', 3500); } });
+    toast(msg, ms, Invite.tip(e), { label: 'Undo', run: () => { if (mark() === e) undo(); else toast('Something else was changed since. Use the undo button above.', 3500); } });
   }
   /* plan(ids) works out what to write, and once more after a question: someone else may have changed something meanwhile. True: done at once. */
   function make({ plan, ids, all, label, say }) {

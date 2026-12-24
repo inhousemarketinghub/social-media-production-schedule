@@ -8,7 +8,7 @@ test('nothing saved yet: Reels blue, Post pink, General clear glass, the whole m
 });
 test('what was chosen stays, and only that', () => {
   const v = get({ by: 'stage', type: { reels: '#123abc' }, stage: { edit: 'glass' }, icon: { shoot: 'star' }, weeks: 3, cover: true, remind: '09:30', other: 1 });
-  assert.deepEqual(v, { by: 'stage', type: { ...D.type, reels: '#123ABC' }, stage: { ...D.stage, edit: 'glass' }, icon: { ...D.icon, shoot: 'star' }, weeks: 3, cover: true, remind: '09:30', bg: { ...D.bg }, buddy: { ...D.buddy }, me: { ...D.me }, fed: [] }); assert.deepEqual(get(v), v);
+  assert.deepEqual(v, { by: 'stage', type: { ...D.type, reels: '#123ABC' }, stage: { ...D.stage, edit: 'glass' }, icon: { ...D.icon, shoot: 'star' }, weeks: 3, cover: true, remind: '09:30', bg: { ...D.bg }, buddy: { ...D.buddy }, me: { ...D.me }, fed: [], cal: { ...D.cal } }); assert.deepEqual(get(v), v);
 });
 test('a value that makes no sense falls back to the default of that one thing', () => {
   const v = get({ by: 'brand', type: { reels: 'red; } body { display:none', post: 7 }, icon: { shoot: 'constructor', edit: 'toString', pre: null }, weeks: 99, cover: 'yes' }); assert.deepEqual(v, { ...D });
@@ -77,4 +77,9 @@ test('the small grey words stay readable on every colour somebody may pick, ligh
 test('how fast the waves run: from slow to fast, in the middle the speed they always had', () => {
   assert.equal(LR.tempo(10), 1); assert.ok(LR.tempo(0) <= .35 && LR.tempo(0) >= .2); assert.ok(LR.tempo(LR.FASTEST) >= 2.8 && LR.tempo(LR.FASTEST) <= 4); for (let i = 1; i <= LR.FASTEST; i++) assert.ok(LR.tempo(i) > LR.tempo(i - 1));
   const speed = v => LR.withDefaults({ bg: { speed: v } }, {}).bg.speed; assert.deepEqual([speed(0), speed(3), speed('7'), speed(4.4), speed(20)], [0, 3, 7, 4, 20]); for (const v of [undefined, null, '', 'x', -1, 21, NaN, Infinity, {}]) assert.equal(speed(v), 10, String(v));
+});
+
+test('the usual guests are part of My view, and are cleaned like the rest', () => {
+  const v = LR.withDefaults({ cal: { guests: [{ id: 'Mei@Example.com' }, { id: 'nobody' }], from: '09:00', to: '12:00', extra: 1 } });
+  assert.deepEqual(v.cal, { guests: [{ id: 'mei@example.com' }], from: '09:00', to: '12:00', whole: false, place: {}, at: '', since: '' }); assert.deepEqual(LR.withDefaults({}).cal, LR.DEFAULT.cal);
 });

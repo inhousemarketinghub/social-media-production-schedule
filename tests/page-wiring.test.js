@@ -8,7 +8,7 @@ const local = [...html.matchAll(/(?:src|href)="((?:js|css)\/[^"?]+)(?:\?v=(\w+))
 
 test('scripts load in the order they need each other, and the app starts last', () => {
   const order = local.map(m => m[1]).filter(f => f.endsWith('.js'));
-  assert.deepEqual(order, ['js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/sea.js', 'js/buddy-rules.js', 'js/food-rules.js', 'js/profile-rules.js', 'js/look-rules.js', 'js/look.js', 'js/dust.js', 'js/app.js', 'js/profile.js', 'js/people.js', 'js/top.js', 'js/editor.js', 'js/notion.js', 'js/settings.js', 'js/calendar-rules.js', 'js/day-pick.js', 'js/moves.js', 'js/calendar.js', 'js/template-rules.js', 'js/template.js', 'js/reminders.js', 'js/dash-rules.js', 'js/dash.js', 'js/buddy-lines.js', 'js/buddy-bodies.js', 'js/buddy-food.js', 'js/buddy.js']);
+  assert.deepEqual(order, ['js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/sea.js', 'js/buddy-rules.js', 'js/food-rules.js', 'js/profile-rules.js', 'js/invite-rules.js', 'js/look-rules.js', 'js/look.js', 'js/dust.js', 'js/app.js', 'js/invite.js', 'js/profile.js', 'js/people.js', 'js/top.js', 'js/editor.js', 'js/notion.js', 'js/settings.js', 'js/calendar-rules.js', 'js/day-pick.js', 'js/moves.js', 'js/calendar.js', 'js/template-rules.js', 'js/template.js', 'js/reminders.js', 'js/dash-rules.js', 'js/dash.js', 'js/buddy-lines.js', 'js/buddy-bodies.js', 'js/buddy-food.js', 'js/buddy.js']);
   assert.ok(html.indexOf('<script>boot()</script>') > html.indexOf('js/buddy.js'));
 });
 
@@ -132,7 +132,7 @@ test('two Assets boxes in one week each say when they are due', () => {
 
 /* One rule for every card: the circle in front of the name, the day below it. Only a day that is shared stands on top. */
 const between = (from, to) => { const a = app.indexOf(from), b = app.indexOf(to, a); assert.ok(a > 0 && b > a, from); return app.slice(a, b); };
-const drawCards = (run, given = {}) => new Function('assets', 'state', `const visible = () => true, logoHtml = () => '[logo]', brandOf = () => ({}), allTasks = () => [], ui = { card: { day: true } }, weekName = String, whoTag = () => '', daysTag = () => '', early = new Map(), rankMap = {}, OUT = new Set(), today = () => '', window = { CalendarRules: { dueText: () => '' } }, cardAttrs = () => '', moreHtml = () => '', stageOf = () => ({ name: 'Editing' }), dayMonth = String, monthShort = String,
+const drawCards = (run, given = {}) => new Function('assets', 'state', `const Invite = { tag: () => '' }, visible = () => true, logoHtml = () => '[logo]', brandOf = () => ({}), allTasks = () => [], ui = { card: { day: true } }, weekName = String, whoTag = () => '', daysTag = () => '', early = new Map(), rankMap = {}, OUT = new Set(), today = () => '', window = { CalendarRules: { dueText: () => '' } }, cardAttrs = () => '', moreHtml = () => '', stageOf = () => ({ name: 'Editing' }), dayMonth = String, monthShort = String,
   SR = { dayShort: d => d, stageDone: () => false, dayBoxes: l => l.map(t => ({ t })) }, esc = String, Look = { of: () => 'c-reels' }, itemType = String, doneCls = on => on ? ' done' : '', tickHtml = (what, on, label) => '[tick ' + what + ' ' + label + ']', nameOf = t => 'Name ' + t.id; ${between('function metaTags(', '/* Shoots of one day')} ${between('function assetHtml(', 'const settled =')} return ${run};`)({ boxes: [], missing: new Set(), ...given }, { tasks: {} });
 const due = (n, more) => ({ key: 'k', ym: '2026-12', w: 4, due: 'Fri 25', late: false, items: ['a', 'b'].slice(0, n).map(id => ({ shoot: { id, cid: 'c' + id, brand: 'x', item: 'Reels' } })), ...more });
 const inOrder = (html, ...bits) => bits.reduce((at, b) => { const i = html.indexOf(b, at); assert.ok(i >= 0, `${b} in its place: ${html}`); return i; }, 0);
@@ -237,3 +237,17 @@ test('a message from Notion does not fill the Settings window again over what is
   assert.match(notion, /function toSettings\(id\) \{ if \(seen\('#setOv'\)\) \{ Settings\.go\('notion'\); settings\(\); \} else openSettings\(\$\('#meBtn'\), 'notion'\);/);
 });
 test('the Settings window saves only what was changed in it', () => { assert.match(app, /sBase = clone\(state\.settings\)/); assert.match(app, /SR\.merge\(sBase, SR\.withDefaults\(\{ \.\.\.sBase, \.\.\.sForm\(\) \}\)/); });
+
+test('a shoot day goes into Google Calendar from the editor, a card\'s menu, the card itself and the line with Undo', () => {
+  const css = read('css/app.css'), invite = read('js/invite.js');
+  /* The window lies above the editor, which may be open underneath, and below a question. */
+  assert.ok(html.indexOf('id="taskOv"') < html.indexOf('id="invOv"') && html.indexOf('id="invOv"') < html.indexOf('id="askOv"')); for (const id of ['invBody', 'invGo', 'invDel']) assert.match(html, new RegExp(`id="${id}"`));
+  assert.match(editor, /line\('r:cal', 'Calendar', cal\)/); assert.match(editor, /what === 'cal' && isSaved\(r\)\) Invite\.open\(state\.tasks\[r\.id\], b\)/); assert.match(app, /Invite\.menu\(t\)/); assert.match(app, /cal: \(\) => Invite\.open\(t, el\)/); assert.match(app, /Invite\.tag\(t\)/); assert.match(app, /Invite\.use\(Invite\.cloud\(sb\)\)/);
+  /* What Google sent back is taken out of the address before the sign-in reads it. */
+  assert.match(app, /Profile\.back\(\); Invite\.back\(\); sb = supabase\.createClient/); assert.doesNotMatch(invite, /client_secret|refresh_token/); for (const c of ['.inv-top', '.inv-warn', '.inv-g.off', '.inv-add', '.toast.act.two']) assert.ok(css.includes(c), c);
+});
+test('a message may offer two things, each with its own button', () => {
+  const box = { classList: { on: new Set(), add(c) { this.on.add(c); }, remove(c) { this.on.delete(c); }, toggle(c, v) { v ? this.on.add(c) : this.on.delete(c); } }, kids: [], get children() { return this.kids; }, get firstChild() { return this.kids[0]; }, set innerHTML(h) { this.kids = Array.from({ length: h.split('</').length - 1 }, () => ({})); } }, src = app.slice(app.indexOf('function toast('), app.indexOf('/* The buddies hear'));
+  const toast = new Function('$', 'setTimeout', 'clearTimeout', src + '; return toast;')(() => box, () => 0, () => {}), ran = []; toast('Moved', 100, null, { label: 'Undo', run: () => ran.push('undo') }); assert.deepEqual([box.kids.length, box.kids[1].textContent, box.classList.on.has('two')], [2, 'Undo', false]);
+  toast('Moved', 100, { label: 'Add', run: () => ran.push('add') }, { label: 'Undo', run: () => ran.push('undo') }); assert.deepEqual([box.kids[0].textContent, box.kids[1].textContent, box.kids[2].textContent, box.classList.on.has('two')], ['Moved', 'Add', 'Undo', true]); box.kids[1].onclick(); box.kids[2].onclick(); assert.deepEqual(ran, ['add', 'undo']); toast('Plain'); assert.equal(box.classList.on.has('act'), false);
+});

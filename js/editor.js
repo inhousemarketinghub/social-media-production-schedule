@@ -158,6 +158,8 @@ function stageHtml(r) {
     + line('r:week', 'Week', `<select id="eWeek" data-r="week">${weekOpts(r.month, r.week)}</select>`, 'eWeek');
   if (post) a += line('r:pdate', 'Posting date', dateField('ePost', 'data-i="date"', ed.info.date), 'ePost');
   else if (SR.WORK_DAY_STAGES.includes(r.stage) && !all) a += line('r:day', stageOf(r.stage).short + ' date', `${r.workDate ? '' : '<small>Optional</small>'}${dateField('eDay', 'data-r="day"', r.workDate)}`, 'eDay');
+  /* A shoot with a day can go into the calendar, with the usual guests. */
+  const cal = shoot && !all ? Invite.row(r) : ''; if (cal) a += line('r:cal', 'Calendar', cal);
   if (!post) {
     b = `<div class="gr" data-key="r:who"><span class="gl">Done by</span><div class="gv chips">${whoHtml(r)}</div></div>` + othersHtml(r);
     if (timed(r)) b += line('r:days', 'Days', `<small>${shoot ? crew.length ? `Total for the day · ${crew.length + 1} contents` : 'This shoot' : ''}</small><span class="step"><button type="button" data-step="-0.5" aria-label="Less">−</button><input id="eDays" data-r="days" class="${ed.need === r.id && !r.days ? 'need' : ''}" inputmode="decimal" value="${r.days || ''}" placeholder="0"><button type="button" data-step="0.5" aria-label="More">+</button></span>`, 'eDays');
@@ -244,6 +246,7 @@ sheet.addEventListener('click', e => {
     const now = crewOf(r).map(x => x.id), list = SR.shotWithOptions({ ...r, cid: ed.cid, brand: ed.info.brand }, allTasks()).filter(x => !now.includes(x.id));
     openMenu(b, list.map(x => ({ v: x.id, l: nameOf(x), hint: `${brandOf(x.brand).short || brandOf(x.brand).name} · ${x.workDate ? SR.dayShort(x.workDate) : weekName(x.month, x.week)}` })), { none: r.workDate ? 'No other shoot left to add' : 'Set a Day first. No other shoot has one yet.', pick: id => { joinShoot(r, id); drawEditor(); } });
   }
+  if (what === 'cal' && isSaved(r)) Invite.open(state.tasks[r.id], b);
   if (what === 'del') deleteEditor();
   if (what === 'dup') duplicateEditor();
   if (what === 'save') saveEditor();

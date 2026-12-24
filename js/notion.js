@@ -182,5 +182,5 @@ window.Notion = (function () {
   /* "Stopped" and "3 h ago" are about the time that passes. */
   setInterval(draw, MIN);
 
-  return { cloud, use, whoAmI, load, draw, settings, state: brief, where, typing: () => fixing >= 0 && touched(), projects, take, forget, has, fate, link, go, openIn };
+  return { cloud, use, whoAmI, load, draw, settings, state: brief, where, typing: () => fixing >= 0 && touched(), projects, take, forget, has, fate, link, go, openIn, url: cid => has(cid) ? hrefOf(pageOf(cid)) : '' };
 })();
