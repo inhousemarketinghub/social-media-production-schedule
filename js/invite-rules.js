@@ -9,7 +9,7 @@
      since: when it was first changed by hand, which says where the list began. Two that began apart are joined, not merged (join). */
   const DEFAULT = { guests: [], from: '10:00', to: '13:00', whole: false, place: {}, at: '', since: '' };
   /* The team works in Malaysia: eight hours ahead of Greenwich all year, no summer time. */
-  const ZONE = 'Asia/Kuala_Lumpur', AHEAD = 8, MAX_GUESTS = 12, MAX_MAIL = 120, MAX_PLACE = 160, MAX_PLACES = 30, MAX_TITLE = 120, SHOWN = 20, DAY = 864e5, LAST = 23 * 60 + 59;
+  const ZONE = 'Asia/Kuala_Lumpur', AHEAD = 8, MAX_GUESTS = 12, MAX_MAIL = 120, MAX_PLACE = 160, MAX_PLACES = 30, MAX_TITLE = 120, MAX_NOTES = 3000, SHOWN = 20, DAY = 864e5, LAST = 23 * 60 + 59;
   /* An address as people have them: it starts with a letter or a digit, an apostrophe or a plus may follow (o'connor, mei+shoot),
      and the part after the @ is made of names with dots between them. Anything else is not guessed at. */
   const MAIL = /^[\p{L}\p{N}_][^\s@,;<>"()[\]\\:]*@[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?(?:\.[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?)+$/u, two = n => String(n).padStart(2, '0');
@@ -69,11 +69,15 @@
   /* ---------- the event ---------- */
   const cut = (s, n) => { const a = [...s]; return a.length <= n ? s : n < 1 ? '' : a.slice(0, n - 1).join('').trimEnd() + '…'; };
   /* One content is called by its name. Several shot on the same day are counted: the list is in the notes. */
-  function what({ brands = [], contents = [] }) { const b = [...new Set(brands.filter(Boolean))].join(' + '), c = contents.length === 1 ? contents[0] : contents.length > 1 ? `${contents.length} contents` : ''; return cut(['Shooting', b, c].filter(Boolean).join(' · '), MAX_TITLE); }
+  function what({ brands = [], contents = [] }) { const b = [...new Set(brands.filter(Boolean))].join(' + '), c = contents.length === 1 ? contents[0] : contents.length > 1 ? `${contents.length} contents` : ''; return cut(flat(['Shooting', b, c].filter(Boolean).join(' · ')), MAX_TITLE); }
   function notes({ contents = [], note = '', home = '' }) {
-    const lines = contents.slice(0, SHOWN).map(c => `• ${c.name}${c.url ? ': ' + c.url : ''}`); if (contents.length > SHOWN) lines.push(`• and ${contents.length - SHOWN} more`);
-    return [lines.length ? 'Contents:\n' + lines.join('\n') : '', note.trim() ? 'Note: ' + note.trim() : '', home ? 'Schedule: ' + home : ''].filter(Boolean).join('\n\n');
+    const lines = contents.slice(0, SHOWN).map(c => `• ${cut(flat(c.name), MAX_TITLE)}${c.url ? ': ' + c.url : ''}`); if (contents.length > SHOWN) lines.push(`• and ${contents.length - SHOWN} more`);
+    return [lines.length ? 'Contents:\n' + lines.join('\n') : '', note.trim() ? 'Note: ' + cut(flat(note.trim()), MAX_NOTES) : '', home ? 'Schedule: ' + home : ''].filter(Boolean).join('\n\n');
   }
+  /* Google reads what stands between < and > as part of a page: a note could become a link that says something else. */
+  const flat = s => s.replace(/</g, '‹').replace(/>/g, '›');
+  /* A short mark of a longer text, to see whether it is still the same. */
+  function mark(t) { let a = 0x811c9dc5, b = 5381; for (const c of String(t)) { const n = c.codePointAt(0); a = Math.imul(a ^ n, 16777619) >>> 0; b = (Math.imul(b, 33) + n) >>> 0; } return a.toString(36) + '-' + b.toString(36); }
   /* A whole day ends on the next day. */
   const after = day => new Date(Date.parse(day + 'T00:00:00Z') + DAY).toISOString().slice(0, 10);
   /* As a person would say it: "10:00–13:00", or "All day". */
@@ -84,15 +88,18 @@
   /* ids: the shoots of one day. day: '' when they have none. dayOf(id): the day a shoot has now, '' without one, undefined when it is deleted.
      main: the event that is theirs, to be changed when something does not fit. extra: more of them, from when the shoots were on days of
      their own. left: an event of another day that still names them, but belongs to the shoots that stayed there.
-     state: none, same, moved (another day), changed (the same day, but others are filmed with it now). others: it is in the calendar of
-     somebody else, and in none of our own. */
+     state: none, same, moved (another day), changed (the same day, but others are filmed with it now), unsure (sent to Google, but no
+     answer came). others: it is in the calendar of somebody else, and in none of our own. away: it is in another Google account of our own. */
   function match(events, ids, day, dayOf) {
     const own = events.filter(e => e.mine && e.tasks.some(t => ids.includes(t))), stays = e => e.day !== day && e.tasks.some(t => !ids.includes(t) && dayOf(t) === e.day), use = own.filter(e => !stays(e)), left = own.filter(stays);
-    const main = use.find(e => e.day === day) || use[0] || null, extra = use.filter(e => e !== main), others = !own.length && events.some(e => !e.mine && e.day === day && e.tasks.some(t => ids.includes(t)));
-    return { main, extra, left, others, state: main ? main.day !== day ? 'moved' : extra.length || !alike(main.tasks, ids) ? 'changed' : 'same' : left.length ? 'moved' : 'none' };
+    const main = use.find(e => e.day === day) || use[0] || null, extra = use.filter(e => e !== main), about = e => !e.mine && e.tasks.some(t => ids.includes(t)), others = !own.length && events.some(e => about(e) && !e.own && e.day === day), away = own.length ? null : events.find(e => about(e) && e.own) || null;
+    return { main, extra, left, others, away, state: main && main.pending ? 'unsure' : main ? main.day !== day ? 'moved' : extra.length || !alike(main.tasks, ids) ? 'changed' : 'same' : left.length ? 'moved' : 'none' };
   }
   /* The events whose shoots are all deleted now. */
   const orphans = (events, ids, dayOf) => events.filter(e => e.mine && e.tasks.some(t => ids.includes(t)) && e.tasks.every(t => dayOf(t) === undefined));
 
-  return { DEFAULT, ZONE, AHEAD, MAX_GUESTS, MAX_PLACE, MAX_TITLE, clean, touch, apart, join, isMail, isDay, isTime, find, add, drop, invited, times, placeOf, setPlace, what, notes, after, when, match, orphans };
+  /* Our own events still to come that no shoot belongs to any more: somebody else deleted the shoot, or Notion did. */
+  const strays = (events, dayOf, from) => events.filter(e => e.mine && !e.pending && e.day >= from && e.tasks.every(t => dayOf(t) === undefined)).sort((a, b) => a.day < b.day ? -1 : 1);
+
+  return { DEFAULT, ZONE, AHEAD, MAX_GUESTS, MAX_PLACE, MAX_TITLE, clean, touch, apart, join, isMail, isDay, isTime, find, add, drop, invited, times, placeOf, setPlace, what, notes, mark, after, when, match, orphans, strays };
 });

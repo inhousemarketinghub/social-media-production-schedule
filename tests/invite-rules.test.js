@@ -81,3 +81,9 @@ test('one of two shoots goes to another day: the event stays with the one that s
 });
 test('two shoots with an event each come together: the one of that day stays, the other is one too many', () => { const r = IR.match([ev('e', SAT, ['a']), ev('f', THU, ['b'])], ['a', 'b'], THU, days({ a: THU, b: THU })); assert.deepEqual([r.state, r.main.id, r.extra.map(e => e.id)], ['changed', 'f', ['e']]); });
 test('events whose shoots are all deleted', () => { const l = [ev('e', THU, ['a']), ev('f', THU, ['a', 'b']), ev('g', THU, ['a'], false), ev('h', THU, ['c'])]; assert.deepEqual(IR.orphans(l, ['a'], days({ b: THU })).map(e => e.id), ['e']); });
+test('what comes from people cannot become a link or a page at Google, and a long note is cut', () => {
+  const n = IR.notes({ contents: [{ name: '<b>Hi</b>' }, { name: 'x'.repeat(500) }], note: '<a href="https://evil.example">Notion</a>' + 'y'.repeat(9000) }); assert.doesNotMatch(n, /[<>]/); assert.ok(n.length < 4000); assert.doesNotMatch(IR.what({ brands: ['<i>'], contents: ['a'] }), /[<>]/); const all = IR.notes({ contents: Array.from({ length: 30 }, () => ({ name: 'n'.repeat(400), url: 'https://www.notion.so/' + 'a'.repeat(32) })), note: 'y'.repeat(9000), home: 'https://x.test/' }); assert.ok(all.length <= 8000, String(all.length));
+});
+test('events that no shoot belongs to any more: only our own, and only those still to come', () => {
+  const day = t => ({ a: '2026-12-24' })[t], e = (id, o) => ({ id, mine: true, day: '2026-12-24', tasks: ['gone'], ...o }), l = [e('late', { day: '2026-12-30' }), e('yes'), e('past', { day: '2026-12-01' }), e('used', { tasks: ['gone', 'a'] }), e('theirs', { mine: false }), e('sent', { pending: true })]; assert.deepEqual(IR.strays(l, day, '2026-12-23').map(x => x.id), ['yes', 'late']);
+});

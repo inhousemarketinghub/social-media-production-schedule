@@ -44,11 +44,11 @@ test('unlinking gives the key back to Google; when Google does not answer it is 
 test('a new event: in their own calendar, in our time, and Google writes to the guests', async () => {
   const x = world(), r = await x.ask('editor', 'save', shoot()), e = x.event('abc123'); assert.equal(r.ok, true); assert.equal(r.id, 'abc123');
   assert.deepEqual(e.start, { dateTime: '2026-12-24T10:00:00', timeZone: 'Asia/Kuala_Lumpur' }); assert.deepEqual(e.end, { dateTime: '2026-12-24T13:00:00', timeZone: 'Asia/Kuala_Lumpur' }); assert.deepEqual([e.summary, e.location, e.description], ['Shooting · Maple Studio · Hello', 'Showroom', 'Bring the tripod']);
-  assert.deepEqual(x.g.mails, [['new', 'mei@example.com'], ['new', 'sam@example.com']]); assert.deepEqual(r.events, [{ id: 'abc123', mine: true, tasks: ['t1'], day: '2026-12-24', from: '10:00', to: '13:00', whole: false, place: 'Showroom', guests: [{ id: 'mei@example.com', said: '' }, { id: 'sam@example.com', said: '' }] }]);
+  assert.deepEqual(x.g.mails, [['new', 'mei@example.com'], ['new', 'sam@example.com']]); assert.deepEqual(r.events, [{ id: 'abc123', mine: true, tasks: ['t1'], day: '2026-12-24', from: '10:00', to: '13:00', whole: false, place: 'Showroom', guests: [{ id: 'mei@example.com', said: '' }, { id: 'sam@example.com', said: '' }], title: 'Shooting · Maple Studio · Hello', sig: '', note: false }]);
   assert.deepEqual([x.rows()[0].email, x.rows()[0].google], ['editor@x.test', G]);
   const y = world(); await y.ask('editor', 'save', shoot({ whole: true, guests: [], day: '2026-12-31' })); assert.deepEqual([y.event('abc123').start, y.event('abc123').end], [{ date: '2026-12-31' }, { date: '2027-01-01' }], 'a whole day ends on the next day'); assert.deepEqual(y.g.mails, []);
 });
-test('what others see of it: that there is one, not who comes', async () => { const x = world(); await x.ask('editor', 'save', shoot()); const r = await x.ask('admin', 'state'); assert.deepEqual(r.events, [{ id: 'abc123', mine: false, tasks: ['t1'], day: '2026-12-24' }]); assert.doesNotMatch(JSON.stringify(r), /@/); });
+test('what others see of it: that there is one, not who comes or what it is called at Google', async () => { const x = world(); await x.ask('editor', 'save', shoot()); const r = await x.ask('admin', 'state'); assert.deepEqual(r.events, [{ mine: false, tasks: ['t1'], day: '2026-12-24' }]); assert.doesNotMatch(JSON.stringify(r), /@/); });
 test('pressed again after the answer got lost: one event, one invitation', async () => {
   const x = world(); x.s.fail = (m, n) => m === 'POST' && n === 'sm_calendar_events'; let r = await x.ask('editor', 'save', shoot()); assert.equal(r.ok, false); assert.equal(x.rows().length, 0); x.s.fail = null;
   r = await x.ask('editor', 'save', shoot()); assert.equal(r.ok, true); assert.equal(x.g.events.size, 1); assert.equal(x.rows().length, 1); assert.equal(x.g.mails.filter(m => m[0] === 'new').length, 2);
@@ -61,7 +61,7 @@ test('changing one: day, time and guests; who is still invited keeps the answer 
 });
 test('looked at before it is changed: what was changed in Google by hand counts, and one that is gone is forgotten', async () => {
   const x = world(); await x.ask('editor', 'save', shoot()); const e = x.event('abc123'); e.start = { dateTime: '2026-12-25T06:30:00Z' }; e.end = { dateTime: '2026-12-25T17:00:00+09:00' }; e.location = 'Rooftop'; e.attendees[1].responseStatus = 'declined';
-  let r = await x.ask('editor', 'get', { id: 'abc123' }); assert.deepEqual(r.events[0], { id: 'abc123', mine: true, tasks: ['t1'], day: '2026-12-25', from: '14:30', to: '16:00', whole: false, place: 'Rooftop', guests: [{ id: 'mei@example.com', said: '' }, { id: 'sam@example.com', said: 'declined' }] }); assert.equal(x.rows()[0].day, '2026-12-25');
+  let r = await x.ask('editor', 'get', { id: 'abc123' }); assert.deepEqual(r.events[0], { id: 'abc123', mine: true, tasks: ['t1'], day: '2026-12-25', from: '14:30', to: '16:00', whole: false, place: 'Rooftop', guests: [{ id: 'mei@example.com', said: '' }, { id: 'sam@example.com', said: 'declined' }], title: 'Shooting · Maple Studio · Hello', sig: '', note: false }); assert.equal(x.rows()[0].day, '2026-12-25');
   e.start = { date: '2026-12-28' }; e.end = { date: '2026-12-29' }; r = await x.ask('editor', 'get', { id: 'abc123' }); assert.deepEqual([r.events[0].day, r.events[0].whole, r.events[0].from], ['2026-12-28', true, '14:30']);
   e.status = 'cancelled'; r = await x.ask('editor', 'get', { id: 'abc123' }); assert.deepEqual([r.ok, r.gone, r.events], [true, true, []]); assert.equal((await x.ask('admin', 'get', { id: 'abc123' })).ok, false);
 });
@@ -77,14 +77,63 @@ test('two events that became one shoot day: one is changed, the other goes', asy
 test('nobody reaches an event of somebody else, or one in a calendar that is not linked now', async () => {
   const x = world(); await x.ask('editor', 'save', shoot()); x.links().push({ email: 'admin@x.test', google: 'boss@gmail.com', refresh: 'r:boss@gmail.com' });
   for (const [a, o] of [['remove', { id: 'abc123' }], ['get', { id: 'abc123' }], ['save', shoot({ id: 'abc123', fresh: 'zz' })]]) assert.equal((await x.ask('admin', a, o)).ok, false, a);
-  await x.ask('admin', 'save', shoot({ fresh: 'def456', drop: ['abc123'] })); assert.equal(x.event('abc123').status, 'confirmed'); assert.equal(x.rows().length, 2);
-  x.links()[0].google = 'new@gmail.com'; assert.equal((await x.ask('editor', 'remove', { id: 'abc123' })).ok, false); assert.equal((await x.ask('editor', 'state')).events.find(e => e.id === 'abc123').mine, false);
+  await x.ask('admin', 'save', shoot({ fresh: 'def456', drop: ['abc123'], others: true })); assert.equal(x.event('abc123').status, 'confirmed'); assert.equal(x.rows().length, 2);
+  x.links()[0].google = 'new@gmail.com'; assert.equal((await x.ask('editor', 'remove', { id: 'abc123' })).ok, false); assert.equal((await x.ask('editor', 'state')).events.some(e => e.id === 'abc123'), false);
 });
 test('Google does not let us in any more: it says to link again, and the dead key is gone', async () => { const x = world(); x.g.dead.add('r:' + G); const r = await x.ask('editor', 'save', shoot()); assert.deepEqual([r.ok, r.google], [false, '']); assert.match(r.error, /[Ll]ink/); assert.deepEqual(x.links(), []); assert.equal((await x.ask('editor', 'save', shoot())).ok, false); });
 test('Google has trouble: said in plain words, the link stays, nothing is noted as done', async () => {
   const x = world(); x.g.fail = (m, p) => p.startsWith('/calendar') ? Response.json({ error: { message: 'Calendar usage limits exceeded.' } }, { status: 403 }) : null; let r = await x.ask('editor', 'save', shoot()); assert.equal(r.ok, false); assert.match(r.error, /usage limits/); assert.equal(x.rows().length, 0); assert.equal(x.links().length, 1);
   x.g.fail = () => new Error('connect ECONNREFUSED'); r = await x.ask('editor', 'save', shoot()); assert.match(r.error, /Google did not answer/); assert.equal(x.links().length, 1); x.g.fail = (m, p) => p === '/token' ? new Response('{}', { status: 503 }) : null; r = await x.ask('editor', 'save', shoot()); assert.equal(r.ok, false); assert.equal(x.links().length, 1);
 });
+/* ---------- found by the independent review ---------- */
+test('the same shoot is never put in twice: another tab, a phone, or a window that was opened again', async () => {
+  const x = world(); await x.ask('editor', 'save', shoot()); const r = await x.ask('editor', 'save', shoot({ fresh: 'def456', tasks: ['t1', 't2'] })); assert.equal(r.ok, false); assert.match(r.error, /in your calendar already/); assert.deepEqual(r.events.map(e => e.id), ['abc123'], 'and the page learns of it');
+  assert.equal(x.g.events.size, 1); assert.equal(x.g.mails.length, 2); assert.equal((await x.ask('editor', 'save', shoot({ fresh: 'def456', known: ['abc123'] }))).ok, true, 'the page knows of the other one: it belongs to the shoots that stayed');
+});
+test('both at the same moment: one event at most', async () => { const x = world(); await Promise.all([x.ask('editor', 'save', shoot()), x.ask('editor', 'save', shoot({ fresh: 'def456' }))]); assert.ok(x.g.events.size <= 1, String(x.g.events.size)); });
+test('a colleague added it a moment ago: said first, and added all the same when pressed once more', async () => {
+  const x = world(); x.links().push({ email: 'admin@x.test', google: 'boss@gmail.com', refresh: 'r:boss@gmail.com' }); await x.ask('admin', 'save', shoot()); x.g.mails.length = 0; let r = await x.ask('editor', 'save', shoot({ fresh: 'def456' })); assert.equal(r.ok, false); assert.match(r.error, /colleague/i); assert.equal(x.g.mails.length, 0);
+  r = await x.ask('editor', 'save', shoot({ fresh: 'def456', others: true })); assert.equal(r.ok, true); assert.equal(x.g.events.size, 2);
+});
+test('Google made it but the answer got lost: there is a trace, it is looked up, and no guest hears of it twice', async () => {
+  const x = world(); x.g.lose = true; let r = await x.ask('editor', 'save', shoot()); assert.equal(r.ok, false); assert.equal(x.event('abc123').status, 'confirmed'); assert.deepEqual([r.events[0].id, r.events[0].pending], ['abc123', true]);
+  assert.match((await x.ask('editor', 'save', shoot({ fresh: 'def456' }))).error, /already/); r = await x.ask('editor', 'get', { id: 'abc123' }); assert.deepEqual([r.ok, r.gone, r.events[0].pending, r.events.length], [true, false, undefined, 1]); r = await x.ask('editor', 'save', shoot()); assert.equal(r.ok, true); assert.equal(x.g.mails.length, 2); assert.equal(x.g.events.size, 1);
+});
+test('it never reached Google: forgotten after a minute, not at once', async () => {
+  const x = world(); x.g.fail = (m, p) => m === 'POST' && p.startsWith('/calendar') ? new Error('down') : null; await x.ask('editor', 'save', shoot()); x.g.fail = null; let r = await x.ask('editor', 'get', { id: 'abc123' }); assert.equal(r.ok, false); assert.match(r.error, /in a minute/); assert.equal(x.rows().length, 1);
+  x.rows()[0].updated_at = new Date(Date.now() - 12e4).toISOString(); r = await x.ask('editor', 'get', { id: 'abc123' }); assert.deepEqual([r.ok, r.gone, r.events], [true, true, []]);
+});
+test('Google says no: nothing stays behind that looks like an event', async () => { const x = world(); x.g.fail = (m, p) => m === 'POST' && p.startsWith('/calendar') ? Response.json({ error: { message: 'No.' } }, { status: 403 }) : null; const r = await x.ask('editor', 'save', shoot()); assert.deepEqual([r.ok, r.events], [false, []]); });
+test('pressed again after a lost answer, with one guest left out: they are left out', async () => {
+  const x = world(); x.g.lose = true; await x.ask('editor', 'save', shoot()); const r = await x.ask('editor', 'save', shoot({ guests: ['mei@example.com'] })); assert.equal(r.ok, true); assert.deepEqual(x.event('abc123').attendees.map(a => a.email), ['mei@example.com']); assert.deepEqual(r.events[0].guests.map(g => g.id), ['mei@example.com']);
+});
+test('nothing differs: Google is not told to change anything, and nobody gets a mail', async () => {
+  const x = world(); await x.ask('editor', 'save', shoot()); x.g.mails.length = 0; x.g.calls.length = 0; assert.equal((await x.ask('editor', 'save', shoot({ id: 'abc123', fresh: 'def456' }))).ok, true); assert.equal(x.g.calls.some(c => c.method === 'PATCH'), false); assert.deepEqual(x.g.mails, []);
+});
+test('the extra event could not be deleted: pressing again does not mail everybody a second time', async () => {
+  const x = world(); await x.ask('editor', 'save', shoot()); await x.ask('editor', 'save', shoot({ fresh: 'def456', tasks: ['t2'], guests: [] })); const both = shoot({ id: 'abc123', fresh: 'q1q1q1', tasks: ['t1', 't2'], title: 'Both', drop: ['def456'] }); x.g.fail = m => m === 'DELETE' ? new Error('down') : null; x.g.mails.length = 0;
+  assert.equal((await x.ask('editor', 'save', both)).ok, false); assert.equal(x.g.mails.length, 2); x.g.fail = null; const r = await x.ask('editor', 'save', both); assert.deepEqual([r.ok, r.events.length], [true, 1]); assert.equal(x.g.mails.length, 2);
+});
+test('nobody takes over the event of a colleague by naming it as a new one', async () => {
+  const x = world(); await x.ask('editor', 'save', shoot()); x.links().push({ email: 'admin@x.test', google: 'boss@gmail.com', refresh: 'r:boss@gmail.com' }); const r = await x.ask('admin', 'save', shoot({ tasks: ['t9'], others: true })); assert.equal(r.ok, false); assert.equal(x.rows().length, 1); assert.equal(x.rows()[0].email, 'editor@x.test'); assert.equal(x.g.events.size, 1);
+});
+test('what was written in Google by hand stays: a title, a text, an end after midnight, several days', async () => {
+  const x = world(); await x.ask('editor', 'save', shoot()); const e = x.event('abc123'), again = o => x.ask('editor', 'save', shoot({ id: 'abc123', fresh: 'def456', ...o }));
+  e.summary = 'Big shoot'; e.description = 'Bring the tripod\nParking: gate 3'; await again({ place: 'Rooftop', title: 'New name', notes: 'New note' }); assert.deepEqual([e.summary, e.description, e.location], ['Big shoot', 'Bring the tripod\nParking: gate 3', 'Rooftop']); await again({ place: 'Rooftop', title: 'Newer name', notes: 'Newer note' }); assert.equal(e.description, 'Bring the tripod\nParking: gate 3', 'not the second time either');
+  e.start = { dateTime: '2026-12-24T20:00:00+08:00' }; e.end = { dateTime: '2026-12-25T02:00:00+08:00' }; await again({ from: '20:00', to: '23:59', place: 'Hall' }); assert.equal(e.end.dateTime, '2026-12-25T02:00:00+08:00'); await again({ day: '2026-12-26', from: '20:00', to: '23:59', place: 'Hall' }); assert.deepEqual([Date.parse(e.start.dateTime), Date.parse(e.end.dateTime)], ['2026-12-26T20:00:00+08:00', '2026-12-27T02:00:00+08:00'].map(Date.parse), 'another day takes the real length along');
+  e.start = { date: '2026-12-24' }; e.end = { date: '2026-12-27' }; await again({ whole: true, place: 'Hall' }); assert.deepEqual([e.start, e.end], [{ date: '2026-12-24' }, { date: '2026-12-27' }]); await again({ whole: true, place: 'Hall', day: '2026-12-28' }); assert.deepEqual([e.start.date, e.end.date], ['2026-12-28', '2026-12-31']);
+  await again({ day: '2026-12-28', from: '09:00', to: '10:00' }); assert.deepEqual([e.start.dateTime, e.end.dateTime], ['2026-12-28T09:00:00', '2026-12-28T10:00:00'], 'a time that was chosen here counts');
+});
+test('a new name reaches the guests when nobody wrote another one in Google', async () => { const x = world(); await x.ask('editor', 'save', shoot()); await x.ask('editor', 'save', shoot({ id: 'abc123', fresh: 'def456', title: 'New name', notes: 'New note', sig: 's2', note: true })); const e = x.event('abc123'); assert.deepEqual([e.summary, e.description], ['New name', 'New note']); const [r] = (await x.ask('editor', 'state')).events; assert.deepEqual([r.title, r.sig, r.note], ['New name', 's2', true]); });
+test('an event in another Google account of their own is called theirs, not a colleague\'s', async () => {
+  const x = world(); await x.ask('editor', 'save', shoot()); x.links()[0].google = 'new@gmail.com'; x.links()[0].refresh = 'r:new@gmail.com'; let r = await x.ask('editor', 'state'); assert.deepEqual(r.events, [{ mine: false, own: true, tasks: ['t1'], day: '2026-12-24' }]); r = await x.ask('editor', 'save', shoot({ fresh: 'def456' })); assert.match(r.error, /other Google Calendar/);
+});
+test('a long place that was written in Google does not block the next change', async () => { const x = world(); await x.ask('editor', 'save', shoot()); x.event('abc123').location = 'x'.repeat(1500); const [e] = (await x.ask('editor', 'get', { id: 'abc123' })).events; assert.equal((await x.ask('editor', 'save', shoot({ id: 'abc123', fresh: 'def456', place: e.place, title: 'Other' }))).ok, true); assert.equal(x.event('abc123').location.length, 1500); });
+test('two people share one Google account: one unlinks, the other stays linked', async () => { const x = world(); x.links().push({ email: 'admin@x.test', google: G, refresh: 'r:' + G }); await x.ask('editor', 'unlink'); assert.equal(x.g.dead.size, 0); assert.equal((await x.ask('admin', 'save', shoot())).ok, true); await x.ask('admin', 'unlink'); assert.equal(x.g.dead.size, 1); });
+test('a dead key takes only its own link away, not the one that was made a second ago', async () => {
+  const x = world(); x.links()[0].linked_at = 'old'; x.links()[0].refresh = 'r:dead@gmail.com'; x.g.dead.add('r:dead@gmail.com'); x.g.fail = (m, p) => { if (p === '/token') { x.g.fail = null; Object.assign(x.links()[0], { refresh: 'r:' + G, linked_at: 'new' }); } return null; }; await x.ask('editor', 'save', shoot()); assert.equal(x.links().length, 1); assert.equal(x.links()[0].linked_at, 'new');
+});
+test('whose calendar it is does not become a guest', async () => { const x = world(); const r = await x.ask('editor', 'save', shoot({ guests: [G, 'mei@example.com'] })); assert.deepEqual(r.events[0].guests.map(g => g.id), ['mei@example.com']); assert.deepEqual(x.event('abc123').attendees.map(a => a.email), ['mei@example.com']); });
 test('nonsense is not sent on', async () => {
   const x = world(); for (const o of [{ fresh: 'ABC-1' }, { fresh: '' }, { day: '2026-02-30' }, { from: '13:00', to: '10:00' }, { from: 'noon' }, { title: '' }, { title: 'x'.repeat(400) }, { guests: ['nobody'] }, { guests: Array(60).fill('a@b.co') }, { tasks: [] }, { tasks: 'x' }, { notes: 'x'.repeat(9000) }, { drop: 'x' }]) assert.equal((await x.ask('editor', 'save', shoot(o))).status, 400, JSON.stringify(o).slice(0, 60)); assert.equal(x.g.calls.length, 0);
 });

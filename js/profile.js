@@ -51,7 +51,8 @@ window.Profile = (function () {
     const c = Invite.state(); if (!session || !c.shown) return '';
     if (c.landing) return `<div class="grp">${row('Google Calendar', said('Checking…'))}</div>`;
     if (!c.google) return `<div class="grp">${act('cal', 'Link Google Calendar')}</div><p class="gf">Then shoot days go into your calendar from here, and Google invites the guests. It can be another Gmail than the one you sign in with.</p>`;
-    return `<div class="grp">${row('Google Calendar', said(esc(c.google)))}${act('uncal', 'Unlink Google Calendar')}</div><p class="gf">Shoot days go into this calendar when you press Add to Calendar.</p>`;
+    const left = Invite.strays().map(e => `<div class="gr"><span class="two"><span>${esc(e.title || 'Shooting')}</span><small>${SR.dayLong(e.day)}</small></span><button type="button" class="addb" data-p="stray" data-v="${esc(e.id)}" aria-label="Delete the event of ${SR.dayLong(e.day)}">Delete</button></div>`).join('');
+    return `<div class="grp">${row('Google Calendar', said(esc(c.google)))}${act('uncal', 'Unlink Google Calendar')}</div><p class="gf">Shoot days go into this calendar when you press Add to Calendar.</p>${left ? `<div class="grp">${left}</div><p class="gf">Still in your calendar, but the shoot is not in Schedule any more. Guests who were invited think it goes on.</p>` : ''}`;
   }
   function draw() {
     const m = me();
@@ -93,7 +94,7 @@ window.Profile = (function () {
   };
   body.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return; const { p, pic } = b.dataset;
-    if (p === 'link') toNotion(); if (p === 'unlink') unlink(); if (p === 'cut') cut(); if (p === 'cal') Invite.link(); if (p === 'uncal') Invite.unlink();
+    if (p === 'link') toNotion(); if (p === 'unlink') unlink(); if (p === 'cut') cut(); if (p === 'cal') Invite.link(); if (p === 'uncal') Invite.unlink(); if (p === 'stray') Invite.clear(b.dataset.v);
     if (p === 'pic') { open = !open; draw(); } else if (p === 'out') { closeOv('#proOv'); signOut(); } else if (pic === 'own') file.click();
     else if (pic !== undefined) { put({ pic }); if (!Motion.calm()) body.querySelector('.av.big').animate([{ transform: 'scale(.8)' }, { transform: 'scale(1)' }], { duration: 480, easing: 'cubic-bezier(.3,1.6,.45,1)' }); }
   });

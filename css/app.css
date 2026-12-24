@@ -1195,6 +1195,9 @@ body.has-bd{padding-bottom:128px}
 .inv-add{gap:6px}.inv-add .plain{flex:1;min-width:0;text-align:left;padding-left:0}
 .inv-n em{font-style:normal;color:var(--muted);font-weight:500}
 .inv-how{margin-top:14px}
+/* The note as the guests would read it: pale while it is not sent. */
+.inv-note{white-space:pre-line;overflow-wrap:anywhere;max-height:7.5em;overflow:auto;opacity:.6}.inv-note.on{opacity:1}
+@media (max-width:380px){#invOv .sh-f [data-close]{display:none}#invOv .gr:has(.inv-t){flex-wrap:wrap;gap:0}#invOv .inv-t{flex:1 0 100%}}
 /* Two things to do about a message: on a phone the words keep a line of their own. */
 @media (max-width:600px){.toast.act.two{flex-wrap:wrap;justify-content:flex-end;gap:6px 8px;border-radius:24px;padding:12px}.toast.act.two span{flex:1 0 100%;padding:0 6px;white-space:normal}}
 @media (max-width:600px){.chip .inv-n{min-height:36px}}

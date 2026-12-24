@@ -8,19 +8,24 @@ const IR = globalThis.InviteRules || ir.default;
 const LINKS = 'sm_calendar_links', EVENTS = 'sm_calendar_events', API = 'https://www.googleapis.com/calendar/v3/calendars/primary/events', SCOPE = 'https://www.googleapis.com/auth/calendar.events.owned';
 const REFUSED = [403, { ok: false, error: 'Not allowed' }], WRONG = [400, { ok: false, error: 'Something is missing. Reload the page and try again.' }], AGAIN = 'Google does not let Schedule in any more. Link your Google Calendar again in Profile.';
 const eq = v => 'eq.' + v, isId = v => typeof v === 'string' && /^[a-v0-9]{5,64}$/.test(v), str = (v, min, max) => typeof v === 'string' && v.length >= min && v.length <= max, list = (v, min, max, ok) => Array.isArray(v) && v.length >= min && v.length <= max && v.every(ok);
+/* How long an event may be on its way to Google before we believe that it never arrived. */
+const SOON = 6e4, WAIT = 'Google is still busy with this one. Look again in a minute.', waits = r => !!r.value.pending && Date.now() - Date.parse(r.updated_at) < SOON, PLACE = 1000;
 /* A mistake that is meant for the person to read. */
 const plain = (msg, o) => Object.assign(new Error(msg), { plain: true, ...o }), low = v => String(v || '').toLowerCase();
 
 /* What the page sent, or null when it is not an event. */
 function eventOf(b) {
   const good = (!b.id || isId(b.id)) && isId(b.fresh) && list(b.tasks, 1, 60, t => str(t, 1, 80)) && IR.isDay(b.day) && IR.isTime(b.from) && IR.isTime(b.to) && b.from < b.to && typeof b.whole === 'boolean'
-    && str(b.title, 1, 300) && str(b.place, 0, 300) && str(b.notes, 0, 8000) && list(b.guests, 0, 50, IR.isMail) && (b.drop === undefined || list(b.drop, 0, 10, isId)); return good ? b : null;
+    && str(b.title, 1, 300) && str(b.place, 0, PLACE) && str(b.notes, 0, 8000) && list(b.guests, 0, 50, IR.isMail) && [b.drop, b.known].every(l => l === undefined || list(l, 0, 20, isId)) && (b.sig === undefined || str(b.sig, 0, 40)); return good ? b : null;
 }
 /* The date and the time are told apart by Google by which of the two is there: the other one is emptied, for an event that had it. */
 const at = (day, time) => time ? { dateTime: `${day}T${time}:00`, timeZone: IR.ZONE, date: null } : { date: day, dateTime: null, timeZone: null }, bare = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null));
+const times = b => ({ start: at(b.day, b.whole ? null : b.from), end: at(b.whole ? IR.after(b.day) : b.day, b.whole ? null : b.to) });
+/* The same moment so many days later. */
+const later = (t, ms) => t.date ? at(new Date(Date.parse(t.date) + ms).toISOString().slice(0, 10)) : { dateTime: new Date(Date.parse(t.dateTime) + ms).toISOString(), timeZone: IR.ZONE, date: null };
 /* How an event stands in Google now. An hour written for another place in the world is turned into ours. */
 function readOf(e, was) {
-  const s = e.start || {}, t = e.end || {}, here = v => new Date(Date.parse(v) + IR.AHEAD * 36e5).toISOString(), v = { ...was.value, whole: !!s.date, place: e.location || '' }; let day = was.day;
+  const s = e.start || {}, t = e.end || {}, here = v => new Date(Date.parse(v) + IR.AHEAD * 36e5).toISOString(), v = { ...was.value, whole: !!s.date, place: (e.location || '').slice(0, PLACE) }; delete v.pending; let day = was.day;
   if (s.date) day = s.date; else if (s.dateTime) { const a = here(s.dateTime), z = here(t.dateTime || s.dateTime); day = a.slice(0, 10); const from = a.slice(11, 16), to = z.slice(0, 10) === day ? z.slice(11, 16) : '23:59'; if (to > from) Object.assign(v, { from, to }); }
   /* Whose calendar it is, and rooms, are not guests. */
   v.guests = (e.attendees || []).filter(a => a.email && !a.self && !a.organizer && !a.resource).map(a => ({ id: low(a.email), said: ['accepted', 'declined', 'tentative'].includes(a.responseStatus) ? a.responseStatus : '' }));
@@ -29,7 +34,9 @@ function readOf(e, was) {
 
 export function makeDoor({ env, fetch }) {
   const { ask, who } = makeRest({ url: env.SUPABASE_URL, key: databaseKey(env), fetch }), ID = env.GOOGLE_CLIENT_ID || '', SECRET = env.GOOGLE_CLIENT_SECRET || '', ready = !!(ID && SECRET);
-  const linkOf = async email => (await ask('GET', LINKS, { select: 'email,google,refresh', email: eq(email) }))[0] || null, cut = email => ask('DELETE', LINKS, { email: eq(email) });
+  const linkOf = async email => (await ask('GET', LINKS, { select: 'email,google,refresh,linked_at', email: eq(email) }))[0] || null;
+  /* Only this link: another one may have been made a second ago. */
+  const cut = l => ask('DELETE', LINKS, { email: eq(l.email), linked_at: eq(l.linked_at) }), rowsAll = () => ask('GET', EVENTS, { select: '*', order: 'day.desc', limit: '500' });
   const put = (table, on, row) => ask('POST', table, { on_conflict: on }, [row], 'resolution=merge-duplicates,return=minimal'), gone = id => ask('DELETE', EVENTS, { id: eq(id) });
 
   /* ---------- Google ---------- */
@@ -42,7 +49,7 @@ export function makeDoor({ env, fetch }) {
   const giveBack = async token => { try { await reach('https://oauth2.googleapis.com/revoke', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ token }).toString() }); } catch { /* thrown away here all the same */ } };
   /* The calendar of one person. undefined: there is no such event, or not any more. */
   async function calendar(link) {
-    const k = await key({ grant_type: 'refresh_token', refresh_token: link.refresh }); if (!k) { await cut(link.email); throw plain(AGAIN); }
+    const k = await key({ grant_type: 'refresh_token', refresh_token: link.refresh }); if (!k) { await cut(link); throw plain(AGAIN); }
     return async (method, id, body) => {
       const res = await reach(API + (id ? '/' + id : '') + (method === 'GET' ? '' : '?sendUpdates=all'), { method, headers: { Authorization: 'Bearer ' + k.access_token, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
       if (res.status === 404 || res.status === 410) return undefined; const d = res.status === 204 ? {} : await res.json().catch(() => ({})); if (res.ok) return d.status === 'cancelled' && method !== 'DELETE' ? undefined : d;
@@ -53,8 +60,9 @@ export function makeDoor({ env, fetch }) {
   /* ---------- what the page is told ---------- */
   async function state(email) {
     if (!ready) return { ok: true, ready, google: '', events: [] };
-    const [link, rows] = await Promise.all([linkOf(email), ask('GET', EVENTS, { select: '*', order: 'day.desc', limit: '500' })]), mine = r => !!link && r.email === email && r.google === link.google;
-    return { ok: true, ready, google: link ? link.google : '', events: rows.map(r => mine(r) ? { id: r.id, mine: true, tasks: r.tasks, day: r.day, from: r.value.from, to: r.value.to, whole: r.value.whole, place: r.value.place, guests: r.value.guests } : { id: r.id, mine: false, tasks: r.tasks, day: r.day }) };
+    const [link, rows] = await Promise.all([linkOf(email), rowsAll()]), mine = r => !!link && r.email === email && r.google === link.google;
+    return { ok: true, ready, google: link ? link.google : '', events: rows.map(r => mine(r) ? { id: r.id, mine: true, tasks: r.tasks, day: r.day, from: r.value.from, to: r.value.to, whole: r.value.whole, place: r.value.place, guests: r.value.guests, title: r.value.title || '', sig: r.value.sig || '', note: !!r.value.note, ...(r.value.pending ? { pending: true } : {}) }
+      : { mine: false, tasks: r.tasks, day: r.day, ...(r.email === email ? { own: true } : {}) }) };
   }
   const rowOf = async (link, id) => { if (!isId(id)) return null; const [r] = await ask('GET', EVENTS, { select: '*', id: eq(id) }); return r && r.email === link.email && r.google === link.google ? r : null; };
 
@@ -72,24 +80,47 @@ export function makeDoor({ env, fetch }) {
       if (!k.refresh_token || !google) throw plain('Google Calendar was not linked. Try again.');
       await put(LINKS, 'email', { email, google, refresh: k.refresh_token, linked_at: new Date().toISOString() }); return state(email);
     },
-    async unlink({ email }) { const l = await linkOf(email); if (l) { await cut(email); await giveBack(l.refresh); } return state(email); },
+    async unlink({ email }) { const l = await linkOf(email); if (l) { await cut(l); /* Two people may share one Google account: the other one stays linked. */ if (!(await ask('GET', LINKS, { select: 'email', google: eq(l.google) })).length) await giveBack(l.refresh); } return state(email); },
     /* Looked at before it is changed: somebody may have moved it in Google, or answered. */
     async get({ body, email, link }) {
       const r = await rowOf(link, body.id); if (!r) return null; const e = await (await calendar(link))('GET', r.id);
-      if (e) await put(EVENTS, 'id', { ...readOf(e, r), updated_at: new Date().toISOString() }); else await gone(r.id); return { ...await state(email), gone: !e };
+      if (!e && waits(r)) throw plain(WAIT);
+      if (e) { const now = readOf(e, r); if (r.value.pending) Object.assign(now.value, { title: e.summary || '', notes: IR.mark(e.description || '') }); await put(EVENTS, 'id', { ...now, updated_at: new Date().toISOString() }); } else await gone(r.id); return { ...await state(email), gone: !e };
     },
     async save({ body, email, link }) {
-      const b = eventOf(body); if (!b) return null; const was = b.id ? await rowOf(link, b.id) : null; if (b.id && !was) return null;
-      const g = await calendar(link), mails = b.guests.map(low), day = b.whole ? null : b.day, start = at(b.day, day && b.from), end = at(b.whole ? IR.after(b.day) : b.day, day && b.to), say = { summary: b.title, location: b.place, description: b.notes };
-      /* The whole list of guests is written anew. Who was there keeps the answer they gave, and who was added in Google by hand stays. */
-      const patch = (id, e, knew) => { const there = e.attendees || [], old = m => there.find(a => low(a.email) === m); return g('PATCH', id, { ...say, start, end, attendees: [...mails.map(m => old(m) || { email: m }), ...there.filter(a => !mails.includes(low(a.email)) && !knew.includes(low(a.email)))] }); };
-      let id = was ? was.id : '', e = was && await g('GET', id); if (e) e = await patch(id, e, (was.value.guests || []).map(x => x.id));
-      if (!e) {
-        /* The page chose the id: when it asks again because our answer got lost, it is the same event and nobody is invited twice. */
-        id = b.fresh; try { e = await g('POST', '', { id, ...say, start: bare(start), end: bare(end), attendees: mails.map(m => ({ email: m })) }); } catch (x) { if (x.status !== 409) throw x; const there = await g('GET', id); if (!there) throw plain('That did not work. Close the window and try again.'); e = await patch(id, there, []); }
-        if (!e) throw plain('Google could not find your calendar.'); if (was) await gone(was.id);
+      const b = eventOf(body); if (!b) return null; const mails = b.guests.map(low).filter(m => m !== link.google), known = [b.id, b.fresh, ...(b.known || []), ...(b.drop || [])], was = await rowOf(link, b.id || b.fresh);
+      if (b.id && !was) throw plain('That event was deleted meanwhile. Look again, then press once more.'); if (!was && (await ask('GET', EVENTS, { select: 'id', id: eq(b.fresh) })).length) throw plain('That did not work. Close the window and try again.');
+      if (b.id && b.id !== b.fresh && waits(was)) throw plain(WAIT);
+      /* Is it there already? Another tab, a phone, or an answer that got lost: the page may not know. Nobody is invited twice. */
+      const look = async () => {
+        const rows = (await rowsAll()).filter(r => r.id !== b.id && r.id !== b.fresh && r.tasks.some(t => b.tasks.includes(t))), ours = r => r.email === email && r.google === link.google;
+        if (rows.some(r => ours(r) && !known.includes(r.id))) throw plain('This is in your calendar already. Look again, then press once more.');
+        const theirs = !was && !b.others && rows.find(r => !ours(r) && r.day === b.day); if (theirs) throw plain(theirs.email === email ? 'This is still in the other Google Calendar you had linked. Press once more to add it here too.' : 'A colleague has this in their calendar already. Press once more to add it to yours too.');
+      };
+      await look(); const g = await calendar(link), want = { summary: b.title, location: b.place, description: b.notes }, wrote = {}, clear = { from: b.from, to: b.to };
+      /* Only what differs is sent: every change is a mail to all guests. A title or a text that was written in Google by hand stays, and so do
+         the guests that were added there. Who is still invited keeps the answer they gave. A day that moves takes the real length along. */
+      const change = async (id, e, w) => {
+        const is = readOf(e, { day: b.day, value: clear }), p = {}, there = e.attendees || [], has = m => there.find(x => low(x.email) === m), knew = (w.guests || []).map(x => x.id), same = is.value.whole === b.whole && (b.whole || (is.value.from === b.from && is.value.to === b.to));
+        wrote.title = w.title; wrote.notes = w.notes; if (w.title === undefined || w.title === (e.summary || '')) { if (b.title !== e.summary) p.summary = b.title; } if (w.notes === undefined || w.notes === IR.mark(e.description || '')) { if (b.notes !== (e.description || '')) p.description = b.notes; }
+        if (b.place !== is.value.place) p.location = b.place;
+        if (!same) Object.assign(p, times(b)); else if (is.day !== b.day) { const by = Date.parse(b.day) - Date.parse(is.day); p.start = later(e.start, by); p.end = later(e.end, by); }
+        const next = [...mails.map(m => has(m) || { email: m }), ...there.filter(x => !mails.includes(low(x.email)) && !knew.includes(low(x.email)))]; if (next.length !== there.length || next.some(x => !there.includes(x))) p.attendees = next;
+        const r = Object.keys(p).length ? await g('PATCH', id, p) : e; if (!r) throw plain('That event was deleted in Google meanwhile. Look again, then press once more.');
+        if (p.summary !== undefined || wrote.title === undefined) wrote.title = r.summary || ''; if (p.description !== undefined || wrote.notes === undefined) wrote.notes = IR.mark(r.description || ''); return r;
+      };
+      const row = (id, day, value) => ({ id, email, google: link.google, day, tasks: b.tasks, value, updated_at: new Date().toISOString() });
+      let id = was ? was.id : b.fresh, e = was && await g('GET', id);
+      if (e) e = await change(id, e, was.value);
+      else {
+        /* Noted before Google is asked. When the answer gets lost on the way, there is still a trace of it and it is looked up (get). */
+        id = b.fresh; const first = { ...clear, whole: b.whole, place: b.place, guests: mails.map(m => ({ id: m, said: '' })), pending: true }; await put(EVENTS, 'id', row(id, b.day, first)); try { await look(); } catch (x) { await gone(id); throw x; }
+        const t = times(b);
+        try { e = await g('POST', '', { id, ...want, start: bare(t.start), end: bare(t.end), attendees: mails.map(m => ({ email: m })) }); if (e) { wrote.title = e.summary || ''; wrote.notes = IR.mark(e.description || ''); } }
+        catch (x) { if (x.status !== 409) { if (x.status < 500) await gone(id); throw x; } const there = await g('GET', id); if (!there) { await gone(id); throw plain('That did not work. Close the window and try again.'); } e = await change(id, there, was ? was.value : first); }
+        if (!e) { await gone(id); throw plain('Google could not find your calendar.'); } if (was && was.id !== id) await gone(was.id);
       }
-      const seen = readOf(e, { day: b.day, value: { from: b.from, to: b.to } }).value.guests; await put(EVENTS, 'id', { id, email, google: link.google, day: b.day, tasks: b.tasks, value: { from: b.from, to: b.to, whole: b.whole, place: b.place, guests: seen }, updated_at: new Date().toISOString() });
+      const now = readOf(e, { day: b.day, value: clear }); await put(EVENTS, 'id', row(id, now.day, { ...now.value, ...wrote, sig: b.sig || '', note: !!b.note }));
       for (const x of b.drop || []) { const r = x !== id && await rowOf(link, x); if (r) { await g('DELETE', x); await gone(x); } }
       return { ...await state(email), id };
     },
