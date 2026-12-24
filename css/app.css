@@ -550,6 +550,7 @@ body.drag .cl.none{visibility:visible}
 .pop h4{flex:1;font-size:14px;font-weight:650;line-height:1.3;letter-spacing:-.012em;overflow-wrap:anywhere}
 .pop .link{font-size:12.5px;white-space:nowrap;padding-top:1px}
 .pop .sub{margin:2px 0 8px;padding:0 4px;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.pop .pop-m{display:flex;align-items:center;gap:8px;margin:5px 0 6px}.pop-m>span:first-child{flex:1;min-width:0}.pop-m .stp{padding:1px 8px;font-size:11px}.pop-m+.sub{margin-top:0}
 .prow{display:grid;grid-template-columns:18px 60px 1fr auto;gap:0 8px;align-items:center;padding:6px 8px;margin:0 -4px;border-radius:13px;cursor:pointer;transition:background-color .18s ease-out}
 .prow:hover{background-color:rgb(var(--g)/.07)}
 .prow.cur{background-color:rgb(255 196 64/.34)}
@@ -638,6 +639,8 @@ body.drag,body.drag *{cursor:grabbing!important;user-select:none;-webkit-user-se
 .stabs .add i{background:none;color:var(--muted);box-shadow:none;border:1.6px dashed rgb(var(--g)/.32)}
 .stabs .add::before{background:repeating-linear-gradient(90deg,rgb(var(--g)/.22) 0 5px,transparent 5px 10px)!important}
 .gr .seg>button{min-width:84px}
+/* Three words beside their label on a phone: To do, Doing, Done. */
+@media (max-width:600px){#taskSheet .seg:has(>button:nth-of-type(3))>button{min-width:70px}}@media (max-width:350px){#taskSheet .seg:has(>button:nth-of-type(3))>button{min-width:0;padding-inline:9px}}
 .kd{display:inline-block;flex:none;width:18px;height:12px;border-radius:4px;margin-right:6px;vertical-align:-1px;background:#8ADDEB}
 .kd.out{background:none;border:1.5px dashed currentColor}
 .ack{display:flex;align-items:center;gap:9px;cursor:pointer;text-align:right}

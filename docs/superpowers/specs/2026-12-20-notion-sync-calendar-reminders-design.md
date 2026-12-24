@@ -107,7 +107,7 @@
 | Posting Date | 旧 | 日期 | 两边都能改，以最后改的为准 | 还没定具体日子时，写成那一周（周一到周日）的区间。在 Notion 点开日期选一天，就变成具体日期并带回 Schedule；整条拖走是换周 |
 | Project | 旧 | 关联 | 两边都能改 | 品牌。换成不认识的 Project 或清空，会改回来 |
 | Status | 旧 | 状态 | 见 5.3 | |
-| Format | 旧 | 下拉 | 两边都能改 | 2026-12-24 起。Schedule 里原本叫 Content Type 的，改名叫 Format，选项用 Notion 的：Meta Reels、Static Post - Carousel、Static Post - Single Image |
+| Format | 旧 | 下拉 | 两边都能改 | 2026-12-24 起。Schedule 里原本叫 Content Type 的，改名叫 Format，选项用 Notion 的：Meta Reels、Static Post - Carousel、Static Post - Single Image。Content Planning、Content Drafting、Other 不是格式，编辑框和 Template 里归到 Kind 的 Task |
 | Content Type | 旧 | 下拉 | 完全不碰 | 2026-12-24 起。留给 Notion 分主题用，以前会写 Reels / Post，不再写了 |
 | Shoot Date | **新** | 日期 | 两边都能改 | 有具体日子写那天，没有就写那一周的区间 |
 | Edit Date | **新** | 日期 | 两边都能改 | 同上 |
@@ -146,6 +146,7 @@
 - **Status（2026-12-24 改）**：两边都用 Notion 的五个名字，Schedule 里也看得到。
   - Planning 是开头。Done Planning 是在 Schedule 按 **Plan**，或在 Notion 改 Status，两边都能改。
   - Producing、Done Production、Posted 跟着 Schedule 的打勾自动变：任何一个生产环节开始打勾 → Producing；全部生产环节做完 → Done Production；posting 打勾 → Posted。忘了按 Plan 也没关系，后面的勾一打就算计划好了。
+  - 只有一个生产环节的 content（例如只有 Design 的 Post）：打勾就直接是 Done Production 了，中间不会经过 Producing。所以这一步多一格 Doing，按了 → Producing；不按也可以，直接打勾照样到 Done Production。有两个以上生产环节的，没有这一格。
   - 在 Notion 把 Status 改成 Posted，Schedule 的 posting 也会自动打勾；从 Posted 改回别的，勾也拿掉。
   - 勾说得出来的，以勾为准：已经拍好的内容在 Notion 改回 Planning，会自己变回真正的那一格。
 - **合拍的内容**：每一条内容的 Notion page 都写上这场拍摄的 Shoot Date 和 Shoot by。

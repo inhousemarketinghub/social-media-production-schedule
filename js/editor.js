@@ -9,6 +9,7 @@ const TYPES = [['reels', SR.FORMATS[0]], ['post', SR.FORMATS[1]], ['single', SR.
 const ITEM = { reels: 'Reels', post: 'Post' }, itemFor = type => ITEM[type] || TYPES.find(x => x[0] === type)[1];
 const typeOf = item => { const t = itemType(item); return t !== 'general' ? t : item === 'Content Planning' ? 'plan' : item === 'Content Drafting' ? 'draft' : 'other'; };
 const isContent = () => ed.type === 'reels' || ed.type === 'post', typeKey = () => ed.type === 'post' && ed.info.format === SR.SINGLE ? 'single' : ed.type;
+const isFormat = key => key === 'single' || key in ITEM;
 const FIRST_STAGE = { reels: 'shoot', post: 'design', plan: 'pre', draft: 'pre', other: 'design' };
 const curRow = () => ed.rows.find(r => r.id === ed.cur) || ed.rows[0];
 const byStage = (a, b) => stageIdx(a.stage) - stageIdx(b.stage) || a.id.localeCompare(b.id);
@@ -140,9 +141,10 @@ function topicNote() {
 function infoHtml() {
   const i = ed.info, brands = [...state.settings.brands, GENERAL, ALLB]; if (!brands.some(b => b.id === i.brand)) brands.push(brandOf(i.brand));
   return `<div data-key="info" data-leave><div class="grp">${line('i:brand', 'Project', `<select id="eBrand" data-i="brand">${brands.map(b => opt(b.id, b.name, i.brand)).join('')}</select>`, 'eBrand')}`
-    + line('i:type', 'Format', `<select id="eType" data-i="type">${TYPES.map(([v, l]) => opt(v, l, typeKey())).join('')}</select>`, 'eType')
+    + line('i:kind', 'Kind', seg('kind', [['content', 'Content'], ['task', 'Task']], isContent() ? 'content' : 'task', 'Kind'))
+    + line('i:type', !isContent() ? 'Task' : 'Format', `<select id="eType" data-i="type">${TYPES.filter(x => isFormat(x[0]) === isContent()).map(([v, l]) => opt(v, l, typeKey())).join('')}</select>`, 'eType')
     + (ed.isNew && !ed.copy && !ed.fixed && isContent() ? line('i:flow', 'Make', seg('flow', [[1, 'All stages'], [0, 'One stage']], ed.flow ? 1 : 0, 'How much to make')) : '')
-    + (ed.type === 'other' && named() !== 'item' ? line('i:item', 'Task', `<input class="plain" id="eItem" data-i="item" value="${esc(i.item)}" placeholder="Name of the task" maxlength="200">`, 'eItem') : '')
+    + (ed.type === 'other' && named() !== 'item' ? line('i:item', 'Name', `<input class="plain" id="eItem" data-i="item" value="${esc(i.item)}" placeholder="Name of the task" maxlength="200">`, 'eItem') : '')
     + line('i:cycle', 'Batch', `<select id="eCycle" data-i="cycle">${monthOpts(addMonths(NOW.ym, -8), addMonths(NOW.ym, 14), i.cycle)}</select>`, 'eCycle') + line('i:date', 'Posting Date', dateField('eDate', 'Posting Date', i.date), 'eDate')
     + '</div><p class="gf">Shared by every stage of this content.</p></div>';
 }
@@ -197,8 +199,8 @@ function assetPage(r) {
     + `</div>${p && p.clash ? `<p class="gf late">${p.clash === 'shoot' ? 'This is before the shoot.' : `This is after ${stageOf(p.use.stage).name} starts.`}</p>` : ''}<p class="gf">The raw files from this shoot. Handed over means the next person has them.${p && !p.own ? ' The date is worked out for you. Pick another one to set it yourself.' : ''}</p>`;
 }
 function stageHtml(r) {
-  const post = r.stage === 'post', shoot = r.stage === 'shoot', on = SR.stageDone(r), word = shoot ? 'Shot' : 'Done', crew = crewOf(r), all = ed.info.brand === 'all';
-  let b = '', a = line('r:status', 'This step', `${on ? stampBtn(r, false) : ''}${seg('st', [[0, 'To do'], [1, word]], on ? 1 : 0, 'This step')}`)
+  const post = r.stage === 'post', shoot = r.stage === 'shoot', on = SR.stageDone(r), crew = crewOf(r), all = ed.info.brand === 'all';
+  let b = '', a = line('r:status', 'This step', `${on ? stampBtn(r, false) : ''}${seg('st', stepWords(r), stepNow(r), 'This step')}`)
     + line('r:week', 'Week', `<select id="eWeek" data-r="week">${weekOpts(r.month, r.week)}</select>`, 'eWeek');
   if (post) a += line('r:pdate', 'Posting Date', dateField('ePost', 'Posting Date', ed.info.date), 'ePost');
   else if (SR.WORK_DAY_STAGES.includes(r.stage) && !all) a += line('r:day', stageOf(r.stage).short + ' Date', `${r.workDate ? '' : '<small>Optional</small>'}${dateField('eDay', stageOf(r.stage).short + ' Date', r.workDate)}`, 'eDay');
@@ -276,6 +278,22 @@ function setType(v) {
   /* A new content with one stage nobody chose starts at the stage that suits its type. */
   if (ed.isNew && ed.rows.length === 1 && (!ed.fixed || !fits(ed.rows[0]))) { const r = ed.rows[0], s = FIRST_STAGE[v], dated = x => SR.WORK_DAY_STAGES.includes(x); if (dated(r.stage)) ed.day = r.workDate; if (r.stage !== s) { ed.rows = [SR.newRow(s, { id: r.id, month: r.month, week: r.week, workDate: dated(s) && ed.day || '', owner: r.owner, people: r.people, note: r.note })]; watchCrew(true); } }
 }
+/* A content has a Format, a task like Content Planning has none. The other kind remembers what was picked there. */
+function pressKind(v) {
+  const content = v === 'content'; if (content === isContent()) return; const back = ed.other, was = typeKey(); setType(back && isFormat(back) === content ? back : content ? 'reels' : 'plan'); ed.other = was;
+}
+/* Where the only step to produce stands: with nothing before or after it that could be ticked, "Doing" is what makes the content Producing.
+   With two of them the first one done says it. */
+const soleStep = r => { const l = ed.rows.filter(x => x.stage !== 'pre' && x.stage !== 'post'); return hasStatus() && l.length === 1 && l[0] === r; };
+const stepNow = r => SR.stageDone(r) ? 1 : soleStep(r) && statusNow() === 'going' ? 2 : 0;
+const stepWords = r => [[0, 'To do'], ...(soleStep(r) ? [[2, 'Doing']] : []), [1, r.stage === 'shoot' ? 'Shot' : 'Done']];
+function pressStep(r, v) {
+  const now = new Date().toISOString(), i = ed.info, far = i.phase === 'producing' || i.phase === 'ready'; if (v === '0' && r.stage === 'shoot' && r.done) toast('The assets are not handed over any more either.', 3200);
+  Object.assign(r, SR.tick(r, 'stage', v === '1', now)); if (!soleStep(r)) return;
+  /* calm: what was said before it was under way. */
+  if (v === '2' && !far) { ed.calm = { phase: i.phase, plannedAt: i.plannedAt }; Object.assign(i, { phase: 'producing', plannedAt: i.plannedAt || now }); }
+  if (v === '0' && far) { Object.assign(i, ed.calm || { phase: 'planned' }); ed.calm = null; }
+}
 sheet.addEventListener('input', e => {
   if (!ed || !canWrite) return; const { i, r: f } = e.target.dataset, v = e.target.value, r = curRow();
   if (i === 'type') setType(v);
@@ -299,8 +317,8 @@ sheet.addEventListener('click', e => {
   if (what === 'flow') { setFlow(v === '1'); drawEditor(); }
   if (what === 'plan') pressPlan();
   if (what === 'info') { ed.infoOpen = !ed.infoOpen; drawEditor(); }
-  if (what === 'st' && v === '0' && r.stage === 'shoot' && r.done) toast('The assets are not handed over any more either.', 3200);
-  if (what === 'st') { Object.assign(r, SR.tick(r, 'stage', v === '1', new Date().toISOString())); drawEditor(); }
+  if (what === 'st') { pressStep(r, v); drawEditor(); }
+  if (what === 'kind') { pressKind(v); drawEditor(); }
   if (what === 'ast' && (v === '1') !== !!r.done) { setAsset(r, v === '1'); drawEditor(); }
   if (what === 'nodate') { if (v === 'eDay') setDay(r, ''); else setPostDate(''); drawEditor(); const f = $('#' + v); if (f) f.focus(); }
   if (what === 'pickday') pickDate(v, b);

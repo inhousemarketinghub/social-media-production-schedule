@@ -73,7 +73,8 @@ window.Template = (function () {
   function draw(live = true) {
     $('#tplTitle').textContent = d.isNew ? 'New content' : TR.itemOf(d) || 'Content'; $('#tDel').hidden = d.isNew || !canWrite; $('#tSave').textContent = d.isNew ? 'Add' : 'Save'; $('#tSave').disabled = !canWrite;
     d.steps.sort((a, b) => a.col - b.col || stageIdx(a.stage) - stageIdx(b.stage)); const at = d.steps.map(s => s.col), lo = Math.min(0, ...at), hi = Math.max(6, ...at), left = canWrite ? TR.allowed(d).filter(s => !d.steps.some(x => x.stage === s)) : [];
-    Motion.morph(body, `<div class="grp" data-key="info">${line('type', 'Format', `<select id="tType">${Object.entries({ ...FORMAT_NAME, general: 'Other' }).map(([v, l]) => `<option value="${v}"${v === (d.single ? 'single' : d.type) ? ' selected' : ''}>${l}</option>`).join('')}</select>`, 'tType')}`
+    Motion.morph(body, `<div class="grp" data-key="info">${line('kind', 'Kind', seg('data-kind', [['content', 'Content'], ['task', 'Task']], d.type === 'general' ? 'task' : 'content', 'Kind'))}`
+      + (d.type === 'general' ? '' : line('type', 'Format', `<select id="tType">${Object.entries(FORMAT_NAME).map(([v, l]) => `<option value="${v}"${v === (d.single ? 'single' : d.type) ? ' selected' : ''}>${l}</option>`).join('')}</select>`, 'tType'))
       + (d.type === 'general' ? line('name', 'Name', `<input class="plain" id="tName" value="${esc(d.name)}" placeholder="Content Planning" maxlength="200">`, 'tName') : line('num', 'No.', stepper(1, `<input id="tNum" inputmode="numeric" value="${esc(d.num)}">`), 'tNum'))
       + line('brands', 'Projects', [...state.settings.brands.map(b => b.id), ...d.odd].map(b => `<button type="button" class="bpick${d.brands.includes(b) ? ' on' : ''}" data-brand="${esc(b)}" aria-pressed="${d.brands.includes(b)}">${logoHtml(brandOf(b))}${esc(nameOfBrand(b))}</button>`).join('')) + '</div>'
       + d.steps.map((s, i) => stepHtml(s, i, lo, hi)).join('')
@@ -92,6 +93,7 @@ window.Template = (function () {
   function press(e) {
     const b = e.target.closest('button'); if (!b || !d || !canWrite) return; const x = b.dataset;
     if ('brand' in x) { d.brands = [...brandIds(), ...d.odd].filter(y => y === x.brand ? !d.brands.includes(y) : d.brands.includes(y)); d.steps.forEach(s => TR.fill(s, d.brands)); draw(); }
+    else if ('kind' in x) { if ((x.v === 'task') !== (d.type === 'general')) { const was = d.single ? 'single' : d.type, back = d.back; setType(x.v === 'task' ? 'general' : back && back !== 'general' ? back : 'reels'); d.back = was; } }
     else if (x.rm) { d.steps.splice(Number(x.rm), 1); draw(); } else if (x.addst) addStep(x.addst);
     else if ('who' in x) { const s = d.steps[x.i], t = s.by[x.b]; t.owner = x.v; if (x.v === 'personal' && !t.days) t.days = SR.DEFAULT_DAYS[s.stage]; draw(); }
     else if (b.id === 'tSave') save(); else if (b.id === 'tDel') remove(d.ids, d.type0.name);

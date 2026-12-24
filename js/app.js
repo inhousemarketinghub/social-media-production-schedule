@@ -667,7 +667,7 @@ function popHtml(t, k) {
     }
     return h;
   }).join('');
-  return `<div class="pop-h"><h4>${esc(t.title || t.item)}</h4><button class="link" data-open="${esc(t.id)}">Open ›</button></div><div class="sub">${esc(metaLine(t))}${t.note ? '<br>' + esc(t.note) : ''}</div>${rows}${Notion.has(t.cid) ? `<div class="pop-f">${Notion.link(t.cid)}</div>` : ''}`;
+  return `<div class="pop-h"><h4>${esc(t.title || t.item)}</h4><button class="link" data-open="${esc(t.id)}">Open ›</button></div><div class="sub pop-m"><span>${esc(metaLine(t))}</span>${SR.hasStatus(all) ? `<span class="stp s-${SR.stateOf(all)}" data-key="stp" title="Status">${SR.STATUS[SR.stateOf(all)]}</span>` : ''}</div>${t.note ? `<div class="sub">${esc(t.note)}</div>` : ''}${rows}${Notion.has(t.cid) ? `<div class="pop-f">${Notion.link(t.cid)}</div>` : ''}`;
 }
 /* The preview grows out of the card and goes back into it. Moving to another card, it flows there. */
 const popSpring = Motion.spring(p => {
