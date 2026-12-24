@@ -105,7 +105,7 @@ const whole = (o = {}) => ['shoot', 'edit', 'post'].map((stage, i) => ({ id: 's'
 test('the first circle of a Reels or a Post is Plan: one press says it is planned, one more takes it back, and it is saved with the rest', () => {
   const p = page(whole()); p.run(NAMES); p.edit('s1'); assert.equal(p.run('statusNow()'), 'none'); assert.match(p.run('tabsHtml()'), /data-e="plan"[^>]*aria-pressed="false"[^>]*><i><pre><\/i>Plan<\/button>/); assert.doesNotMatch(p.run('tabsHtml()'), /Pre-prod/);
   p.run('pressPlan(), 1'); assert.equal(p.run('statusNow()'), 'planned'); assert.equal(p.dirty(), true); assert.match(p.run('tabsHtml()'), /class="ok"[^>]*data-e="plan"[^>]*aria-pressed="true"[^>]*><i>V</); const w = p.run("SR.planSave(ed, allTasks(), { uid, brands: ['dc'] }).writes"); assert.deepEqual(w.map(t => [t.id, t.phase, !!t.plannedAt]), [['s0', 'planned', true], ['s1', 'planned', true], ['s2', 'planned', true]]);
-  p.run('pressPlan(), 1'); assert.equal(p.dirty(), false);
+  p.run('pressPlan(), 1'); assert.equal(p.dirty(), false); assert.match(p.run('tabsHtml()'), /class=""[^>]*data-e="plan"/, 'an empty class, or the page would leave the old one on');
 });
 test('a step that is done says it was planned: Plan is lit, and pressing it only says why', () => {
   const p = page(whole()), said = []; p.ctx.toast = m => said.push(m); p.run(NAMES); p.edit('s0'); p.run('ed.rows[0].shot = true, 1'); assert.equal(p.run('statusNow()'), 'going'); assert.match(p.run('tabsHtml()'), /class="ok"[^>]*data-e="plan"/); p.run('pressPlan(), 1'); assert.equal(p.run('ed.info.phase'), ''); assert.match(said[0], /done already/);

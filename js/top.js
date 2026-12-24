@@ -42,7 +42,9 @@
       openMenu(b, [{ v: 'weeks', l: 'Weeks to show', hint: Look.weeksText() }, { v: 'cover', l: 'Cover later weeks', hint: on.cover ? 'On' : 'Off' }, { v: 'fields', l: 'Card fields' }], { pick: v => v === 'weeks' ? weeks() : v === 'cover' ? cover(!on.cover) : openFields(b) }); return; }
     openMenu(b, [{ v: 'weeks', l: 'Weeks to show', hint: weeksLabel(ui.sub === 'week' ? ui.weeksWeek : ui.weeksMatrix) }, { v: 'fields', l: 'Card fields' }], { pick: v => v === 'weeks' ? openWeeks(b) : openFields(b) });
   };
+  /* find: the way to the search for a phone, which has no ⌘K. */
   const pic = d => `<svg class="ic" viewBox="0 0 16 16" aria-hidden="true">${d}</svg>`, PIC = {
+    find: pic('<circle cx="7" cy="7" r="4.3"/><path d="M10.3 10.3L14 14"/>'),
     settings: pic('<path d="M6.7 3.4L6.9 1.8L9.1 1.8L9.3 3.4L10.3 3.9L11.6 2.9L13.1 4.4L12.1 5.7L12.6 6.7L14.2 6.9L14.2 9.1L12.6 9.3L12.1 10.3L13.1 11.6L11.6 13.1L10.3 12.1L9.3 12.6L9.1 14.2L6.9 14.2L6.7 12.6L5.7 12.1L4.4 13.1L2.9 11.6L3.9 10.3L3.4 9.3L1.8 9.1L1.8 6.9L3.4 6.7L3.9 5.7L2.9 4.4L4.4 2.9L5.7 3.9z"/><circle cx="8" cy="8" r="2"/>'),
     people: pic('<circle cx="6" cy="5.4" r="2.5"/><path d="M1.6 13.2a4.4 4.4 0 018.8 0M10.4 3.1a2.5 2.5 0 010 4.6M12 9.4a4.4 4.4 0 012.4 3.8"/>'),
     phone: pic('<path d="M8 2a4 4 0 00-4 4c0 3.6-1.3 4.7-1.6 5.6h11.2C13.3 10.7 12 9.6 12 6a4 4 0 00-4-4zM6.6 13.7a1.6 1.6 0 002.8 0"/>'),
@@ -52,9 +54,9 @@
   };
   $('#meBtn').onclick = e => {
     show(false); const b = e.currentTarget, c = $('#fbCount'), dark = document.documentElement.getAttribute('data-theme') === 'dark';
-    const go = { me: () => Profile.show(b), settings: () => openSettings(b), people: () => People.open(b), phone: () => Reminders.open(b), feedback: () => Feedback.open(), theme: flipTheme, out: signOut };
+    const go = { me: () => Profile.show(b), find: () => Find.open(b), settings: () => openSettings(b), people: () => People.open(b), phone: () => Reminders.open(b), feedback: () => Feedback.open(), theme: flipTheme, out: signOut };
     openMenu(b, [
-      ...(session ? [Profile.item()] : []), { v: 'settings', l: 'Settings' }, ...(People.can() ? [{ v: 'people', l: 'People', n: People.asks() }] : []), { v: 'phone', l: 'Phone reminders' }, { v: 'feedback', l: 'Feedback', hint: c.hidden || !c.textContent ? '' : c.textContent + ' new' }, { v: 'theme', l: 'Dark mode', hint: dark ? 'On' : 'Off' },
+      ...(session ? [Profile.item()] : []), { v: 'find', l: 'Search contents', hint: Find.KEY }, { v: 'settings', l: 'Settings' }, ...(People.can() ? [{ v: 'people', l: 'People', n: People.asks() }] : []), { v: 'phone', l: 'Phone reminders' }, { v: 'feedback', l: 'Feedback', hint: c.hidden || !c.textContent ? '' : c.textContent + ' new' }, { v: 'theme', l: 'Dark mode', hint: dark ? 'On' : 'Off' },
       ...(session ? [{ v: 'out', l: 'Sign out', cls: 'sep out' }] : []),
     ].map(i => ({ ...i, ic: PIC[i.v] })), { pick: v => go[v]() });
   };

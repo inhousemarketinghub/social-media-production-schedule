@@ -148,7 +148,7 @@ function infoHtml() {
 }
 /* The Status follows from the steps. Only that a content is planned has to be said, with the first circle; a step that is done says it too. */
 const stateWith = phase => SR.stateOf(ed.rows.map(r => ({ ...r, phase }))), statusNow = () => stateWith(ed.info.phase);
-const planTab = () => { const on = statusNow() !== 'none', at = on && stampText(ed.info.plannedAt); return `<button type="button"${on ? ' class="ok"' : ''} data-key="tab:plan" data-e="plan" aria-pressed="${on}" title="${on ? 'Planned' + (at ? ' · ' + at : '') : 'Press when the content is planned'}"><i>${on ? ICON.check : Look.icon('pre')}</i>Plan</button>`; };
+const planTab = () => { const on = statusNow() !== 'none', at = on && stampText(ed.info.plannedAt); return `<button type="button" class="${on ? 'ok' : ''}" data-key="tab:plan" data-e="plan" aria-pressed="${on}" title="${on ? 'Planned' + (at ? ' · ' + at : '') : 'Press when the content is planned'}"><i>${on ? ICON.check : Look.icon('pre')}</i>Plan</button>`; };
 function pressPlan() {
   if (stateWith('') !== 'none') { toast('A step is done already, so it counts as planned.', 3200); return; }
   Object.assign(ed.info, ed.info.phase ? { phase: '', plannedAt: '' } : { phase: 'planned', plannedAt: new Date().toISOString() }); drawEditor();

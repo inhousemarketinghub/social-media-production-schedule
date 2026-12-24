@@ -16,7 +16,7 @@ function page(over = {}) {
   const ctx = {
     $: s => (nodes[s] = nodes[s] || node()), matchMedia: () => ({ matches: false }), scrollY: 0, document: { ...node(), body: node(), documentElement: { getAttribute: () => 'light' } }, innerWidth: 1280, addEventListener() {}, requestAnimationFrame: f => f(),
     ui: { view: 'schedule', sub: 'week', capAxis: 'stage', owner: 'personal', brand: 'dc', type: 'all', status: 'open', months: ['2026-12'], weeksWeek: [], weeksMatrix: [] },
-    session: { user: { email: 'someone@example.com' } }, Motion: { thumbs() {} }, Feedback: { open: call('feedback') }, Reminders: { open: call('phone') }, People: { can: () => false, asks: () => 0, open: call('people') }, Profile: { show: call('profile'), item: () => ({ v: 'me', l: 'Yiwen', html: '<b>Yiwen</b><em>someone@example.com</em>' }), setOnly: v => said.push(['only', v]) }, Look: { WEEKS: [[0, 'Whole month'], [1, '1 week'], [2, '2 weeks']], get: () => LOOK, weeksText: () => 'Whole month', set: o => Object.assign(LOOK, o) }, weeksLabel: () => 'This month',
+    session: { user: { email: 'someone@example.com' } }, Motion: { thumbs() {} }, Feedback: { open: call('feedback') }, Reminders: { open: call('phone') }, Find: { open: call('find'), KEY: '⌘K' }, People: { can: () => false, asks: () => 0, open: call('people') }, Profile: { show: call('profile'), item: () => ({ v: 'me', l: 'Yiwen', html: '<b>Yiwen</b><em>someone@example.com</em>' }), setOnly: v => said.push(['only', v]) }, Look: { WEEKS: [[0, 'Whole month'], [1, '1 week'], [2, '2 weeks']], get: () => LOOK, weeksText: () => 'Whole month', set: o => Object.assign(LOOK, o) }, weeksLabel: () => 'This month',
     /* Copied: lists made in the other context never count as equal here. */
     openMenu: (b, items, opt) => menus.push({ items: [...items], pick: opt.pick }), closeMenu() {}, hidePop() {}, topOv: () => null, render: call('render'),
     toast: t => said.push(['toast', t]), openSettings: call('settings'), openWeeks: call('weeks'), openFields: call('fields'), flipTheme: call('theme'), signOut: call('out'), ...over,
@@ -29,23 +29,23 @@ const names = m => m.items.map(i => i.l), LOOK = { weeks: 0, cover: false };
 
 test('the account menu starts with the person, opens Settings and Feedback, switches the theme and signs out', () => {
   const p = page(), m = p.press('#meBtn');
-  assert.deepEqual(names(m), ['Yiwen', 'Settings', 'Phone reminders', 'Feedback', 'Dark mode', 'Sign out']);
-  assert.match(m.items[0].html, /someone@example\.com/); assert.equal(m.items[5].hint, undefined, 'the address stands at the top, once is enough');
-  const rest = m.items.slice(1); rest.forEach(i => assert.match(i.ic, /^<svg [^>]*aria-hidden="true"/, i.l + ' has its picture')); assert.equal(new Set(rest.map(i => i.ic)).size, 5, 'each its own');
+  assert.deepEqual(names(m), ['Yiwen', 'Search contents', 'Settings', 'Phone reminders', 'Feedback', 'Dark mode', 'Sign out']);
+  assert.match(m.items[0].html, /someone@example\.com/); assert.equal(m.items[6].hint, undefined, 'the address stands at the top, once is enough');
+  const rest = m.items.slice(1); rest.forEach(i => assert.match(i.ic, /^<svg [^>]*aria-hidden="true"/, i.l + ' has its picture')); assert.equal(new Set(rest.map(i => i.ic)).size, 6, 'each its own');
   m.items.forEach(i => m.pick(i.v));
-  assert.deepEqual(p.said.map(s => s[0]), ['profile', 'settings', 'phone', 'feedback', 'theme', 'out']);
+  assert.deepEqual(p.said.map(s => s[0]), ['profile', 'find', 'settings', 'phone', 'feedback', 'theme', 'out']);
 });
 test('the admin has People right under Settings, with the number of those who wait', () => {
-  const p = page({ People: { can: () => true, asks: () => 2, open: () => p.said.push(['people']) } }), m = p.press('#meBtn'); assert.deepEqual(names(m).slice(0, 3), ['Yiwen', 'Settings', 'People']); assert.equal(m.items[2].n, 2); assert.match(m.items[2].ic, /^<svg/); m.pick('people'); assert.deepEqual(p.said, [['people']]);
-  const q = page({ People: { can: () => true, asks: () => 0, open() {} } }).press('#meBtn'); assert.equal(q.items[2].n, 0);
+  const p = page({ People: { can: () => true, asks: () => 2, open: () => p.said.push(['people']) } }), m = p.press('#meBtn'); assert.deepEqual(names(m).slice(0, 4), ['Yiwen', 'Search contents', 'Settings', 'People']); assert.equal(m.items[3].n, 2); assert.match(m.items[3].ic, /^<svg/); m.pick('people'); assert.deepEqual(p.said, [['people']]);
+  const q = page({ People: { can: () => true, asks: () => 0, open() {} } }).press('#meBtn'); assert.equal(q.items[3].n, 0);
 });
 test('nobody signed in: there is nothing to sign out of', () => {
-  assert.deepEqual(names(page({ session: null }).press('#meBtn')), ['Settings', 'Phone reminders', 'Feedback', 'Dark mode']);
+  assert.deepEqual(names(page({ session: null }).press('#meBtn')), ['Search contents', 'Settings', 'Phone reminders', 'Feedback', 'Dark mode']);
 });
 test('Feedback shows how many are new', () => {
   const p = page(); p.ctx.$('#fbCount').textContent = 3;
-  assert.equal(p.press('#meBtn').items[3].hint, '3 new');
-  p.nodes['#fbCount'].hidden = true; assert.equal(p.press('#meBtn').items[3].hint, '');
+  assert.equal(p.press('#meBtn').items[4].hint, '3 new');
+  p.nodes['#fbCount'].hidden = true; assert.equal(p.press('#meBtn').items[4].hint, '');
 });
 
 test('View holds the weeks and the card fields', () => {
