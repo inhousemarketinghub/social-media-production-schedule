@@ -609,6 +609,13 @@ body.drag,body.drag *{cursor:grabbing!important;user-select:none;-webkit-user-se
 .ed-h{align-items:flex-start;padding-bottom:4px}
 .ed-h .logo{margin-top:1px}
 .ed-h h3{flex:1;min-width:0;font-size:18px;overflow-wrap:anywhere}
+.ed-t{display:grid;margin:-4px -6px}
+.ed-t::after{content:attr(data-t) ' ';visibility:hidden;white-space:pre-wrap}
+.ed-t::after,.ed-t textarea{grid-area:1/1;min-width:0;padding:4px 6px;border:0;font:inherit;font-size:inherit;letter-spacing:inherit;line-height:inherit;overflow-wrap:anywhere}
+.ed-t textarea{display:block;width:100%;height:100%;min-height:0;resize:none;overflow:hidden;background:none;border-radius:10px;cursor:text}
+.ed-t textarea:focus-visible{outline-offset:-2px}
+@media (hover:hover){.ed-t textarea:hover{background:rgb(var(--g)/.05)}}
+.ed-same{margin:0 20px 4px 22px}
 .ed-m{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 20px 12px 22px;font-size:12.5px;color:var(--muted)}
 .ed-m .link{flex:none;font-size:13px}
 .ed .sh-b{padding-top:2px}

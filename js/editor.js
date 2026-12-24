@@ -121,16 +121,24 @@ function sameTopic() {
   const key = t => SR.shortTitle(String(t || '').normalize('NFKC')).toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ').trim(), k = key(ed.info.title); if (!k || k === key(ed.base.info.title)) return [];
   const seen = new Set([ed.cid]); return allTasks().filter(t => key(t.title) === k && !seen.has(t.cid) && seen.add(t.cid));
 }
+/* What the title at the top is: the topic, or the name of a task that has none. Content Planning and the like have a fixed name. */
+const named = () => isContent() || ed.info.title || ed.base.info.title ? 'title' : ed.type === 'other' ? 'item' : '';
+/* It is typed right there. data-t: the same words once more behind it, so the box is as high as they need (app.css). */
+function titleBox() {
+  const k = named(), v = k ? ed.info[k] : ed.info.item; if (!k || !canWrite) return esc(v || ed.info.item);
+  const [id, label, hint, max] = k === 'title' ? ['eTitle', 'Topic', 'Type the topic here', 300] : ['eItem', 'Task', 'Name of the task', 200];
+  return `<span class="ed-t" data-t="${esc(v || hint)}"><textarea id="${id}" data-i="${k}" rows="1" aria-label="${label}" placeholder="${hint}" maxlength="${max}" enterkeyhint="done">${esc(v)}</textarea></span>`;
+}
+const oneLine = v => v.replace(/\s*[\r\n]+\s*/g, ' ');
 function topicNote() {
-  const l = sameTopic(); return l.length ? `<div class="gr" data-key="i:same" data-leave role="status"><span class="late">Topic already used: ${esc(metaLine(l[0]))}${l.length > 1 ? ` and ${l.length - 1} more` : ''}</span></div>` : '';
+  const l = sameTopic(); return l.length ? `<p class="gf late ed-same" data-key="i:same" role="status">Topic already used: ${esc(metaLine(l[0]))}${l.length > 1 ? ` and ${l.length - 1} more` : ''}</p>` : '';
 }
 function infoHtml() {
   const i = ed.info, brands = [...state.settings.brands, GENERAL, ALLB]; if (!brands.some(b => b.id === i.brand)) brands.push(brandOf(i.brand));
   return `<div data-key="info" data-leave><div class="grp">${line('i:brand', 'Project', `<select id="eBrand" data-i="brand">${brands.map(b => opt(b.id, b.name, i.brand)).join('')}</select>`, 'eBrand')}`
     + line('i:type', 'Content Type', `<select id="eType" data-i="type">${TYPES.map(([v, l]) => opt(v, l, ed.type)).join('')}</select>`, 'eType')
     + (ed.isNew && !ed.copy && !ed.fixed && isContent() ? line('i:flow', 'Make', seg('flow', [[1, 'All stages'], [0, 'One stage']], ed.flow ? 1 : 0, 'How much to make')) : '')
-    + (ed.type === 'other' ? line('i:item', 'Task', `<input class="plain" id="eItem" data-i="item" value="${esc(i.item)}" placeholder="Name of the task" maxlength="200">`, 'eItem') : '')
-    + (isContent() || i.title ? line('i:title', 'Topic', `<input class="plain" id="eTitle" data-i="title" value="${esc(i.title)}" placeholder="Sofa fabric guide" maxlength="300">`, 'eTitle') + topicNote() : '')
+    + (ed.type === 'other' && named() !== 'item' ? line('i:item', 'Task', `<input class="plain" id="eItem" data-i="item" value="${esc(i.item)}" placeholder="Name of the task" maxlength="200">`, 'eItem') : '')
     + line('i:cycle', 'Batch', `<select id="eCycle" data-i="cycle">${monthOpts(addMonths(NOW.ym, -8), addMonths(NOW.ym, 14), i.cycle)}</select>`, 'eCycle') + line('i:date', 'Posting Date', dateField('eDate', 'Posting Date', i.date), 'eDate')
     + '</div><p class="gf">Shared by every stage of this content.</p></div>';
 }
@@ -194,10 +202,11 @@ function stageHtml(r) {
 }
 function drawEditor(move = true) {
   ed.steps.note(draftOf(), lookOf(), ed.field, Date.now()); ed.field = '';
-  const r = curRow(), i = ed.info, saved = isSaved(r), name = i.title || (ed.isNew ? 'New task' : i.item);
+  const r = curRow(), i = ed.info, saved = isSaved(r);
   const meta = metaLine({ ...i, cid: ed.cid }) + (i.date ? ' · Posting ' + SR.dayLong(i.date) : '');
   const mid = onAsset();
-  Motion.morph(sheet, `<header class="sh-h ed-h">${logoHtml(brandOf(i.brand))}<h3 id="taskTitle">${esc(name)}</h3><button type="button" class="round x" data-close aria-label="Close"></button></header>`
+  Motion.morph(sheet, `<header class="sh-h ed-h">${logoHtml(brandOf(i.brand))}<h3 id="taskTitle">${titleBox()}</h3><button type="button" class="round x" data-close aria-label="Close"></button></header>`
+    + topicNote()
     + `<div class="ed-m"><span>${ed.copy ? '<b>Copy, not saved yet</b> · ' : ''}${esc(meta)}</span>${!ed.isNew ? Notion.link(ed.cid) : ''}<button type="button" class="link" data-e="info" aria-expanded="${ed.infoOpen}">${ed.infoOpen ? 'Hide info' : 'Edit info'}</button></div>`
     + `<div class="sh-b">${ed.infoOpen ? infoHtml() : ''}${tabsHtml()}<div data-key="row:${esc(r.id)}:${mid ? 'asset' : r.stage}" class="${ed.swap ? 'fresh' : ''}">${mid ? assetPage(r) : stageHtml(r)}</div></div>`
     + `<footer class="sh-f">${canWrite && saved ? '<button type="button" class="btn danger" data-e="del">Delete</button>' : canWrite && !mid && ed.rows.length > 1 ? '<button type="button" class="btn danger" data-e="del">Remove stage</button>' : ''}${canWrite && !ed.isNew ? '<button type="button" class="btn" data-e="dup">Duplicate</button>' : ''}<span class="sp"></span>${canWrite ? `<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn ink" data-e="save">${ed.isNew && !ed.copy && toMake() > 1 ? `Create ${toMake()} stages` : ed.isNew ? 'Create' : 'Save'}</button>` : '<span class="ro-t">View only</span><button type="button" class="btn ink" data-close>Close</button>'}</footer>`, move);
@@ -257,7 +266,7 @@ function setType(v) {
 sheet.addEventListener('input', e => {
   if (!ed || !canWrite) return; const { i, r: f } = e.target.dataset, v = e.target.value, r = curRow();
   if (i === 'type') setType(v);
-  else if (i) ed.info[i] = v;
+  else if (i) { const s = ['title', 'item'].includes(i) ? oneLine(v) : v; if (s !== v) e.target.value = s; ed.info[i] = s; }
   if (f === 'week') { const [ym, w] = v.split('|'); setWeek(r, ym, Number(w)); follow(r); }
   if (f === 'days') r.days = Math.max(0, SR.halfRound(parseFloat(v) || 0));
   if (f === 'note') r.note = v;
@@ -312,7 +321,7 @@ function dropRow(id) {
 /* ---------- save, delete, duplicate ---------- */
 function problem() {
   if (!ed.info.item.trim()) return { msg: 'Give the task a name', at: '#eItem', info: true };
-  if (isContent() && !ed.info.title.trim()) return { msg: 'Fill in the Topic', at: '#eTitle', info: true };
+  if (isContent() && !ed.info.title.trim()) return { msg: 'Fill in the Topic', at: '#eTitle' };
   if (ed.info.brand === 'all' && !state.settings.brands.length) return { msg: 'Add a project in Settings first' };
   /* Stages nobody touched are left as they are, also when their days were never filled in. */
   const was = new Map(ed.base.rows.map(x => [x.id, JSON.stringify(x)])), r = ed.rows.find(x => timed(x) && !(x.days > 0) && ((x.id === ed.cur && !onAsset()) || was.get(x.id) !== JSON.stringify(x)));

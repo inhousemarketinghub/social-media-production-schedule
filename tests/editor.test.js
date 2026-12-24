@@ -85,3 +85,15 @@ test('two that share a topic already are left alone until the topic is changed; 
   const p = page([on('a', { title: 'Sofa' }), on('b', { title: 'Sofa' }), on('c', { title: 'Chair' })]); p.edit('a'); assert.deepEqual(p.run('sameTopic()'), []); assert.deepEqual(p.run("ed.info.title = 'chair', sameTopic().map(t => t.id)"), ['c']); assert.deepEqual(p.run("ed.info.title = 'Sofa ', sameTopic()"), []);
   p.ctx.duplicateTask('c', true); assert.deepEqual(p.run('sameTopic().map(t => t.id)'), ['c']);
 });
+
+/* ---------- the topic is typed in the title ---------- */
+test('the title of the editor is where the topic is typed, and there is no second place for it', () => {
+  const p = page([on('a', { title: 'Sofa <1>' })]), esc = v => String(v ?? '').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); Object.assign(p.ctx, { esc, metaLine: () => 'meta', brandOf: () => ({ id: 'dc', name: 'DC' }), ALLB: { id: 'all' }, addMonths: m => m, monthOpts: () => '', opt: () => '' });
+  p.edit('a'); const box = p.run('titleBox()'); assert.match(box, /<textarea id="eTitle" data-i="title"[^>]*>Sofa &lt;1&gt;<\/textarea>/); assert.match(box, /data-t="Sofa &lt;1&gt;"/, 'the box is as high as the words'); assert.match(box, /aria-label="Topic"/); assert.doesNotMatch(p.run('infoHtml()'), /Topic|eTitle/);
+  p.fresh(); assert.match(p.run('titleBox()'), /placeholder="Type the topic here"[^>]*><\/textarea>/); p.ctx.canWrite = false; p.edit('a'); assert.equal(p.run('titleBox()'), 'Sofa &lt;1&gt;', 'only to read');
+});
+test('a task that is no Reels or Post: its own name is typed there, a fixed name is only shown', () => {
+  const p = page(); Object.assign(p.ctx, { esc: v => String(v), metaLine: () => '' }); p.fresh(); p.type('other'); assert.match(p.run('titleBox()'), /id="eItem" data-i="item"[^>]*placeholder="Name of the task"/); p.type('plan'); assert.equal(p.run('titleBox()'), 'Content Planning');
+});
+test('a line break in a name becomes a space', () => { const p = page(); assert.equal(p.run("oneLine('Sofa\\r\\n  guide\\n')"), 'Sofa guide '); assert.equal(p.run("oneLine('Sofa  guide ')"), 'Sofa  guide '); });
+

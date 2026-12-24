@@ -1035,7 +1035,7 @@ document.addEventListener('keydown', e => {
     if (canWrite && !(fwd ? redoStack : undoStack).length) toast(none); else if (fwd) redo(); else undo(); return;
   }
   if (e.key === 'Escape') { if (ov) { e.preventDefault(); dismiss(ov); } else hidePop(); return; }
-  if (e.key === 'Enter' && ov && ['taskOv', 'tplOv'].includes(ov.id) && (tag !== 'TEXTAREA' || e.metaKey || e.ctrlKey) && tag !== 'BUTTON') { e.preventDefault(); if (ov.id === 'tplOv') Template.save(); else saveEditor(); return; }
+  if (e.key === 'Enter' && ov && ['taskOv', 'tplOv'].includes(ov.id) && (tag !== 'TEXTAREA' || e.target.closest('.ed-t') || e.metaKey || e.ctrlKey) && tag !== 'BUTTON') { e.preventDefault(); if (ov.id === 'tplOv') Template.save(); else saveEditor(); return; }
   if (e.key === 'Tab' && ov) {
     const l = [...ov.querySelectorAll('button,input,select,textarea,a[href],summary')].filter(n => !n.disabled && n.offsetParent && n.type !== 'file'), a = document.activeElement; if (!l.length) return;
     if (!ov.contains(a) || (e.shiftKey && (a === l[0] || a === ov.firstElementChild)) || (!e.shiftKey && a === l[l.length - 1])) { e.preventDefault(); l[e.shiftKey ? l.length - 1 : 0].focus(); }
