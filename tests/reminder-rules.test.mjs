@@ -8,7 +8,7 @@ import { morning, feedbackNote, todayIn } from '../supabase/functions/reminders/
 const ME = '1a1a1a1a-0000-4000-8000-000000000001', IZ = '1a1a1a1a-0000-4000-8000-000000000004', people = [{ id: ME, name: 'yiwen' }, { id: IZ, name: 'IZZUL ISMAIL' }];
 let n = 0;
 const T = (stage, name, o = {}) => SR.normTask({ id: 't' + ++n, cid: 'c-' + name, month: '2026-12', week: 3, stage, brand: 'dc', item: 'Reels 1', title: `December - Reels - ${name}`, owner: 'personal', people: [ME], days: 1, cycle: '2026-12', date: '', workDate: '', note: '', done: false, doneAt: '', shot: false, shotAt: '', ...o });
-const say = (tasks, today = '2026-12-23', o = {}) => morning({ tasks, today, people, settings: { specialistId: ME, brands: [], assetLead: 1, workDays: 5 }, status: {}, lang: 'en', ...o });
+const say = (tasks, today = '2026-12-23', o = {}) => morning({ tasks, today, people, settings: { specialistId: ME, brands: [], assetLead: 1, workDays: 5 }, lang: 'en', ...o });
 const lines = m => m && m.body.split('\n'), G = '\u2002';
 
 test('nothing to say: nothing is sent', () => { assert.equal(say([]), null); assert.equal(say([T('edit', 'A', { workDate: '2026-12-24' }), T('edit', 'B', { workDate: '2026-12-23', done: true }), T('edit', 'C')]), null); });
@@ -37,10 +37,7 @@ test('posted within two days while an earlier stage is not finished: at risk, an
   assert.equal(say([T('post', 'A', P), T('edit', 'A', { ...P, done: true })]), null);
 });
 test('posted today and not finished: at risk, not counted twice', () => { const P = { cid: 'c1', date: '2026-12-23' }, m = say([T('post', 'A', P), T('edit', 'A', P)]); assert.equal(m.title, '1 at risk'); assert.deepEqual(lines(m), [`⚠️ Risk${G}A · no Edit, posts today`]); });
-test('a shoot within two days while Notion still says Planning: at risk', () => {
-  const s = T('shoot', 'A', { workDate: '2026-12-24' }); assert.deepEqual(lines(say([s], '2026-12-23', { status: { 'c-A': 'Planning' } })), [`⚠️ Risk${G}A · Planning, shoots Thu`]); assert.equal(say([s], '2026-12-23', { status: { 'c-A': 'Assign to Production' } }), null); assert.equal(say([s]), null, 'no page, nothing known');
-});
-test('a shoot today that is still in Planning is said once', () => assert.equal(say([T('shoot', 'A', { workDate: '2026-12-23' })], '2026-12-23', { status: { 'c-A': 'Planning' } }).title, '1 at risk'));
+test('a shoot today of a content that is not planned is said once', () => assert.equal(say([T('shoot', 'A', { workDate: '2026-12-23' }), T('post', 'A', { date: '2027-01-20' })]).title, '1 at risk'));
 test('outsourced work for tomorrow: a word to the person who does it', () => {
   const O = { workDate: '2026-12-24', owner: 'outsource' }; assert.deepEqual(lines(say([T('edit', 'A', { ...O, people: [IZ] })])), [`📞 Chase${G}A · Edit due Thu`]); assert.deepEqual(lines(say([T('edit', 'A', { ...O, people: [IZ] })], '2026-12-23', { lang: 'zh' })), [`📞 催交${G}A · 剪辑明天交 (IZZUL ISMAIL)`]);
   assert.deepEqual(lines(say([T('edit', "2990's mattress", { ...O, people: [IZ] })], '2026-12-23', { lang: 'zh' })), [`📞 催交${G}2990's mattress · 剪辑明天交`], 'no room for the person: what it is about comes first'); assert.deepEqual(lines(say([T('edit', 'A', { ...O, people: [] })])), [`📞 Chase${G}A · Edit due Thu`]);
@@ -86,11 +83,11 @@ test('planning: one project left is named, and nothing is said once all are plan
 });
 test('planning has its line among the four, below what is late, and does not change the title', () => {
   const D = { workDate: '2026-12-21' }, m = plan([T('pre', 'x', { week: 2 }), T('post', 'P', { date: '2026-12-21' }), T('edit', 'E', D), T('design', 'D', D), T('shoot', 'S', D), T('design', 'W')], '2026-12-21');
-  assert.equal(m.title, '4 today · 1 late · 1 this week'); assert.deepEqual(lines(m), [`📤 Post${G}P`, `🔴 Late${G}x · Plan`, `💡 Plan${G}January content`, `🗓️ Week${G}W`]);
+  assert.equal(m.title, '4 today · 1 late · 1 this week'); assert.deepEqual(lines(m), [`📝 Not planned${G}P`, `📤 Post${G}P`, `🔴 Late${G}x · Plan`, `💡 Plan${G}January content`, `🗓️ Week${G}W`]);
 });
 test('something about to go wrong, today, late, this week and planning on one day: planning still has its line', () => {
   const D = { workDate: '2026-12-21' }, m = plan([T('post', 'R', { cid: 'r', date: '2026-12-22' }), T('edit', 'R', { cid: 'r' }), T('edit', 'E', D), T('pre', 'x', { week: 2 }), T('design', 'W')], '2026-12-21');
-  assert.equal(lines(m).length, 4); assert.ok(lines(m).some(l => l.startsWith('💡'))); assert.ok(lines(m)[0].startsWith('⚠️'));
+  assert.equal(lines(m).length, 5, 'the four, and what a Monday starts with'); assert.ok(lines(m).some(l => l.startsWith('💡'))); assert.ok(lines(m)[1].startsWith('⚠️'));
 });
 test('planning in Chinese', () => {
   assert.deepEqual(plan([], '2026-12-21', { lang: 'zh' }), { title: '该计划 1 月了', body: `💡 计划${G}1 月的内容`, open: '?open=plan' }); assert.deepEqual(lines(plan([], '2026-12-21', { lang: 'zh', settings: { planned: { '2027-01': ['dc'] } } })), [`💡 计划${G}1 月，2990's`]);
@@ -110,4 +107,27 @@ test('what is posted is not late, not for today and not for this week any more',
 test('a shoot day that is shared: everybody who films is named, each once', () => {
   const S = { workDate: '2026-12-24', owner: 'outsource' }, m = say([T('shoot', 'A', { ...S, people: ['other:Al'] }), T('shoot', 'B', { ...S, people: ['other:Bo', 'other:Al'] })]); assert.deepEqual(lines(m), [`📞 Chase${G}A, B · Shoot due Thu (Al, Bo)`]);
   assert.deepEqual(lines(say([T('shoot', 'A', { ...S, workDate: '2026-12-23', people: ['other:Al'] }), T('shoot', 'B', { ...S, workDate: '2026-12-23', people: ['other:Bo'] })])), [`🎬 Shoot${G}A, B (Al, Bo)`]);
+});
+/* A content as it is on the schedule: work and a posting. at: how far it is. */
+const C = (name, at = 'none', o = {}) => { const x = { cid: 'k-' + name, month: '2027-01', week: 2, ...o }; return [T('shoot', name, { ...x, shot: at === 'going' || at === 'ready' || at === 'posted' }), T('edit', name, { ...x, done: at === 'ready' || at === 'posted' }), T('post', name, { ...x, done: at === 'posted', phase: at === 'planned' ? 'planned' : '', date: o.date || '' })]; };
+test('Monday starts with the contents that are not planned yet, by name, and how many of the others there are', () => {
+  const l = [...C('B', 'none', { date: '2027-01-20' }), ...C('A', 'none', { date: '2027-01-12' }), ...C('P1', 'planned'), ...C('P2', 'planned'), ...C('G', 'going'), ...C('R', 'ready'), ...C('X', 'posted')], m = say(l, '2026-12-21');
+  assert.deepEqual(m, { title: '2 not planned yet', body: `📝 Not planned${G}A, B\n📊 2 planned · 1 producing · 1 ready to post`, open: '?open=status' }); assert.equal(say(l, '2026-12-22'), null, 'on a Monday only'); assert.equal(say(l, '2026-12-24'), null);
+  assert.deepEqual(say(l, '2026-12-21', { lang: 'zh' }), { title: '还有 2 条没计划', body: `📝 没计划${G}A、B\n📊 已计划 2 · 制作中 1 · 等发布 1`, open: '?open=status' });
+});
+test('Monday: what there is none of is left out', () => {
+  assert.equal(say(C('A'), '2026-12-21').body, `📝 Not planned${G}A`); assert.deepEqual(say(C('G', 'going'), '2026-12-21'), { title: '1 in the works', body: '📊 1 producing' }); assert.equal(say(C('X', 'posted'), '2026-12-21'), null); assert.equal(say([T('pre', '', { item: 'Content Drafting', month: '2027-01' })], '2026-12-21'), null, 'no content');
+});
+test('Monday: many names take three lines at most, none of them wraps, and two contents of one name count as two', () => {
+  const m = say(Array.from({ length: 20 }, (_, i) => C(`Sofa care number ${i + 1}`)).flat(), '2026-12-21'), l = lines(m); assert.equal(m.title, '20 not planned yet'); assert.equal(l.length, 3); assert.match(l[0], /^📝 Not planned\u2002Sofa care number 1,$/); assert.match(l[2], / and more$/); l.forEach(x => assert.ok(x.length < 44, x));
+  assert.equal(say([...C('Same'), ...C('Same', 'none', { cid: 'other' })], '2026-12-21').title, '2 not planned yet');
+  const long = lines(say(C('A very long name for one single reel about sofas and the people who make them'), '2026-12-21')); assert.equal(long.length, 1); assert.match(long[0], /…$/);
+});
+test('Monday: the work of the day still has its four lines and the title, below', () => {
+  const D = { workDate: '2026-12-21' }, m = plan([...C('A'), T('edit', 'E', D), T('design', 'D', D), T('shoot', 'S', D), T('pre', 'x', { week: 2 }), T('design', 'W')], '2026-12-21');
+  assert.equal(m.title, '3 today · 1 late · 1 this week'); assert.equal(m.open, undefined); assert.equal(lines(m)[0], `📝 Not planned${G}A`); assert.equal(lines(m).length, 5); assert.ok(lines(m).some(l => l.startsWith('💡')));
+  assert.deepEqual(plan(C('A'), '2026-12-21'), { title: 'Time to plan January', body: `📝 Not planned${G}A\n💡 Plan${G}January content`, open: '?open=plan' });
+});
+test('a shoot within two days of a content that is not planned is at risk, whoever said it is planned', () => {
+  const D = { date: '2027-01-20' }, soon = at => C('A', at, D).map(t => t.stage === 'shoot' ? { ...t, workDate: '2026-12-24' } : t); assert.deepEqual(lines(say(soon('none'))), [`⚠️ Risk${G}A · Planning, shoots Thu`]); assert.equal(say(soon('planned')), null);
 });

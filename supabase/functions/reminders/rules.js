@@ -5,7 +5,7 @@ import * as cr from './calendar-rules.js';
 import * as dr from './dash-rules.js';
 const SR = globalThis.ScheduleRules || sr.default, CR = globalThis.CalendarRules || cr.default, DR = globalThis.DashRules || dr.default;
 
-const LINES = 4, PLANNING = 'Planning', GAP = '\u2002';
+const LINES = 4, NAMES = 3, GAP = '\u2002';
 /* The day in Kuala Lumpur, which is always eight hours ahead. */
 export const todayIn = ms => new Date(ms + 8 * 3600e3).toISOString().slice(0, 10), timeIn = ms => new Date(ms + 8 * 3600e3).toISOString().slice(11, 16);
 const weekday = ds => new Date(ds + 'T00:00:00Z').getUTCDay(), cut = (s, n) => { const l = [...s]; return l.length > n ? l.slice(0, n - 1).join('') + '…' : s; };
@@ -13,7 +13,7 @@ const weekday = ds => new Date(ds + 'T00:00:00Z').getUTCDay(), cut = (s, n) => {
 /* ---------- one line, one kind of thing ----------
    A lock screen is read in a second: a sign, a short word, the names. A line never wraps, so the words stand below each other.
    ROOM: how much an iPhone shows in one line, in px of its 15 px type. */
-const ROOM = 290, SIGN = { risk: '⚠️', chase: '📞', post: '📤', shoot: '🎬', edit: '✂️', design: '🎨', pre: '📝', assets: '📦', late: '🔴', plan: '💡', week: '🗓️' };
+const ROOM = 290, SIGN = { risk: '⚠️', chase: '📞', post: '📤', shoot: '🎬', edit: '✂️', design: '🎨', pre: '📝', assets: '📦', late: '🔴', plan: '💡', week: '🗓️', open: '📝', count: '📊' };
 const wide = s => [...String(s)].reduce((n, c) => n + (/[\u2E80-\u9FFF\u3000-\u303F\uFF00-\uFFEF]/.test(c) ? 15 : /\p{Extended_Pictographic}/u.test(c) ? 20 : c === '\uFE0F' ? 0 : /[A-Z0-9%&@—…]/.test(c) ? 9.8 : /[ilj.,:;'’|!() ]/.test(c) ? 4.4 : 8.2), 0);
 /* Too long: what stands in brackets at the end goes first. */
 function fit(s, room) { if (wide(s) <= room) return s; const short = s.replace(/\s*\([^)]*\)$/, ''); if (short && short !== s) return fit(short, room); const l = [...s]; while (l.length > 1 && wide(l.join('')) > room - 10) l.pop(); return l.join('').trimEnd() + '…'; }
@@ -26,26 +26,39 @@ function list(names, room, and, more) {
   while (n > 1 && wide(text(n)) > room) n--; return n > 1 || l.length === 1 ? text(n) : fit(l[0], room - wide(more)) + more;
 }
 
+/* All names, one after the other, over NAMES lines at most. head: what the first line starts with. */
+function names3(head, names, and, more) {
+  const out = [head], end = and.trimEnd(); names.map(n => fit(n, ROOM - wide(head) - wide(and))).some((n, i) => {
+    const last = i === names.length - 1, room = ROOM - (last ? 0 : wide(end)), at = out.length - 1, line = out[at] + (i && out[at] ? and : '') + n, full = out.length === NAMES;
+    if (wide(line) <= room - (full && !last ? wide(more) - wide(end) : 0)) { out[at] = line; return false; }
+    if (full) { out[at] += more; return true; } out[at] += end; out.push(n); return false;
+  }); return out;
+}
+
 const WORDS = {
   en: {
     stage: { pre: 'Plan', shoot: 'Shoot', edit: 'Edit', design: 'Design', post: 'Post' }, assets: 'Assets', risk: 'Risk', chase: 'Chase', late: 'Late', plan: 'Plan', week: 'Week', and: ', ', more: ' and more',
     title: { today: n => `${n} today`, risk: n => `${n} at risk`, late: n => `${n} late`, week: n => `${n} this week` }, when: (d, today) => d === today ? 'today' : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][weekday(d)],
     early: (when, open) => ` · no ${open}, posts ${when}`, brief: when => ` · Planning, shoots ${when}`, due: (stage, when) => ` · ${stage} due ${when}`, feedback: kind => `New feedback: ${kind}`, 
-    month: ym => new Date(ym + '-15T00:00:00Z').toLocaleString('en', { month: 'long', timeZone: 'UTC' }), content: m => `${m} content`, only: (m, l) => `${m}, ${l}`, time: m => `Time to plan ${m}`, works: 'Reminders work', nothing: 'There is nothing to remind you of today.',
+    month: ym => new Date(ym + '-15T00:00:00Z').toLocaleString('en', { month: 'long', timeZone: 'UTC' }), unplanned: 'Not planned', open: n => `${n} not planned yet`, going: n => `${n} in the works`, far: { planned: 'planned', going: 'producing', ready: 'ready to post' }, tally: (n, s) => `${n} ${s}`, content: m => `${m} content`, only: (m, l) => `${m}, ${l}`, time: m => `Time to plan ${m}`, works: 'Reminders work', nothing: 'There is nothing to remind you of today.',
   },
   zh: {
     stage: { pre: '前期', shoot: '拍摄', edit: '剪辑', design: '设计', post: '发布' }, assets: '素材', risk: '注意', chase: '催交', late: '迟了', plan: '计划', week: '这周', and: '、', more: ' 等',
     title: { today: n => `今天 ${n} 件`, risk: n => `注意 ${n} 件`, late: n => `迟了 ${n} 件`, week: n => `这周 ${n} 件` }, when: (d, today) => d === today ? '今天' : d === SR.addDays(today, 1) ? '明天' : '后天',
     early: (when, open) => ` ${when}发，${open}没好`, brief: when => ` ${when}拍，还在 Planning`, due: (stage, when) => ` · ${stage}${when}交`, feedback: kind => `新反馈：${kind}`, 
-    month: ym => `${Number(ym.slice(5))} 月`, content: m => `${m}的内容`, only: (m, l) => `${m}，${l}`, time: m => `该计划 ${m}了`, works: '提醒开好了', nothing: '今天没有要提醒的事。',
+    month: ym => `${Number(ym.slice(5))} 月`, unplanned: '没计划', open: n => `还有 ${n} 条没计划`, going: n => `${n} 条在做`, far: { planned: '已计划', going: '制作中', ready: '等发布' }, tally: (n, s) => `${s} ${n}`, content: m => `${m}的内容`, only: (m, l) => `${m}，${l}`, time: m => `该计划 ${m}了`, works: '提醒开好了', nothing: '今天没有要提醒的事。',
   },
 };
 
-/* status: the Notion Status of each content, by content id. Returns { title, body } or null when there is nothing to say. */
-export function morning({ tasks, today, people, settings, status, lang = 'en' }) {
+/* Returns { title, body } or null when there is nothing to say. */
+export function morning({ tasks, today, people, settings, lang = 'en' }) {
   const w = WORDS[lang], me = settings.specialistId || SR.DEFAULT_SPECIALIST, soon = SR.addDays(today, 2), tomorrow = SR.addDays(today, 1), day = weekday(today), off = day === 0 || day === 6;
   const name = t => SR.shortTitle(t.title) || t.item, names = l => l.map(name), who = l => [...new Set(l.filter(t => t.owner === 'outsource').flatMap(t => t.people).filter(k => k !== me).map(k => SR.personName(people, k)).filter(Boolean))].join(w.and);
   const posted = SR.outOf(tasks), open = tasks.filter(t => !SR.stageDone(t) && !posted.has(t.cid)), left = new Set(open), by = (a, b) => SR.STAGE_ORDER.indexOf(a.stage) - SR.STAGE_ORDER.indexOf(b.stage) || CR.until(a).localeCompare(CR.until(b)) || name(a).localeCompare(name(b));
+  /* A content has a posting. How far each one that is not out yet is, the next to go out first: the same Status as on the dashboard and in Notion. */
+  const whole = new Map(); tasks.forEach(t => whole.set(t.cid, [...(whole.get(t.cid) || []), t]));
+  const far = [...whole.values()].filter(l => SR.formatOf(l) && l.some(t => t.stage === 'post')).map(l => ({ cid: l[0].cid, name: name(l.find(t => t.title) || l[0]), state: SR.stateOf(l), until: CR.until(l.find(t => t.stage === 'post')) })).filter(c => c.state !== 'posted').sort((a, b) => a.until.localeCompare(b.until) || a.name.localeCompare(b.name));
+  const none = far.filter(c => c.state === 'none'), undecided = new Set(none.map(c => c.cid));
   /* rows: what one kind says, count: how many things that are. */
   const out = { risk: [], today: [], late: [], plan: [], week: [] }, count = { risk: 0, today: 0, late: 0, week: 0 };
   /* person: who does it, said only when that costs no letter of what it is about. */
@@ -59,7 +72,7 @@ export function morning({ tasks, today, people, settings, status, lang = 'en' })
   const next = day === 1 && DR.planning(today), todo = next ? DR.toPlan({ tasks, settings, today }) || [] : [], month = next ? w.month(next.month) : ''; if (todo.length) DR.planCards(tasks, today, todo).forEach(t => left.delete(t));
   const before = t => t.stage === 'post' ? open.filter(x => x.cid === t.cid && x.stage !== 'post').sort(by) : [];
   take('risk', t => t.stage === 'post' && t.date >= today && t.date <= soon && before(t).length > 0, (a, b) => a.date.localeCompare(b.date) || by(a, b)).forEach(([t]) => say('risk', 'risk', w.risk, [name(t)], w.early(w.when(t.date, today), w.stage[before(t)[0].stage])));
-  take('risk', t => t.stage === 'shoot' && t.workDate >= today && t.workDate <= soon && status[t.cid] === PLANNING).forEach(b => say('risk', 'risk', w.risk, names(b), w.brief(w.when(b[0].workDate, today))));
+  take('risk', t => t.stage === 'shoot' && t.workDate >= today && t.workDate <= soon && undecided.has(t.cid)).forEach(b => say('risk', 'risk', w.risk, names(b), w.brief(w.when(b[0].workDate, today))));
   take('risk', t => t.owner === 'outsource' && t.stage !== 'post' && t.workDate === tomorrow).forEach(b => say('risk', 'chase', w.chase, names(b), w.due(w.stage[b[0].stage], w.when(b[0].workDate, today)), who(b)));
   const now = take('today', t => CR.dayOf(t) === today);
   ['post', ...SR.STAGE_ORDER.filter(s => s !== 'post')].forEach(s => { const l = now.filter(b => b[0].stage === s); if (l.length) say('today', s, w.stage[s], l.flatMap(names), '', l.length === 1 ? who(l[0]) : ''); });
@@ -75,9 +88,12 @@ export function morning({ tasks, today, people, settings, status, lang = 'en' })
   if (todo.length) { const head = `${SIGN.plan} ${w.plan}${GAP}`; out.plan.push(head + fit(todo.length === settings.brands.length ? w.content(month) : w.only(month, settings.brands.filter(b => todo.includes(b.id)).map(b => b.name).join(w.and)), ROOM - wide(head))); }
   /* Every kind gets a line before one kind takes them all. With all five there, what only has a week can wait. */
   const all = [out.risk, out.today, out.late, out.plan, out.week].map(l => l.map(text => ({ text }))), show = new Set(all.flatMap(l => l.slice(0, 1)).slice(0, LINES)); all.flat().forEach(x => { if (show.size < LINES) show.add(x); });
+  /* A Monday starts with where the contents are: which ones are not planned, and how many there are of the others. */
+  const monday = day === 1, tally = Object.keys(w.far).map(s => [far.filter(c => c.state === s).length, w.far[s]]).filter(([n]) => n).map(([n, s]) => w.tally(n, s)).join(' · ');
+  const start = monday ? [...(none.length ? names3(`${SIGN.open} ${w.unplanned}${GAP}`, none.map(c => c.name), w.and, w.more) : []), ...(tally ? [`${SIGN.count} ${tally}`] : [])] : [], state = !start.length ? '' : none.length ? w.open(none.length) : w.going(far.length);
   /* open: where a tap leads when it is not the list of today. */
-  const work = ['today', 'risk', 'late', 'week'].filter(x => count[x]).map(x => w.title[x](count[x])).join(' · '), title = work || (todo.length ? w.time(month) : '');
-  return title ? { title, body: all.flat().filter(x => show.has(x)).map(x => x.text).join('\n'), ...(work ? {} : { open: '?open=plan' }) } : null;
+  const work = ['today', 'risk', 'late', 'week'].filter(x => count[x]).map(x => w.title[x](count[x])).join(' · '), title = work || (todo.length ? w.time(month) : state), to = work ? '' : todo.length ? 'plan' : none.length && monday ? 'status' : '';
+  return title ? { title, body: [...start, ...all.flat().filter(x => show.has(x)).map(x => x.text)].join('\n'), ...(to ? { open: '?open=' + to } : {}) } : null;
 }
 
 export const feedbackNote = (f, lang = 'en') => ({ title: WORDS[lang].feedback(f.kind === 'bug' ? 'Bug' : 'Idea'), body: cut(String(f.message).replace(/\s+/g, ' ').trim(), 160) });

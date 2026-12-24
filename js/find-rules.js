@@ -15,8 +15,11 @@
   }
   /* Smaller is better: the topic starts with the words, a word of it does, they are in it somewhere, or only what stands around it fits. */
   function rank(e, words) {
-    const n = plain(e.name), starts = w => n.startsWith(w) || n.split(/[\s\-–—:：/("'“]+/).some(x => x.startsWith(w)); if (!words.every(w => n.includes(w) || e.more.includes(w))) return -1;
-    if (n === words.join(' ')) return 0; if (n.startsWith(words[0]) && words.every(starts)) return 1; if (words.every(starts)) return 2; if (words.every(w => n.includes(w))) return 3; return words.some(w => n.includes(w)) ? 4 : 5;
+    const n = plain(e.name), all = words.join(' '), named = SR.STATES.find(s => plain(SR.STATUS[s]) === all);
+    /* The name of a Status alone asks for that Status: "Planning" is not "Done Planning". */
+    if (named) return e.state === named ? 0 : n.includes(all) ? 3 : -1;
+    const starts = w => n.startsWith(w) || n.split(/[\s\-–—:：/("'“]+/).some(x => x.startsWith(w)); if (!words.every(w => n.includes(w) || e.more.includes(w))) return -1;
+    if (n === all) return 0; if (n.startsWith(words[0]) && words.every(starts)) return 1; if (words.every(starts)) return 2; if (words.every(w => n.includes(w))) return 3; return words.some(w => n.includes(w)) ? 4 : 5;
   }
   function search(tasks, q, { today, project }) {
     const by = new Map(), words = wordsOf(q); tasks.forEach(t => { if (by.has(t.cid)) by.get(t.cid).push(t); else by.set(t.cid, [t]); }); const all = [...by.values()].map(l => entry(l, project));

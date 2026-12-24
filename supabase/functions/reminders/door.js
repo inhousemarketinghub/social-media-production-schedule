@@ -27,8 +27,8 @@ export function makeDoor({ env, fetch, sleep = ms => new Promise(r => setTimeout
   }
   /* The message of the day, or null when there is nothing to say. */
   async function ofToday() {
-    const [rows, people, links, [meta]] = await Promise.all([all('sm_tasks', 'id'), all('sm_notion_people', 'id'), all('sm_notion_links', 'content_id'), ask('GET', 'sm_meta', { select: 'value', key: 'eq.settings' })]);
-    return morning({ tasks: rows.map(SR.rowToTask), today: todayIn(now()), people, settings: SR.withDefaults(meta ? meta.value : null), status: Object.fromEntries(links.map(l => [l.content_id, l.base && l.base.status])), lang: LANG });
+    const [rows, people, [meta]] = await Promise.all([all('sm_tasks', 'id'), all('sm_notion_people', 'id'), ask('GET', 'sm_meta', { select: 'value', key: 'eq.settings' })]);
+    return morning({ tasks: rows.map(SR.rowToTask), today: todayIn(now()), people, settings: SR.withDefaults(meta ? meta.value : null), lang: LANG });
   }
   /* missed: what else to write down for a phone that could not be reached. */
   async function deliver(phones, note, open, missed = () => ({}), had) {

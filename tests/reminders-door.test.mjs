@@ -76,9 +76,9 @@ test('a phone that was missed is tried for half an hour, and one switched on lat
   assert.equal(await run('08:00'), 0); assert.ok(x.pushed.length); ok = true; assert.equal(await run('08:30'), 1); const y = world({ phones: [phone(1, 'admin@x.test')], now: KL('08:40') }); assert.equal((await y.timer({ action: 'daily' })).data.quiet, true); assert.deepEqual(y.pushed, []);
 });
 test('a time that makes no sense counts as 8:00', async () => { for (const t of ['soon', '25:00', 7, null, '8:00 or so']) { const x = world({ phones: [phone(1, 'admin@x.test')], remind: { admin: t } }); assert.equal((await x.timer({ action: 'daily' })).data.sent, 1, String(t)); } });
-test('it is the day in Kuala Lumpur, and the Notion status counts', async () => {
-  const x = world({ phones: [phone(1, 'admin@x.test')], tasks: [task('s', 'shoot', { done: false, work_date: '2026-12-27', post_date: null })], links: [{ content_id: 'c1', base: { status: 'Planning' } }], remind: { admin: '07:00' }, now: Date.parse('2026-12-24T23:00:00Z') }); assert.equal((await x.timer({ action: 'daily' })).data.sent, 1);
-  const y = world({ phones: [phone(1, 'admin@x.test')], tasks: [task('s', 'shoot', { done: false, work_date: '2026-12-27', post_date: null })], links: [{ content_id: 'c1', base: { status: 'Approved' } }, { content_id: 'c2', base: null }], remind: { admin: '07:00' }, now: Date.parse('2026-12-24T23:00:00Z') }); assert.equal((await y.timer({ action: 'daily' })).data.quiet, true);
+test('it is the day in Kuala Lumpur, and a content that is not planned counts', async () => {
+  const of = o => world({ phones: [phone(1, 'admin@x.test')], tasks: [task('s', 'shoot', { done: false, work_date: '2026-12-27', post_date: null }), task('p', 'post', { month: '2027-01', post_date: '2027-01-20', ...o })], remind: { admin: '07:00' }, now: Date.parse('2026-12-24T23:00:00Z') });
+  assert.equal((await of({}).timer({ action: 'daily' })).data.sent, 1); assert.equal((await of({ phase: 'planned' }).timer({ action: 'daily' })).data.quiet, true);
 });
 test('a phone that is gone is taken off the list; one that fails stays, with the reason, and does not stop the others', async () => {
   const x = world({ phones: [phone(1, 'admin@x.test'), phone(2, 'admin@x.test'), phone(3, 'admin@x.test')], push: n => ({ 1: 410, 2: 403, 3: 201 })[n] }), r = await x.timer({ action: 'daily' }); assert.deepEqual(r.data, { ok: true, sent: 1, gone: 1, failed: 1 }); const l = x.s.tables.sm_push_phones; assert.deepEqual(l.map(p => p.id), [id(2), id(3)]); assert.match(l[0].last_error, /403/); assert.equal(l[1].last_error, null);
@@ -102,7 +102,7 @@ test('it runs in Deno', { skip: !deno && 'Deno is not installed', timeout: 40000
 });
 test('a message that knows where a tap should lead is not sent to the list of today', async () => {
   const src = fs.readFileSync(new URL('../supabase/functions/reminders/door.js', import.meta.url), 'utf8'), page = fs.readFileSync(new URL('../js/reminders.js', import.meta.url), 'utf8');
-  assert.match(src, /open: SITE \+ \(note\.open \|\| open\)/); assert.match(page, /if \(where === 'plan'\) \{[^\n]*scrollIntoView/);
+  assert.match(src, /open: SITE \+ \(note\.open \|\| open\)/); assert.match(page, /if \(where === 'plan'\) \{[^\n]*scrollIntoView/); assert.match(page, /if \(where === 'status'\) \{[^\n]*Find\.open\(null, SR\.STATUS\.none\)/);
 });
 
 /* ---------- found by the check before the launch ---------- */

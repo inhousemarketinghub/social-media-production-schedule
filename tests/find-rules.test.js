@@ -14,6 +14,9 @@ test('also by project, Format, Status, month and posting date, after what is fou
   assert.deepEqual(find(l, '2990'), ['Bed frame guide']); assert.deepEqual(find(l, 'single image'), ['Bed frame guide']); assert.deepEqual(find(l, 'sofa posted'), ['Sofa']); assert.deepEqual(find(l, 'august'), ['Sofa']); assert.deepEqual(find(l, '30 dec'), ['Sofa care tips']); assert.deepEqual(find(l, 'content plan'), ['Content Planning']);
   assert.deepEqual(find([...l, T('Dream room', 'post')], 'dream')[0], 'Dream room');
 });
+test('the name of a Status alone: the contents that have it, and topics with that word, not the other Status that has the word in it', () => {
+  const k = [T('New one', 'post'), T('Decided one', 'post', { phase: 'planned' }), T('Planning a room', 'post', { done: true })]; assert.deepEqual(find(k, 'Planning'), ['New one', 'Planning a room']); assert.deepEqual(find(k, 'done planning'), ['Decided one']); assert.deepEqual(find(k, 'plann one'), ['Decided one', 'New one'], 'more than the name alone: words as always');
+});
 test('the kind of apostrophe and extra blanks make no difference', () => { const k = [T('Boss’s  pick', 'post')]; assert.equal(find(k, "boss's pick").length, 1); assert.equal(find(k, '  BOSS’S ').length, 1); });
 test('before anything is typed: what goes out next, nothing that is out, and no other tasks', () => { assert.deepEqual(find(l, ''), ['Best sofa for a cat', 'Sofa care tips', '沙发怎么选', 'Bed frame guide']); assert.deepEqual(find(l, '   ').length, 4); assert.equal(FR.search(Array.from({ length: 20 }, (_, i) => T('A' + i, 'post')), '', OPT).length, FR.FEW); });
 test('a result opens where the work is: the next step, or the posting once it is out', () => {

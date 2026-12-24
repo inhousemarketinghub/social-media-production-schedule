@@ -14,10 +14,10 @@ window.Find = (function () {
   const close = () => closeOv('#findOv');
   /* What was found may be gone by now: someone else can delete it meanwhile. */
   function go(i) { const e = list[i]; if (!e) return; close(); if (state.tasks[e.id]) openTask(e.id); else toast('Someone else deleted this already.', 3000); }
-  /* from: the button it grows out of. The editor asks about its changes first; any other window is finished first. */
-  async function open(from) {
+  /* from: the button it grows out of. words: what is asked already. The editor asks about its changes first; any other window is finished first. */
+  async function open(from, words = '') {
     if (!allTasks().length) return; const ov = topOv(); if (ov && ov.id === 'taskOv') { await closeEditor(); if (topOv()) return; } else if (ov) return;
-    closeMenu(); hidePop(true); box.value = ''; look(); openOv('#findOv', from); box.focus({ preventScroll: true });
+    closeMenu(); hidePop(true); box.value = words; look(); openOv('#findOv', from); box.focus({ preventScroll: true });
   }
   box.addEventListener('input', look);
   /* Enter ends here: the editor it opens would hear the same key, and save and close at once. */
@@ -30,7 +30,7 @@ window.Find = (function () {
   out.addEventListener('pointermove', e => { const r = e.target.closest('[data-i]'); if (!r || !(e.movementX || e.movementY) || Number(r.dataset.i) === at) return; const was = out.querySelector('.on'); at = Number(r.dataset.i); [was, r].forEach((x, i) => { if (x) { x.classList.toggle('on', !!i); x.setAttribute('aria-selected', !!i); } }); box.setAttribute('aria-activedescendant', r.id); });
   document.addEventListener('keydown', e => {
     if (e.key.toLowerCase() !== 'k' || e.shiftKey || e.altKey || !(mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) || composing(e)) return;
-    e.preventDefault(); if (e.repeat) return; if (isOpen()) { close(); return; } return open();
+    e.preventDefault(); if (e.repeat) return undefined; if (isOpen()) { close(); return undefined; } return open();
   });
   return { open, KEY };
 })();

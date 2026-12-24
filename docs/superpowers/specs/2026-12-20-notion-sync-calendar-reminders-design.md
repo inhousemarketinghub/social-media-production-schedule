@@ -107,7 +107,8 @@
 | Posting Date | 旧 | 日期 | 两边都能改，以最后改的为准 | 还没定具体日子时，写成那一周（周一到周日）的区间。在 Notion 点开日期选一天，就变成具体日期并带回 Schedule；整条拖走是换周 |
 | Project | 旧 | 关联 | 两边都能改 | 品牌。换成不认识的 Project 或清空，会改回来 |
 | Status | 旧 | 状态 | 见 5.3 | |
-| Content Type | 旧 | 下拉 | 只在新建 page 时写一次 Reels / Post，以后不覆盖 | 因为你会把它改成 Journal 等更细的分类 |
+| Format | 旧 | 下拉 | 两边都能改 | 2026-12-24 起。Schedule 里原本叫 Content Type 的，改名叫 Format，选项用 Notion 的：Meta Reels、Static Post - Carousel、Static Post - Single Image |
+| Content Type | 旧 | 下拉 | 完全不碰 | 2026-12-24 起。留给 Notion 分主题用，以前会写 Reels / Post，不再写了 |
 | Shoot Date | **新** | 日期 | 两边都能改 | 有具体日子写那天，没有就写那一周的区间 |
 | Edit Date | **新** | 日期 | 两边都能改 | 同上 |
 | Design Date | **新** | 日期 | 两边都能改 | 同上。Reels 没有这个环节，见 5.3 |
@@ -131,24 +132,22 @@
 - 套用现成模板："Mth - Reels - Topic" 或 "Mth - Post - Topic"。
 - 三个 "by" 字段：Schedule 里有 Specialist 的，就填 Yiwen 的 Notion 账号；选了别人的，也填上；还没定是谁的，留空；Others 写进 Others 栏位。这条内容没有的环节，留空。
 
-**Schedule 永远不写的字段**：Content Pillar、Hook Pattern、Objective / Content、Remark...、referen、Task List、Event & Campaign Management、Project Management、Production Team、Production Date、Campaign、Format、Done Design。
+**Schedule 永远不写的字段**：Content Pillar、Hook Pattern、Objective / Content、Remark...、referen、Task List、Event & Campaign Management、Project Management、Production Team、Production Date、Campaign、Content Type、Done Design。
 
 ### 5.3 同步规则
 
 - **哪些内容会同步（你定的）**：Schedule 是总名单。Schedule 里**每一条有 posting 环节的内容**都对应一个 Notion page，不管哪个批次、发了没有。已经发了的，Status 写 Posted。
   - 截至 2026-12-21，一共 43 条：9 月 10 条、10 月 14 条、11 月 16 条、12 月 3 条，其中 33 条已经发了。Notion 里已经有的会配对，其余新建，所以 Notion 日历上会多出 9、10 月的旧内容。
   - 没有 posting 环节的不进 Notion，例如 Content Planning、Content Drafting，以及单独一张的拍摄卡。同步只记住它们的内容，所以删了以后一样在 `Recently deleted` 里，可以 `Restore`。
-- **Notion 里有、Schedule 里没有的 page**：不动，也不会自动拉进 Schedule。第一次上线时例外，见下面第 4 步。
+- **Notion 里新建的 page（2026-12-24 改）**：填好 Project、Format、Posting Date 以后，自动进 Schedule。只看这个功能开始之后新建的，旧的不动。复制出来的 page 会拿到自己的 Schedule ID。
 - **什么时候建 page**：内容一出现在 Schedule 就建，包括用 Generate a month 生成的。
 - **不靠猜名字配对（你定的）**：名字常常取得很像（例如 Sofa Process Ep 1–4），按名字猜会配错。所以上线以后，Schedule 新建内容时**一律新建 Notion page**，不去找"像它的" page。两边只靠 Schedule ID 认对方。
   - 只有第一次上线时会按名字和日期找候选，而且每一对都要你逐条确认（见下面第 1 步）。
-  - 使用习惯：新内容在 Schedule 建，不要先在 Notion 建。如果先在 Notion 建了，Schedule 不会知道，之后在 Schedule 再建一次就会多出一页，要手动删掉多的那页。
-- **Status**：
-  - Planning 和 Done Planning 由你在 Notion 改。
-  - Producing、Done Production、Posted 跟着 Schedule 的打勾自动变：任何一个生产环节开始打勾 → Producing；全部生产环节做完 → Done Production；posting 打勾 → Posted。
-  - 状态只往前走，不会把你设好的 Done Planning 退回 Planning。
+- **Status（2026-12-24 改）**：两边都用 Notion 的五个名字，Schedule 里也看得到。
+  - Planning 是开头。Done Planning 是在 Schedule 按 **Plan**，或在 Notion 改 Status，两边都能改。
+  - Producing、Done Production、Posted 跟着 Schedule 的打勾自动变：任何一个生产环节开始打勾 → Producing；全部生产环节做完 → Done Production；posting 打勾 → Posted。忘了按 Plan 也没关系，后面的勾一打就算计划好了。
   - 在 Notion 把 Status 改成 Posted，Schedule 的 posting 也会自动打勾；从 Posted 改回别的，勾也拿掉。
-  - 在 Schedule 取消勾：Status 退回到勾数对应的那一格，最低退到 Done Planning。只有 Status 还是同步写上去的那个值时才退，你自己改过的不动。
+  - 勾说得出来的，以勾为准：已经拍好的内容在 Notion 改回 Planning，会自己变回真正的那一格。
 - **合拍的内容**：每一条内容的 Notion page 都写上这场拍摄的 Shoot Date 和 Shoot by。
 - **删除是联动的（你定的），而且都能拿回来**：
   - **在 Notion 删掉 page** → Schedule 那条内容的全部环节也删掉。打开着的 Schedule 会提示是哪一条，旁边有 `View`，按了打开 Settings 的 `Recently deleted`，停在那一条。清单保留 30 天，两边删的都在里面。每一条都可以先按开看内容（全名、品牌、类型、批次、每个环节的日期、谁做、天数、有没有打勾、备注、`Open in Notion`），再决定要不要按 `Restore`（你定的）。按 Restore，两边一起回来；在 Notion 的垃圾桶按 Restore，Schedule 也会回来。
@@ -203,11 +202,12 @@
 - **登录**：iPhone 主屏幕的 app 用**验证码**登录。码不是寄 email，而是显示在电脑上：已经登录的人按 `Show my code`，手机上打 email 和这个码，只能用一次。原因是 Supabase 自带的寄信只寄给它自己团队的成员。电脑上原来的两种登录方式保留。
 - **时间**：default 是早上 8:00（马来西亚时间）。每个人在 Settings 的 `My view` 选自己的时间，6:00 到 12:00，每半小时一格；说的是今天的事，所以只能选早上。没送到的手机在半小时内每 10 分钟补一次；收到过的不会收第二次。没有要说的就不发。周末只说今天要做的和快来不及的。
 - **写什么**：标题是数量（`今天 3 件 · 注意 1 件`）。正文最多四行，**一行只说一种事**：一个小图、两个字、内容的名字。名字太长先缩短，一行绝不换行。
-  - ⚠️ 注意：两天内要发，前面的环节还没好；两天内要拍，Notion 的 Status 还是 Planning。
+  - ⚠️ 注意：两天内要发，前面的环节还没好；两天内要拍，内容的 Status 还是 Planning（以 Schedule 自己的 Status 为准）。
   - 📞 催交：外包的环节明天要交。
   - 📤 发布、🎬 拍摄、✂️ 剪辑、🎨 设计、📝 前期、📦 素材：今天的。
   - 🔴 迟了：刚过期的第二天早上说一次，之后只在周一和周四再提。
   - 🗓️ 这周：只排到周的，周一说一次，周四还没做完再说一次。
+- **星期一多说一段（2026-12-24 定）**：最前面先列还没计划的内容名字（最多三行，要发的日期近的先），再一行说已计划、制作中、等发布各几条，没有的不写；下面照旧最多四行。标题照旧是当天的数量，当天没有事时才写 `还有 5 条没计划`，点进去打开搜索，列出 Status 是 Planning 的内容。
 - **新反馈**：有人提交反馈时，admin 的手机也会收到一条。坏掉也不影响反馈存进去。
 - **换人和离开**：同一台手机换人登录，提醒跟着新的人；在手机上登出，那台的提醒关掉（先关手机，再改名单，没有网络也有效）；从名单拿掉的人不再收到。
 - **在电脑上按 Remove**：那台手机下次打开 Schedule 时自己也关掉，不会又开回来。要再收，就在手机上重新打开。

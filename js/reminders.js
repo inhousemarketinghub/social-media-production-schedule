@@ -85,9 +85,10 @@ window.Reminders = (function () {
     } catch (e) { /* the schedule works without it */ }
     strip();
   }
-  /* Where a tapped reminder leads: the list of today, the ticks for planning on the dashboard, or the feedback. An open window hears it from sw.js. */
+  /* Where a tapped reminder leads: the list of today, the contents that are not planned yet, the ticks for planning on the dashboard, or the feedback. An open window hears it from sw.js. */
   function go(where) {
     if (where === 'feedback') { Feedback.open(); return; } 
+    if (where === 'status') { setTimeout(() => Find.open(null, SR.STATUS.none), 250); return; }
     if (where === 'plan') { ui.view = 'schedule'; render(); setTimeout(() => { const n = document.querySelector('#dash .on-ask,#dash .on-ok'); if (n) n.scrollIntoView({ block: 'center' }); }, 250); return; } if (where !== 'today') return;
     ui.view = 'schedule'; ui.sub = 'cal'; ui.month = nowWeek().ym; render(); setTimeout(Calendar.toToday, 250);
   }
