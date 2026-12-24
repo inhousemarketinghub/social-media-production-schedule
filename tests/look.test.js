@@ -5,7 +5,7 @@ const turn = () => new Promise(r => setImmediate(r));
 
 function page(kept, broken) {
   const box = new Map(kept === undefined ? [] : [['sm-look', typeof kept === 'string' ? kept : JSON.stringify(kept)]]), timers = [], said = [], water = [], root = { dataset: {} }; let drawn = 0;
-  const ctx = { LookRules: LR, ScheduleRules: SR, Sea: { use: (w, moves, tempo) => { water.push([!!w, moves]); ctx.tempo = tempo; }, html: () => '', wake() {} }, Motion: { morph() {}, thumbs() {} }, toast: t => said.push(t), render: () => { drawn++; }, setTimeout: f => timers.push(f), clearTimeout: n => { timers[n - 1] = null; },
+  const ctx = { LookRules: LR, ScheduleRules: SR, Sea: { use: (w, moves, tempo) => { water.push([!!w, moves]); ctx.tempo = tempo; }, html: () => '', wake() {} }, Motion: { morph() {}, thumbs() {} }, Settings: { page: () => 'buddy', draw() {} }, toast: t => said.push(t), render: () => { drawn++; }, setTimeout: f => timers.push(f), clearTimeout: n => { timers[n - 1] = null; },
     document: { documentElement: root, head: { appendChild: n => n }, createElement: () => ({}), querySelector: () => null }, localStorage: { getItem: k => { if (broken) throw new Error('private'); return box.get(k) ?? null; }, setItem: (k, v) => { if (broken) throw new Error('private'); box.set(k, v); } } };
   ctx.window = ctx; vm.runInNewContext(code, ctx); const L = ctx.Look;
   return { L, ctx, said, water, root, drawn: () => drawn, weeks: () => L.get().weeks, kept: () => JSON.parse(box.get('sm-look')), wait: async () => { timers.splice(0).forEach(f => f && f()); await turn(); await turn(); } };

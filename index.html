@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/app.css?v=5">
+<link rel="stylesheet" href="css/app.css?v=6">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
 </head>
 <body>
@@ -93,29 +93,33 @@
 <div class="ov" id="taskOv"><div class="sheet ed" role="dialog" aria-modal="true" aria-labelledby="taskTitle" tabindex="-1" id="taskSheet"></div></div>
 
 <div class="ov" id="setOv"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="setTitle" tabindex="-1">
-  <header class="sh-h"><h3 id="setTitle">Settings</h3><button class="round x" data-close aria-label="Close"></button></header>
-  <div class="set-t"><div class="seg" id="setTabs" role="group" aria-label="Whose settings"><i class="thumb" data-live></i><button type="button" data-tab="mine">My view</button><button type="button" data-tab="all">Everyone</button></div></div>
-  <div class="sh-b">
-    <div id="setMine"></div>
-    <div id="setAll" hidden>
-    <h4 class="gh">Brands</h4>
+  <header class="sh-h"><button type="button" class="round" id="setBack" aria-label="Back to all settings" title="Back" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button><h3 id="setTitle">Settings</h3><button class="round x" data-close aria-label="Close"></button></header>
+  <!-- the list and its pages: js/settings.js shows one at a time -->
+  <div class="sh-b" id="setBody">
+    <div id="setHome"></div>
+    <div id="setMine" hidden></div>
+    <div id="setBrands" hidden>
     <div class="grp" id="brandRows"></div>
-    <h4 class="gh">Schedule</h4>
+    <h4 class="gh">Notion projects</h4>
+    <div class="grp" id="projRows"></div>
+    <p class="gf">The project a brand's contents belong to in Notion.</p>
+    </div>
+    <div id="setPlan" hidden>
     <div class="grp">
       <div class="gr"><label for="sSpec">Specialist</label><div class="gv"><select id="sSpec"></select></div></div>
       <div class="gr"><label for="sDays">Work days / week</label><div class="gv"><span class="step"><button type="button" data-step="-0.5" aria-label="Less">−</button><input id="sDays" inputmode="decimal"><button type="button" data-step="0.5" aria-label="More">+</button></span></div></div>
       <div class="gr"><label for="sLead">Assets due</label><div class="gv"><select id="sLead"><option value="0">Same week as the edit or design</option><option value="1">1 week before the edit or design</option><option value="2">2 weeks before the edit or design</option></select></div></div>
       <div class="gr"><label for="sSub">Subtitle</label><div class="gv"><input class="plain" id="sSub" placeholder="1 Social Media Specialist"></div></div>
     </div>
-    <p class="gf">Days count only when the Specialist takes part.</p>
-    <h4 class="gh" id="nHead">Notion</h4>
+    <p class="gf">Days count only when the Specialist takes part. The subtitle is the line under the title of the page.</p>
+    </div>
+    <div id="setNotion" hidden>
     <div class="grp" id="nState"></div>
-    <p class="gf">Both sides are compared every 5 minutes. The names in Done by come from Notion.</p>
+    <p class="gf">A change on one side is on the other a few seconds later. The names in Done by come from Notion.</p>
     <div id="nIssues"></div>
     <div id="nTrash"></div>
-    <h4 class="gh">Notion projects</h4>
-    <div class="grp" id="projRows"></div>
-    <h4 class="gh">Copy a month</h4>
+    </div>
+    <div id="setCopy" hidden>
     <div class="grp">
       <div class="gr"><label for="cFrom">From</label><div class="gv"><select id="cFrom"></select></div></div>
       <div class="gr"><label for="cTo">To</label><div class="gv"><select id="cTo"></select></div></div>
@@ -125,7 +129,7 @@
     </div>
   </div>
   <footer class="sh-f" id="setFootMine"><span class="sp"></span><button class="btn ink" data-close>Done</button></footer>
-  <footer class="sh-f" id="setFootAll" hidden><span class="sp"></span><button class="btn" data-close>Cancel</button><button class="btn ink" id="sSave">Save</button></footer>
+  <footer class="sh-f" id="setFootAll" hidden><span class="set-w">Not saved yet</span><span class="sp"></span><button class="btn" id="setDrop">Cancel</button><button class="btn ink" id="sSave">Save</button></footer>
 </div></div>
 
 <div class="ov" id="weeksOv"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="weeksTitle" tabindex="-1">
@@ -199,36 +203,37 @@
 <div class="menu" id="menu" role="listbox"></div>
 <div class="toast" id="toast" role="status"></div>
 
-<script src="js/feedback-rules.js?v=5"></script>
-<script src="js/feedback.js?v=5"></script>
-<script src="js/schedule-rules.js?v=5"></script>
-<script src="js/motion.js?v=5"></script>
-<script src="js/sea.js?v=5"></script>
-<script src="js/buddy-rules.js?v=5"></script>
-<script src="js/food-rules.js?v=5"></script>
-<script src="js/profile-rules.js?v=5"></script>
-<script src="js/look-rules.js?v=5"></script>
-<script src="js/look.js?v=5"></script>
-<script src="js/dust.js?v=5"></script>
-<script src="js/app.js?v=5"></script>
-<script src="js/profile.js?v=5"></script>
-<script src="js/people.js?v=5"></script>
-<script src="js/top.js?v=5"></script>
-<script src="js/editor.js?v=5"></script>
-<script src="js/notion.js?v=5"></script>
-<script src="js/calendar-rules.js?v=5"></script>
-<script src="js/day-pick.js?v=5"></script>
-<script src="js/moves.js?v=5"></script>
-<script src="js/calendar.js?v=5"></script>
-<script src="js/template-rules.js?v=5"></script>
-<script src="js/template.js?v=5"></script>
-<script src="js/reminders.js?v=5"></script>
-<script src="js/dash-rules.js?v=5"></script>
-<script src="js/dash.js?v=5"></script>
-<script src="js/buddy-lines.js?v=5"></script>
-<script src="js/buddy-bodies.js?v=5"></script>
-<script src="js/buddy-food.js?v=5"></script>
-<script src="js/buddy.js?v=5"></script>
+<script src="js/feedback-rules.js?v=6"></script>
+<script src="js/feedback.js?v=6"></script>
+<script src="js/schedule-rules.js?v=6"></script>
+<script src="js/motion.js?v=6"></script>
+<script src="js/sea.js?v=6"></script>
+<script src="js/buddy-rules.js?v=6"></script>
+<script src="js/food-rules.js?v=6"></script>
+<script src="js/profile-rules.js?v=6"></script>
+<script src="js/look-rules.js?v=6"></script>
+<script src="js/look.js?v=6"></script>
+<script src="js/dust.js?v=6"></script>
+<script src="js/app.js?v=6"></script>
+<script src="js/profile.js?v=6"></script>
+<script src="js/people.js?v=6"></script>
+<script src="js/top.js?v=6"></script>
+<script src="js/editor.js?v=6"></script>
+<script src="js/notion.js?v=6"></script>
+<script src="js/settings.js?v=6"></script>
+<script src="js/calendar-rules.js?v=6"></script>
+<script src="js/day-pick.js?v=6"></script>
+<script src="js/moves.js?v=6"></script>
+<script src="js/calendar.js?v=6"></script>
+<script src="js/template-rules.js?v=6"></script>
+<script src="js/template.js?v=6"></script>
+<script src="js/reminders.js?v=6"></script>
+<script src="js/dash-rules.js?v=6"></script>
+<script src="js/dash.js?v=6"></script>
+<script src="js/buddy-lines.js?v=6"></script>
+<script src="js/buddy-bodies.js?v=6"></script>
+<script src="js/buddy-food.js?v=6"></script>
+<script src="js/buddy.js?v=6"></script>
 <script>boot()</script>
 </body>
 </html>

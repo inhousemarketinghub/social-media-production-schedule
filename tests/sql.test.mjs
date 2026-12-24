@@ -14,12 +14,18 @@ test('the database files run in order on top of the live tables, and the open on
   db = await PGlite.create(); await db.exec(read('tests/base.sql'));
   const tasks = async () => (await db.query('select id, content_id, month, week, stage, brand, item, title, owner, days, post_date, updated_at from public.sm_tasks order by id')).rows, before = await tasks();
   await db.exec(read('migrations/20261221_sm_feedback.sql'));
-  for (const f of ['20261222_sm_tasks_foundation.sql', '20261223_sm_notion.sql', '20261224_sm_reminders.sql', '20261225_sm_user_settings.sql', '20261226_sm_people.sql']) { await db.exec(read('migrations/' + f)); await db.exec(read('migrations/' + f)); }
+  for (const f of ['20261222_sm_tasks_foundation.sql', '20261223_sm_notion.sql', '20261224_sm_reminders.sql', '20261225_sm_user_settings.sql', '20261226_sm_people.sql', '20261227_sm_notion_look.sql']) { await db.exec(read('migrations/' + f)); await db.exec(read('migrations/' + f)); }
   assert.equal(before.length, 2); assert.deepEqual(await tasks(), before);
   assert.deepEqual((await db.query('select id, enabled, running_since from public.sm_notion_state')).rows, [{ id: 1, enabled: false, running_since: null }]);
 });
 for (const f of ['sm_feedback_rls.sql', 'sm_tasks_foundation.sql', 'sm_notion.sql', 'sm_reminders.sql', 'sm_user_settings.sql', 'sm_people.sql']) test('access rules: ' + f, { skip }, () => passes(db, f));
 
+test('how the Schedule stands, in one word: another one after every change, also from a computer whose clock is behind', { skip }, async () => {
+  const look = async () => (await db.query('select public.sm_notion_look() as w')).rows[0].w, id = (await db.query('select id from public.sm_tasks order by id limit 1')).rows[0].id; assert.equal(await look(), null, 'switched off: nothing to look for');
+  await db.exec('begin; update public.sm_notion_state set enabled = true'); const seen = [await look()]; assert.equal(await look(), seen[0]); const next = async sql => { await db.exec(sql); const w = await look(); assert.ok(!seen.includes(w), sql); seen.push(w); };
+  await next(`update public.sm_tasks set title = 'Another', updated_at = '2020-01-01' where id = '${id}'`); await next("insert into public.sm_meta(key, value) values ('settings', '{}') on conflict (key) do update set updated_at = '2020-01-01'"); await next(`delete from public.sm_tasks where id = '${id}'`); assert.ok(seen.every(w => w.length < 80)); await db.exec('rollback');
+  for (const who of ['anon', 'authenticated']) assert.equal((await db.query(`select has_function_privilege('${who}', 'public.sm_notion_look()', 'execute') as ok`)).rows[0].ok, false, who);
+});
 test('open pages hear when a sync ends, and when somebody asks to link Claude', { skip }, async () => {
   const { rows } = await db.query("select tablename from pg_publication_tables where pubname = 'supabase_realtime' and (tablename like 'sm_notion%' or tablename like 'sm_claude%' or tablename = 'sm_allowed_users') order by 1"); assert.deepEqual(rows.map(r => r.tablename), ['sm_claude_access', 'sm_notion_state']);
 });
@@ -30,11 +36,11 @@ test('the timer makes its own key, sends it along only while the sync is on, and
     create schema net; create table net.sent(url text, headers jsonb, body jsonb);
     create function net.http_post(url text, body jsonb, headers jsonb, timeout_milliseconds int) returns bigint language sql as $f$ insert into net.sent values (url, headers, body); select 1::bigint $f$;`);
   const run = sql.replace(/^create extension.*$/gm, ''); await db.exec(run); await db.exec(run);
-  const jobs = (await db.query('select * from cron.job')).rows, keys = (await db.query('select * from vault.secrets')).rows; assert.equal(jobs.length, 1); assert.equal(keys.length, 1);
-  assert.equal(jobs[0].schedule, '*/5 * * * *'); assert.ok(keys[0].secret.length >= 48); assert.ok(!jobs[0].command.includes(keys[0].secret), 'the key itself is not in the job');
+  const jobs = (await db.query('select * from cron.job')).rows, keys = (await db.query('select * from vault.secrets')).rows; assert.deepEqual(jobs.map(j => j.jobname), ['notion-sync', 'timer-history']); assert.equal(keys.length, 1);
+  assert.equal(jobs[0].schedule, '* * * * *'); assert.ok(keys[0].secret.length >= 48); assert.ok(!jobs[0].command.includes(keys[0].secret), 'the key itself is not in the job');
   await db.exec(jobs[0].command); assert.equal((await db.query('select * from net.sent')).rows.length, 0);
   await db.exec('update public.sm_notion_state set enabled = true'); await db.exec(jobs[0].command);
-  const [sent] = (await db.query('select * from net.sent')).rows; assert.match(sent.url, /^https:\/\/annzpzubmtrzmejgbqjk\.supabase\.co\/functions\/v1\/notion-sync$/); assert.deepEqual(sent.body, { action: 'run' });
+  const [sent] = (await db.query('select * from net.sent')).rows; assert.match(sent.url, /^https:\/\/annzpzubmtrzmejgbqjk\.supabase\.co\/functions\/v1\/notion-sync$/); assert.deepEqual(sent.body, { action: 'watch' });
   const ok = async k => (await db.query('select public.sm_notion_cron_ok($1) as ok', [k])).rows[0].ok; assert.equal(await ok(sent.headers['x-cron-key']), true); assert.equal(await ok(keys[0].secret + 'x'), false); assert.equal(await ok(''), false);
 });
 /* Runs after the test above, which sets up the stand-ins for the timer and for sending. */

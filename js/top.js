@@ -33,11 +33,12 @@
   }, { passive: true });
 
   /* ---------- menus ---------- */
+  function cover(on) { Look.set({ cover: on }); if (on) toast('Later weeks are covered. Click one to see it, right-click it to cover it again.', 5000); }
   $('#viewBtn').onclick = e => {
     show(false); const b = e.currentTarget;
     if (ui.sub === 'capacity') { openMenu(b, [['stage', 'Rows by stage'], ['week', 'Rows by week']].map(([v, l]) => ({ v, l, hint: ui.capAxis === v ? '✓' : '' })), { pick: v => { ui.capAxis = v; render(); } }); return; }
     if (ui.sub === 'cal') { const on = Look.get(), weeks = () => openMenu(b, Look.WEEKS.map(([n, l]) => ({ v: String(n), l, hint: on.weeks === n ? '✓' : '' })), { pick: v => Look.set({ weeks: Number(v) }) });
-      openMenu(b, [{ v: 'weeks', l: 'Weeks to show', hint: Look.weeksText() }, { v: 'cover', l: 'Cover later weeks', hint: on.cover ? 'On' : 'Off' }, { v: 'fields', l: 'Card fields' }], { pick: v => v === 'weeks' ? weeks() : v === 'cover' ? Look.set({ cover: !on.cover }) : openFields(b) }); return; }
+      openMenu(b, [{ v: 'weeks', l: 'Weeks to show', hint: Look.weeksText() }, { v: 'cover', l: 'Cover later weeks', hint: on.cover ? 'On' : 'Off' }, { v: 'fields', l: 'Card fields' }], { pick: v => v === 'weeks' ? weeks() : v === 'cover' ? cover(!on.cover) : openFields(b) }); return; }
     openMenu(b, [{ v: 'weeks', l: 'Weeks to show', hint: weeksLabel(ui.sub === 'week' ? ui.weeksWeek : ui.weeksMatrix) }, { v: 'fields', l: 'Card fields' }], { pick: v => v === 'weeks' ? openWeeks(b) : openFields(b) });
   };
   const pic = d => `<svg class="ic" viewBox="0 0 16 16" aria-hidden="true">${d}</svg>`, PIC = {

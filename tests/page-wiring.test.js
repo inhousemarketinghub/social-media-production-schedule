@@ -8,7 +8,7 @@ const local = [...html.matchAll(/(?:src|href)="((?:js|css)\/[^"?]+)(?:\?v=(\w+))
 
 test('scripts load in the order they need each other, and the app starts last', () => {
   const order = local.map(m => m[1]).filter(f => f.endsWith('.js'));
-  assert.deepEqual(order, ['js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/sea.js', 'js/buddy-rules.js', 'js/food-rules.js', 'js/profile-rules.js', 'js/look-rules.js', 'js/look.js', 'js/dust.js', 'js/app.js', 'js/profile.js', 'js/people.js', 'js/top.js', 'js/editor.js', 'js/notion.js', 'js/calendar-rules.js', 'js/day-pick.js', 'js/moves.js', 'js/calendar.js', 'js/template-rules.js', 'js/template.js', 'js/reminders.js', 'js/dash-rules.js', 'js/dash.js', 'js/buddy-lines.js', 'js/buddy-bodies.js', 'js/buddy-food.js', 'js/buddy.js']);
+  assert.deepEqual(order, ['js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/sea.js', 'js/buddy-rules.js', 'js/food-rules.js', 'js/profile-rules.js', 'js/look-rules.js', 'js/look.js', 'js/dust.js', 'js/app.js', 'js/profile.js', 'js/people.js', 'js/top.js', 'js/editor.js', 'js/notion.js', 'js/settings.js', 'js/calendar-rules.js', 'js/day-pick.js', 'js/moves.js', 'js/calendar.js', 'js/template-rules.js', 'js/template.js', 'js/reminders.js', 'js/dash-rules.js', 'js/dash.js', 'js/buddy-lines.js', 'js/buddy-bodies.js', 'js/buddy-food.js', 'js/buddy.js']);
   assert.ok(html.indexOf('<script>boot()</script>') > html.indexOf('js/buddy.js'));
 });
 
@@ -84,7 +84,7 @@ test('no way to write to Notion from the page, and no key to it: only the sync h
 });
 test('Notion on the page: status, what was deleted, the choice when many were deleted, and the projects', () => {
   const set = html.match(/id="setOv"[\s\S]*?id="weeksOv"/)[0], page = html.match(/<div class="page" id="page">[\s\S]*?<header class="top">/)[0];
-  ['nHead', 'nState', 'nIssues', 'nTrash', 'projRows'].forEach(id => assert.ok(set.includes(`id="${id}"`), id)); assert.match(page, /id="nBar"[^>]*role="status"[^>]*hidden/); assert.doesNotMatch(html + app, /notionRows/);
+  ['nState', 'nIssues', 'nTrash', 'projRows'].forEach(id => assert.ok(set.includes(`id="${id}"`), id)); assert.match(page, /id="nBar"[^>]*role="status"[^>]*hidden/); assert.doesNotMatch(html + app, /notionRows/);
   const rev = html.match(/id="revOv"[\s\S]*?<\/footer>/)[0]; assert.match(rev, /data-n="revdel"/); assert.match(rev, /data-n="revback"/);
   const acts = notion.match(/const act = \{[\s\S]*?\n  \};/)[0], used = new Set([...(html + notion).matchAll(/data-n="(\w+)"/g)].map(m => m[1])); used.forEach(a => assert.match(acts, new RegExp(`\\b${a}:`), a));
 });
@@ -98,8 +98,8 @@ test('the ways to look at the schedule', () => {
 test('My view goes with the account, and the page asks again when it is opened again', () => {
   assert.match(app, /Look\.use\(Look\.cloud\(sb, email\), session\.user\.id\)/); assert.match(app, /async function catchUp\(\)[^\n]*Look\.pull\(\)/); assert.match(look, /from\('sm_user_settings'\)/);
 });
-test('from a Notion message to its place in Settings: the page for everyone is in front', () => {
-  assert.match(notion, /openSettings\(\$\('#meBtn'\), 'all'\)/); const all = html.match(/id="setAll"[\s\S]*?<footer/)[0]; ['nHead', 'nIssues', 'projRows'].forEach(id => assert.ok(all.includes(`id="${id}"`), id));
+test('from a Notion message to its place in Settings: the Notion page is in front, and the projects are with the brands', () => {
+  assert.match(notion, /openSettings\(\$\('#meBtn'\), 'notion'\)/); const part = (a, b) => html.match(new RegExp(`id="${a}"[\\s\\S]*?id="${b}"`))[0], n = part('setNotion', 'setCopy'); ['nState', 'nIssues', 'nTrash'].forEach(id => assert.ok(n.includes(`id="${id}"`), id)); assert.match(part('setBrands', 'setPlan'), /id="projRows"/);
 });
 test('phone reminders: an app for the Home Screen, and the helper that shows a message', () => {
   assert.match(html, /<link rel="manifest" href="manifest\.webmanifest">/); assert.match(html, /<link rel="apple-touch-icon"[^>]*href="apple-touch-icon\.png">/); assert.match(reminders, /serviceWorker\.register\('sw\.js'\)/); assert.match(app, /async function signOut\(\) \{ await Reminders\.leave\(\); await sb\.auth\.signOut\(\{ scope: 'local' \}\)/);
@@ -227,4 +227,4 @@ test('settings that may not be saved, or never get through, are an error and not
   await assert.rejects(storeMeta(metaTable({ a: 1 }, { ro: true }), [])('settings', { a: 1 }, { a: 2 }), e => e.code === '42501'); let n = 0;
   await assert.rejects(storeMeta(metaTable({ a: 1 }, { between: put => put({ a: 1, n: ++n }) }), [])('settings', { a: 1 }, { a: 2 }), e => /same moment/.test(e.message));
 });
-test('the Settings window saves only what was changed in it', () => { assert.match(app, /sBase = clone\(state\.settings\)/); assert.match(app, /SR\.merge\(sBase, SR\.withDefaults\(\{ \.\.\.sBase, brands,/); });
+test('the Settings window saves only what was changed in it', () => { assert.match(app, /sBase = clone\(state\.settings\)/); assert.match(app, /SR\.merge\(sBase, SR\.withDefaults\(\{ \.\.\.sBase, \.\.\.sForm\(\) \}\)/); });

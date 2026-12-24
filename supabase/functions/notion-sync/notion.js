@@ -58,6 +58,9 @@ export function makeNotion({ key, dataSource, quiet = false, fetch, sleep = ms =
   return {
     async schema() { const d = await call('GET', '/data_sources/' + dataSource); if (d.in_trash) throw new SyncStop('The Content Calendar is in the Notion trash'); extra = ALSO.filter(n => d.properties[n] && d.properties[n].type === 'people'); return d; },
     queryAll: props => query({}, [...Object.values(props).map(p => p.name), ...extra]),
+    /* For the look every few seconds: only what was edited lately, and only which pages there are. */
+    queryEdited: (props, since) => query({ filter: { timestamp: 'last_edited_time', last_edited_time: { on_or_after: since } } }, Object.values(props).map(p => p.name)),
+    listIds: async props => (await query({}, [props.title.name])).map(p => p.id),
     /* The page that carries this Schedule ID, for when making it gave no answer. */
     findPage: async (props, contentId) => (await query({ filter: { property: props.scheduleId.name, rich_text: { equals: contentId } } }, [props.scheduleId.name]))[0] || null,
     members: () => list(c => call('GET', '/users' + page(c), null, { optional: true })),

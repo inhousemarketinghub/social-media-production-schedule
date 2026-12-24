@@ -1,5 +1,5 @@
 /* Phone reminders: the sheet behind "Phone reminders" in the account menu, the switch on a phone, and signing in there with a code.
-   A phone that is switched on gets one message in the morning, at the time its owner chose in Settings, on the days there is something to say; what it says is worked out in the cloud
+   A phone that is switched on gets one message in the morning, at the time its owner chose in that window, on the days there is something to say; what it says is worked out in the cloud
    (supabase/functions/reminders). Loaded after js/app.js. */
 window.Reminders = (function () {
   const body = $('#remBody'), ua = navigator.userAgent;

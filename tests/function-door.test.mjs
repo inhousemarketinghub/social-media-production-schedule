@@ -14,9 +14,9 @@ function world({ state = {}, rows = three(), env = {} } = {}) {
   const s = server({ sm_tasks: rows, sm_meta: [{ key: 'settings', value: { specialistId: '1a1a1a1a-0000-4000-8000-000000000001', brands: [{ id: 'dc', name: 'Dream Crafter' }] } }], sm_allowed_users: ['admin', 'editor', 'viewer'].map(role => ({ email: role + '@x.test', role })), sm_notion_state: [{ id: 1, enabled: true, data_source_id: DATA, props: null, summary: null, ...state }] }), n = fakeNotion(); let locked = false;
   s.users = { admin: 'admin@x.test', editor: 'Editor@x.test', viewer: 'viewer@x.test', other: 'other@x.test' }; s.rpc = (name, a) => { if (name === 'sm_notion_cron_ok') return a.key === 'word'; if (name === 'sm_notion_lock') return s.locked || locked ? false : (locked = true); locked = false; return null; };
   const secrets = { SUPABASE_URL: 'https://x.supabase.co', SUPABASE_SECRET_KEYS: '{"default":"sb_secret_x"}', NOTION_KEY: KEY, ...env };
-  const door = makeDoor({ env: secrets, fetch: (u, i) => String(u).startsWith('https://api.notion.com') ? n.fetch(u, i) : s.fetch(u, i), sleep: n.sleep, now: n.now });
+  const later = [], door = makeDoor({ later: p => later.push(p), env: secrets, fetch: (u, i) => String(u).startsWith('https://api.notion.com') ? n.fetch(u, i) : s.fetch(u, i), sleep: n.sleep, now: n.now });
   const ask = async (who, body = { action: 'run' }, o = {}) => { const r = await door(new Request('https://x.supabase.co/functions/v1/notion-sync', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(who ? { Authorization: 'Bearer ' + who } : {}), ...o.headers }, body: typeof body === 'string' ? body : JSON.stringify(body), ...o.init })); const text = await r.text(); return { status: r.status, headers: r.headers, text, data: text ? JSON.parse(text) : null }; };
-  return { s, n, door, ask };
+  return { s, n, door, ask, later };
 }
 
 test('not signed in, or with something that is no sign-in: 401, and Notion is not asked', async () => {
@@ -56,6 +56,13 @@ test('the first sync can be quiet: Notion tells nobody that they were put on a p
   x.s.tables.sm_tasks.forEach(t => { t.title = 'Another name'; t.updated_at = '2026-12-22T11:00:00.000Z'; }); x.n.calls.length = 0; assert.equal((await x.ask('admin', { action: 'run', quiet: true })).data.updated, 1); assert.deepEqual(writes(x).map(c => c.body.notifications), [{ mode: 'silent' }]);
   const y = world(); await y.ask('admin', { action: 'run' }); assert.ok(writes(y).length > 0); writes(y).forEach(c => assert.equal('notifications' in c.body, false));
   for (const [who, body] of [['editor', { action: 'run', quiet: true }], ['admin', { action: 'restore', contentIds: ['c1'], quiet: true }], ['admin', { action: 'run', quiet: 'yes' }]]) { const z = world(), r = await z.ask(who, body); assert.equal(r.status, 403, JSON.stringify(body)); assert.equal(writes(z).length, 0); }
+});
+test('the timer starts a look at both sides: it gets its answer at once, and the look goes on by itself; nobody else may start one', async () => {
+  const x = world(), t = () => x.ask(null, { action: 'watch' }, { headers: { 'x-cron-key': 'word' } }), rpc = x.s.rpc; let looks = 0; x.s.rpc = (name, a) => name === 'sm_notion_look' ? (++looks > 3 ? null : 'as it was') : rpc(name, a);
+  for (const who of ['admin', 'editor', 'viewer']) assert.equal((await x.ask(who, { action: 'watch' })).status, 403, who); assert.equal(x.later.length, 0);
+  const r = await t(); assert.deepEqual([r.status, r.data], [200, { ok: true, watching: true }]); assert.equal(x.later.length, 1); await x.later[0]; assert.equal(looks, 4); assert.equal(x.n.pages.size, 1);
+  x.s.fail = (m, name) => name === 'rpc/sm_notion_look'; await t(); await x.later[1]; x.s.fail = null; /* a look that goes wrong ends quietly */
+  x.s.tables.sm_notion_state[0].enabled = false; assert.deepEqual((await t()).data, { ok: true, off: true }); assert.equal(x.later.length, 2);
 });
 test('switched off: nobody syncs, neither the timer nor a person; only the admin may look what would happen', async () => {
   const x = world({ state: { enabled: false } }), off = [await x.ask(null, undefined, { headers: { 'x-cron-key': 'word' } }), await x.ask('admin'), await x.ask('editor', { action: 'restore', contentIds: ['c1'] })]; assert.ok(off.every(r => r.status === 200 && r.data.off === true && r.data.ok === true)); assert.equal(x.n.calls.length, 0); assert.ok(x.s.calls.every(c => c.method === 'GET' || c.name.startsWith('rpc/sm_notion_cron'))); assert.equal((await x.ask('admin', { action: 'dry' })).data.ok, true);

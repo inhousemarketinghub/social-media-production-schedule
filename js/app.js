@@ -867,7 +867,7 @@ function ask(title, msg, buttons) {
     openOv('#askOv'); setTimeout(() => { const f = box.querySelector('.ink') || box.querySelector('button'); if (f) f.focus(); }, 30);
   });
 }
-const dismiss = ov => { if (ov.id === 'askOv') { if (askDone) askDone(null); } else if (ov.id === 'taskOv') closeEditor(); else if (ov.id === 'tplOv') Template.close(); else closeOv('#' + ov.id); };
+const dismiss = ov => { if (ov.id === 'askOv') { if (askDone) askDone(null); } else if (ov.id === 'taskOv') closeEditor(); else if (ov.id === 'tplOv') Template.close(); else if (ov.id === 'setOv') Settings.close(); else closeOv('#' + ov.id); };
 document.querySelectorAll('.ov').forEach(o => { let down = false; o.addEventListener('pointerdown', e => { down = e.target === o; }); o.addEventListener('click', e => { if ((e.target === o && down) || e.target.closest('[data-close]')) dismiss(o); }); });
 
 /* Settings in the toolbar and filters: one handler for every segmented control. */
@@ -939,13 +939,17 @@ const onTop = async (to, msg) => !allTasks().some(t => t.month === to) || await 
 
 /* ---------- settings ---------- */
 let sBrands = [], sBase = null;
+/* where: the page to open on (js/settings.js), or nothing for the list. */
 function openSettings(from, where) {
   sBase = clone(state.settings); sBrands = clone(sBase.brands); Notion.forget();
   $('#sDays').value = state.settings.workDays; $('#sLead').value = state.settings.assetLead; $('#sSub').value = state.settings.subtitle || '';
   $('#sSpec').innerHTML = SR.teamOptions(state.people, [], specialist()).map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
   fillMonths($('#cFrom'), ui.month); fillMonths($('#cTo'), addMonths(ui.month, 1));
-  brandRows(); $('#sSave').disabled = $('#copyBtn').disabled = !canWrite; Look.show(where); openOv('#setOv', from); Notion.settings();
+  brandRows(); $('#sSave').disabled = $('#copyBtn').disabled = !canWrite; Settings.show(where); openOv('#setOv', from); Notion.settings();
 }
+/* What is typed in there now, and how it is said in short on the first page. */
+const sForm = () => { const days = parseFloat($('#sDays').value); return { brands: sBrands.filter(b => b.name.trim()).map(b => ({ ...b, name: b.name.trim(), short: b.short.trim() || b.name.trim().slice(0, 4) })), specialistId: $('#sSpec').value === SR.DEFAULT_SPECIALIST ? '' : $('#sSpec').value, assetLead: Number($('#sLead').value), workDays: days > 0 ? Math.min(7, days) : 5, subtitle: $('#sSub').value.trim() }; };
+const sFacts = () => { const f = sForm(), o = $('#sSpec').selectedOptions[0]; return { brands: f.brands.length > 3 ? String(f.brands.length) : f.brands.map(b => logoHtml(b)).join(''), plan: `${o ? o.text + ', ' : ''}${f.workDays} ${f.workDays === 1 ? 'day' : 'days'}` }; };
 function brandRows() {
   $('#brandRows').innerHTML = sBrands.map((b, i) => `<div class="gr brow"><button class="logo-btn" data-logo="${i}" title="Upload a logo">${b.logo ? `<img src="${esc(b.logo)}" alt="Logo">` : 'Add logo'}</button><input class="plain" data-i="${i}" data-k="name" value="${esc(b.name)}" placeholder="Brand name" aria-label="Brand name"><input class="plain short" data-i="${i}" data-k="short" value="${esc(b.short)}" placeholder="Short" maxlength="8" aria-label="Short name">${b.logo ? `<button class="link rm-logo" data-rmlogo="${i}">Remove logo</button>` : ''}<button class="round x" data-rm="${i}" aria-label="Remove brand" title="Remove brand"></button></div>`).join('') + '<button class="gr act" id="addBrand">Add brand</button>';
   Notion.projects(sBrands);
@@ -963,16 +967,15 @@ let logoTarget = null;
 logoInput.onchange = () => {
   const f = logoInput.files[0]; if (!f || logoTarget === null) return;
   const img = new Image(), url = URL.createObjectURL(f);
-  img.onload = () => { const r = Math.min(320 / img.width, 96 / img.height, 1), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * r)); c.height = Math.max(1, Math.round(img.height * r)); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); sBrands[logoTarget].logo = c.toDataURL('image/png'); URL.revokeObjectURL(url); brandRows(); };
+  img.onload = () => { const r = Math.min(320 / img.width, 96 / img.height, 1), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * r)); c.height = Math.max(1, Math.round(img.height * r)); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); sBrands[logoTarget].logo = c.toDataURL('image/png'); URL.revokeObjectURL(url); brandRows(); Settings.foot(); };
   img.onerror = () => { toast('Could not read that image'); URL.revokeObjectURL(url); };
   img.src = url;
 };
 $('#sSave').onclick = async () => {
-  if (!Notion.take()) return;
-  const brands = sBrands.filter(b => b.name.trim()).map(b => ({ ...b, name: b.name.trim(), short: b.short.trim() || b.name.trim().slice(0, 4) }));
-  const days = parseFloat($('#sDays').value);
+  /* A link that is none is shown on its own page. */
+  if (!Notion.take()) { if (Settings.page() !== 'brands') { Settings.go('brands'); Notion.take(); } return; }
   /* What someone else changed while this window was open stays. */
-  const next = SR.withDefaults(SR.merge(sBase, SR.withDefaults({ ...sBase, brands, specialistId: $('#sSpec').value === SR.DEFAULT_SPECIALIST ? '' : $('#sSpec').value, assetLead: Number($('#sLead').value), workDays: days > 0 ? Math.min(7, days) : 5, subtitle: $('#sSub').value.trim() }), state.settings));
+  const next = SR.withDefaults(SR.merge(sBase, SR.withDefaults({ ...sBase, ...sForm() }), state.settings));
   /* It stays open until it is saved, so nothing typed is lost. */
   $('#sSave').disabled = true; const ok = await commitMeta('Settings', 'settings', next); $('#sSave').disabled = !canWrite;
   if (ok) { closeOv('#setOv'); toast('Settings saved'); }

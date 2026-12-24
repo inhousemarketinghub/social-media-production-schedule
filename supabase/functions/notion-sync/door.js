@@ -3,13 +3,15 @@
 import { makeDb } from './db.js';
 import { makeNotion } from './notion.js';
 import { runSync } from './run.js';
+import { watch } from './watch.js';
 import { memberOf } from './sync-rules.js';
 import { databaseKey, doorway, tokenOf } from './rest.js';
 
-const EDIT = ['admin', 'editor'], MAY = new Map([['run', EDIT], ['restore', EDIT], ['confirm-deletes', EDIT], ['dry', ['admin']], ['me', [...EDIT, 'viewer']]]), CHOOSES = ['restore', 'confirm-deletes'];
+const EDIT = ['admin', 'editor'], MAY = new Map([['run', EDIT], ['restore', EDIT], ['confirm-deletes', EDIT], ['watch', []], ['dry', ['admin']], ['me', [...EDIT, 'viewer']]]), CHOOSES = ['restore', 'confirm-deletes'];
 const LIMIT = 120000; /* The function is ended after 150 seconds. */
 
-export function makeDoor({ env, fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now }) {
+/* later: keeps the function alive for something that goes on after the answer. */
+export function makeDoor({ env, fetch, later = () => {}, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now }) {
   const db = makeDb({ url: env.SUPABASE_URL, key: databaseKey(env), fetch }), key = String(env.NOTION_KEY || '').trim();
   /* Who in Notion is this? The Notion account they linked says it for sure; its number first, then its address, in case another workspace gives another number. */
   async function whoLinked(notion, linked) {
@@ -30,7 +32,7 @@ export function makeDoor({ env, fetch, sleep = ms => new Promise(r => setTimeout
     }
     const b = await req.json().catch(() => null), action = b && b.action, ids = b && b.contentIds;
     const unknown = [400, { ok: false, error: 'Not a request the sync knows' }]; if (!MAY.has(action)) return unknown;
-    if (timer ? action !== 'run' : !MAY.get(action).includes(role)) return [403, { ok: false, error: role === 'viewer' ? 'You can only look' : 'Not allowed' }];
+    if (timer ? !['run', 'watch'].includes(action) : !MAY.get(action).includes(role)) return [403, { ok: false, error: role === 'viewer' ? 'You can only look' : 'Not allowed' }];
     if (CHOOSES.includes(action) && !(Array.isArray(ids) && ids.length > 0 && ids.length <= 500 && ids.every(x => typeof x === 'string' && x.length <= 100))) return unknown;
     /* quiet: for the first sync, which puts people on many pages at once. */
     if (b.quiet !== undefined && !(b.quiet === true && action === 'run' && role === 'admin')) return [403, { ok: false, error: 'Not allowed' }];
@@ -38,6 +40,8 @@ export function makeDoor({ env, fetch, sleep = ms => new Promise(r => setTimeout
     const lacks = !key ? 'The Notion key is not in Supabase yet' : !state.data_source_id ? 'The sync does not know which Notion calendar to use yet' : '';
     if (lacks) { if (state.enabled) await db.saveState({ last_error: lacks }); return [200, { ok: false, error: lacks }]; }
     const notion = makeNotion({ key, dataSource: state.data_source_id, quiet: b.quiet === true, fetch, sleep, now, until: now() + LIMIT, api: env.NOTION_API || undefined });
+    /* What goes wrong in a sync is kept by the sync itself; a look that goes wrong is simply done again by the next one. */
+    if (action === 'watch') { later(watch({ db, notion, sleep, now }).catch(() => {})); return [200, { ok: true, watching: true }]; }
     /* Somebody who signs in with the address Notion knows does not have to link anything. The addresses stay here. */
     if (action === 'me') return [200, { ok: true, person: linked ? await whoLinked(notion, linked) : await whoIs(notion, email), linked: !!linked }];
     return [200, await runSync({ db, notion, sleep, now, action, contentIds: CHOOSES.includes(action) ? ids : [] })];

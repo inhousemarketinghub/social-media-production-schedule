@@ -19,7 +19,7 @@ function page(over = {}) {
     session: { user: { email: 'someone@example.com' } }, Motion: { thumbs() {} }, Feedback: { open: call('feedback') }, Reminders: { open: call('phone') }, People: { can: () => false, asks: () => 0, open: call('people') }, Profile: { show: call('profile'), item: () => ({ v: 'me', l: 'Yiwen', html: '<b>Yiwen</b><em>someone@example.com</em>' }), setOnly: v => said.push(['only', v]) }, Look: { WEEKS: [[0, 'Whole month'], [1, '1 week'], [2, '2 weeks']], get: () => LOOK, weeksText: () => 'Whole month', set: o => Object.assign(LOOK, o) }, weeksLabel: () => 'This month',
     /* Copied: lists made in the other context never count as equal here. */
     openMenu: (b, items, opt) => menus.push({ items: [...items], pick: opt.pick }), closeMenu() {}, hidePop() {}, topOv: () => null, render: call('render'),
-    openSettings: call('settings'), openWeeks: call('weeks'), openFields: call('fields'), flipTheme: call('theme'), signOut: call('out'), ...over,
+    toast: t => said.push(['toast', t]), openSettings: call('settings'), openWeeks: call('weeks'), openFields: call('fields'), flipTheme: call('theme'), signOut: call('out'), ...over,
   };
   vm.runInNewContext(code, ctx);
   const press = id => { nodes[id].onclick({ currentTarget: nodes[id] }); return menus.pop(); };
@@ -55,7 +55,7 @@ test('View holds the weeks and the card fields', () => {
 });
 test('View on the calendar: how many weeks, covering the later ones, the card fields', () => {
   const p = page(); p.ctx.ui.sub = 'cal'; const m = p.press('#viewBtn'); assert.deepEqual(m.items.map(i => [i.l, i.hint]), [['Weeks to show', 'Whole month'], ['Cover later weeks', 'Off'], ['Card fields', undefined]]);
-  m.pick('cover'); assert.equal(LOOK.cover, true); assert.equal(p.press('#viewBtn').items[1].hint, 'On'); m.pick('fields'); assert.deepEqual(p.said, [['fields']]);
+  m.pick('cover'); assert.equal(LOOK.cover, true); assert.match(p.said.pop()[1], /^Later weeks are covered/, 'what a click on one does is said, now that Settings no longer has it'); assert.equal(p.press('#viewBtn').items[1].hint, 'On'); m.pick('fields'); assert.deepEqual(p.said, [['fields']]);
   m.pick('weeks'); const w = p.menu(); assert.deepEqual(w.items.map(i => i.hint), ['✓', '', '']); w.pick('2'); assert.equal(LOOK.weeks, 2);
 });
 test('View on Workload: rows by stage or by week', () => {

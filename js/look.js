@@ -1,4 +1,5 @@
-/* My view: the part of Settings that belongs to one person. Colours, stage icons, the background, the buddies and the calendar, at work as soon as they are changed.
+/* My view: what belongs to one person. Colours, stage icons and the background are chosen in Settings (settings.js shows the page), the buddies too,
+   the calendar in its View menu, the time of the reminder with the reminders. All of it works as soon as it is changed.
    Rules: js/look-rules.js. Loaded before app.js, which asks it for a card's class and a stage's icon. */
 window.Look = (function () {
   const LR = window.LookRules, KEY = 'sm-look', line = d => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -93,7 +94,7 @@ window.Look = (function () {
   const MODE = { waves: 'Waves', still: 'Still', clean: 'Clean' }, SPOT = { c1: 'Main colour', c2: 'Second colour', c3: 'Third colour' };
   function backdrop() {
     const b = look.bg, on = s => ['c1', 'c2', 'c3'].every((k, i) => s[i + 1] === b[k]), card = (g, k, n) => `<div class="tk ${cls(g, k)}"><div class="tk-top"><span class="tk-name">${n}</span></div></div>`, chip = s => LR.water({ mode: 'still', c1: s[1], c2: s[2], c3: s[3] });
-    return `<h4 class="gh" id="lk-bg" data-key="bgh">Background</h4><div class="lk-bg" data-key="bgv" aria-hidden="true">${Sea.html(40, 20)}<b>W3<small>21 to 27 Dec</small></b>${look.by === 'stage' ? card('stage', 'shoot', 'Shoot') + card('stage', 'design', 'Design') : card('type', 'reels', 'Reels') + card('type', 'post', 'Post')}</div>
+    return `<div class="lk-bg" data-key="bgv" aria-hidden="true">${Sea.html(40, 20)}<b>W3<small>21 to 27 Dec</small></b>${look.by === 'stage' ? card('stage', 'shoot', 'Shoot') + card('stage', 'design', 'Design') : card('type', 'reels', 'Reels') + card('type', 'post', 'Post')}</div>
       <div class="grp" data-key="bgg">${row('Style', `<div class="seg" role="group" aria-label="Background style"><i class="thumb" data-live></i>${LR.BG_MODES.map(m => `<button type="button" data-bgm="${m}" class="${b.mode === m ? 'on' : ''}" aria-pressed="${b.mode === m}">${MODE[m]}</button>`).join('')}</div>`)}${b.mode === 'waves' ? row('Speed', `<span class="sld"><small>Slow</small><input type="range" id="lkSpeed" min="0" max="${LR.FASTEST}" step="1" value="${b.speed}" style="--v:${b.speed / LR.FASTEST}"><small>Fast</small></span>`, 'lkSpeed') : ''}`
       + (b.mode === 'clean' ? '' : `<div class="bgs" role="group" aria-label="Ready-made colours">${LR.SETS.map((s, i) => `<button type="button" data-bgs="${i}" class="${on(s) ? 'on' : ''}" aria-pressed="${on(s)}"><i style="background:${LR.rest(chip(s), document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light', 1.5)}"></i><small>${s[0]}</small></button>`).join('')}</div>`
       + Object.keys(SPOT).map(k => { const id = 'bg.' + k, v = b[k]; return `<button type="button" class="gr act lk-c" data-key="r:${id}" data-row="${id}" aria-expanded="${open === id}"><span class="gl">${SPOT[k]}</span><span class="gv"><small>${v === LR.GLASS ? 'None' : v}</small>${dot(v)}</span></button>` + (open === id ? picker('bg', k).replaceAll('Clear glass', 'None') : ''); }).join(''))
@@ -101,19 +102,17 @@ window.Look = (function () {
   }
   const icons = k => `<div class="lk-pick" data-key="i:${k}" data-leave><div class="ics" role="group" aria-label="Icon of ${STAGE[k]}">${Object.entries(ICONS).map(([n, [l]]) => `<button type="button" class="ic1${look.icon[k] === n ? ' on' : ''}" data-ic="${n}" aria-label="${l}" title="${l}">${draws(n)}</button>`).join('')}</div><div class="lk-code">${LR.isPicture(look.icon[k]) ? `<span class="ic1 on">${draws(look.icon[k])}</span>` : ''}<button type="button" class="btn sm" data-up>Upload a picture</button><span class="hint">Square works best</span>${look.icon[k] === LR.DEFAULT.icon[k] ? '' : '<button type="button" class="link" data-iback>Reset</button>'}</div></div>`;
   const WEEKS = [[0, 'Whole month'], ...Array.from({ length: LR.MAX_WEEKS }, (_, i) => [i + 1, i ? i + 1 + ' weeks' : '1 week'])], weeksText = () => WEEKS.find(w => w[0] === look.weeks)[1];
-  const JUMP = [['buddy', 'Buddy'], ['cards', 'Cards'], ['bg', 'Background'], ['icons', 'Icons'], ['cal', 'Calendar'], ['rem', 'Reminder']];
-  function panel() {
+  function cards() {
     const g = look.by, seg = `<div class="seg" role="group" aria-label="Colour by"><i class="thumb" data-live></i>${[['type', 'Type'], ['stage', 'Stage']].map(([v, l]) => `<button type="button" data-by="${v}" class="${g === v ? 'on' : ''}" aria-pressed="${g === v}">${l}</button>`).join('')}</div>`;
     const colours = Object.keys(look[g]).map(k => { const id = g + '.' + k, v = look[g][k]; return `<button type="button" class="gr act lk-c" data-key="r:${id}" data-row="${id}" aria-expanded="${open === id}"><span class="gl">${(g === 'stage' ? STAGE : NAMES)[k]}</span><span class="gv"><small>${v === LR.GLASS ? 'Clear glass' : v}</small>${dot(v)}</span></button>` + (open === id ? picker(g, k) : ''); }).join('');
-    Motion.morph($('#setMine'), `<div class="set-j" data-key="jump" role="group" aria-label="Go to">${JUMP.map(([v, l]) => `<button type="button" data-jump="${v}">${l}</button>`).join('')}</div>${buddy('panel')}<h4 class="gh" id="lk-cards">Cards</h4>${sample()}<div class="grp">${row('Colour by', seg)}${colours}</div>
-      ${backdrop()}<h4 class="gh" id="lk-icons">Stage icons</h4><div class="grp"><div class="ict" role="group" aria-label="Stages">${LR.ICONS_FOR.map(k => `<button type="button" data-key="t:${k}" data-irow="${k}" class="${open === 'icon.' + k ? 'on' : ''}" aria-expanded="${open === 'icon.' + k}"><span>${icon(k)}</span><small>${SHORT[k]}</small></button>`).join('')}</div>${open.startsWith('icon.') ? icons(open.slice(5)) : ''}</div>
-      <h4 class="gh" id="lk-cal">Calendar</h4><div class="grp">${row('Weeks to show', `<select id="lkWeeks">${WEEKS.map(([n, l]) => `<option value="${n}"${n === look.weeks ? ' selected' : ''}>${l}</option>`).join('')}</select>`, 'lkWeeks')}${row('Cover later weeks', `<span class="sw"><input type="checkbox" id="lkCover" ${look.cover ? 'checked' : ''}><i></i></span>`, 'lkCover')}</div>
-      <p class="gf">Covered: silver dust lies over every week after this one. Click a week to see it, right-click it to cover it again.</p>
-      <h4 class="gh" id="lk-rem">Phone reminder</h4><div class="grp">${row('Time', `<select id="lkRemind">${LR.TIMES.map(t => `<option value="${t}"${t === look.remind ? ' selected' : ''}>${LR.clock(t)}</option>`).join('')}</select>`, 'lkRemind')}</div>
-      <p class="gf">For every phone where you turned the reminders on.</p>
-      <p class="gf">Only you see these choices. They go with your account to your other devices.</p>`, true);
-    Motion.thumbs($('#setMine'));
+    return `${sample()}<div class="grp" data-key="cg">${row('Colour by', seg)}${colours}</div>
+      <h4 class="gh" data-key="ih">Stage icons</h4><div class="grp" data-key="ig"><div class="ict" role="group" aria-label="Stages">${LR.ICONS_FOR.map(k => `<button type="button" data-key="t:${k}" data-irow="${k}" class="${open === 'icon.' + k ? 'on' : ''}" aria-expanded="${open === 'icon.' + k}"><span>${icon(k)}</span><small>${SHORT[k]}</small></button>`).join('')}</div>${open.startsWith('icon.') ? icons(open.slice(5)) : ''}</div>`;
   }
+  /* The page of Settings that is open, when it is one of these. The list there shows a little of each. */
+  const OWN = { buddy: () => buddy('panel') || '<p class="gf first">Working Buddy did not load. Reload the page.</p>', cards, bg: backdrop };
+  let drawnPage = '';
+  function panel() { const p = Settings.page(); if (!OWN[p]) { Settings.draw(); return; } Motion.morph($('#setMine'), OWN[p](), p === drawnPage); drawnPage = p; Motion.thumbs($('#setMine')); }
+  const glance = p => p === 'bg' && look.bg.mode === 'clean' ? 'Clean' : `<span class="nd">${(p === 'bg' ? [look.bg.c1, look.bg.c2, look.bg.c3].filter(c => c !== LR.GLASS) : Object.values(group())).map(dot).join('')}</span>`;
   const at = () => open.split('.');
   function pad(el, e) { const r = el.getBoundingClientRect(), c = (v, m) => Math.max(0, Math.min(1, v / m)); put(...at(), LR.fromHsl(c(e.clientX - r.left, r.width) * 359.9, 1, 1 - c(e.clientY - r.top, r.height))); }
 
@@ -129,23 +128,18 @@ window.Look = (function () {
     img.onerror = () => done('Could not read that picture'); img.src = url;
   }
   function start() {
-    const box = $('#setMine'), tabs = $('#setTabs'); draw(); document.body.append(file); file.onchange = () => { if (file.files[0]) take(file.files[0]); };
-    tabs.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) tab(b.dataset.tab); });
+    const box = $('#setMine'); draw(); document.body.append(file); file.onchange = () => { if (file.files[0]) take(file.files[0]); };
     box.addEventListener('click', async e => {
       const b = e.target.closest('button'); if (!b) return; const d = b.dataset, [g, k] = at();
-      if (d.jump) { const n = d.jump === 'buddy' ? box.querySelector('[data-key="bdh"]') : box.querySelector('#lk-' + d.jump); if (n) n.scrollIntoView({ block: 'start', behavior: Motion.calm() ? 'auto' : 'smooth' }); return; }
       if (d.bgm) { open = ''; set({ ...look, bg: { ...look.bg, mode: d.bgm } }); } else if (d.bgs) { const s = LR.SETS[d.bgs]; open = ''; set({ ...look, bg: { ...look.bg, c1: s[1], c2: s[2], c3: s[3] } }); } else if (d.by) { open = ''; set({ ...look, by: d.by }); } else if (d.row) { open = open === d.row ? '' : d.row; panel(); } else if (d.irow) { open = open === 'icon.' + d.irow ? '' : 'icon.' + d.irow; panel(); }
       else if (d.sw) put(g, k, d.sw); else if (d.ic) put('icon', k, d.ic); else if ('up' in d) { file.value = ''; file.click(); } else if ('back' in d) put(g, k, LR.DEFAULT[g][k]); else if ('iback' in d) put('icon', k, LR.DEFAULT.icon[k]);
       else if ('drop' in d) { try { put(g, k, LR.hex((await new EyeDropper().open()).sRGBHex)); } catch (x) { /* Escape */ } }
     });
     box.addEventListener('input', e => { const t = e.target; if (t.id === 'lkSpeed') { t.style.setProperty('--v', t.value / LR.FASTEST); set({ ...look, bg: { ...look.bg, speed: t.value } }, true); return; } if (!t.matches('[data-hex]')) return; const v = LR.hex(e.target.value); e.target.classList.toggle('need', !v && e.target.value.length > 3); if (v && e.target.value.replace('#', '').length === 6) put(...at(), v); });
-    box.addEventListener('change', e => { const t = e.target; if (t.id === 'lkWeeks') set({ ...look, weeks: Number(t.value) }); if (t.id === 'lkRemind') set({ ...look, remind: t.value }); if (t.id === 'lkCover') set({ ...look, cover: t.checked }); if (t.matches('[data-hex]')) { const v = LR.hex(t.value); if (v) put(...at(), v); t.classList.remove('need'); t.value = look[at()[0]][at()[1]].replace(LR.GLASS, ''); } });
+    box.addEventListener('change', e => { const t = e.target; if (t.matches('[data-hex]')) { const v = LR.hex(t.value); if (v) put(...at(), v); t.classList.remove('need'); t.value = look[at()[0]][at()[1]].replace(LR.GLASS, ''); } });
     box.addEventListener('pointerdown', e => { const p = e.target.closest('[data-pad]'); if (!p) return; e.preventDefault(); p.setPointerCapture(e.pointerId); pad(p, e); p.onpointermove = m => pad(p, m); p.onpointerup = p.onpointercancel = () => { p.onpointermove = null; }; });
     box.addEventListener('keydown', e => { const m = e.target.matches('[data-pad]') && { ArrowLeft: [-4, 0], ArrowRight: [4, 0], ArrowUp: [0, .03], ArrowDown: [0, -.03] }[e.key]; if (!m) return; e.preventDefault(); const v = look[at()[0]][at()[1]], h = LR.toHsl(v === LR.GLASS ? '#FFFFFF' : v); put(...at(), LR.fromHsl((h.h + m[0] + 360) % 360, 1, Math.max(.02, Math.min(.98, h.l + m[1])))); });
   }
-  function tab(v) { $('#setMine').hidden = v !== 'mine'; $('#setAll').hidden = $('#setFootAll').hidden = v !== 'all'; $('#setFootMine').hidden = v !== 'mine'; $('#setTabs').querySelectorAll('[data-tab]').forEach(b => { const on = b.dataset.tab === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); Motion.thumbs($('#setOv')); $('#setOv .sh-b').scrollTop = 0; }
-  /* where: '' is my own view, 'all' the settings everyone shares, or a row to open straight away, like 'type.reels'. */
-  function show(where) { open = where && where !== 'all' ? where : ''; panel(); tab(where === 'all' ? 'all' : 'mine'); }
 
-  return { ICONS, WEEKS, start, show, panel, tab, draw, cls, of, icon, stageColor, legend, weeksText, get: () => look, set: p => set({ ...look, ...p }, true), use, pull, cloud: cloudOf };
+  return { ICONS, WEEKS, start, panel, glance, pic: n => line(ICONS[n][1]), shut: () => { open = ''; }, draw, cls, of, icon, stageColor, legend, weeksText, get: () => look, set: p => set({ ...look, ...p }, true), use, pull, cloud: cloudOf };
 })();

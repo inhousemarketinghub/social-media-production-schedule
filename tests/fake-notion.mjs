@@ -33,7 +33,9 @@ export function fakeNotion({ start = '2026-12-22T10:00:00.000Z', size = 100, tem
     if (method === 'GET' && path === `/v1/data_sources/${DATA}/templates`) return { templates: w.templates.map(({ id, name, is_default }) => ({ id, name, is_default })), has_more: false, next_cursor: null };
     if (method === 'POST' && path === `/v1/data_sources/${DATA}/query`) {
       const only = query.getAll('filter_properties'); let l = [...w.pages.values()].filter(p => listed(p) && p.data === DATA && (!p.is_archived || body.archive_status === 'all') && !(p.hidden));
-      if (body.filter) l = l.filter(p => w.value(p, Object.values(w.schema).find(d => d.id === body.filter.property || d.name === body.filter.property).name) === body.filter.rich_text.equals);
+      /* Notion only knows the minute of an edit. */
+      if (body.filter && body.filter.timestamp) l = l.filter(p => Math.floor(Date.parse(p.last_edited_time) / 60000) * 60000 >= Date.parse(body.filter.last_edited_time.on_or_after));
+      else if (body.filter) l = l.filter(p => w.value(p, Object.values(w.schema).find(d => d.id === body.filter.property || d.name === body.filter.property).name) === body.filter.rich_text.equals);
       const from = Number(body.start_cursor || 0), n = Math.min(size, body.page_size || 100), out = l.slice(from, from + n), more = from + n < l.length;
       return { object: 'list', results: out.map(p => ({ ...show(p, only.length ? only : ['title']), ...(p.slow ? { in_trash: false } : {}) })), has_more: more, next_cursor: more ? String(from + n) : null };
     }

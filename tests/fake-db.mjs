@@ -7,7 +7,8 @@ export function fakeDb({ rows = [], settings, links = [], people = [], state = {
   /* before.name: something that happens, or goes wrong, just before that call. */
   const call = (name, f, writes) => async (...a) => { if (d.before[name]) await d.before[name](...a); if (writes) d.writes++; return copy(await f(...copy(a))); };
   d.api = {
-    lock: call('lock', () => { if (d.state.running_since) return false; d.state.running_since = 'now'; return true; }), unlock: call('unlock', () => { d.state.running_since = null; }),
+    state: call('state', () => d.state), look: call('look', () => d.state.enabled ? JSON.stringify(d.rows.map(r => [r.id, r.updated_at])) : null),
+    lock: call('lock', () => { if (d.state.running_since) return false; d.runs = (d.runs || 0) + 1; d.state.running_since = 'now'; return true; }), unlock: call('unlock', () => { d.state.running_since = null; }),
     read: call('read', () => ({ rows: d.rows, settings: d.settings, links: d.links, people: d.people, state: d.state, gone: d.gone })),
     rowsOf: call('rowsOf', cid => d.rows.filter(r => r.content_id === cid)),
     patchTask: call('patchTask', (id, patch, stamp) => { const r = d.rows.find(x => x.id === id && x.updated_at === stamp); if (r) Object.assign(r, patch); return !!r; }, 1),

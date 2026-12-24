@@ -660,9 +660,6 @@ body.drag,body.drag *{cursor:grabbing!important;user-select:none;-webkit-user-se
 #gCodeNum::placeholder{font-weight:400;letter-spacing:0;font-size:16px}
 
 /* ---------- my view, js/look.js ---------- */
-.set-t{padding:0 20px 10px}
-.set-t .seg{display:flex}
-.set-t .seg button{flex:1}
 .lk-now{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin:2px 0 12px;pointer-events:none}
 .lk-now .tk{justify-content:center;padding-inline:8px}
 .lk-now .tk-top{align-items:center;gap:5px}
@@ -1150,8 +1147,6 @@ body.has-bd{padding-bottom:128px}
 /* ---------- generate a month, by brand; the time of the reminder; jumping in Settings ---------- */
 .abr{margin-bottom:14px}.abr .gr{gap:11px;cursor:pointer}.abr .ab{display:flex;flex-direction:column;line-height:1.35}.abr .ab b{font-weight:600}.abr small{font-size:12.5px;color:var(--muted)}
 .rtime{margin:12px 0 16px}
-.set-j{position:sticky;top:-4px;z-index:5;display:flex;gap:6px;overflow-x:auto;margin:0 -18px 4px;padding:8px 18px;background:var(--sheet);scrollbar-width:none}.set-j button{flex:none;min-height:30px;padding:4px 12px;border-radius:999px;background:rgb(var(--g)/.07);font-size:13px;font-weight:600}.set-j button:hover{background:rgb(var(--g)/.13)}#setMine .gh{scroll-margin-top:52px}
-@media (pointer:coarse){.set-j button{min-height:40px}}
 /* ---------- this week comes into view below the bar ---------- */
 .mx tr.now,.wk,.bsk{scroll-margin-top:14px}
 /* ---------- the buddies make room ---------- */
@@ -1179,3 +1174,9 @@ body.has-bd{padding-bottom:128px}
   body.down .bar{top:calc(-50px + env(safe-area-inset-top,0px))}body.down .tools{bottom:-80px}
 }
 @media (prefers-reduced-motion:reduce){.spin{animation:spin 2.4s linear infinite!important}}
+/* ---------- Settings: a list, and a page behind each row ---------- */
+#setOv .sheet{height:min(100%,730px)}#setTitle{margin-right:auto}#setBack{margin-left:-8px}#setBack svg{margin-left:-1px}.set-w{padding-left:4px;font-size:13px;font-weight:600;color:var(--muted)}
+.gr.nav{min-height:58px;gap:12px;padding:8px 12px 8px 12px}.gr.nav+.gr.nav::before{left:58px}.nav .two{line-height:1.3}
+.nt{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:rgb(var(--g)/.065)}.nt svg{width:18px;height:18px}
+.nv{flex:none;display:flex;align-items:center;gap:8px;max-width:46%;overflow:hidden;font-size:13.5px;color:var(--muted);white-space:nowrap}.nc{flex:none;width:14px;height:14px;fill:none;stroke:var(--faint);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:translate .3s cubic-bezier(.32,1.6,.4,1)}.nav:hover .nc{translate:2px 0}
+.nd,.nf{display:flex}.nd .swd{width:20px;height:20px}.nd .swd+.swd{margin-left:-6px}.nf img{width:38px;height:38px;margin:-4px 0;object-fit:contain}.nf img+img{margin-left:-10px}

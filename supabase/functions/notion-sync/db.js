@@ -8,6 +8,8 @@ export function makeDb({ url, key, fetch }) {
   const eq = v => 'eq.' + v, upsert = (table, id, rows, how = 'merge') => ask('POST', table, { on_conflict: id }, rows, `resolution=${how}-duplicates,return=minimal`);
   return {
     lock: async () => (await rpc('sm_notion_lock')) === true, unlock: () => rpc('sm_notion_unlock'), cronOk: async k => (await rpc('sm_notion_cron_ok', { key: k })) === true,
+    /* In one word how the Schedule stands: another word means that something changed. null while the sync is switched off. */
+    look: () => rpc('sm_notion_look'),
     async state() { const [s] = await ask('GET', 'sm_notion_state', { select: '*', id: 'eq.1' }); if (!s) throw new Error('The Notion sync is not set up in the database'); return s; },
     async read() {
       /* The deleted ones are read last: a card deleted in between is then in both lists, and the one that is there counts. */

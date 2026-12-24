@@ -4,7 +4,7 @@
 window.Notion = (function () {
   const MIN = 60000, STOPPED = 30 * MIN, KEEP = 30;
   /* src: where all of this comes from, see cloud(). st: how the last run went. Without a source nothing is connected. */
-  let src = null, st = null, links = new Map(), known = null, busy = false, fixing = -1, typed = '', later = 0;
+  let src = null, st = null, links = new Map(), known = null, busy = false, fixing = -1, typed = '';
   const shown = new Set(), $id = i => document.getElementById(i);
   const ARROW = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11l6-6M6 5h5v5"/></svg>', CHEV = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>';
   const CROSS = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>', PEN = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13l.7-3L10.8 2.9a1.3 1.3 0 011.8 0l.5.5a1.3 1.3 0 010 1.8L6 12.3z"/></svg>';
@@ -52,8 +52,6 @@ window.Notion = (function () {
   async function syncNow() { const r = await run('run'), n = (r.problems || []).length; say(r, n ? `Synced, except ${many(n)}` : r.left ? 'Synced in part. The rest follows with the next sync.' : 'Synced with Notion'); }
   /* Which of the people is signed in here, and did they link their Notion account? person is '' when nobody is found. null: no answer. */
   async function whoAmI() { if (!src || !on()) return null; try { const r = await src.run('me'); return r && r.ok && !r.off ? { person: r.person || '', linked: !!r.linked } : null; } catch (e) { return null; } }
-  /* After something was deleted or brought back here, Notion follows within seconds instead of minutes. */
-  function soon() { clearTimeout(later); if (on() && canWrite) later = setTimeout(() => run('run'), 8000); }
 
   /* ---------- one content ---------- */
   const on = () => !!st && st.enabled, pageOf = cid => { const l = links.get(cid); return l && l.state !== 'lost' ? SR.notionId(l.page_id) : ''; };
@@ -89,10 +87,13 @@ window.Notion = (function () {
     put('nBar', s ? `<p><b>Notion sync stopped</b><small>${okAt() ? 'Last synced ' + ago(okAt()) : 'Never synced'}${st.last_error ? ' · ' + esc(st.last_error) : ''}</small></p><button class="btn sm" data-n="details">Details</button>`
       : h ? `<p><b>${many(h)} ${h === 1 ? 'was' : 'were'} deleted in Notion</b><small>Nothing is deleted here yet</small></p><button class="btn sm" data-n="review">Review</button>` : '');
   }
+  const failed = () => on() ? [...links.values()].filter(l => l.error && alive(l.content_id)) : [];
+  /* In a few words, for the list in Settings. where: what opens a page on this computer, '' when there is nothing to choose. */
+  const brief = () => !st || (!on() && !okAt()) ? { text: 'Not connected', bad: false } : !on() ? { text: 'Switched off', bad: false } : stopped() ? { text: 'Stopped', bad: true } : failed().length ? { text: failed().length + ' not synced', bad: true } : { text: okAt() ? 'Synced ' + ago(okAt()) : 'Working', bad: false }, where = () => !desk || !st ? '' : web ? 'web' : 'app';
   function settings() {
     const s = stopped(), when = okAt() ? 'Last synced ' + clock(okAt()) : 'Never synced', row = (dot, a, b) => `<div class="gr"><span class="dot${dot}"></span><span class="two">${a}${b ? `<small>${b}</small>` : ''}</span>${on() && canWrite ? `<button class="btn sm" data-n="sync"${busy ? ' disabled' : ''}>${busy ? 'Syncing' : 'Sync now'}</button>` : ''}</div>`;
-    put('nState', !st || (!on() && !okAt()) ? row(' none', 'Not connected yet') : !on() ? row(' none', 'Switched off', when) : row(s ? ' off' : '', s ? 'Stopped' : 'Working', when) + (st.last_error ? `<div class="gr"><span class="two late">${esc(st.last_error)}<small>${s ? 'Nothing was changed on either side since.' : 'It is tried again every 5 minutes.'}</small></span></div>` : '') + (desk && st ? `<div class="gr"><label class="two" for="nOpen">Open pages in<small>Only on this computer</small></label><div class="gv"><select id="nOpen">${[['app', 'Desktop app'], ['web', 'Browser']].map(([v, l]) => `<option value="${v}"${(v === 'web') === web ? ' selected' : ''}>${l}</option>`).join('')}</select></div></div>` : ''));
-    const bad = on() ? [...links.values()].filter(l => l.error && alive(l.content_id)) : [];
+    put('nState', !st || (!on() && !okAt()) ? row(' none', 'Not connected yet') : !on() ? row(' none', 'Switched off', when) : row(s ? ' off' : '', s ? 'Stopped' : 'Working', when) + (st.last_error ? `<div class="gr"><span class="two late">${esc(st.last_error)}<small>${s ? 'Nothing was changed on either side since.' : 'It is tried again every minute.'}</small></span></div>` : ''));
+    const bad = failed();
     put('nIssues', bad.length ? `<h4 class="gh">Not synced</h4><div class="grp">${bad.map(l => `<div class="gr"><span class="two"><span>${esc(nameOf(rowsOf(l.content_id)[0]))}</span><small>${esc(l.error)}</small></span>${link(l.content_id)}</div>`).join('')}</div>` : '');
     const l = recent();
     put('nTrash', l.length ? `<h4 class="gh">Recently deleted</h4><div class="grp">${l.map(x => trow(x.cid, x.rows, `${x.by === 'notion' ? 'Deleted in Notion' : 'Deleted here'} · ${dayMonth(ymd(new Date(x.at)))} · ${x.left === 1 ? '1 day' : x.left + ' days'} left`, canWrite ? `<button class="btn sm" data-n="restore" data-c="${esc(x.cid)}">Restore</button>` : '')).join('')}</div><p class="gf">Press one to see what is in it.${canWrite ? ' Restore brings back the tasks here, and the page in Notion if it had one.' : ''}</p>` : '');
@@ -101,7 +102,7 @@ window.Notion = (function () {
   function when() { const n = $('#nAgo'), t = !on() ? '' : busy ? 'Syncing with Notion…' : okAt() ? `Synced with Notion ${ago(okAt())}` : ''; n.textContent = t; n.hidden = !t || stopped(); }
   setInterval(() => { if (!document.hidden) when(); }, MIN);
   const seen = sel => $(sel).classList.contains('show');
-  function draw() { bar(); when(); if (seen('#setOv')) settings(); if (seen('#revOv')) reviewRows(); }
+  function draw() { bar(); when(); if (seen('#setOv')) { settings(); Settings.draw(); } if (seen('#revOv')) reviewRows(); }
 
   /* ---------- what was deleted ---------- */
   const recent = () => [...links.values()].filter(l => l.state === 'trashed' && (l.saved_rows || []).length && !alive(l.content_id)).map(l => { const at = Date.parse(l.trashed_at) || Date.now(); return { cid: l.content_id, by: l.trashed_by, at, left: Math.min(KEEP, Math.max(1, KEEP - Math.floor((Date.now() - at) / 864e5))), rows: l.saved_rows.map(SR.rowToTask) }; }).sort((a, b) => b.at - a.at);
@@ -116,13 +117,13 @@ window.Notion = (function () {
   /* Bringing back and deleting here are steps of your own, so they can be undone. The page in Notion follows with the next sync. */
   async function restore(cid) {
     const x = recent().find(l => l.cid === cid); if (!x) return; const name = nameOf(x.rows[0]); shown.delete(cid);
-    if (await commit('Restore ' + name, SR.settleDays(x.rows, [], allTasks()))) { draw(); toast('Restored · ' + name); soon(); }
+    if (await commit('Restore ' + name, SR.settleDays(x.rows, [], allTasks()))) { draw(); toast('Restored · ' + name); }
   }
   function told(list) {
     const rows = list.map(l => (l.saved_rows || []).map(SR.rowToTask)).filter(l => l.length); if (!rows.length) return;
     toast('Deleted in Notion · ' + (rows.length === 1 ? nameOf(rows[0][0]) : many(rows.length)), 9000, { label: 'View', run: () => { shown.clear(); rows.forEach(r => shown.add(r[0].cid)); $id('nTrash')._html = null; toSettings('nTrash'); } });
   }
-  function toSettings(id) { openSettings($('#meBtn'), 'all'); setTimeout(() => $id(id).scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }), 260); }
+  function toSettings(id) { openSettings($('#meBtn'), 'notion'); if (id) setTimeout(() => $id(id).scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }), 260); }
 
   /* ---------- many deleted at once: somebody has to say so ---------- */
   function reviewRows() {
@@ -133,7 +134,7 @@ window.Notion = (function () {
     const ids = held(), n = ids.length; if (!n) return;
     if (what === 'back') { btn.disabled = true; const r = await run('restore', ids); btn.disabled = false; const not = ids.filter(c => (r.held || []).includes(c)).length, lost = (r.lost || []).length; if (r.ok && !r.busy && !not) closeOv('#revOv'); say(r, not ? `${not} of ${n} ${not === 1 ? 'is' : 'are'} not back in Notion yet. Try again in a minute.` : lost ? `${lost} of ${n} cannot be found in Notion any more. ${lost === 1 ? 'It is' : 'They are'} still here.` : `Back in Notion · ${many(n)}`); return; }
     const p = SR.planDelete(allTasks().filter(t => ids.includes(t.cid)).map(t => t.id), allTasks()); closeOv('#revOv');
-    if (await commit(`Delete ${many(n)}`, p.writes, p.dels)) { draw(); toast(`Deleted · ${many(n)}`); soon(); }
+    if (await commit(`Delete ${many(n)}`, p.writes, p.dels)) { draw(); toast(`Deleted · ${many(n)}`); }
   }
 
   /* ---------- the projects of the brands ---------- */
@@ -148,7 +149,7 @@ window.Notion = (function () {
       return `<div class="gr">${logoHtml(b)}<span class="projn"><b>${name}</b><small>${esc((names[id] && names[id].name) || 'Notion page')}</small></span>${openLink(id)}${ed(i, n => `<button type="button" class="round x0" data-n="proj" data-i="${n}" aria-label="Change the link" title="Change the link">${PEN}</button>`)}</div>`;
     }).join('');
   }
-  function shut(focus) { const i = fixing; fixing = -1; typed = ''; projects(sBrands); const b = focus && document.querySelector(`#projRows [data-n=proj][data-i="${i}"]`); if (b) b.focus(); }
+  function shut(focus) { const i = fixing; fixing = -1; typed = ''; projects(sBrands); const b = focus && document.querySelector(`#projRows [data-n=proj][data-i="${i}"]`); if (b) b.focus(); if (window.Settings) Settings.foot(); }
   function wrong() { const f = $id('nLink'); f.setAttribute('aria-invalid', 'true'); $id('nErr').hidden = false; f.focus(); return false; }
   /* The tick saves only this link: whatever else is typed in Settings waits for Save. */
   async function keep(focus) {
@@ -163,7 +164,7 @@ window.Notion = (function () {
 
   /* ---------- buttons ---------- */
   const act = {
-    details: () => toSettings('nHead'), sync: syncNow, restore: b => restore(b.dataset.c), review: b => { shown.clear(); reviewRows(); openOv('#revOv', b); }, revdel: b => decide('del', b), revback: b => decide('back', b),
+    details: () => toSettings(), sync: syncNow, restore: b => restore(b.dataset.c), review: b => { shown.clear(); reviewRows(); openOv('#revOv', b); }, revdel: b => decide('del', b), revback: b => decide('back', b),
     peek: b => { const c = b.dataset.c, open = !shown.has(c); shown[open ? 'add' : 'delete'](c); flip(b.closest('.trow'), open); },
     proj: async b => { const i = Number(b.dataset.i); if (fixing >= 0 && touched() && !await keep(false)) return; fixing = i; const id = idOf(i); typed = id ? hrefOf(id) : ''; projects(sBrands); const f = $id('nLink'); f.focus(); f.select(); },
     projok: () => keep(true), projno: () => shut(true),
@@ -175,11 +176,10 @@ window.Notion = (function () {
     /* Pressing anywhere else closes the field when nothing was changed. */
     if (fixing >= 0 && seen('#setOv') && !e.target.closest('.gr.fix') && !touched()) shut(false);
   });
-  $id('nState').addEventListener('change', e => { if (e.target.id === 'nOpen') openIn(e.target.value); });
   $id('projRows').addEventListener('input', e => { if (e.target.id !== 'nLink') return; typed = e.target.value; e.target.removeAttribute('aria-invalid'); $id('nErr').hidden = true; });
   $id('projRows').addEventListener('keydown', e => { if (e.target.id !== 'nLink' || composing(e) || !['Enter', 'Escape'].includes(e.key)) return; e.preventDefault(); e.stopPropagation(); if (e.key === 'Enter') keep(true); else shut(true); });
   /* "Stopped" and "3 h ago" are about the time that passes. */
   setInterval(draw, MIN);
 
-  return { cloud, use, whoAmI, load, draw, settings, projects, take, forget, has, fate, link, go, openIn };
+  return { cloud, use, whoAmI, load, draw, settings, state: brief, where, typing: () => fixing >= 0 && touched(), projects, take, forget, has, fate, link, go, openIn };
 })();
