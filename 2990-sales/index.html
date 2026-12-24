@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>2990's Sales 记录</title>
+<style>
+  body{font-family:sans-serif;background:#f3f5f9;margin:0;padding:16px;color:#1c3052}
+  .box{max-width:460px;margin:auto;background:#fff;padding:18px;border-radius:12px}
+  h2{margin:0 0 12px;font-size:19px}
+  label{display:block;font-size:13px;margin:12px 0 4px}
+  input,select,textarea{width:100%;box-sizing:border-box;padding:10px;font-size:16px;border:1px solid #c9d2e0;border-radius:8px}
+  button{width:100%;padding:12px;font-size:16px;border:0;border-radius:8px;background:#1c3052;color:#fff;margin-top:16px}
+  button:disabled{opacity:.5}
+  .tabs{display:flex;gap:8px}.tabs button{background:#e4e9f2;color:#1c3052;margin:0}
+  .tabs button.on{background:#1c3052;color:#fff}
+  .list{max-height:170px;overflow:auto;border:1px solid #c9d2e0;border-radius:8px;padding:6px;margin-top:6px}
+  .list label{margin:6px 0;font-size:14px}.list input,.check input{width:auto;margin-right:8px}
+  .check{font-size:15px}fieldset{border:0;padding:0;margin:0}
+  input:disabled{background:#eceff4}
+  #results label{border:1px solid #c9d2e0;border-radius:8px;padding:10px;margin:8px 0;font-size:14px}
+  #results input{width:auto;margin-right:8px}#results small{display:block;margin:4px 0 0 24px;color:#5a6a85}
+  #msg{margin-top:12px;text-align:center;font-weight:bold;position:sticky;bottom:8px;background:#fff;padding:6px}
+  #msg:empty{display:none}
+  .hide{display:none}
+</style>
+</head>
+<body>
+<div class="box">
+  <h2>2990's PJ · Sales 记录</h2>
+
+  <div id="app" class="hide">
+    <div class="tabs"><button id="tabLead" class="on">新 Lead</button><button id="tabOrder">成交 Order</button></div>
+
+    <form id="lead">
+      <label>日期</label><input type="date" name="date">
+      <label>客人名字</label><input name="name">
+      <label>电话号码</label><input name="phone" type="tel">
+      <label>Sales Person</label><select name="sales"></select>
+      <label>Source（从哪里知道我们）</label><select name="source" required></select>
+      <label>询问产品</label>
+      <label class="check"><input type="checkbox" name="cat" value="Sofa">沙发</label>
+      <label class="check"><input type="checkbox" name="cat" value="Table">桌子</label>
+      <label>报价（可不填）</label><input name="price">
+      <label>备注</label><textarea name="remarks" rows="3"></textarea>
+      <label class="check"><input type="checkbox" name="deal" id="deal">开单（直接成交）</label>
+      <fieldset id="dealBox" class="hide" disabled>
+        <label>Order No.</label><input name="orderNo" required>
+        <label>金额 (RM)</label><input name="amount" type="number" step="0.01" min="0.01" required>
+        <label>购买产品（可多选）</label><input class="search" placeholder="搜索产品"><div class="list" id="dealProducts"></div>
+        <label>Add On</label><span class="addonBox"></span>
+        <label class="check"><input type="checkbox" name="repeat">回头客 (Repeat Purchase)</label>
+        <label>购买原因</label><input name="reason">
+      </fieldset>
+      <button type="submit">提交</button>
+    </form>
+
+    <form id="order" class="hide">
+      <label>电话号码（打几个数字就可以）</label><input name="qphone" type="tel">
+      <label>客人名字</label><input name="qname">
+      <button type="button" id="find">Search</button>
+      <div id="results"></div>
+      <label>Order No.</label><input name="orderNo" required>
+      <label>金额 (RM)</label><input name="amount" type="number" step="0.01" min="0.01" required>
+      <label>购买日期</label><input type="date" name="date">
+      <label>购买产品（可多选）</label><input class="search" placeholder="搜索产品"><div class="list" id="orderProducts"></div>
+      <label>Add On</label><span class="addonBox"></span>
+      <label class="check"><input type="checkbox" name="repeat">回头客 (Repeat Purchase)</label>
+      <label>购买原因</label><input name="reason">
+      <label>备注</label><textarea name="remarks" rows="3"></textarea>
+      <button type="submit">提交</button>
+    </form>
+  </div>
+  <div id="msg"></div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+
+function say(text, bad){ $('#msg').textContent = text; $('#msg').style.color = bad ? '#c0392b' : '#1e7d46'; }
+
+const API = 'https://script.google.com/macros/s/AKfycbwS4j4RayqdfcApsGn12QRyVMEDlA_6xaUwYzpK7AoiSote4EdD25fvTxreYgYqs4K07Q/exec';
+// 通行码在链接 # 后面，不写在网页代码里
+let KEY = location.hash.slice(1);
+try { if(KEY) localStorage.setItem('k2990', KEY); else KEY = localStorage.getItem('k2990') || ''; } catch(e) {}
+
+async function call(name, args, done, button){
+  if(button) button.disabled = true;
+  say('处理中…');
+  let res;
+  try {
+    const r = await fetch(API, { method: 'POST', credentials: 'omit', body: JSON.stringify({ k: KEY, fn: name, args: args }) });
+    res = await r.json();
+  } catch(e) {
+    res = { ok: false, error: '连不上，请检查网络。如果刚按了提交，先到「成交 Order」搜一下，避免重复' };
+  }
+  if(button) button.disabled = false;
+  if(!res.ok){ say(res.error, true); return; }
+  say(''); done(res.data);
+}
+
+function today(){
+  const d = new Date();
+  return new Date(d - d.getTimezoneOffset()*60000).toISOString().slice(0,10);
+}
+
+function fill(select, list){
+  select.replaceChildren(new Option('请选择',''), ...list.map(v => new Option(v, v)));
+}
+
+function checks(box, list){
+  box.replaceChildren(...list.map(v => {
+    const l = document.createElement('label'), c = document.createElement('input');
+    c.type = 'checkbox'; c.value = v;
+    l.append(c, v);
+    return l;
+  }));
+}
+
+const picked = box => [...box.querySelectorAll('input:checked')].map(c => c.value);
+
+function reset(form){
+  form.reset();
+  form.querySelectorAll('.list label').forEach(l => l.style.display = '');
+  form.elements.date.value = today();
+  if(form.id === 'order'){ lockQuery(); clearFound(); }
+  else toggleDeal();
+}
+
+call('getOptions', [], o => {
+    fill($('#lead').elements.sales, o.sales);
+    fill($('#lead').elements.source, o.sources);
+    checks($('#dealProducts'), o.products);
+    checks($('#orderProducts'), o.products);
+    document.querySelectorAll('.addonBox').forEach(box => {
+      const addon = document.createElement(o.addons.length ? 'select' : 'input');
+      addon.name = 'addon';
+      if(o.addons.length) fill(addon, o.addons);
+      box.replaceChildren(addon);
+    });
+    reset($('#lead')); reset($('#order'));
+  $('#app').classList.remove('hide');
+});
+
+['Lead','Order'].forEach(n => $('#tab'+n).onclick = () => {
+  ['Lead','Order'].forEach(m => {
+    $('#tab'+m).classList.toggle('on', m === n);
+    $('#'+m.toLowerCase()).classList.toggle('hide', m !== n);
+  });
+  say('');
+});
+
+document.querySelectorAll('.search').forEach(s => s.onkeydown = ev => { if(ev.key === 'Enter') ev.preventDefault(); });
+document.querySelectorAll('.search').forEach(s => s.oninput = () => {
+  s.nextElementSibling.querySelectorAll('label').forEach(l =>
+    l.style.display = l.textContent.toLowerCase().includes(s.value.toLowerCase()) ? '' : 'none');
+});
+
+let found = [];
+const order = $('#order');
+function clearFound(){ found = []; $('#results').replaceChildren(); }
+function toggleDeal(){
+  const on = $('#deal').checked;
+  $('#dealBox').disabled = !on;
+  $('#dealBox').classList.toggle('hide', !on);
+}
+$('#deal').onchange = toggleDeal;
+
+// 电话和名字只能填一个
+function lockQuery(){
+  const p = order.elements.qphone, n = order.elements.qname;
+  n.disabled = p.value !== '';
+  p.disabled = n.value !== '';
+}
+[order.elements.qphone, order.elements.qname].forEach(el => {
+  el.oninput = () => { lockQuery(); clearFound(); say(''); };
+  el.onkeydown = ev => { if(ev.key === 'Enter'){ ev.preventDefault(); $('#find').click(); } };
+});
+
+function resultRow(x){
+  const l = document.createElement('label'), r = document.createElement('input'), s = document.createElement('small');
+  r.type = 'radio'; r.name = 'row'; r.value = x.row;
+  s.textContent = 'Sales: ' + (x.sales || '-') + ' · ' + (x.date || x.bought || '-') + ' · ' + (x.bought ? '已买过' : (x.products || '未成交'));
+  l.append(r, (x.name || '（没有名字）') + ' · 尾号 ' + (x.tail || '-'), s);
+  return l;
+}
+
+$('#find').onclick = () => {
+  const p = order.elements.qphone.value, n = order.elements.qname.value;
+  const by = n ? 'name' : 'phone', q = n || p;
+  clearFound();
+  call('findCustomer', [by, q], res => {
+    if((order.elements.qname.value || order.elements.qphone.value) !== q) return;
+    found = res.list;
+    $('#results').replaceChildren(...found.map(resultRow));
+    if(!found.length) say('找不到，请换电话或名字试试，或到「新 Lead」登记并开单', true);
+    else if(res.more) say('只显示最新 10 笔，请打多一点', true);
+  }, $('#find'));
+};
+
+document.querySelectorAll('form').forEach(f => f.onsubmit = ev => {
+  ev.preventDefault();
+  const d = Object.fromEntries(new FormData(f));
+  const isLead = f.id === 'lead';
+  if(isLead) {
+    d.products = [...f.querySelectorAll('input[name=cat]:checked')].map(c => c.value);
+    d.deal = $('#deal').checked;
+    if(d.deal){ d.items = picked($('#dealProducts')); d.repeat = f.elements.repeat.checked; }
+  }
+  else {
+    if(!d.row){ say('请先搜索并选客人', true); return; }
+    d.items = picked($('#orderProducts')); d.repeat = f.elements.repeat.checked;
+    const x = found.find(x => String(x.row) === d.row);
+    if(x){ d.name = x.name; d.tail = x.tail; }
+  }
+  call(isLead ? 'addLead' : 'addOrder', [d], r => { reset(f); say(r); },
+       f.querySelector('button[type=submit]'));
+});
+</script>
+</body>
+</html>
