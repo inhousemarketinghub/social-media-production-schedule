@@ -43,7 +43,7 @@ const one = r => { assert.equal(r.items.length, 1, JSON.stringify(r.items.map(i 
 const pageOf = (rows, o = {}, meta = {}) => { const s = Y.scheduleSide(tasks(rows), settings);
   return page(1, { Topic: s.title, 'Posting Date': s.post, Project: [DC], Status: s.status || 'Planning', 'Content Type': 'Reels', 'Shoot Date': s.shootDate, 'Edit Date': s.editDate, 'Design Date': s.designDate,
     'Shoot by': s.shootBy || [], 'Edit by': s.editBy || [], 'Design by': s.designBy || [], Others: s.others, Batch: s.batch, 'Schedule ID': 'c1', ...o }, meta); };
-const linkOf = (rows, o = {}, extra) => { const s = Y.scheduleSide(tasks(rows), settings); if (!extra) { delete s.assetsDate; delete s.assetsDone; }
+const linkOf = (rows, o = {}, extra) => { const s = Y.scheduleSide(tasks(rows), settings); if (!extra) delete s.assetsDate;
   return { content_id: 'c1', page_id: id(901), url: 'u', state: 'ok', base: Y.baseOf(s, { status: s.status || 'Planning', ticks: s.status, wrote: s.status }, tasks(rows)), saved_rows: null, trashed_by: null, trashed_at: null, error: null, ...o }; };
 /* before: the rows at the last sync. rows: now. notion: what someone changed on the page. */
 const sync = ({ before = reel(), rows = before, notion = {}, meta = {}, link = {}, more = [], ...o }) => run({ rows: [...rows, ...more], pages: [pageOf(before, notion, meta)], links: [linkOf(before, link)], ...o });
@@ -374,40 +374,30 @@ test('deleted without a page, back as a whole with a Posting stage: it gets its 
   assert.deepEqual([i.kind, i.link.state, i.link.saved_rows, i.link.trashed_at], ['create', 'new', null, null]);
 });
 
-/* ---------- when the footage is handed over ---------- */
-const EXTRA = { 'Assets Date': { id: 'a%3A1', name: 'Assets Date', type: 'date' }, 'Assets Handed Over': { id: 'a%3A2', name: 'Assets Handed Over', type: 'date' } }, both = { ...schema, ...EXTRA }, FRI = '2026-12-25';
+/* ---------- until when the footage is handed over ---------- */
+const DUE = { id: 'a%3A1', name: 'Assets Date', type: 'date' }, withDue = { ...schema, 'Assets Date': DUE }, FRI = '2026-12-25';
 /* Filmed in W3, edited in W4: due on Friday of W3. */
 const film = (o = {}) => [row('s1', { stage: 'shoot', days: 1, work_date: '2026-12-24', ...o }), row('e1', { stage: 'edit', days: 2, week: 4 }), row('p1', { week: 4 })];
-const onPage = (rows, a, b, o, meta) => { const p = pageOf(rows, o, meta); p.properties['Assets Date'] = { ...EXTRA['Assets Date'], date: day(a) }; p.properties['Assets Handed Over'] = { ...EXTRA['Assets Handed Over'], date: day(b) }; return p; };
-/* As the last sync left it, then rows changed here, or a and b in Notion. */
-const hand = ({ before = film(), rows = before, a, b, meta }) => { const s = Y.scheduleSide(tasks(before), settings), l = linkOf(before, {}, true); return run({ schema: both, rows, pages: [onPage(before, a === undefined ? s.assetsDate : a, b === undefined ? s.assetsDone : b, {}, meta)], links: [l] }); };
-test('the two hand-over dates: the planned one, by hand or worked out, and the real one', () => {
-  const s = l => { const x = Y.scheduleSide(tasks(l), settings); return [x.assetsDate, x.assetsDone]; };
-  assert.deepEqual(s(film()), [FRI, '']); assert.deepEqual(s(film({ asset_date: '2026-12-29' })), ['2026-12-29', '']); assert.deepEqual(s([film()[2]]), ['', '']);
-  assert.deepEqual(s(film({ asset_date: FRI, shot: true, done: true, done_at: '2026-12-26T17:00:00+00:00' })), [FRI, '2026-12-27'], 'the plan stays; the day in Malaysia');
-  assert.deepEqual(s([...film({ done: true, done_at: '2026-12-26T01:00:00Z' }), row('s2', { stage: 'shoot' })])[1], '', 'one shoot is still missing');
+const onPage = (rows, a) => { const p = pageOf(rows); p.properties['Assets Date'] = { ...DUE, date: day(a) }; return p; };
+/* As the last sync left it, then rows changed here, or a in Notion. */
+const hand = ({ before = film(), rows = before, a }) => run({ schema: withDue, rows, pages: [onPage(before, a === undefined ? Y.scheduleSide(tasks(before), settings).assetsDate : a)], links: [linkOf(before, {}, true)] });
+test('the hand-over day is the planned one, by hand or worked out; ticking does not write over it', () => {
+  const s = l => Y.scheduleSide(tasks(l), settings).assetsDate; assert.equal(s(film()), FRI); assert.equal(s(film({ asset_date: '2026-12-29' })), '2026-12-29'); assert.equal(s([film()[2]]), '');
+  assert.equal(s(film({ shot: true, done: true, done_at: '2026-12-28T04:00:00Z' })), FRI); assert.deepEqual(one(hand({ rows: film({ shot: true, done: true, done_at: '2026-12-28T04:00:00Z', updated_at: LATER }) })).notion, { status: 'Producing' });
 });
-test('without the two fields in Notion everything goes on as before, also when they are taken away', () => {
-  assert.equal(Y.resolveProps(schema).assetsDate, undefined); assert.equal(Y.resolveProps(schema, Y.resolveProps(both)).assetsDone, undefined); assert.equal(Y.resolveProps(both, props).assetsDate.name, 'Assets Date'); quiet(sync({ before: film() }));
-  const w = run({ rows: film({ asset_date: FRI }), pages: [pageOf(film())], links: [linkOf(film())] }); quiet(w); w.items.forEach(i => assert.equal('assetsDate' in i.link.base, false)); assert.throws(() => Y.resolveProps({ ...both, 'Assets Date': { ...EXTRA['Assets Date'], type: 'rich_text' } }), Y.SyncStop);
+test('without the field in Notion everything goes on as before, also when it is taken away', () => {
+  assert.equal(Y.resolveProps(schema).assetsDate, undefined); assert.equal(Y.resolveProps(schema, Y.resolveProps(withDue)).assetsDate, undefined); assert.equal(Y.resolveProps(withDue, props).assetsDate.name, 'Assets Date'); quiet(sync({ before: film() }));
+  const w = run({ rows: film({ asset_date: FRI }), pages: [pageOf(film())], links: [linkOf(film())] }); quiet(w); w.items.forEach(i => assert.equal('assetsDate' in i.link.base, false)); assert.throws(() => Y.resolveProps({ ...schema, 'Assets Date': { ...DUE, type: 'rich_text' } }), Y.SyncStop);
 });
-test('the first time the fields are there they are filled in, and nothing is taken from an empty one', () => {
-  const rows = film({ shot: true, done: true, done_at: '2026-12-24T09:00:00Z' }), l = linkOf(rows);
-  const i = one(run({ schema: both, rows, pages: [onPage(rows, '', '')], links: [l] })); assert.deepEqual(i.notion, { assetsDate: FRI, assetsDone: '2026-12-24' }); assert.deepEqual(i.writes, []);
+test('the first time the field is there it is filled in, and nothing is taken from an empty one', () => {
+  const i = one(run({ schema: withDue, rows: film(), pages: [onPage(film(), '')], links: [linkOf(film())] })); assert.deepEqual(i.notion, { assetsDate: FRI }); assert.deepEqual(i.writes, []);
 });
-test('handed over or planned anew in the Schedule: Notion shows it, and the plan is not written over', () => {
-  assert.deepEqual(one(hand({ rows: film({ shot: true, shot_at: LATER, done: true, done_at: '2026-12-28T04:00:00Z', updated_at: LATER }) })).notion, { assetsDone: '2026-12-28', status: 'Producing' });
-  assert.deepEqual(one(hand({ rows: film({ asset_date: '2026-12-26', updated_at: LATER }) })).notion, { assetsDate: '2026-12-26' });
-  const was = film({ shot: true, done: true, done_at: '2026-12-28T04:00:00Z' }); assert.deepEqual(one(hand({ before: was, rows: film({ shot: true, updated_at: LATER }) })).notion, { assetsDone: '' });
+test('planned anew here or in Notion, and back to automatic', () => {
+  assert.deepEqual(one(hand({ rows: film({ asset_date: '2026-12-26', updated_at: LATER }) })).notion, { assetsDate: '2026-12-26' }); assert.equal(put(hand({ a: '2026-12-29' }), 's1').assetDate, '2026-12-29');
+  const i = one(hand({ before: film({ asset_date: '2026-12-29' }), a: '' })); assert.equal(i.writes[0].assetDate, ''); assert.deepEqual(i.notion, { assetsDate: FRI });
+  quiet(run({ schema: withDue, rows: [film()[2]], pages: [onPage([film()[2]], FRI)], links: [linkOf([film()[2]], {}, true)] }));
 });
-test('changed in Notion: the planned day, back to automatic, and the day it was really handed over', () => {
-  assert.equal(put(hand({ a: '2026-12-29' }), 's1').assetDate, '2026-12-29'); const own = film({ asset_date: '2026-12-29' }), i = one(hand({ before: own, a: '' })); assert.equal(i.writes[0].assetDate, ''); assert.deepEqual(i.notion, { assetsDate: FRI });
-  const t = put(hand({ b: '2026-12-26' }), 's1'); assert.deepEqual([t.done, t.shot, SR.taskToRow(t).done_at], [true, true, '2026-12-26T04:00:00.000Z']); assert.equal(t.assetDate, '');
-  const done = film({ shot: true, shot_at: EARLY, done: true, done_at: '2026-12-28T04:00:00Z' }), later = put(hand({ before: done, b: '2026-12-26' }), 's1'); assert.deepEqual([later.doneAt, later.shotAt], ['2026-12-26T04:00:00.000Z', EARLY], 'corrected');
-  const off = put(hand({ before: done, b: '' }), 's1'); assert.deepEqual([off.done, off.doneAt, off.shot], [false, '', true]); quiet(hand({ before: done, b: '', meta: { last_edited_time: '2026-12-22T09:59:50.000Z' } }));
-  quiet(run({ schema: both, rows: [film()[2]], pages: [onPage([film()[2]], FRI, FRI)], links: [linkOf([film()[2]], {}, true)] }));
-});
-test('a new page gets both, and after a sync nothing is left to do', () => {
-  const rows = film({ shot: true, done: true, done_at: '2026-12-24T09:00:00Z' }), c = one(run({ schema: both, rows })); assert.deepEqual([c.kind, c.notion.assetsDate, c.notion.assetsDone], ['create', FRI, '2026-12-24']); assert.equal('assetsDone' in one(run({ schema: both, rows: film() })).notion, false);
-  assert.deepEqual(Y.toNotion({ assetsDone: '2026-12-24' }, Y.resolveProps(both)), { 'Assets Handed Over': { date: { start: '2026-12-24' } } }); quiet(hand({ before: rows })); quiet(hand({ before: film({ asset_date: '2026-12-26' }) }));
+test('a new page gets it, and after a sync nothing is left to do', () => {
+  const c = one(run({ schema: withDue, rows: film() })); assert.deepEqual([c.kind, c.notion.assetsDate], ['create', FRI]); quiet(hand({})); quiet(hand({ before: film({ asset_date: '2026-12-26' }) }));
+  assert.deepEqual(Y.toNotion({ assetsDate: FRI }, Y.resolveProps(withDue)), { 'Assets Date': { date: { start: FRI } } });
 });

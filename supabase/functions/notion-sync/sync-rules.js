@@ -12,10 +12,10 @@ const FIELDS = {
   title: ['Topic', 'title'], post: ['Posting Date', 'date'], project: ['Project', 'relation'], status: ['Status', 'status'], type: ['Content Type', 'select'], batch: ['Batch', 'select'],
   shootDate: ['Shoot Date', 'date'], editDate: ['Edit Date', 'date'], designDate: ['Design Date', 'date'], shootBy: ['Shoot by', 'people'], editBy: ['Edit by', 'people'], designBy: ['Design by', 'people'],
   others: ['Others', 'rich_text'], scheduleId: ['Schedule ID', 'rich_text'],
-  assetsDate: ['Assets Date', 'date'], assetsDone: ['Assets Handed Over', 'date'],
+  assetsDate: ['Assets Date', 'date'],
 };
-/* Until when the footage has to be handed over, and when it was. A calendar without these two fields is synced all the same. */
-const EXTRA = ['assetsDate', 'assetsDone'];
+/* Until when the footage has to be handed over. A calendar without this field is synced all the same. */
+const EXTRA = ['assetsDate'];
 const STATUS = ['Planning', 'Done Planning', 'Producing', 'Done Production', 'Posted'], POSTED = 'Posted';
 const STAGES = [['shoot', 'shootDate', 'shootBy', 'Shoot'], ['edit', 'editDate', 'editBy', 'Edit'], ['design', 'designDate', 'designBy', 'Design']];
 const DATES = ['post', 'shootDate', 'editDate', 'designDate', ...EXTRA], BYS = ['shootBy', 'editBy', 'designBy'], WORDS = ['title', 'batch', 'project'];
@@ -86,10 +86,9 @@ export function scheduleSide(tasks, settings) {
     if (rest.length) others.push(label + ': ' + rest.map(k => SR.personName([], k)).join(', '));
   });
   out.others = others.join('; ');
-  /* Several shoots: the last one counts, and handed over is only what is there from all of them. */
+  /* Several shoots: the last one counts. */
   const shoots = tasks.filter(t => t.stage === 'shoot'), last = l => l.sort().pop() || '';
   out.assetsDate = last(shoots.map(t => (SR.assetDue(t, tasks.filter(x => x.id !== t.id), { lead: settings.assetLead, workDays: settings.workDays, today: '' }) || {}).due || t.assetDate || ''));
-  out.assetsDone = shoots.every(t => t.done && t.doneAt) ? last(shoots.map(t => start(local(t.doneAt)))) : '';
   out.status = posts.length && posts.every(t => t.done) ? POSTED : work.length && work.every(SR.stageDone) ? 'Done Production' : work.some(SR.stageDone) ? 'Producing' : '';
   return out;
 }
@@ -180,9 +179,8 @@ export function applyToSchedule(change, tasks, all, { settings, now, uid }) {
       set(t, SR.applyWho(t, keys, settings.specialistId, { mates: SR.dayMates({ ...t, owner: self ? 'personal' : 'outsource' }, all.filter(x => x.id !== t.id)) }));
     });
   });
-  /* Planned until: a day somebody chose, or empty and so automatic again. Handed over on: ticks it, on that day. */
+  /* Planned until: a day somebody chose, or empty and so automatic again. */
   if ('assetsDate' in change) of('shoot').forEach(t => set(t, { assetDate: change.assetsDate.slice(-10) }));
-  if ('assetsDone' in change) of('shoot').forEach(t => { const at = change.assetsDone && new Date(change.assetsDone.slice(-10) + 'T12:00:00+08:00').toISOString(); map.set(t.id, { ...SR.tick(t, 'asset', !!at, at), ...(at ? { doneAt: at } : {}) }); });
   const old = new Map(tasks.map(t => [t.id, t]));
   return SR.settleDays([...map.values()].filter(t => !old.has(t.id) || Object.keys(SR.rowPatch(old.get(t.id), t)).length), [], all);
 }

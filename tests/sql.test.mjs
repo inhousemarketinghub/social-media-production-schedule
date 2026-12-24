@@ -14,7 +14,7 @@ test('the database files run in order on top of the live tables, and the open on
   db = await PGlite.create(); await db.exec(read('tests/base.sql'));
   const tasks = async () => (await db.query('select id, content_id, month, week, stage, brand, item, title, owner, days, post_date, updated_at from public.sm_tasks order by id')).rows, before = await tasks();
   await db.exec(read('migrations/20261221_sm_feedback.sql'));
-  for (const f of ['20261222_sm_tasks_foundation.sql', '20261223_sm_notion.sql', '20261224_sm_reminders.sql', '20261225_sm_user_settings.sql', '20261226_sm_people.sql', '20261227_sm_notion_look.sql', '20261228_sm_settings_admin.sql', '20261229_sm_calendar.sql', '20261230_sm_asset_date.sql']) { await db.exec(read('migrations/' + f)); await db.exec(read('migrations/' + f)); }
+  for (const f of ['20261222_sm_tasks_foundation.sql', '20261223_sm_notion.sql', '20261224_sm_reminders.sql', '20261225_sm_user_settings.sql', '20261226_sm_people.sql', '20261227_sm_notion_look.sql', '20261228_sm_settings_admin.sql', '20261229_sm_calendar.sql', '20261230_sm_asset_date.sql', '20261231_sm_plan_log.sql']) { await db.exec(read('migrations/' + f)); await db.exec(read('migrations/' + f)); }
   assert.equal(before.length, 2); assert.deepEqual(await tasks(), before);
   assert.deepEqual((await db.query('select id, enabled, running_since from public.sm_notion_state')).rows, [{ id: 1, enabled: false, running_since: null }]);
 });
@@ -25,6 +25,16 @@ test('the hand-over day of a shoot: an editor writes it, and a page that does no
   await db.exec(`begin; insert into public.sm_allowed_users(email, role) values ('hand@example.test', 'editor'); select set_config('request.jwt.claims', '{"email":"hand@example.test","role":"authenticated"}', true); set local role authenticated;
     insert into public.sm_tasks(id, month, week, stage, item, asset_date) values ('hand-1', '2026-12', 3, 'shoot', 'Reels 1', '2026-12-24'); insert into public.sm_tasks(id, month, week, stage, item) values ('hand-2', '2026-12', 3, 'shoot', 'Reels 2')`);
   assert.deepEqual((await db.query("select id, asset_date::text as d from public.sm_tasks where id like 'hand-%' order by id")).rows, [{ id: 'hand-1', d: '2026-12-24' }, { id: 'hand-2', d: null }]); await db.exec('rollback');
+});
+test('a plan that is moved leaves a trace: whoever moves it, and nobody can read or change the trace from the page', { skip }, async () => {
+  const log = async () => (await db.query("select stage, content_id, was, now, done from public.sm_plan_log where task_id = 'plan-1' order by id")).rows;
+  await db.exec(`begin; insert into public.sm_allowed_users(email, role) values ('plan@example.test', 'editor'); select set_config('request.jwt.claims', '{"email":"plan@example.test","role":"authenticated"}', true); set local role authenticated;
+    insert into public.sm_tasks(id, content_id, month, week, stage, item, work_date) values ('plan-1', 'c-plan', '2026-12', 3, 'edit', 'Reels 1', '2026-12-24')`);
+  await db.exec("update public.sm_tasks set note = 'x', done = true, done_at = now(), updated_at = now() where id = 'plan-1'; update public.sm_tasks set work_date = '2026-12-28', week = 4, updated_at = now() where id = 'plan-1'; update public.sm_tasks set work_date = null, updated_at = now() where id = 'plan-1'");
+  for (const q of ['select * from public.sm_plan_log', "insert into public.sm_plan_log(task_id, content_id, stage, was, now) values ('a', 'b', 'edit', '{}', '{}')"]) { await db.exec('savepoint s'); await assert.rejects(db.query(q), /permission denied/); await db.exec('rollback to s'); }
+  await db.exec('reset role'); const day = (work_date, week) => ({ month: '2026-12', week, work_date, post_date: null, asset_date: null });
+  assert.deepEqual(await log(), [{ stage: 'edit', content_id: 'c-plan', was: day('2026-12-24', 3), now: day('2026-12-28', 4), done: true }, { stage: 'edit', content_id: 'c-plan', was: day('2026-12-28', 4), now: day(null, 4), done: true }], 'a note or a tick is not a new plan');
+  await db.exec("delete from public.sm_tasks where id = 'plan-1'"); assert.equal((await log()).length, 2, 'it stays when the task is gone'); await db.exec('rollback');
 });
 test('how the Schedule stands, in one word: another one after every change, also from a computer whose clock is behind', { skip }, async () => {
   const look = async () => (await db.query('select public.sm_notion_look() as w')).rows[0].w, id = (await db.query('select id from public.sm_tasks order by id limit 1')).rows[0].id; assert.equal(await look(), null, 'switched off: nothing to look for');
