@@ -21,7 +21,7 @@ test('each row says how it is now, and a stopped sync stands out', () => {
   const h = page().home(); ['faces', '<dots cards>', '<dots bg>', '2 logos', 'Yiwen, 5 days', 'Synced 3 min ago'].forEach(x => assert.ok(h.includes(x), x)); assert.doesNotMatch(h, /class="nv late"/); assert.match(page({ state: { text: 'Stopped', bad: true } }).home(), /class="nv late">Stopped/);
 });
 test('who may change what the team shares is said there, also to somebody who may only look', () => {
-  assert.match(page().home(), /Everyone sees a change here\. Anyone who can edit the schedule may make one\./); assert.match(page({ canWrite: false }).home(), /You can look at these, but not change them\./);
+  assert.match(page().home(), /The whole team sees what is changed here\. Admins and editors can change it, viewers cannot\./); assert.match(page({ canWrite: false }).home(), /You can look at these, but not change them\./);
 });
 test('a row leads to its page and Back to the list; the parts of My view are drawn for the page that is open', () => {
   const p = page(); p.row('cards'); assert.deepEqual(p.seen(), ['#setMine']); assert.equal(p.title(), 'Cards'); assert.equal(p.at('#setBack').hidden, false); assert.equal(p.panels.at(-1), 'cards');
