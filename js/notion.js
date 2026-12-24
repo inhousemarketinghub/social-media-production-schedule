@@ -84,7 +84,7 @@ window.Notion = (function () {
 
   function bar() {
     const b = $id('nBar'), h = held().length, s = stopped(), me = $('#meBtn'); b.hidden = !s && !h; me.classList.toggle('stop', s); me.title = s ? 'Notion sync stopped' : 'Account and settings';
-    put('nBar', s ? `<p><b>Notion sync stopped</b><small>${okAt() ? 'Last synced ' + ago(okAt()) : 'Never synced'}${st.last_error ? ' · ' + esc(st.last_error) : ''}</small></p><button class="btn sm" data-n="details">Details</button>`
+    put('nBar', s ? `<p><b>Notion sync stopped</b><small>${okAt() ? 'Last synced ' + ago(okAt()) : 'Never synced'}${st.last_error ? ' · ' + esc(st.last_error) : ''}</small></p>${canWrite ? '<button class="btn sm" data-n="details">Details</button>' : ''}`
       : h ? `<p><b>${many(h)} ${h === 1 ? 'was' : 'were'} deleted in Notion</b><small>Nothing is deleted here yet</small></p><button class="btn sm" data-n="review">Review</button>` : '');
   }
   const failed = () => on() ? [...links.values()].filter(l => l.error && alive(l.content_id)) : [];
@@ -120,6 +120,7 @@ window.Notion = (function () {
     if (await commit('Restore ' + name, SR.settleDays(x.rows, [], allTasks()))) { draw(); toast('Restored · ' + name); }
   }
   function told(list) {
+    if (!canWrite) return;
     const rows = list.map(l => (l.saved_rows || []).map(SR.rowToTask)).filter(l => l.length); if (!rows.length) return;
     toast('Deleted in Notion · ' + (rows.length === 1 ? nameOf(rows[0][0]) : many(rows.length)), 9000, { label: 'View', run: () => { shown.clear(); rows.forEach(r => shown.add(r[0].cid)); $id('nTrash')._html = null; toSettings('nTrash'); } });
   }

@@ -14,11 +14,11 @@ test('the database files run in order on top of the live tables, and the open on
   db = await PGlite.create(); await db.exec(read('tests/base.sql'));
   const tasks = async () => (await db.query('select id, content_id, month, week, stage, brand, item, title, owner, days, post_date, updated_at from public.sm_tasks order by id')).rows, before = await tasks();
   await db.exec(read('migrations/20261221_sm_feedback.sql'));
-  for (const f of ['20261222_sm_tasks_foundation.sql', '20261223_sm_notion.sql', '20261224_sm_reminders.sql', '20261225_sm_user_settings.sql', '20261226_sm_people.sql', '20261227_sm_notion_look.sql']) { await db.exec(read('migrations/' + f)); await db.exec(read('migrations/' + f)); }
+  for (const f of ['20261222_sm_tasks_foundation.sql', '20261223_sm_notion.sql', '20261224_sm_reminders.sql', '20261225_sm_user_settings.sql', '20261226_sm_people.sql', '20261227_sm_notion_look.sql', '20261228_sm_settings_admin.sql']) { await db.exec(read('migrations/' + f)); await db.exec(read('migrations/' + f)); }
   assert.equal(before.length, 2); assert.deepEqual(await tasks(), before);
   assert.deepEqual((await db.query('select id, enabled, running_since from public.sm_notion_state')).rows, [{ id: 1, enabled: false, running_since: null }]);
 });
-for (const f of ['sm_feedback_rls.sql', 'sm_tasks_foundation.sql', 'sm_notion.sql', 'sm_reminders.sql', 'sm_user_settings.sql', 'sm_people.sql']) test('access rules: ' + f, { skip }, () => passes(db, f));
+for (const f of ['sm_feedback_rls.sql', 'sm_tasks_foundation.sql', 'sm_notion.sql', 'sm_reminders.sql', 'sm_user_settings.sql', 'sm_people.sql', 'sm_settings_admin.sql']) test('access rules: ' + f, { skip }, () => passes(db, f));
 
 test('how the Schedule stands, in one word: another one after every change, also from a computer whose clock is behind', { skip }, async () => {
   const look = async () => (await db.query('select public.sm_notion_look() as w')).rows[0].w, id = (await db.query('select id from public.sm_tasks order by id limit 1')).rows[0].id; assert.equal(await look(), null, 'switched off: nothing to look for');

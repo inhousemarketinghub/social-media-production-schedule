@@ -99,7 +99,7 @@ test('My view goes with the account, and the page asks again when it is opened a
   assert.match(app, /Look\.use\(Look\.cloud\(sb, email\), session\.user\.id\)/); assert.match(app, /async function catchUp\(\)[^\n]*Look\.pull\(\)/); assert.match(look, /from\('sm_user_settings'\)/);
 });
 test('from a Notion message to its place in Settings: the Notion page is in front, and the projects are with the brands', () => {
-  assert.match(notion, /openSettings\(\$\('#meBtn'\), 'notion'\)/); const part = (a, b) => html.match(new RegExp(`id="${a}"[\\s\\S]*?id="${b}"`))[0], n = part('setNotion', 'setCopy'); ['nState', 'nIssues', 'nTrash'].forEach(id => assert.ok(n.includes(`id="${id}"`), id)); assert.match(part('setBrands', 'setPlan'), /id="projRows"/);
+  assert.match(notion, /openSettings\(\$\('#meBtn'\), 'notion'\)/); const part = (a, b) => html.match(new RegExp(`id="${a}"[\\s\\S]*?id="${b}"`))[0], n = part('setNotion', 'setFootMine'); ['nState', 'nIssues', 'nTrash'].forEach(id => assert.ok(n.includes(`id="${id}"`), id)); assert.match(part('setBrands', 'setPlan'), /id="projRows"/);
 });
 test('phone reminders: an app for the Home Screen, and the helper that shows a message', () => {
   assert.match(html, /<link rel="manifest" href="manifest\.webmanifest">/); assert.match(html, /<link rel="apple-touch-icon"[^>]*href="apple-touch-icon\.png">/); assert.match(reminders, /serviceWorker\.register\('sw\.js'\)/); assert.match(app, /async function signOut\(\) \{ await Reminders\.leave\(\); await sb\.auth\.signOut\(\{ scope: 'local' \}\)/);
@@ -227,7 +227,13 @@ test('settings that may not be saved, or never get through, are an error and not
   await assert.rejects(storeMeta(metaTable({ a: 1 }, { ro: true }), [])('settings', { a: 1 }, { a: 2 }), e => e.code === '42501'); let n = 0;
   await assert.rejects(storeMeta(metaTable({ a: 1 }, { between: put => put({ a: 1, n: ++n }) }), [])('settings', { a: 1 }, { a: 2 }), e => /same moment/.test(e.message));
 });
-test('nothing closes or fills the Settings window again over what is not saved yet: not copying a month, not a message from Notion', () => {
-  assert.match(app, /'Copy to ' \+ monthLabel\(to\), writes\)\) \{ if \(!Settings\.dirty\(\)\) closeOv\('#setOv'\);/); assert.match(notion, /function toSettings\(id\) \{ if \(seen\('#setOv'\)\) \{ Settings\.go\('notion'\); settings\(\); \} else openSettings\(\$\('#meBtn'\), 'notion'\);/);
+test('copying a month is a window of its own, opened next to Generate a month', () => {
+  assert.match(html, /id="copyOv"[\s\S]*?id="cFrom"[\s\S]*?id="cTo"[\s\S]*?id="copyBtn"/); assert.match(app, /id="copyOpen"[^`]*Copy a month<\/button><button class="btn sm ink" id="applyBtn"/); assert.match(app, /'Copy to ' \+ monthLabel\(to\), writes\)\) \{ closeOv\('#copyOv'\);/);
+});
+test('the page knows an admin from an editor, also when that changes while it is open', () => {
+  assert.match(app, /function setRole\(role\) \{ canWrite = role !== 'viewer'; isAdmin = role === 'admin'; \}/); assert.equal((app.match(/setRole\(role\)/g) || []).length, 3);
+});
+test('a message from Notion does not fill the Settings window again over what is not saved yet', () => {
+  assert.match(notion, /function toSettings\(id\) \{ if \(seen\('#setOv'\)\) \{ Settings\.go\('notion'\); settings\(\); \} else openSettings\(\$\('#meBtn'\), 'notion'\);/);
 });
 test('the Settings window saves only what was changed in it', () => { assert.match(app, /sBase = clone\(state\.settings\)/); assert.match(app, /SR\.merge\(sBase, SR\.withDefaults\(\{ \.\.\.sBase, \.\.\.sForm\(\) \}\)/); });

@@ -119,14 +119,6 @@
     <div id="nIssues"></div>
     <div id="nTrash"></div>
     </div>
-    <div id="setCopy" hidden>
-    <div class="grp">
-      <div class="gr"><label for="cFrom">From</label><div class="gv"><select id="cFrom"></select></div></div>
-      <div class="gr"><label for="cTo">To</label><div class="gv"><select id="cTo"></select></div></div>
-      <button class="gr act" id="copyBtn">Copy month</button>
-    </div>
-    <p class="gf">Copies every task of one month into another, including changes you made that month. To start a month clean from the rules, use Generate a month in the Template tab.</p>
-    </div>
   </div>
   <footer class="sh-f" id="setFootMine"><span class="sp"></span><button class="btn ink" data-close>Done</button></footer>
   <footer class="sh-f" id="setFootAll" hidden><span class="set-w">Not saved yet</span><span class="sp"></span><button class="btn" id="setDrop">Cancel</button><button class="btn ink" id="sSave">Save</button></footer>
@@ -175,6 +167,18 @@
     <div id="aSay"></div>
   </div>
   <footer class="sh-f"><span class="sp"></span><button class="btn" data-close>Cancel</button><button class="btn ink" id="aGo">Generate</button></footer>
+</div></div>
+
+<div class="ov" id="copyOv"><div class="sheet small" role="dialog" aria-modal="true" aria-labelledby="copyTitle" tabindex="-1">
+  <header class="sh-h"><h3 id="copyTitle">Copy a month</h3><button class="round x" data-close aria-label="Close"></button></header>
+  <div class="sh-b">
+    <div class="grp">
+      <div class="gr"><label for="cFrom">From</label><div class="gv"><select id="cFrom"></select></div></div>
+      <div class="gr"><label for="cTo">To</label><div class="gv"><select id="cTo"></select></div></div>
+    </div>
+    <p class="gf">Copies every task of one month into another, including changes you made that month. To start a month clean from the rules, use Generate a month.</p>
+  </div>
+  <footer class="sh-f"><span class="sp"></span><button class="btn" data-close>Cancel</button><button class="btn ink" id="copyBtn">Copy</button></footer>
 </div></div>
 
 <div class="ov" id="fbOv"><div class="sheet fb" role="dialog" aria-modal="true" aria-labelledby="fbTitle" tabindex="-1">

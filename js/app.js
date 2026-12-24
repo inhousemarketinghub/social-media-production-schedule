@@ -115,7 +115,7 @@ let ui = {
 const KEEP_UI = ['weeksWeek', 'weeksMatrix', 'card', 'shown', 'wide'];
 (function () { try { const o = JSON.parse(localStorage.getItem(LS_UI) || '{}'); KEEP_UI.forEach(k => { if (o[k]) ui[k] = k === 'card' ? { ...ui.card, ...o.card } : o[k]; }); } catch (e) { /* a broken copy falls back to the defaults */ } })();
 function saveUi() { try { localStorage.setItem(LS_UI, JSON.stringify(Object.fromEntries(KEEP_UI.map(k => [k, ui[k]])))); } catch (e) { /* private mode */ } }
-let canWrite = true, mode = 'local', sb = null, session = null;
+let canWrite = true, isAdmin = true, mode = 'local', sb = null, session = null;
 
 const allTasks = () => Object.values(state.tasks);
 const capDays = () => Number(state.settings.workDays) || 5;
@@ -343,7 +343,8 @@ async function reload() {
   loadedAt = Date.now(); loading = false; return true;
 }
 /* The live channel sleeps when the laptop does, or the network is gone: catch up as soon as it is back. */
-async function catchUp() { if (mode === 'live' && session) { const [ok, role] = await Promise.all([reload(), roleNow()]); if (role === '' && !ok) { await leaveIfOff(); return; } if (role) { canWrite = role !== 'viewer'; setSync(); } if (ok) { renderSoon(); Notion.load(); Look.pull(); People.load(); } } }
+async function catchUp() { if (mode === 'live' && session) { const [ok, role] = await Promise.all([reload(), roleNow()]); if (role === '' && !ok) { await leaveIfOff(); return; } if (role) { setRole(role); setSync(); Settings.draw(); } if (ok) { renderSoon(); Notion.load(); Look.pull(); People.load(); } } }
+function setRole(role) { canWrite = role !== 'viewer'; isAdmin = role === 'admin'; }
 /* What the signed-in person may do: admin, editor or viewer, '' when they are not on the list, null when there was no answer. */
 async function roleNow() {
   try { const { data, error } = await sb.from('sm_allowed_users').select('role').eq('email', ((session && session.user && session.user.email) || '').toLowerCase()).maybeSingle(); return error ? null : data && data.role !== 'off' ? data.role : ''; } catch (e) { return null; }
@@ -365,7 +366,7 @@ async function loadAll(again) {
   /* Everything below starts once, and only when the schedule is here: a page that shows it without hearing of changes would grow old unseen. */
   if (!await reload()) { tryLater(); return; }
   if (again) { gateMsg(''); $('#gAgain').hidden = true; showGate(false); }
-  canWrite = role !== 'viewer'; mode = 'live'; setSync();
+  setRole(role); mode = 'live'; setSync();
   if (window.Feedback) { try { Feedback.start({ role, email, uid: session.user.id }); } catch (e) { /* the schedule works without it */ } }
   People.start(People.cloud(sb), { email: email.toLowerCase(), admin: role === 'admin' }); render(); const notion = Notion.use(Notion.cloud(sb)); Reminders.start(Reminders.cloud(sb));
   /* Only once it is known what the account has, nobody looks up something the person already chose. */
@@ -489,7 +490,7 @@ function render(move, held) {
   const word = tpl ? 'Add content' : 'Add task', add = $('#addBtn'); add.querySelector('.tx').textContent = add.title = word; add.setAttribute('aria-label', word);
   const v = tpl ? Template.view() : scheduleView();
   $('#navTitle').textContent = v.title; $('#navHint').textContent = v.hint;
-  Motion.morph($('#navExtra'), v.extra); Motion.morph($('#batchSum'), tpl ? `<button class="btn sm ink" id="applyBtn" ${canWrite ? '' : 'disabled'}>Generate a month</button>` : batchSum());
+  Motion.morph($('#navExtra'), v.extra); Motion.morph($('#batchSum'), tpl ? `<button class="btn sm" id="copyOpen" ${canWrite ? '' : 'disabled'}>Copy a month</button><button class="btn sm ink" id="applyBtn" ${canWrite ? '' : 'disabled'}>Generate a month</button>` : batchSum());
   Motion.morph($('#dash'), tpl ? '' : dashHtml(), move, held); Motion.morph($('#viewRoot'), v.html, move, held);
   Motion.morph($('#legend'), legendHtml()); showWeek();
   Motion.thumbs(); refreshPop(); Sea.wake(); Dust.wake(); Notion.draw();
@@ -903,7 +904,7 @@ $('#fToks').addEventListener('click', e => { if (e.target.closest('[data-late]')
 $('#undoBtn').onclick = undo; $('#redoBtn').onclick = redo;
 $('#addBtn').onclick = e => { const from = e.currentTarget; if (ui.view === 'template') Template.add(from); else openTask(null, { from }); };
 $('#fMonth').addEventListener('click', e => { if (e.target.closest('#mAll')) { ui.months = []; render(); } if (e.target.closest('#mPick')) openMonths(e.target); });
-$('#batchSum').addEventListener('click', e => { const b = e.target.closest('#applyBtn'); if (b) Template.askMonth(b); });
+$('#batchSum').addEventListener('click', e => { const b = e.target.closest('#applyBtn'), c = e.target.closest('#copyOpen'); if (b) Template.askMonth(b); if (c) { fillMonths($('#cFrom'), ui.month); fillMonths($('#cTo'), addMonths(ui.month, 1)); openOv('#copyOv', c); } });
 
 /* ---------- fields: switches work at once ---------- */
 function openFields(from) { $('#fieldsGrid').innerHTML = FIELDS.map(([k, l]) => `<div class="gr"><label for="f_${k}">${l}</label><div class="gv"><span class="sw"><input type="checkbox" id="f_${k}" data-f="${k}" ${ui.card[k] ? 'checked' : ''}><i></i></span></div></div>`).join(''); openOv('#fieldsOv', from); }
@@ -944,8 +945,7 @@ function openSettings(from, where) {
   sBase = clone(state.settings); sBrands = clone(sBase.brands); Notion.forget();
   $('#sDays').value = state.settings.workDays; $('#sLead').value = state.settings.assetLead; $('#sSub').value = state.settings.subtitle || '';
   $('#sSpec').innerHTML = SR.teamOptions(state.people, [], specialist()).map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
-  fillMonths($('#cFrom'), ui.month); fillMonths($('#cTo'), addMonths(ui.month, 1));
-  brandRows(); $('#sSave').disabled = $('#copyBtn').disabled = !canWrite; Settings.show(where); openOv('#setOv', from); Notion.settings();
+  brandRows(); $('#sSave').disabled = !isAdmin; Settings.show(where); openOv('#setOv', from); Notion.settings();
 }
 /* What is typed in there now, and how it is said in short on the first page. */
 const sForm = () => { const days = parseFloat($('#sDays').value); return { brands: sBrands.filter(b => b.name.trim()).map(b => ({ ...b, name: b.name.trim(), short: b.short.trim() || b.name.trim().slice(0, 4) })), specialistId: $('#sSpec').value === SR.DEFAULT_SPECIALIST ? '' : $('#sSpec').value, assetLead: Number($('#sLead').value), workDays: days > 0 ? Math.min(7, days) : 5, subtitle: $('#sSub').value.trim() }; };
@@ -977,7 +977,7 @@ $('#sSave').onclick = async () => {
   /* What someone else changed while this window was open stays. */
   const next = SR.withDefaults(SR.merge(sBase, SR.withDefaults({ ...sBase, ...sForm() }), state.settings));
   /* It stays open until it is saved, so nothing typed is lost. */
-  $('#sSave').disabled = true; const ok = await commitMeta('Settings', 'settings', next); $('#sSave').disabled = !canWrite;
+  $('#sSave').disabled = true; const ok = await commitMeta('Settings', 'settings', next); $('#sSave').disabled = !isAdmin;
   if (ok) { closeOv('#setOv'); toast('Settings saved'); }
 };
 $('#copyBtn').onclick = async () => {
@@ -986,7 +986,7 @@ $('#copyBtn').onclick = async () => {
   if (!await onTop(to, 'Add the copies on top of them?')) return;
   /* Days belong to the old month, so copies have none. A shoot day's total goes to its first shoot, so the copy adds up to the same. */
   const cids = {}, seen = new Set(), writes = src.map(t => { cids[t.cid] = cids[t.cid] || cidOf(); const k = SR.dayKey(t), again = k && seen.has(k), days = k ? SR.dayTotal(src.filter(x => SR.dayKey(x) === k)) : t.days; if (k) seen.add(k); return SR.postWeek(SR.normTask({ ...t, id: uid(), cid: cids[t.cid], month: to, week: Math.min(t.week, weeksIn(to)), cycle: addMonths(t.cycle || t.month, shift), date: t.date ? shiftDate(t.date, shift) : '', workDate: '', days: again ? 0 : days, done: false, shot: false, doneAt: '', shotAt: '' })); });
-  if (await commit('Copy to ' + monthLabel(to), writes)) { if (!Settings.dirty()) closeOv('#setOv'); toast(`Copied ${writes.length} task(s) to ${monthLabel(to)}`); }
+  if (await commit('Copy to ' + monthLabel(to), writes)) { closeOv('#copyOv'); toast(`Copied ${writes.length} task(s) to ${monthLabel(to)}`); }
 };
 
 /* ================= menu ================= */
