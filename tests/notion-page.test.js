@@ -25,8 +25,8 @@ test('one of them is not in Notion any more: it says that, instead of calling al
 });
 
 /* ---------- opening a page: in the app of the computer ---------- */
-const ID = '0123456789abcdef0123456789abcdef', WEB = 'https://www.notion.so/' + ID, APP = 'notion://www.notion.so/' + ID, one = o => page({ held: [ID], answer: () => ({ ok: true }), ...o });
-test('on a computer the page opens in the Notion app, from the menu and from a link', async () => {
+const ID = '0123456789abcdef0123456789abcdef', WEB = 'https://www.notion.so/' + ID, APP = 'notion://www.notion.so/' + ID + '?deepLinkOpenNewTab=true', one = o => page({ held: [ID], answer: () => ({ ok: true }), ...o });
+test('on a computer the page opens in the Notion app, in a tab of its own, from the menu and from a link', async () => {
   const p = await one(); p.N.go(ID); assert.deepEqual(p.went, [APP]); p.blur(); p.wait(); assert.deepEqual(p.said, [], 'the app came to the front: nothing to say');
   const press = more => { const e = { button: 0, stopped: false, preventDefault() { e.stopped = true; }, target: { closest: s => s === 'a.nlink' ? { href: WEB } : null }, ...more }; p.hear.click(e); return e.stopped; };
   assert.equal(press(), true); assert.deepEqual(p.went, [APP, APP]); for (const k of ['metaKey', 'ctrlKey', 'shiftKey']) assert.equal(press({ [k]: true }), false, 'the browser does what it always does'); assert.equal(p.went.length, 2);

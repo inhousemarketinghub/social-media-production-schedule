@@ -62,7 +62,8 @@ window.Notion = (function () {
   const has = cid => !!pageOf(cid), hrefOf = id => 'https://www.notion.so/' + id;
   const openLink = id => `<a class="nlink" href="${hrefOf(id)}" target="_blank" rel="noopener">Open in Notion${ARROW}</a>`, link = cid => has(cid) ? openLink(pageOf(cid)) : '';
   /* ---------- opening a page ----------
-     On a computer in the Notion app: the same address with notion: in front wakes it up. A page cannot ask whether the app is there, but when it
+     On a computer in the Notion app: the same address with notion: in front wakes it up. Asked for a new tab it also comes to the front; without that
+     it swaps the page somebody is reading, and stays behind this window. A page cannot ask whether the app is there, but when it
      comes to the front this window loses the focus. If not, the browser is offered, and remembered for this computer. A phone finds its app by itself. */
   const WEB = 'sm-notion-web', desk = /^Win/.test(navigator.platform) || (/^Mac/.test(navigator.platform) && !(navigator.maxTouchPoints > 1)); let web = false, waiting = null;
   try { web = localStorage.getItem(WEB) === '1'; } catch (e) { /* private mode */ }
@@ -70,7 +71,7 @@ window.Notion = (function () {
   function visit(url) {
     const tab = () => window.open(url, '_blank', 'noopener'); if (!desk || web) { tab(); return; }
     if (waiting) waiting(); let asked = false; const left = () => { stop(); if (asked) $('#toast').classList.toggle('show', false); }, t = setTimeout(() => { asked = true; toast('Did Notion not open?', 8000, { label: 'Open in browser', run: () => { stop(); openIn('web'); tab(); } }); }, 2000);
-    const stop = waiting = () => { clearTimeout(t); removeEventListener('blur', left); waiting = null; }; addEventListener('blur', left); location.href = url.replace('https:', 'notion:');
+    const stop = waiting = () => { clearTimeout(t); removeEventListener('blur', left); waiting = null; }; addEventListener('blur', left); location.href = url.replace('https:', 'notion:') + '?deepLinkOpenNewTab=true';
   }
   const go = cid => visit(hrefOf(pageOf(cid)));
 
