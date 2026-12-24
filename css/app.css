@@ -121,7 +121,8 @@ select{appearance:none;-webkit-appearance:none;border:0;border-radius:8px;cursor
 select option,select optgroup{color:#04322F;background:#fff}
 :root[data-theme="dark"] :is(select option,select optgroup){color:#F2F6F4;background:#1B3A37}
 .plain{width:100%;border:0;background:none;text-align:right;padding:5px 4px;border-radius:8px;font-weight:550}
-input[type=date].plain{width:auto;font-variant-numeric:tabular-nums}
+.dpill{width:auto;flex:none;padding-right:20px;color:var(--text);white-space:nowrap;cursor:pointer;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 16' fill='none' stroke='%237B8F8B' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 6l3-3 3 3M2 10l3 3 3-3'/%3E%3C/svg%3E") no-repeat right 4px center/9px 14px}
+.dpill.none{color:var(--muted)}
 
 /* Inset grouped list: name on the left, content on the right, hairlines between */
 .gh{margin:20px 14px 7px;font-size:13px;font-weight:650;color:var(--muted)}
@@ -165,6 +166,8 @@ input[type=date].plain{width:auto;font-variant-numeric:tabular-nums}
 .gate-box summary{cursor:pointer;color:var(--link);font-weight:600;list-style:none;padding:6px}
 .gate-box summary::-webkit-details-marker{display:none}
 .gate-box .field{margin:8px 0;min-height:44px}
+.gate-box .legal{margin:16px 0 0;font-size:12px}.legal a{color:var(--link)}
+.legal-page{max-width:640px;margin:0 auto;padding:48px 24px 72px;line-height:1.6}.legal-page h1{margin:0 0 4px;font-size:28px}.legal-page h2{margin:28px 0 6px;font-size:17px}.legal-page p,.legal-page ul{margin:0 0 10px}.legal-page ul{padding-left:20px}.legal-page a{color:var(--link)}.legal-page small{color:var(--muted)}
 .gate .msg{min-height:20px;margin-top:12px;font-size:13px}
 .gate .msg.err{color:var(--red)}
 .gate .msg.ok{color:var(--ok)}
@@ -1141,7 +1144,7 @@ body.has-bd{padding-bottom:128px}
 .onames{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:2px 12px;padding:4px 0 10px}.onl{display:flex;align-items:center;gap:9px;min-height:32px;padding:3px 8px;border-radius:9px;cursor:pointer;font-size:13px}.onl:hover{background:rgb(var(--g)/.05)}.onl i{flex:none;background-color:var(--o);box-shadow:var(--os,0 0 #0000)}.onl b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:550}.onl small{flex:none;font-size:12px;color:var(--muted)}.onl .late{color:var(--red);font-weight:650}
 /* ---------- the editor ---------- */
 .stabs .mid i{transform:scale(.8)}.stabs .mid{opacity:.85}.stabs .mid.on{opacity:1}.stabs .mid.on i{transform:scale(1)}
-.ro :is(input,select):disabled,.ro textarea{opacity:1;background:none;-webkit-text-fill-color:var(--text);cursor:default}.ro select{appearance:none;-webkit-appearance:none;padding-right:4px;background-image:none}.ro input[type=date]::-webkit-calendar-picker-indicator{display:none}
+.ro :is(input,select):disabled,.ro textarea{opacity:1;background:none;-webkit-text-fill-color:var(--text);cursor:default}.ro select{appearance:none;-webkit-appearance:none;padding-right:4px;background-image:none}.ro .dpill{padding-right:4px;background-image:none;cursor:default}
 .ro :is(.addb,.chip button,.step button,.stabs .add,.gv>.round){display:none!important}.ro .seg button:disabled{opacity:1}.ro .seg button:disabled:not(.on){opacity:.35}.ro .step,.ro .chip{background:none}.ro-t{margin-right:auto;font-size:13px;font-weight:600;color:var(--muted)}
 /* ---------- generate a month, by brand; the time of the reminder; jumping in Settings ---------- */
 .abr{margin-bottom:14px}.abr .gr{gap:11px;cursor:pointer}.abr .ab{display:flex;flex-direction:column;line-height:1.35}.abr .ab b{font-weight:600}.abr small{font-size:12.5px;color:var(--muted)}

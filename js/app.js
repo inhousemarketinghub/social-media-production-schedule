@@ -649,7 +649,7 @@ const pop = $('#pop'), PW = 352, PR = 24;
 let popFrom = null, popAt = null, tShow = 0, tHide = 0, dragging = false, quiet = false;
 const metaLine = t => [brandOf(t.brand).name, typeLabel(t.item) + (rankMap[t.cid] ? ' ' + rankMap[t.cid] : ''), t.cycle ? monthShort(t.cycle) + ' batch' : ''].filter(Boolean).join(' · ');
 /* When the assets of a shoot are due, also after it was ticked, so the row stays in the preview. */
-const assetInfo = (shoot, sibs) => SR.assetPlan({ ...shoot, done: false }, sibs.map(x => ({ ...x, done: false })), assetOpt());
+const assetInfo = (shoot, sibs) => SR.assetDue(shoot, sibs, assetOpt());
 /* When a stage was finished, or else its day, or the days of its week. Posting always shows its posting date. */
 const whenText = x => (x.stage === 'post' ? x.date && SR.dayLong(x.date) : stampText(SR.stageDone(x) ? x.stage === 'shoot' ? x.shotAt : x.doneAt : '') || (x.workDate && SR.dayLong(x.workDate))) || weekRange(x.month, x.week);
 function popHtml(t, k) {

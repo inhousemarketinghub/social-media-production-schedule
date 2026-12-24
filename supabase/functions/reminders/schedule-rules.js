@@ -263,6 +263,8 @@
     const late = !shoot.done && opt.today > due, wk = weekOf(own || start), clash = !own ? '' : own < (shoot.workDate || s0) ? 'shoot' : (u.workDate ? own > u.workDate : weekStart(wk.ym, wk.w) > u0) ? 'use' : '';
     return { ym: wk.ym, w: wk.w, due, auto, own: !!own, clash, late, missing: late && opt.today >= u0, use: u };
   }
+  /* The same day also after it was ticked: until when it was planned. sibs: the other tasks of the content. */
+  const assetDue = (shoot, sibs, opt) => assetPlan({ ...shoot, done: false }, (sibs || []).map(x => ({ ...x, done: false })), opt);
   /* One box per week and due day, with only what is not handed over yet. */
   function assetBoxes(tasks, opt) {
     const kin = new Map(), out = new Map();
@@ -446,6 +448,6 @@
     rowToTask, taskToRow, normTask, newRow, cleanPeople, personName, specialistKey, whoKeys, applyWho, whoLabel, teamOptions, postTooEarly, readAll,
     shortTitle, isShot, stageDone, tick, addDays, weekStart, weekOf, inWeek, dayShort, dayLong, moveWeek,
     dayKey, dayMates, dayBoxes, dayTotal, dayUnsure, selfDays, flow, settleDays, planMove, planDelete, shotWithOptions,
-    outOf, merge, equal, assetPlan, assetBoxes, planSave, postWeek, rowPatch, revert, replay, touched, takenOver, revertFields, revertList, overtime, halfRound, notionId, withDefaults,
+    outOf, merge, equal, assetPlan, assetDue, assetBoxes, planSave, postWeek, rowPatch, revert, replay, touched, takenOver, revertFields, revertList, overtime, halfRound, notionId, withDefaults,
   };
 });

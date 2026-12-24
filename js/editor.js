@@ -107,7 +107,10 @@ function setWeek(r, ym, w) {
 const opt = (v, l, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(l)}</option>`;
 const line = (key, label, body, id) => `<div class="gr" data-key="${key}" data-leave>${id ? `<label for="${id}">${label}</label>` : `<span class="gl">${label}</span>`}<div class="gv">${body}</div></div>`;
 const seg = (what, items, cur, label) => `<div class="seg" role="group" aria-label="${label}"><i class="thumb" data-live></i>${items.map(([v, l]) => `<button type="button" data-e="${what}" data-v="${v}" class="${String(v) === String(cur) ? 'on' : ''}" aria-pressed="${String(v) === String(cur)}">${esc(l)}</button>`).join('')}</div>`;
-const dateField = (id, attr, v) => `<input type="date" class="plain" id="${id}" ${attr} value="${esc(v)}">${v ? `<button type="button" class="round x sm" data-e="nodate" data-v="${id}" aria-label="Clear the date" title="Clear the date"></button>` : ''}`;
+/* A day in words, like on the cards. Pressing it opens the small month (day-pick.js). The year only when it is far away. */
+const dayWords = v => !v ? 'Choose a day' : SR.dayLong(v) + (Math.abs(Date.parse(v) - Date.parse(today())) > 180 * 864e5 ? ' ' + v.slice(0, 4) : '');
+const dayPill = (id, name, v) => `<button type="button" class="plain dpill${v ? '' : ' none'}" id="${id}" data-e="pickday" data-v="${id}" aria-haspopup="dialog" aria-label="${name}, ${dayWords(v)}">${dayWords(v)}</button>`;
+const dateField = (id, name, v) => `${dayPill(id, name, v)}${v ? `<button type="button" class="round x sm" data-e="nodate" data-v="${id}" aria-label="Clear the date" title="Clear the date"></button>` : ''}`;
 function weekOpts(ym, w) {
   const months = new Set([ym]); for (let m = addMonths(NOW.ym, -4), end = addMonths(NOW.ym, 9); m <= end; m = addMonths(m, 1)) months.add(m);
   return [...months].sort().map(m => `<optgroup label="${monthLabel(m)}">${Array.from({ length: weeksIn(m) }, (_, i) => opt(m + '|' + (i + 1), `${weekName(m, i + 1)} · ${weekRange(m, i + 1)}`, ym + '|' + w)).join('')}</optgroup>`).join('');
@@ -119,7 +122,7 @@ function infoHtml() {
     + (ed.isNew && !ed.copy && !ed.fixed && isContent() ? line('i:flow', 'Make', seg('flow', [[1, 'All stages'], [0, 'One stage']], ed.flow ? 1 : 0, 'How much to make')) : '')
     + (ed.type === 'other' ? line('i:item', 'Task', `<input class="plain" id="eItem" data-i="item" value="${esc(i.item)}" placeholder="Name of the task" maxlength="200">`, 'eItem') : '')
     + (isContent() || i.title ? line('i:title', 'Topic', `<input class="plain" id="eTitle" data-i="title" value="${esc(i.title)}" placeholder="Sofa fabric guide" maxlength="300">`, 'eTitle') : '')
-    + line('i:cycle', 'Batch', `<select id="eCycle" data-i="cycle">${monthOpts(addMonths(NOW.ym, -8), addMonths(NOW.ym, 14), i.cycle)}</select>`, 'eCycle') + line('i:date', 'Posting Date', dateField('eDate', 'data-i="date"', i.date), 'eDate')
+    + line('i:cycle', 'Batch', `<select id="eCycle" data-i="cycle">${monthOpts(addMonths(NOW.ym, -8), addMonths(NOW.ym, 14), i.cycle)}</select>`, 'eCycle') + line('i:date', 'Posting Date', dateField('eDate', 'Posting Date', i.date), 'eDate')
     + '</div><p class="gf">Shared by every stage of this content.</p></div>';
 }
 /* Assets are no card of their own: they are ticked on the shoot they come from. But they have a page here, with only what is about them. */
@@ -159,7 +162,7 @@ function assetLine(r) {
 function assetPage(r) {
   const p = assetInfo(r, ed.rows.filter(x => x.id !== r.id)), late = !r.done && !!p && today() > p.due, gap = p ? Math.round((new Date(SR.weekStart(p.use.month, p.use.week)) - new Date(SR.weekStart(p.ym, p.w))) / 6048e5) : 0;
   return `<div class="grp">${line('a:status', 'Status', `${r.done ? `<small>${stampText(r.doneAt) || 'Time not recorded'}</small>` : ''}${seg('ast', [[0, 'To do'], [1, 'Handed over']], r.done ? 1 : 0, 'Status')}`)}`
-    + (p ? line('a:due', 'Hand over by', `${late ? '<small class="late">Late</small>' : p.own ? '' : '<small>Automatic</small>'}<input type="date" class="plain" id="eHand" data-r="handover" value="${p.due}">`, 'eHand') + (p.own ? line('a:auto', 'Chosen by hand', `<button type="button" class="addb" data-e="autohand">Use automatic · ${SR.dayLong(p.auto)}</button>`) : '') + line('a:for', 'Needed for', `<span>${stageOf(p.use.stage).name} · ${weekName(p.use.month, p.use.week)}${gap > 0 ? `, ${gap} week${gap > 1 ? 's' : ''} later` : gap ? '' : ', same week'}</span>`) : '')
+    + (p ? line('a:due', 'Assets Date', `${late ? '<small class="late">Late</small>' : ''}${dayPill('eHand', 'Assets Date', p.due)}`, 'eHand') + line('a:for', 'Needed for', `<span>${stageOf(p.use.stage).name} · ${weekName(p.use.month, p.use.week)}${gap > 0 ? `, ${gap} week${gap > 1 ? 's' : ''} later` : gap ? '' : ', same week'}</span>`) : '')
     + line('a:shoot', 'Shoot Date', `<span>${r.workDate ? SR.dayLong(r.workDate) : 'No day yet'} · ${SR.isShot(r) ? 'Shot' : 'Not shot yet'}</span>`)
     + `</div>${p && p.clash ? `<p class="gf late">${p.clash === 'shoot' ? 'This is before the shoot.' : `This is after ${stageOf(p.use.stage).name} starts.`}</p>` : ''}<p class="gf">The raw files from this shoot. Handed over means the next person has them.${p && !p.own ? ' The date is worked out for you. Pick another one to set it yourself.' : ''}</p>`;
 }
@@ -167,8 +170,8 @@ function stageHtml(r) {
   const post = r.stage === 'post', shoot = r.stage === 'shoot', on = SR.stageDone(r), word = shoot ? 'Shot' : 'Done', stamp = shoot ? r.shotAt : r.doneAt, crew = crewOf(r), all = ed.info.brand === 'all';
   let b = '', a = line('r:status', 'Status', `${on ? `<small>${stampText(stamp) || 'Time not recorded'}</small>` : ''}${seg('st', [[0, 'To do'], [1, word]], on ? 1 : 0, 'Status')}`)
     + line('r:week', 'Week', `<select id="eWeek" data-r="week">${weekOpts(r.month, r.week)}</select>`, 'eWeek');
-  if (post) a += line('r:pdate', 'Posting Date', dateField('ePost', 'data-i="date"', ed.info.date), 'ePost');
-  else if (SR.WORK_DAY_STAGES.includes(r.stage) && !all) a += line('r:day', stageOf(r.stage).short + ' Date', `${r.workDate ? '' : '<small>Optional</small>'}${dateField('eDay', 'data-r="day"', r.workDate)}`, 'eDay');
+  if (post) a += line('r:pdate', 'Posting Date', dateField('ePost', 'Posting Date', ed.info.date), 'ePost');
+  else if (SR.WORK_DAY_STAGES.includes(r.stage) && !all) a += line('r:day', stageOf(r.stage).short + ' Date', `${r.workDate ? '' : '<small>Optional</small>'}${dateField('eDay', stageOf(r.stage).short + ' Date', r.workDate)}`, 'eDay');
   /* A shoot with a day can go into the calendar, with the usual guests. */
   const cal = shoot && !all ? Invite.row(r) : ''; if (cal) a += line('r:cal', 'Calendar', cal);
   if (!post) {
@@ -206,6 +209,16 @@ function stepEditor(fwd) {
   Object.assign(ed, s); drawEditor(); if (typing && f.isConnected) f.focus({ preventScroll: true });
   return true;
 }
+/* The small month for a day in the editor: of the stage, of the posting, or until when the footage is handed over. That one is worked out
+   unless somebody chose it, and the way back to the automatic day is in here too. */
+function pickDate(id, at) {
+  const mine = ed, r = curRow(), day = id === 'eDay', hand = id === 'eHand', p = hand && assetInfo(r, ed.rows.filter(x => x.id !== r.id)), value = day ? r.workDate : hand ? p.due : ed.info.date;
+  DayPick.open({ title: day ? stageOf(r.stage).short + ' Date' : hand ? 'Assets Date' : 'Posting Date', value, near: SR.weekStart(r.month, r.week), none: hand ? p.own ? 'Use automatic · ' + SR.dayLong(p.auto) : '' : value ? 'No date' : '', pick: ds => {
+    const x = ed === mine && ed.rows.find(y => y.id === r.id); if (!x) return;
+    if (day) { setDay(x, ds); follow(x); } else if (hand) x.assetDate = ds; else setPostDate(ds); drawEditor(); const f = $('#' + id); if (f) f.focus({ preventScroll: true });
+  } }, at);
+}
+/* A tap on one of the circles. */
 function showRow(id, asset = false) { if (id === ed.cur && asset === onAsset()) return; ed.cur = id; ed.asset = asset; ed.swap = true; drawEditor(); ed.swap = false; }
 
 /* ---------- typing and tapping ---------- */
@@ -222,20 +235,14 @@ function setType(v) {
 }
 sheet.addEventListener('input', e => {
   if (!ed || !canWrite) return; const { i, r: f } = e.target.dataset, v = e.target.value, r = curRow();
-  /* A year still being typed is not a date yet. */
-  if (e.target.type === 'date' && v && v < '2000') return;
   if (i === 'type') setType(v);
-  else if (i === 'date') setPostDate(v);
   else if (i) ed.info[i] = v;
   if (f === 'week') { const [ym, w] = v.split('|'); setWeek(r, ym, Number(w)); follow(r); }
-  if (f === 'day') { setDay(r, v); follow(r); }
   if (f === 'days') r.days = Math.max(0, SR.halfRound(parseFloat(v) || 0));
   if (f === 'note') r.note = v;
   if (f === 'oth') r.people = r.people.map((k, n) => n === Number(e.target.dataset.n) ? SR.OTHER + v : k);
   if (f === 'asset') setAsset(r, e.target.checked);
-  /* Emptied in the date picker: automatic again. */
-  if (f === 'handover') r.assetDate = v;
-  if (e.target.matches('textarea,input:not([type=date],[type=checkbox])')) ed.field = e.target.id;
+  if (e.target.matches('textarea,input:not([type=checkbox])')) ed.field = e.target.id;
   if (i || f) drawEditor();
 });
 /* Leaving a field shows what it was understood as. */
@@ -251,8 +258,8 @@ sheet.addEventListener('click', e => {
   if (what === 'st' && v === '0' && r.stage === 'shoot' && r.done) toast('The assets are not handed over any more either.', 3200);
   if (what === 'st') { Object.assign(r, SR.tick(r, 'stage', v === '1', new Date().toISOString())); drawEditor(); }
   if (what === 'ast' && (v === '1') !== !!r.done) { setAsset(r, v === '1'); drawEditor(); }
-  if (what === 'nodate') { if (v === 'eDay') setDay(r, ''); else setPostDate(''); drawEditor(); const f = $('#' + v); if (f) { f.value = ''; f.focus(); } }
-  if (what === 'autohand') { r.assetDate = ''; drawEditor(); }
+  if (what === 'nodate') { if (v === 'eDay') setDay(r, ''); else setPostDate(''); drawEditor(); const f = $('#' + v); if (f) f.focus(); }
+  if (what === 'pickday') pickDate(v, b);
   if (what === 'unwho') { setWho(r, SR.whoKeys(r, specialist()).filter(k => k !== v)); drawEditor(); }
   if (what === 'who') openWho(b, r);
   if (what === 'uncrew') { ed.picked = (ed.picked || []).filter(id => id !== v); ed.out = [...ed.out, v]; recount(r); drawEditor(); }

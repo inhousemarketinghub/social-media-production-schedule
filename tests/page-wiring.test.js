@@ -268,18 +268,30 @@ test('Assets have a page of their own in the editor: its circle is lit, not the 
     SR = { stageDone: r => r.stage === 'shoot' ? !!(r.shot || r.done) : !!r.done, isShot: r => !!(r.shot || r.done), stagesFor: () => ['shoot', 'edit'], dayLong: d => 'day ' + d, weekStart: (m, w) => w === 3 ? '2026-12-21' : '2026-12-28' }; ${src}; return { tabs: tabsHtml(), page: assetPage(curRow()), on: onAsset() };`)({ rows: [{ id: 's', stage: 'shoot', workDate: '2026-12-24', ...row }, { id: 'e', stage: 'edit' }], cur: 's', asset, info: { brand: 'dc' }, type: 'reels' }, plan);
   const lit = h => [...h.matchAll(/<button type="button"([^>]*)>.*?<\/i>(\w+)/g)].filter(m => /class="[^"]*\bon\b/.test(m[1])).map(m => { assert.match(m[1], /aria-pressed="true"/); return m[2]; });
   assert.deepEqual(lit(make({}, true).tabs), ['Assets']); assert.deepEqual(lit(make({}, false).tabs), ['Shoot']); assert.deepEqual(lit(make({ done: true }, true).tabs), ['Assets']);
-  const h = make({}, true).page; for (const t of ['Handed over', 'value="2026-12-25"', 'Editing', '1 week later', 'Not shot yet']) assert.ok(h.includes(t), t);
-  /* The day is worked out until somebody picks one; then the way back is there. */
+  const h = make({}, true).page; for (const t of ['Handed over', 'day 2026-12-25', 'Editing', '1 week later', 'Not shot yet']) assert.ok(h.includes(t), t);
+  /* The day in words, and one thing to press: the way back to the automatic day is in the small month, not on the page. */
   const auto = { due: '2026-12-25', auto: '2026-12-25', own: false, clash: '', ym: '2026-12', w: 3, use: { stage: 'edit', month: '2026-12', week: 4 } }, a = make({}, true, auto).page, own = make({}, true, { ...auto, due: '2026-12-23', own: true, clash: 'shoot' }).page;
-  assert.match(a, /<small>Automatic<\/small><input type="date"[^>]*data-r="handover" value="2026-12-25"/); assert.doesNotMatch(a, /data-e="autohand"|class="gf late"/);
-  assert.match(own, /data-r="handover" value="2026-12-23"/); assert.match(own, /data-e="autohand"[^>]*>Use automatic · day 2026-12-25</); assert.match(own, /class="gf late">This is before the shoot\./); assert.doesNotMatch(own, /<small>Automatic/);
+  assert.match(a, /Assets Date/); assert.match(a, /<button[^>]*id="eHand"[^>]*data-e="pickday"[^>]*>day 2026-12-25</); assert.match(a, /worked out for you/); assert.doesNotMatch(a, /class="gf late"/);
+  assert.match(own, /<button[^>]*id="eHand"[^>]*>day 2026-12-23</); assert.match(own, /class="gf late">This is before the shoot\./); for (const x of [a, own]) assert.doesNotMatch(x, /Automatic|automatic|by hand|nodate/);
   assert.match(make({}, true, { ...auto, due: '2026-12-31', own: true, clash: 'use' }).page, /class="gf late">This is after Editing starts\./);
   /* Nothing is waiting for them any more: there is no such page, and Shoot is lit again. */
   const none = make({}, true, null); assert.equal(none.on, false); assert.deepEqual(lit(none.tabs), ['Shoot']);
 });
 test('picking the hand-over day, going back to the automatic one, and copies start without one', () => {
-  assert.match(editor, /if \(f === 'handover'\) r\.assetDate = v;/); assert.match(editor, /if \(what === 'autohand'\) \{ r\.assetDate = ''; drawEditor\(\); \}/);
+  const src = editor.slice(editor.indexOf('function pickDate('), editor.indexOf('/* A tap on one of the circles')), plan = { due: '2026-12-25', auto: '2026-12-25', own: false };
+  const go = (id, row, p = plan) => { let at = ''; const did = [], ed = { rows: [row], info: { date: '' } }; let ask = null; new Function('ed', 'DayPick', 'curRow', 'assetInfo', 'SR', 'stageOf', 'setDay', 'follow', 'setPostDate', 'drawEditor', '$', src + `; pickDate('${id}', 'at');`)(ed, { open: a => { ask = a; } }, () => row, () => p, { weekStart: () => 'mon', dayLong: d => 'day ' + d }, () => ({ short: 'Shoot' }), (r, d) => { r.workDate = d; }, () => did.push('follow'), d => did.push('post ' + d), () => did.push('drawn'), q => ({ focus: () => { at = q; } })); return { ask, did, at: () => at }; };
+  const r = { id: 's', stage: 'shoot', workDate: '2026-12-24' }, h = go('eHand', r); assert.deepEqual([h.ask.title, h.ask.value, h.ask.none], ['Assets Date', '2026-12-25', '']); h.ask.pick('2026-12-23'); assert.equal(r.assetDate, '2026-12-23'); assert.deepEqual(h.did, ['drawn']); assert.equal(h.at(), '#eHand', 'the keyboard stays where it was');
+  const back = go('eHand', r, { due: '2026-12-23', auto: '2026-12-25', own: true }); assert.equal(back.ask.none, 'Use automatic · day 2026-12-25'); back.ask.pick(''); assert.equal(r.assetDate, '');
+  const d = go('eDay', r); assert.deepEqual([d.ask.title, d.ask.value, d.ask.none], ['Shoot Date', '2026-12-24', 'No date']); d.ask.pick(''); assert.equal(r.workDate, ''); assert.deepEqual(d.did, ['follow', 'drawn']); const p = go('ePost', r); assert.deepEqual([p.ask.title, p.ask.none], ['Posting Date', '']); p.ask.pick('2026-12-30'); assert.deepEqual(p.did, ['post 2026-12-30', 'drawn']);
   for (const [f, s] of [['editor', editor.slice(editor.indexOf('function startCopy('))], ['app', app.slice(app.indexOf("$('#copyBtn').onclick"))]]) assert.match(s.slice(0, 1500), /workDate: '', assetDate: ''/, f);
+});
+test('dates in the editor are words, not numbers; the year only when it is far away', () => {
+  assert.doesNotMatch(editor, /type="date"/); const src = editor.slice(editor.indexOf('const dayWords'), editor.indexOf('function weekOpts(')), f = new Function('today', 'SR', 'esc', src + '; return { dayWords, dateField };')(() => '2026-12-24', SR, String);
+  assert.deepEqual([f.dayWords('2026-12-25'), f.dayWords('2027-01-05'), f.dayWords('2027-12-25'), f.dayWords('')], ['Fri 25 Dec', 'Tue 5 Jan', 'Sat 25 Dec 2027', 'Choose a day']);
+  assert.match(f.dateField('eDay', 'Shoot Date', '2026-12-25'), /id="eDay"[^>]*aria-label="Shoot Date, Fri 25 Dec"[^>]*>Fri 25 Dec<\/button><button[^>]*data-e="nodate" data-v="eDay"/); assert.doesNotMatch(f.dateField('eDay', 'Shoot Date', ''), /nodate/);
+});
+test('the pages Google asks for are there and say what is kept', () => {
+  for (const f of ['privacy.html', 'terms.html']) { const h = read(f); assert.match(h, /<h1>/); assert.doesNotMatch(h, /<script|@gmail|@[\w-]+\.com/); } const p = read('privacy.html'); for (const w of ['Google Calendar', 'Limited Use', 'Notion', 'Supabase', 'Unlink']) assert.ok(p.includes(w), w); assert.match(html, /href="privacy\.html"/); assert.match(html, /href="terms\.html"/);
 });
 test('the other contents filmed on the same day have a name that says so', () => { for (const f of [app, editor]) assert.doesNotMatch(f, /Shot with/); assert.match(editor, />Same-day shoots</); assert.match(app, />Same day: /); });
 test('the files of the page share one space for names: no name is made twice', () => {
