@@ -242,7 +242,7 @@ test('a shoot day goes into Google Calendar from the editor, a card\'s menu, the
   const css = read('css/app.css'), invite = read('js/invite.js');
   /* The window lies above the editor, which may be open underneath, and below a question. */
   assert.ok(html.indexOf('id="taskOv"') < html.indexOf('id="invOv"') && html.indexOf('id="invOv"') < html.indexOf('id="askOv"')); for (const id of ['invBody', 'invGo', 'invDel']) assert.match(html, new RegExp(`id="${id}"`));
-  assert.match(editor, /line\('r:cal', 'Calendar', cal\)/); assert.match(editor, /what === 'cal' && isSaved\(r\)\) Invite\.open\(state\.tasks\[r\.id\], b\)/); assert.match(app, /Invite\.menu\(t\)/); assert.match(app, /cal: \(\) => Invite\.open\(t, el\)/); assert.match(app, /Invite\.tag\(t\)/); assert.match(app, /Invite\.use\(Invite\.cloud\(sb\), session\.user\.id\)/);
+  assert.match(editor, /line\('r:cal', 'Calendar', cal\)/); assert.match(editor, /what === 'cal' && isSaved\(r\)\) Invite\.open\(state\.tasks\[r\.id\], b\)/); assert.match(editor, /Invite\.row\(r, ed\.isNew\)/); assert.match(editor, /what === 'savecal'\) saveEditor\(r\.id\)/); assert.match(app, /Invite\.menu\(t\)/); assert.match(app, /cal: \(\) => Invite\.open\(t, el\)/); assert.match(app, /Invite\.tag\(t\)/); assert.match(app, /Invite\.use\(Invite\.cloud\(sb\), session\.user\.id\)/);
   /* What Google sent back is taken out of the address before the sign-in reads it. */
   assert.match(app, /Profile\.back\(\); Invite\.back\(\); sb = supabase\.createClient/); assert.doesNotMatch(invite, /client_secret|refresh_token/); for (const c of ['.inv-top', '.inv-warn', '.inv-g.off', '.inv-add', '.toast.act.two']) assert.ok(css.includes(c), c);
 });

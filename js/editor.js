@@ -173,7 +173,7 @@ function stageHtml(r) {
   if (post) a += line('r:pdate', 'Posting Date', dateField('ePost', 'Posting Date', ed.info.date), 'ePost');
   else if (SR.WORK_DAY_STAGES.includes(r.stage) && !all) a += line('r:day', stageOf(r.stage).short + ' Date', `${r.workDate ? '' : '<small>Optional</small>'}${dateField('eDay', stageOf(r.stage).short + ' Date', r.workDate)}`, 'eDay');
   /* A shoot with a day can go into the calendar, with the usual guests. */
-  const cal = shoot && !all ? Invite.row(r) : ''; if (cal) a += line('r:cal', 'Calendar', cal);
+  const cal = shoot && !all ? Invite.row(r, ed.isNew) : ''; if (cal) a += line('r:cal', 'Calendar', cal);
   if (!post) {
     b = `<div class="gr" data-key="r:who"><span class="gl">${stageOf(r.stage).short} by</span><div class="gv chips">${whoHtml(r)}</div></div>` + othersHtml(r);
     if (timed(r)) b += line('r:days', 'Days', `<small>${shoot ? crew.length ? `Total for the day · ${crew.length + 1} contents` : 'This shoot' : ''}</small><span class="step"><button type="button" data-step="-0.5" aria-label="Less">−</button><input id="eDays" data-r="days" class="${ed.need === r.id && !r.days ? 'need' : ''}" inputmode="decimal" value="${r.days || ''}" placeholder="0"><button type="button" data-step="0.5" aria-label="More">+</button></span>`, 'eDays');
@@ -281,6 +281,7 @@ sheet.addEventListener('click', e => {
     openMenu(b, list.map(x => ({ v: x.id, l: nameOf(x), hint: `${brandOf(x.brand).short || brandOf(x.brand).name} · ${x.workDate ? SR.dayShort(x.workDate) : weekName(x.month, x.week)}` })), { none: r.workDate ? 'No other shoot left to add' : 'Fill in the Shoot Date first. No other shoot has one yet.', pick: id => { joinShoot(r, id); drawEditor(); } });
   }
   if (what === 'cal' && isSaved(r)) Invite.open(state.tasks[r.id], b);
+  if (what === 'savecal') saveEditor(r.id);
   if (what === 'del') deleteEditor();
   if (what === 'dup') duplicateEditor();
   if (what === 'save') saveEditor();
@@ -316,7 +317,8 @@ async function willOvertime(before, after, quiet) {
   if (!ok && !quiet) toast('Not saved yet. Change the days or the week.', 3200);
   return ok;
 }
-async function saveEditor() {
+/* cal: the shoot that goes on into the calendar once it is saved. */
+async function saveEditor(cal) {
   if (!canWrite || !ed || ed.busy) return;
   const p = problem();
   if (p) { toast(p.msg, 3000); if (p.info) ed.infoOpen = true; if (p.row) { ed.need = p.row; ed.cur = p.row; ed.asset = false; } drawEditor(); const f = p.at && sheet.querySelector(p.at); if (f) { f.focus(); f.scrollIntoView({ block: 'center' }); } return; }
@@ -325,7 +327,9 @@ async function saveEditor() {
     ed.info.item = ed.info.item.trim(); ed.info.title = ed.info.title.trim();
     const name = SR.shortTitle(ed.info.title) || ed.info.item;
     const { isNew } = ed, word = isNew ? 'Add ' : 'Edit ', there = isNew || ed.base.rows.some(isSaved);
-    const leave = () => { shutEditor(); if (!there) toast('Someone else deleted this meanwhile. Nothing was saved.', 3500); };
+    /* Not over a window that was opened while the save was on its way. */
+    const onward = () => { const t = cal && canWrite && state.tasks[cal]; if (!t || document.querySelector('.ov.show')) return false; Invite.open(t); return true; };
+    const leave = () => { shutEditor(); if (!there) toast('Someone else deleted this meanwhile. Nothing was saved.', 3500); else onward(); };
     /* Not saved: the editor comes back with everything still in it. */
     const again = () => { if (canWrite && !ed) { ed = mine; drawEditor(false); openOv('#taskOv'); } };
     if (!isNew && ed.info.brand === 'all' && !await fresh()) return; if (ed !== mine) return;
@@ -335,7 +339,7 @@ async function saveEditor() {
     /* Someone else may have changed something while the question was open. */
     const plan = make(); if (empty(plan)) { leave(); return; }
     shutEditor();
-    const saved = commit(word + name, plan.writes, plan.dels, undefined, true), step = Moves.mark(); if (await saved) Moves.undoToast(`${isNew ? 'Added' : 'Saved'} · ${name}`, 4500, step); else again();
+    const saved = commit(word + name, plan.writes, plan.dels, undefined, true), step = Moves.mark(); said = `${isNew ? 'Added' : 'Saved'} · ${name}`; if (!await saved) again(); else if (onward()) toast(said, 2500); else Moves.undoToast(said, 4500, step);
   } finally { mine.busy = false; }
 }
 async function deleteEditor() {
