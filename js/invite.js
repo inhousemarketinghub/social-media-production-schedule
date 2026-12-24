@@ -64,10 +64,10 @@ window.Invite = (function () {
   const sigOf = (l, note) => IR.mark([title(l), ...l.map(nameOf).sort(), note ? noteOf(l) : ''].join('\n'));
   /* other: the day fits and the shoots do, but a name or the note is not what the guests were told. */
   const fit = t => { const l = crewOf(t), m = IR.match(st.events, l.map(x => x.id), t.workDate || '', dayNow); return m.state === 'same' && m.main.sig && m.main.sig !== sigOf(l, m.main.note) ? { ...m, state: 'changed', words: true } : m; }, oldDay = m => (m.main || m.left[0]).day;
-  /* The editor's Calendar row. Only what is saved can be in a calendar: for a day that is not saved yet the button saves first, and says so. */
-  function row(r, isNew) {
-    if (!on()) return ''; const t = state.tasks[r.id], b = (l, e = 'cal') => `<button type="button" class="addb" data-e="${e}">${l}</button>`, late = s => `<small class="late">${s}</small>`;
-    if (!t || (t.workDate || '') !== (r.workDate || '')) return r.workDate ? b(`${isNew ? 'Create' : 'Save'} &amp; ${t && fit(t).main ? 'update' : 'add to'} Calendar`, 'savecal') : ''; const m = fit(t); if (m.state === 'none') return !t.workDate ? '' : (m.away ? '<small>In your other Google Calendar</small>' : m.others ? '<small>A colleague has it</small>' : '') + b(m.away ? 'Add here too' : m.others ? 'Add to mine' : 'Add to Calendar');
+  /* The editor's Calendar row. Only what is saved can be in a calendar: a day that is not saved yet shows nothing, the editor asks after Create or Save. */
+  function row(r) {
+    if (!on()) return ''; const t = state.tasks[r.id], b = l => `<button type="button" class="addb" data-e="cal">${l}</button>`, late = s => `<small class="late">${s}</small>`;
+    if (!t || (t.workDate || '') !== (r.workDate || '')) return ''; const m = fit(t); if (m.state === 'none') return !t.workDate ? '' : (m.away ? '<small>In your other Google Calendar</small>' : m.others ? '<small>A colleague has it</small>' : '') + b(m.away ? 'Add here too' : m.others ? 'Add to mine' : 'Add to Calendar');
     if (m.state === 'unsure') return `<small>No answer from Google yet</small>${b('Look')}`;
     return m.state === 'same' ? `<small>In your calendar · ${IR.when(m.main)}</small>${b('Change')}` : late(m.state === 'moved' ? `Still on ${SR.dayLong(oldDay(m))}` : m.words ? 'Name or note changed' : 'Contents changed') + b('Update');
   }
@@ -76,12 +76,12 @@ window.Invite = (function () {
   /* On the card itself only what is wrong: the guests were told another day. */
   function tag(t) { if (!linked() || !isShoot(t) || SR.isShot(t)) return ''; const m = fit(t); return m.state === 'moved' ? `<span class="tg late" title="The event in your Google Calendar is still on that day">Calendar: ${SR.dayShort(oldDay(m))}</span>` : ''; }
   /* Beside Undo, after a save, a move or a deletion. step: what was just done (pushUndo in app.js). A shoot the calendar has on another day
-     comes first, then one that got a day. What has passed or is filmed needs no invitation. */
+     comes first, then one that got a day. What has passed or is filmed needs no invitation. ask: the same as a question, for after the editor. */
   function tip(step) {
     if (!linked() || !step) return null; const ops = step.ops.filter(o => o.kind === 'task' && isShoot(o.now || o.was)), day = t => (t && t.workDate) || '', out = ops.filter(o => !o.now);
     const lost = IR.orphans(st.events, out.map(o => o.id), dayNow)[0]; if (lost) return { label: 'Delete event', run: () => remove(lost) };
-    const moved = ops.filter(o => o.now && day(o.was) !== day(o.now)).map(o => state.tasks[o.id]).filter(Boolean), to = (t, label) => ({ label, run: () => { const x = state.tasks[t.id]; if (x) open(x); } });
-    const old = moved.find(t => fit(t).state === 'moved'); if (old) return to(old, 'Update calendar'); const fresh = moved.find(t => { const m = fit(t); return m.state === 'none' && !m.others && !m.away && t.workDate && t.workDate >= today() && !SR.isShot(t); }); return fresh ? to(fresh, 'Add to Calendar') : null;
+    const moved = ops.filter(o => o.now && day(o.was) !== day(o.now)).map(o => state.tasks[o.id]).filter(Boolean), to = (t, label, title, msg) => ({ label, ask: { title, msg }, run: () => { const x = state.tasks[t.id]; if (x) open(x); } });
+    const old = moved.find(t => fit(t).state === 'moved'); if (old) return to(old, 'Update calendar', 'Update your calendar?', `The shoot ${old.workDate ? `is on ${SR.dayLong(old.workDate)} now` : 'has no day now'}. Your calendar still says ${SR.dayLong(oldDay(fit(old)))}.`); const fresh = moved.find(t => { const m = fit(t); return m.state === 'none' && !m.others && !m.away && t.workDate && t.workDate >= today() && !SR.isShot(t); }); return fresh ? to(fresh, 'Add to Calendar', 'Add the shoot to your calendar?', `The shoot is on ${SR.dayLong(fresh.workDate)}.`) : null;
   }
 
   /* ---------- the window ---------- */

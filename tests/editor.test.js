@@ -56,21 +56,19 @@ test('Posting taken out of a new content takes its date along, and the button co
   const q = page(); q.fresh(); q.run("setPostDate('2026-12-30'), 1"); q.run('setFlow(false), 1'); assert.deepEqual([q.run('ed.info.date'), q.run('toMake()')], ['', 1]);
 });
 
-/* ---------- saved and into the calendar with one press ---------- */
+/* ---------- saved, then asked about the calendar ---------- */
 function saving(tasks, o = {}) {
-  const p = page(tasks), did = [], all = p.ctx.allTasks(); p.ctx.document.querySelector = () => o.other ? {} : null; p.ctx.$().querySelector = () => ({ scrollTop: 0, focus() {}, scrollIntoView() {} });
-  Object.assign(p.ctx, { capDays: () => 5, stageOf: s => ({ name: s, short: s }), weekName: (m, w) => 'W' + w, toast: m => did.push(m), openOv: id => did.push('open ' + id), Invite: { open: t => did.push(['calendar', t.id, t.workDate]) },
-    Moves: { mark: () => 1, undoToast: m => did.push('undo ' + m) }, commit: async (l, writes) => { if (o.fail) return false; writes.forEach(w => { const t = SR.normTask(w), at = all.findIndex(x => x.id === w.id); if (at < 0) all.push(t); else all[at] = t; p.ctx.state.tasks[w.id] = t; }); return true; } });
-  return { ...p, did, all, save: cal => p.ctx.saveEditor(cal) };
+  const p = page(tasks), did = [], all = p.ctx.allTasks(), offer = { label: 'Add to Calendar', ask: { title: 'Add the shoot to your calendar?', msg: 'The shoot is on Fri 25 Dec.' }, run: () => did.push('calendar') }; p.ctx.document.querySelector = () => o.other ? {} : null; p.ctx.$().querySelector = () => ({ scrollTop: 0, focus() {}, scrollIntoView() {} });
+  Object.assign(p.ctx, { capDays: () => 5, stageOf: s => ({ name: s, short: s }), weekName: (m, w) => 'W' + w, toast: m => did.push(m), openOv: id => did.push('open ' + id), ask: async (t, m, b) => { did.push([t, m, ...b.map(x => x.label)]); return o.yes ? 'yes' : null; }, Invite: { tip: () => 'tip' in o ? o.tip : offer },
+    Moves: { mark: () => 1, undoToast: (m, ms, e, t) => did.push('undo ' + m + (t === null ? '' : ' with offer')) }, commit: async (l, writes) => { if (o.fail) return false; writes.forEach(w => { const t = SR.normTask(w), at = all.findIndex(x => x.id === w.id); if (at < 0) all.push(t); else all[at] = t; p.ctx.state.tasks[w.id] = t; }); return true; } });
+  return { ...p, did, all, save: () => p.ctx.saveEditor(), hello: (title = 'Hello') => { p.fresh(); p.run(`ed.info.title = '${title}', setDay(ed.rows[0], '${FRI}'), 1`); did.length = 0; } };
 }
-test('Create & add to Calendar: the content is made first, then the calendar opens on its shoot', async () => {
-  const p = saving([]); p.fresh(); p.run(`ed.info.title = 'Hello', setDay(ed.rows[0], '${FRI}'), 1`); const id = p.row().id; p.did.length = 0; await p.save(id);
-  assert.deepEqual(p.all.map(t => t.stage).sort(), ['edit', 'post', 'shoot']); assert.deepEqual(p.did, [['calendar', id, FRI], 'Added · Hello']); assert.equal(p.run('ed'), null);
-});
-test('plain Create and Save stay as they were: the message with Undo, and no calendar', async () => { const p = saving([]); p.fresh(); p.run(`ed.info.title = 'Hello', setDay(ed.rows[0], '${FRI}'), 1`); p.did.length = 0; await p.save(); assert.deepEqual(p.did, ['undo Added · Hello']); });
-test('another day for a shoot that is there: saved, then the calendar', async () => { const p = saving([on('a')]); p.edit('a'); p.run("setDay(curRow(), '2026-12-24'), 1"); p.did.length = 0; await p.save('a'); assert.deepEqual(p.did, [['calendar', 'a', '2026-12-24'], 'Saved · a']); });
-test('what cannot be saved does not reach the calendar: no topic, no answer, or another window came up', async () => {
-  const p = saving([]); p.fresh(); p.run(`setDay(ed.rows[0], '${FRI}'), 1`); p.did.length = 0; await p.save(p.row().id); assert.deepEqual(p.did, ['Fill in the Topic']); assert.equal(p.all.length, 0);
-  const q = saving([], { fail: true }); q.fresh(); q.run(`ed.info.title = 'Hello', setDay(ed.rows[0], '${FRI}'), 1`); q.did.length = 0; await q.save(q.row().id); assert.deepEqual(q.did, ['open #taskOv'], 'the editor is back with everything in it');
-  const r = saving([], { other: true }); r.fresh(); r.run(`ed.info.title = 'Hello', setDay(ed.rows[0], '${FRI}'), 1`); r.did.length = 0; await r.save(r.row().id); assert.deepEqual(r.did, ['undo Added · Hello']);
+const QUESTION = how => ['Add the shoot to your calendar?', how + ' The shoot is on Fri 25 Dec.', 'Not now', 'Add to Calendar'];
+test('Create: the content is made, then the question; yes opens the calendar', async () => { const p = saving([], { yes: true }); p.hello(); await p.save(); assert.deepEqual(p.all.map(t => t.stage).sort(), ['edit', 'post', 'shoot']); assert.deepEqual(p.did, [QUESTION('Hello is created.'), 'calendar']); assert.equal(p.run('ed'), null); });
+test('Not now: only the message with Undo is left, and it does not ask again', async () => { const p = saving([]); p.hello(); await p.save(); assert.equal(p.all.length, 3); assert.deepEqual(p.did, [QUESTION('Hello is created.'), 'undo Added · Hello']); });
+test('Save asks in the same way', async () => { const p = saving([on('a')], { yes: true }); p.edit('a'); p.run("setDay(curRow(), '2026-12-24'), 1"); p.did.length = 0; await p.save(); assert.deepEqual(p.did, [QUESTION('a is saved.'), 'calendar']); });
+test('no question when there is nothing to put in, when it was not saved, or over another window', async () => {
+  let p = saving([], { tip: null }); p.hello(); await p.save(); assert.deepEqual(p.did, ['undo Added · Hello with offer']); p = saving([], { tip: { label: 'Delete event', run() {} } }); p.hello(); await p.save(); assert.deepEqual(p.did, ['undo Added · Hello with offer']);
+  p = saving([]); p.hello(''); await p.save(); assert.deepEqual(p.did, ['Fill in the Topic']); assert.equal(p.all.length, 0);
+  p = saving([], { fail: true }); p.hello(); await p.save(); assert.deepEqual(p.did, ['open #taskOv'], 'the editor is back with everything in it'); p = saving([], { other: true }); p.hello(); await p.save(); assert.deepEqual(p.did, ['undo Added · Hello with offer']);
 });
