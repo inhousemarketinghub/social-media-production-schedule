@@ -150,18 +150,18 @@ function assetLine(r) {
   const p = assetInfo(r, ed.rows.filter(x => x.id !== r.id)); if (!p && !r.done) return '';
   let txt = 'Handed over · ' + (stampText(r.doneAt) || 'Time not recorded'), late = false;
   if (!r.done) {
-    const gap = Math.round((new Date(SR.weekStart(p.use.month, p.use.week)) - new Date(SR.weekStart(p.ym, p.w))) / 6048e5), use = stageOf(p.use.stage).short.toLowerCase(); late = today() > p.due;
-    txt = `${late ? 'Was due' : 'Hand over by'} ${SR.dayLong(p.due)} · ${gap ? `${gap} week${gap > 1 ? 's' : ''} before ${use}` : 'Same week as ' + use} (${weekName(p.use.month, p.use.week)})`;
+    const gap = Math.round((new Date(SR.weekStart(p.use.month, p.use.week)) - new Date(SR.weekStart(p.ym, p.w))) / 6048e5), use = stageOf(p.use.stage).short.toLowerCase(); late = today() > p.due || p.clash === 'shoot';
+    txt = `${today() > p.due ? 'Was due' : 'Hand over by'} ${SR.dayLong(p.due)} · ${p.clash === 'shoot' ? 'Before the shoot' : p.own ? 'Date chosen by hand' : (gap ? `${gap} week${gap > 1 ? 's' : ''} before ${use}` : 'Same week as ' + use) + ` (${weekName(p.use.month, p.use.week)})`}`;
   }
   return line('r:asset', 'Assets', `<label class="ack"><span class="${late ? 'late' : ''}">${txt}</span><input type="checkbox" class="tick lg" data-r="asset" ${r.done ? 'checked' : ''} aria-label="Assets handed over"></label>`);
 }
-/* The page of the assets: handed over or not, until when, for which step, and from which day. */
+/* The page of the assets: handed over or not, until when, for which step, and from which day. The day is worked out until somebody picks one. */
 function assetPage(r) {
   const p = assetInfo(r, ed.rows.filter(x => x.id !== r.id)), late = !r.done && !!p && today() > p.due, gap = p ? Math.round((new Date(SR.weekStart(p.use.month, p.use.week)) - new Date(SR.weekStart(p.ym, p.w))) / 6048e5) : 0;
   return `<div class="grp">${line('a:status', 'Status', `${r.done ? `<small>${stampText(r.doneAt) || 'Time not recorded'}</small>` : ''}${seg('ast', [[0, 'To do'], [1, 'Handed over']], r.done ? 1 : 0, 'Status')}`)}`
-    + (p ? line('a:due', 'Hand over by', `<span class="${late ? 'late' : ''}">${late ? 'Late · ' : ''}${SR.dayLong(p.due)}</span>`) + line('a:for', 'Needed for', `<span>${stageOf(p.use.stage).name} · ${weekName(p.use.month, p.use.week)}${gap ? `, ${gap} week${gap > 1 ? 's' : ''} later` : ', same week'}</span>`) : '')
+    + (p ? line('a:due', 'Hand over by', `${late ? '<small class="late">Late</small>' : p.own ? '' : '<small>Automatic</small>'}<input type="date" class="plain" id="eHand" data-r="handover" value="${p.due}">`, 'eHand') + (p.own ? line('a:auto', 'Chosen by hand', `<button type="button" class="addb" data-e="autohand">Use automatic · ${SR.dayLong(p.auto)}</button>`) : '') + line('a:for', 'Needed for', `<span>${stageOf(p.use.stage).name} · ${weekName(p.use.month, p.use.week)}${gap > 0 ? `, ${gap} week${gap > 1 ? 's' : ''} later` : gap ? '' : ', same week'}</span>`) : '')
     + line('a:shoot', 'Shoot Date', `<span>${r.workDate ? SR.dayLong(r.workDate) : 'No day yet'} · ${SR.isShot(r) ? 'Shot' : 'Not shot yet'}</span>`)
-    + '</div><p class="gf">The raw files from this shoot. Handed over means the next person has them.</p>';
+    + `</div>${p && p.clash ? `<p class="gf late">${p.clash === 'shoot' ? 'This is before the shoot.' : `This is after ${stageOf(p.use.stage).name} starts.`}</p>` : ''}<p class="gf">The raw files from this shoot. Handed over means the next person has them.${p && !p.own ? ' The date is worked out for you. Pick another one to set it yourself.' : ''}</p>`;
 }
 function stageHtml(r) {
   const post = r.stage === 'post', shoot = r.stage === 'shoot', on = SR.stageDone(r), word = shoot ? 'Shot' : 'Done', stamp = shoot ? r.shotAt : r.doneAt, crew = crewOf(r), all = ed.info.brand === 'all';
@@ -174,7 +174,7 @@ function stageHtml(r) {
   if (!post) {
     b = `<div class="gr" data-key="r:who"><span class="gl">${stageOf(r.stage).short} by</span><div class="gv chips">${whoHtml(r)}</div></div>` + othersHtml(r);
     if (timed(r)) b += line('r:days', 'Days', `<small>${shoot ? crew.length ? `Total for the day · ${crew.length + 1} contents` : 'This shoot' : ''}</small><span class="step"><button type="button" data-step="-0.5" aria-label="Less">−</button><input id="eDays" data-r="days" class="${ed.need === r.id && !r.days ? 'need' : ''}" inputmode="decimal" value="${r.days || ''}" placeholder="0"><button type="button" data-step="0.5" aria-label="More">+</button></span>`, 'eDays');
-    if (shoot && !all) b += `<div class="gr" data-key="r:crew"><span class="gl">Shot with</span><div class="gv chips">${crew.map(x => `<span class="chip"><span>${esc(nameOf(x))}</span><button type="button" data-e="uncrew" data-v="${esc(x.id)}" aria-label="Remove ${esc(nameOf(x))}">×</button></span>`).join('')}<button type="button" class="addb" data-e="crew">+ Add</button></div></div>` + (timed(r) && crew.length && SR.dayUnsure([r, ...crew]) ? '<div class="gr" data-key="r:unsure"><span class="late">The shoots of this day say different numbers. Fill in the total.</span></div>' : '') + assetLine(r);
+    if (shoot && !all) b += `<div class="gr" data-key="r:crew"><span class="gl">Same-day shoots</span><div class="gv chips">${crew.length ? '' : '<small>Other contents filmed that day</small>'}${crew.map(x => `<span class="chip"><span>${esc(nameOf(x))}</span><button type="button" data-e="uncrew" data-v="${esc(x.id)}" aria-label="Remove ${esc(nameOf(x))}">×</button></span>`).join('')}<button type="button" class="addb" data-e="crew">+ Add</button></div></div>` + (timed(r) && crew.length && SR.dayUnsure([r, ...crew]) ? '<div class="gr" data-key="r:unsure"><span class="late">The shoots of this day say different numbers. Fill in the total.</span></div>' : '') + assetLine(r);
   }
   const hint = post ? '' : r.owner === 'personal' ? `${esc(specialistName())} takes part · Solid card, days count` : 'Outsourced · Dashed card, no days';
   const soon = post ? SR.postTooEarly(ed.rows.map(x => x.stage === 'post' ? { ...x, date: ed.info.date } : x)) : '';
@@ -233,6 +233,8 @@ sheet.addEventListener('input', e => {
   if (f === 'note') r.note = v;
   if (f === 'oth') r.people = r.people.map((k, n) => n === Number(e.target.dataset.n) ? SR.OTHER + v : k);
   if (f === 'asset') setAsset(r, e.target.checked);
+  /* Emptied in the date picker: automatic again. */
+  if (f === 'handover') r.assetDate = v;
   if (e.target.matches('textarea,input:not([type=date],[type=checkbox])')) ed.field = e.target.id;
   if (i || f) drawEditor();
 });
@@ -250,12 +252,13 @@ sheet.addEventListener('click', e => {
   if (what === 'st') { Object.assign(r, SR.tick(r, 'stage', v === '1', new Date().toISOString())); drawEditor(); }
   if (what === 'ast' && (v === '1') !== !!r.done) { setAsset(r, v === '1'); drawEditor(); }
   if (what === 'nodate') { if (v === 'eDay') setDay(r, ''); else setPostDate(''); drawEditor(); const f = $('#' + v); if (f) { f.value = ''; f.focus(); } }
+  if (what === 'autohand') { r.assetDate = ''; drawEditor(); }
   if (what === 'unwho') { setWho(r, SR.whoKeys(r, specialist()).filter(k => k !== v)); drawEditor(); }
   if (what === 'who') openWho(b, r);
   if (what === 'uncrew') { ed.picked = (ed.picked || []).filter(id => id !== v); ed.out = [...ed.out, v]; recount(r); drawEditor(); }
   if (what === 'crew') {
     const now = crewOf(r).map(x => x.id), list = SR.shotWithOptions({ ...r, cid: ed.cid, brand: ed.info.brand }, allTasks()).filter(x => !now.includes(x.id));
-    openMenu(b, list.map(x => ({ v: x.id, l: nameOf(x), hint: `${brandOf(x.brand).short || brandOf(x.brand).name} · ${x.workDate ? SR.dayShort(x.workDate) : weekName(x.month, x.week)}` })), { none: r.workDate ? 'No other shoot left to add' : 'Set a Day first. No other shoot has one yet.', pick: id => { joinShoot(r, id); drawEditor(); } });
+    openMenu(b, list.map(x => ({ v: x.id, l: nameOf(x), hint: `${brandOf(x.brand).short || brandOf(x.brand).name} · ${x.workDate ? SR.dayShort(x.workDate) : weekName(x.month, x.week)}` })), { none: r.workDate ? 'No other shoot left to add' : 'Fill in the Shoot Date first. No other shoot has one yet.', pick: id => { joinShoot(r, id); drawEditor(); } });
   }
   if (what === 'cal' && isSaved(r)) Invite.open(state.tasks[r.id], b);
   if (what === 'del') deleteEditor();
@@ -355,7 +358,7 @@ function duplicateTask(id, one, from) {
 }
 /* A copy is a draft: nothing is written before Save. It has no dates and nothing ticked. */
 function startCopy(of, list, cur, from) {
-  const info = { ...clone(of), date: '' }, rows = clone(list).map(r => ({ ...r, was: r.id, id: uid(), workDate: '', done: false, shot: false, doneAt: '', shotAt: '' }));
+  const info = { ...clone(of), date: '' }, rows = clone(list).map(r => ({ ...r, was: r.id, id: uid(), workDate: '', assetDate: '', done: false, shot: false, doneAt: '', shotAt: '' }));
   const at = (rows.find(r => r.was === cur) || rows[0]).id; rows.forEach(r => { delete r.was; });
   startEditor({ isNew: true, copy: true, fixed: true, cur: at, info, rows }, from);
 }

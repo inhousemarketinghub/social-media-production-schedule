@@ -7,7 +7,7 @@ const row = { id: 't1', content_id: 'c1', month: '2026-12', week: 3, stage: 'sho
   owner: 'personal', days: 1, cycle: '2026-12', post_date: '2027-01-05', note: '', done: false, shot: true,
   shot_at: '2026-12-22T01:00:00Z', done_at: null, work_date: '2026-12-24', people: ['Robin'] };
 const T = (id, o) => ({ id, cid: 'c' + id, stage: 'shoot', brand: 'dc', item: 'Reels', title: id, month: '2026-12', week: 3, cycle: '2026-12',
-  owner: 'personal', people: [], workDate: '', days: 0.5, date: '', note: '', done: false, shot: false, doneAt: '', shotAt: '', ...o });
+  owner: 'personal', people: [], workDate: '', assetDate: '', days: 0.5, date: '', note: '', done: false, shot: false, doneAt: '', shotAt: '', ...o });
 const ids = l => l.map(x => x.id).sort();
 const by = l => Object.fromEntries(l.map(x => [x.id, x]));
 const THU = '2026-12-24', FRI = '2026-12-25';
@@ -250,6 +250,22 @@ test('late after the due day; the edit card says so from its own week on', () =>
 test('due no later than the day it is used, and not before the shoot itself', () => {
   assert.equal(R.assetPlan(shoot({ week: 3 }), [use({ week: 3, workDate: '2026-12-23' })], { ...O, lead: 0 }).due, '2026-12-23');
   assert.equal(R.assetPlan(shoot({ workDate: '2026-12-26' }), [use()], O).due, '2026-12-26');
+});
+test('a hand-over day chosen by hand counts instead of the automatic one, wherever it is shown', () => {
+  const at = (o, u, x) => R.assetPlan(shoot({ week: 2, ...o }), [use(u)], { ...O, ...x }), auto = at({}), own = at({ assetDate: '2026-12-16' });
+  assert.deepEqual([auto.due, auto.own, auto.auto, auto.clash], [FRI, false, FRI, '']);
+  assert.deepEqual([own.due, own.own, own.auto, own.ym, own.w, own.clash, own.use.id], ['2026-12-16', true, FRI, '2026-12', 2, '', 'U']);
+  assert.deepEqual([at({ assetDate: '2026-12-16' }, {}, { today: '2026-12-17' }).late, at({ assetDate: '2026-12-30' }, {}, { today: '2026-12-29' }).late], [true, false]);
+  const b = R.assetBoxes([shoot({ week: 2, assetDate: '2026-12-16' }), use()], O); assert.deepEqual([b[0].due, b[0].w, b[0].late], ['2026-12-16', 2, true]);
+  /* Said, not changed: the day stays the one that was chosen. */
+  const c = (o, u) => { const p = at(o, u); return [p.due === o.assetDate, p.clash]; };
+  assert.deepEqual(c({ workDate: '2026-12-17', assetDate: '2026-12-16' }), [true, 'shoot']); assert.deepEqual(c({ workDate: '2026-12-17', assetDate: '2026-12-17' }), [true, '']); assert.deepEqual(c({ assetDate: '2026-12-13' }), [true, 'shoot']);
+  assert.deepEqual(c({ assetDate: '2026-12-30' }), [true, ''], 'in the week of the edit'); assert.deepEqual(c({ assetDate: '2026-12-30' }, { workDate: '2026-12-29' }), [true, 'use']); assert.deepEqual(c({ assetDate: '2027-01-04' }), [true, 'use']);
+});
+test('the chosen hand-over day is kept with the shoot, and only there', () => {
+  const t = R.rowToTask({ ...row, asset_date: FRI }); assert.equal(t.assetDate, FRI); assert.equal(R.taskToRow(t).asset_date, FRI); assert.equal(R.rowToTask(row).assetDate, ''); assert.equal(R.taskToRow(T('A')).asset_date, null);
+  assert.deepEqual(R.rowPatch(R.rowToTask(row), t), { asset_date: FRI }); assert.deepEqual(R.rowPatch(T('A'), R.normTask(T('A'))), {}, 'a card from before this changes nothing');
+  assert.equal(R.normTask({ ...t, stage: 'edit' }).assetDate, ''); assert.equal(R.normTask(t).assetDate, FRI); assert.equal(R.newRow('shoot', {}).assetDate, '');
 });
 test('one box per week with only what is not handed over yet', () => {
   const l = [shoot({ week: 2 }), use(), T('S2', { cid: 'y', week: 2, date: '2026-12-30' }), use({ id: 'U2', cid: 'y' }), T('S3', { cid: 'z', week: 2, shot: true, done: true }), use({ id: 'U3', cid: 'z' })];

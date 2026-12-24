@@ -35,7 +35,7 @@ window.Moves = (function () {
     if (p.dateCleared) out.push(onCal(d) && d.loose !== 'any' ? 'No posting day any more' : 'You choose the posting day next'); if (p.daysCleared) out.push('Say again how long the shoot takes'); if (o) out.push(overText(o));
     return out;
   }
-  const dueAfter = t => { if (t.stage !== 'shoot') return ''; const p = assetInfo(t, siblings(t)); return p ? ' · Assets due ' + SR.dayLong(p.due) : ''; };
+  const dueAfter = t => { if (t.stage !== 'shoot') return ''; const p = assetInfo(t, siblings(t)); return p ? ' · Assets due ' + SR.dayLong(p.due) + (p.clash === 'shoot' ? ', before the shoot' : '') : ''; };
 
   /* ---------- doing it ---------- */
   /* The step that was just made, taken back from the message about it. Something else came after it: then the undo button knows better.

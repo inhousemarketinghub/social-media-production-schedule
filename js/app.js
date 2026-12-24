@@ -369,7 +369,7 @@ async function loadAll(again) {
   if (again) { gateMsg(''); $('#gAgain').hidden = true; showGate(false); }
   setRole(role); mode = 'live'; setSync();
   if (window.Feedback) { try { Feedback.start({ role, email, uid: session.user.id }); } catch (e) { /* the schedule works without it */ } }
-  People.start(People.cloud(sb), { email: email.toLowerCase(), admin: role === 'admin' }); render(); const notion = Notion.use(Notion.cloud(sb)); Reminders.start(Reminders.cloud(sb)); Invite.use(Invite.cloud(sb));
+  People.start(People.cloud(sb), { email: email.toLowerCase(), admin: role === 'admin' }); render(); const notion = Notion.use(Notion.cloud(sb)); Reminders.start(Reminders.cloud(sb)); Invite.use(Invite.cloud(sb), session.user.id);
   /* Only once it is known what the account has, nobody looks up something the person already chose. */
   view.then(async there => { buddy('start', session.user.id); await notion; if (there) Profile.find(); });
   sb.channel('sm-live')
@@ -656,7 +656,7 @@ function popHtml(t, k) {
   const all = [t, ...siblings(t)].sort((a, b) => stageIdx(a.stage) - stageIdx(b.stage) || a.id.localeCompare(b.id)), tk = (what, on, l) => tickHtml(what, on, l);
   const rows = all.map(x => {
     const st = stageOf(x.stage), done = SR.stageDone(x), mates = SR.dayMates(x, allTasks()), over = isOver(x) ? ` <span class="late">${window.CalendarRules.dueText(x, today())}</span>` : '';
-    let h = `<div class="prow${doneCls(done)}${x.id === t.id && k !== 'asset' ? ' cur' : ''}" data-id="${esc(x.id)}" data-k="${x.stage}" data-open="${esc(x.id)}">${tk('stage', done, tickWord(x))}<span class="nm">${st.short}</span><span class="wh">${whenText(x)}${over}</span><span class="who">${esc(SR.whoLabel(x, specialist(), personName))}</span>${mates.length ? `<span class="with">${ICON.link}<span>Shot with ${esc(mates.slice(0, 3).map(tinyName).join(', '))}${mates.length > 3 ? ' +' + (mates.length - 3) : ''}</span></span>` : ''}${x.stage === 'post' && early.has(x.cid) ? `<span class="with"><span class="late">${earlyText(early.get(x.cid))}</span></span>` : ''}</div>`;
+    let h = `<div class="prow${doneCls(done)}${x.id === t.id && k !== 'asset' ? ' cur' : ''}" data-id="${esc(x.id)}" data-k="${x.stage}" data-open="${esc(x.id)}">${tk('stage', done, tickWord(x))}<span class="nm">${st.short}</span><span class="wh">${whenText(x)}${over}</span><span class="who">${esc(SR.whoLabel(x, specialist(), personName))}</span>${mates.length ? `<span class="with">${ICON.link}<span>Same day: ${esc(mates.slice(0, 3).map(tinyName).join(', '))}${mates.length > 3 ? ' +' + (mates.length - 3) : ''}</span></span>` : ''}${x.stage === 'post' && early.has(x.cid) ? `<span class="with"><span class="late">${earlyText(early.get(x.cid))}</span></span>` : ''}</div>`;
     if (x.stage === 'shoot') {
       const p = assetInfo(x, all);
       if (p) h += `<div class="prow asset${doneCls(x.done)}${x.id === t.id && k === 'asset' ? ' cur' : ''}" data-id="${esc(x.id)}" data-k="asset" data-open="${esc(x.id)}">${tk('asset', x.done, 'Assets handed over')}<span class="nm">Assets</span><span class="wh">${x.done ? stampText(x.doneAt) || 'Handed over' : today() > p.due ? `<span class="late">Was due ${SR.dayLong(p.due)}</span>` : 'By ' + SR.dayLong(p.due)}</span><span class="who">For ${stageOf(p.use.stage).short.toLowerCase()}</span></div>`;
@@ -987,7 +987,7 @@ $('#copyBtn').onclick = async () => {
   const src = allTasks().filter(t => t.month === from), shift = monthDiff(from, to); if (!src.length) { toast('Nothing to copy in ' + monthLabel(from)); return; }
   if (!await onTop(to, 'Add the copies on top of them?')) return;
   /* Days belong to the old month, so copies have none. A shoot day's total goes to its first shoot, so the copy adds up to the same. */
-  const cids = {}, seen = new Set(), writes = src.map(t => { cids[t.cid] = cids[t.cid] || cidOf(); const k = SR.dayKey(t), again = k && seen.has(k), days = k ? SR.dayTotal(src.filter(x => SR.dayKey(x) === k)) : t.days; if (k) seen.add(k); return SR.postWeek(SR.normTask({ ...t, id: uid(), cid: cids[t.cid], month: to, week: Math.min(t.week, weeksIn(to)), cycle: addMonths(t.cycle || t.month, shift), date: t.date ? shiftDate(t.date, shift) : '', workDate: '', days: again ? 0 : days, done: false, shot: false, doneAt: '', shotAt: '' })); });
+  const cids = {}, seen = new Set(), writes = src.map(t => { cids[t.cid] = cids[t.cid] || cidOf(); const k = SR.dayKey(t), again = k && seen.has(k), days = k ? SR.dayTotal(src.filter(x => SR.dayKey(x) === k)) : t.days; if (k) seen.add(k); return SR.postWeek(SR.normTask({ ...t, id: uid(), cid: cids[t.cid], month: to, week: Math.min(t.week, weeksIn(to)), cycle: addMonths(t.cycle || t.month, shift), date: t.date ? shiftDate(t.date, shift) : '', workDate: '', assetDate: '', days: again ? 0 : days, done: false, shot: false, doneAt: '', shotAt: '' })); });
   if (await commit('Copy to ' + monthLabel(to), writes)) { closeOv('#copyOv'); toast(`Copied ${writes.length} task(s) to ${monthLabel(to)}`); }
 };
 

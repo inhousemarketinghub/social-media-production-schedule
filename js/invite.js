@@ -4,12 +4,12 @@
    mail to everybody invited. Who is usually invited, the usual time and each brand's place are kept with My view (look.js).
    Rules: js/invite-rules.js. Loaded after app.js. */
 window.Invite = (function () {
-  const IR = window.InviteRules, OV = '#invOv', LEFT = 'sm-to-google', body = $('#invBody'), go = $('#invGo'), del = $('#invDel'), mail = () => $('#invMail');
+  const IR = window.InviteRules, OV = '#invOv', LEFT = 'sm-to-google', KEPT = 'sm-from-google', body = $('#invBody'), go = $('#invGo'), del = $('#invDel'), mail = () => $('#invMail');
   const cal = () => Look.get().cal, put = c => Look.set({ cal: IR.touch(c, new Date().toISOString()) });
   /* st: what the function said last. ready: this app has its keys from Google; until then nothing of all this is shown.
      google: whose calendar is linked. events: see match() in the rules. turn, done, fly: questions asked, answered, and still open.
-     came: what Google sent back in the address when this page was opened by coming back from there. */
-  let src = null, st = { ready: false, google: '', events: [] }, turn = 0, done = 0, fly = 0, again = false, at = 0, came = null, landing = false;
+     came: what Google sent back in the address when this page was opened by coming back from there. me: who is signed in to Schedule. */
+  let src = null, st = { ready: false, google: '', events: [] }, turn = 0, done = 0, fly = 0, again = false, at = 0, came = null, landing = false, me = '';
   /* cur: the shoot the window is about. ev: the event that is changed, null for a new one. form: time and place of this event.
      skip: who is left out of it. more: who is invited to this one only. typed: what stands in the guest field.
      time: a start or an end that is still being typed. fresh: the name a new event gets, the same when it is tried again.
@@ -35,17 +35,20 @@ window.Invite = (function () {
   const isOpen = () => $(OV).classList.contains('show'), on = () => st.ready && canWrite, linked = () => on() && !!st.google;
 
   /* ---------- linking, once ---------- */
-  const tab = v => { try { const was = sessionStorage.getItem(LEFT); if (v) sessionStorage.setItem(LEFT, v); else sessionStorage.removeItem(LEFT); return was; } catch (e) { return null; } }, here = () => location.origin + location.pathname.replace(/index\.html$/, '');
+  const tab = (v, k = LEFT) => { try { const was = sessionStorage.getItem(k); if (v) sessionStorage.setItem(k, v); else sessionStorage.removeItem(k); return was; } catch (e) { return null; } }, here = () => location.origin + location.pathname.replace(/index\.html$/, '');
   const word = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
-  async function link() { const w = word(), r = await call('start', { state: w, back: here() }); if (!r.ok || !r.url) { toast(r.error || 'Could not open Google. Try again in a moment.', 4500); return; } tab(w); location.assign(r.url); }
-  /* Coming back. Runs before the sign-in reads the address. Only an answer to the question this tab asked is taken. */
+  async function link() { const w = word(), r = await call('start', { state: w, back: here() }); if (!r.ok || !r.url) { toast(r.error || 'Could not open Google. Try again in a moment.', 4500); return; } tab(w + ' ' + me); location.assign(r.url); }
+  /* Coming back. Runs before the sign-in reads the address. Only an answer to the question this tab asked is taken. The sign-in to Schedule
+     may have run out meanwhile, and signing in opens the page anew: so the tab keeps the answer until somebody is in. */
   function back() {
-    const w = tab(''), q = new URLSearchParams(location.search), s = q.get('state') || ''; if (!/^[0-9a-f]{32}$/.test(s) || !(q.has('code') || q.has('error'))) return;
+    const [w, who = ''] = (tab('') || '').split(' '), q = new URLSearchParams(location.search), s = q.get('state') || ''; if (!/^[0-9a-f]{32}$/.test(s) || !(q.has('code') || q.has('error'))) return;
     /* An answer that this tab did not ask for is not used, but it is said that nothing was linked. */
-    came = { code: s === w ? q.get('code') || '' : '' }; history.replaceState(null, '', location.pathname);
+    came = { code: s === w ? q.get('code') || '' : '', who, at: Date.now() }; tab(JSON.stringify(came), KEPT); history.replaceState(null, '', location.pathname);
   }
-  async function use(source) {
-    src = source; const c = came; came = null; if (!c) { await load(true); return; }
+  /* An answer is good for the person who asked, and for about ten minutes at Google. */
+  function answer() { let c = came; const k = tab('', KEPT); came = null; if (!c && k) { try { c = JSON.parse(k); } catch (e) { return null; } } return c && { code: c.who === me && Date.now() - c.at < 6e5 ? c.code : '' }; }
+  async function use(source, id = '') {
+    src = source; me = id; const c = answer(); if (!c) { await load(true); return; }
     if (!c.code) { await load(true); toast('Google Calendar was not linked. Try again in Profile.', 5000); return; }
     landing = true; Profile.show(); const r = await call('finish', { code: c.code, back: here() }); landing = false; if (!r.events) await load(true); Profile.look(); toast(r.ok ? 'Google Calendar is linked. Shoot days can go into it now.' : r.error, r.ok ? 4000 : 7000);
   }

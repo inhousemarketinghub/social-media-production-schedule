@@ -242,7 +242,7 @@ test('a shoot day goes into Google Calendar from the editor, a card\'s menu, the
   const css = read('css/app.css'), invite = read('js/invite.js');
   /* The window lies above the editor, which may be open underneath, and below a question. */
   assert.ok(html.indexOf('id="taskOv"') < html.indexOf('id="invOv"') && html.indexOf('id="invOv"') < html.indexOf('id="askOv"')); for (const id of ['invBody', 'invGo', 'invDel']) assert.match(html, new RegExp(`id="${id}"`));
-  assert.match(editor, /line\('r:cal', 'Calendar', cal\)/); assert.match(editor, /what === 'cal' && isSaved\(r\)\) Invite\.open\(state\.tasks\[r\.id\], b\)/); assert.match(app, /Invite\.menu\(t\)/); assert.match(app, /cal: \(\) => Invite\.open\(t, el\)/); assert.match(app, /Invite\.tag\(t\)/); assert.match(app, /Invite\.use\(Invite\.cloud\(sb\)\)/);
+  assert.match(editor, /line\('r:cal', 'Calendar', cal\)/); assert.match(editor, /what === 'cal' && isSaved\(r\)\) Invite\.open\(state\.tasks\[r\.id\], b\)/); assert.match(app, /Invite\.menu\(t\)/); assert.match(app, /cal: \(\) => Invite\.open\(t, el\)/); assert.match(app, /Invite\.tag\(t\)/); assert.match(app, /Invite\.use\(Invite\.cloud\(sb\), session\.user\.id\)/);
   /* What Google sent back is taken out of the address before the sign-in reads it. */
   assert.match(app, /Profile\.back\(\); Invite\.back\(\); sb = supabase\.createClient/); assert.doesNotMatch(invite, /client_secret|refresh_token/); for (const c of ['.inv-top', '.inv-warn', '.inv-g.off', '.inv-add', '.toast.act.two']) assert.ok(css.includes(c), c);
 });
@@ -268,10 +268,20 @@ test('Assets have a page of their own in the editor: its circle is lit, not the 
     SR = { stageDone: r => r.stage === 'shoot' ? !!(r.shot || r.done) : !!r.done, isShot: r => !!(r.shot || r.done), stagesFor: () => ['shoot', 'edit'], dayLong: d => 'day ' + d, weekStart: (m, w) => w === 3 ? '2026-12-21' : '2026-12-28' }; ${src}; return { tabs: tabsHtml(), page: assetPage(curRow()), on: onAsset() };`)({ rows: [{ id: 's', stage: 'shoot', workDate: '2026-12-24', ...row }, { id: 'e', stage: 'edit' }], cur: 's', asset, info: { brand: 'dc' }, type: 'reels' }, plan);
   const lit = h => [...h.matchAll(/<button type="button"([^>]*)>.*?<\/i>(\w+)/g)].filter(m => /class="[^"]*\bon\b/.test(m[1])).map(m => { assert.match(m[1], /aria-pressed="true"/); return m[2]; });
   assert.deepEqual(lit(make({}, true).tabs), ['Assets']); assert.deepEqual(lit(make({}, false).tabs), ['Shoot']); assert.deepEqual(lit(make({ done: true }, true).tabs), ['Assets']);
-  const h = make({}, true).page; for (const t of ['Handed over', 'day 2026-12-25', 'Editing', '1 week later', 'Not shot yet']) assert.ok(h.includes(t), t);
+  const h = make({}, true).page; for (const t of ['Handed over', 'value="2026-12-25"', 'Editing', '1 week later', 'Not shot yet']) assert.ok(h.includes(t), t);
+  /* The day is worked out until somebody picks one; then the way back is there. */
+  const auto = { due: '2026-12-25', auto: '2026-12-25', own: false, clash: '', ym: '2026-12', w: 3, use: { stage: 'edit', month: '2026-12', week: 4 } }, a = make({}, true, auto).page, own = make({}, true, { ...auto, due: '2026-12-23', own: true, clash: 'shoot' }).page;
+  assert.match(a, /<small>Automatic<\/small><input type="date"[^>]*data-r="handover" value="2026-12-25"/); assert.doesNotMatch(a, /data-e="autohand"|class="gf late"/);
+  assert.match(own, /data-r="handover" value="2026-12-23"/); assert.match(own, /data-e="autohand"[^>]*>Use automatic · day 2026-12-25</); assert.match(own, /class="gf late">This is before the shoot\./); assert.doesNotMatch(own, /<small>Automatic/);
+  assert.match(make({}, true, { ...auto, due: '2026-12-31', own: true, clash: 'use' }).page, /class="gf late">This is after Editing starts\./);
   /* Nothing is waiting for them any more: there is no such page, and Shoot is lit again. */
   const none = make({}, true, null); assert.equal(none.on, false); assert.deepEqual(lit(none.tabs), ['Shoot']);
 });
+test('picking the hand-over day, going back to the automatic one, and copies start without one', () => {
+  assert.match(editor, /if \(f === 'handover'\) r\.assetDate = v;/); assert.match(editor, /if \(what === 'autohand'\) \{ r\.assetDate = ''; drawEditor\(\); \}/);
+  for (const [f, s] of [['editor', editor.slice(editor.indexOf('function startCopy('))], ['app', app.slice(app.indexOf("$('#copyBtn').onclick"))]]) assert.match(s.slice(0, 1500), /workDate: '', assetDate: ''/, f);
+});
+test('the other contents filmed on the same day have a name that says so', () => { for (const f of [app, editor]) assert.doesNotMatch(f, /Shot with/); assert.match(editor, />Same-day shoots</); assert.match(app, />Same day: /); });
 test('the files of the page share one space for names: no name is made twice', () => {
   const seen = new Map(), twice = [], files = [...html.matchAll(/<script[^>]*src="(js\/[\w-]+\.js)/g)].map(m => m[1]); assert.ok(files.length > 15);
   for (const f of files) for (const m of read(f).matchAll(/^(?:async )?(?:function|const|let|var|class)\s+(\w+)/gm)) { if (seen.has(m[1])) twice.push(`${m[1]}: ${seen.get(m[1])}, ${f}`); seen.set(m[1], f); }

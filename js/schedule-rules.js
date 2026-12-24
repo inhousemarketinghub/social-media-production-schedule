@@ -63,7 +63,7 @@
       id: r.id, cid: r.content_id || ('c_' + r.id), month: r.month, week: Number(r.week), stage: r.stage, brand: r.brand || '',
       item: r.item, title: r.title || '', owner: r.owner, people: cleanPeople(namesIn(r.people)), days: Number(r.days) || 0, cycle: r.cycle || r.month,
       date: r.post_date || '', note: r.note || '', done: !!r.done, shot: r.stage === 'shoot' && (!!r.shot || !!r.done),
-      doneAt: r.done_at || '', shotAt: r.shot_at || '', workDate: r.work_date || '',
+      doneAt: r.done_at || '', shotAt: r.shot_at || '', workDate: r.work_date || '', assetDate: r.stage === 'shoot' ? r.asset_date || '' : '',
     };
     /* The week was moved by a page that does not know days: the week wins. */
     if (t.workDate && !inWeek(t.workDate, t.month, t.week)) t.workDate = '';
@@ -75,14 +75,14 @@
       id: t.id, content_id: t.cid || ('c_' + t.id), month: t.month, week: Number(t.week), stage: t.stage, brand: t.brand || '',
       item: t.item, title: t.title || '', owner: t.owner, days: Number(t.days) || 0, cycle: t.cycle || t.month,
       post_date: t.date || null, note: t.note || '', done: !!t.done, done_at: t.doneAt || null,
-      shot: !!t.shot, shot_at: t.shotAt || null, work_date: t.workDate || null, people: t.people || [], updated_at: now || new Date().toISOString(),
+      shot: !!t.shot, shot_at: t.shotAt || null, work_date: t.workDate || null, asset_date: t.assetDate || null, people: t.people || [], updated_at: now || new Date().toISOString(),
     };
   }
   /* Only the columns that changed, so saving never writes over what someone else changed on the same card. */
   const rowPatch = (was, now) => diff(taskToRow(was, '-'), taskToRow(now, '-'));
   /* The rules every saved task keeps. Returns a copy. A day decides the week. */
   function normTask(t) {
-    const o = { ...t, people: cleanPeople(t.people), days: Number(t.days) || 0, workDate: WORK_DAY_STAGES.includes(t.stage) ? (t.workDate || '') : '' };
+    const o = { ...t, people: cleanPeople(t.people), days: Number(t.days) || 0, workDate: WORK_DAY_STAGES.includes(t.stage) ? (t.workDate || '') : '', assetDate: t.stage === 'shoot' ? t.assetDate || '' : '' };
     if (o.stage === 'post') { o.owner = 'personal'; o.people = []; o.days = 0; }
     if (o.owner === 'outsource') o.days = 0;
     if (o.stage !== 'shoot') { o.shot = false; o.shotAt = ''; }
@@ -245,6 +245,8 @@
 
   /* ---------- assets ----------
      What was shot is handed over before the first edit or design that comes after the shoot.
+     The day is worked out, unless somebody chose one (assetDate): that one counts as it is, also when it cannot be right, which clash says:
+     'shoot', it is before the shoot; 'use', the stage that needs them has started. auto: the day that is worked out.
      opt: lead (weeks before), workDays, today. null: nothing uses the assets, or it is finished already. */
   function assetPlan(shoot, sibs, opt) {
     const s0 = weekStart(shoot.month, shoot.week); if (!s0 || outOf(sibs).has(shoot.cid)) return null;
@@ -257,8 +259,9 @@
     let due = addDays(start, Math.min(7, Math.max(1, Math.ceil(Number(opt.workDays) || 5))) - 1);
     if (u.workDate && u.workDate < due) due = u.workDate;
     if (shoot.workDate && shoot.workDate > due) due = shoot.workDate;
-    const late = !shoot.done && opt.today > due, wk = weekOf(start);
-    return { ym: wk.ym, w: wk.w, due, late, missing: late && opt.today >= u0, use: u };
+    const auto = due, own = shoot.assetDate || ''; if (own) due = own;
+    const late = !shoot.done && opt.today > due, wk = weekOf(own || start), clash = !own ? '' : own < (shoot.workDate || s0) ? 'shoot' : (u.workDate ? own > u.workDate : weekStart(wk.ym, wk.w) > u0) ? 'use' : '';
+    return { ym: wk.ym, w: wk.w, due, auto, own: !!own, clash, late, missing: late && opt.today >= u0, use: u };
   }
   /* One box per week and due day, with only what is not handed over yet. */
   function assetBoxes(tasks, opt) {
@@ -295,7 +298,7 @@
       back: () => go(past, next), forward: () => go(next, past),
     };
   }
-  const newRow = (stage, o) => ({ id: '', cid: '', stage, owner: 'personal', people: [], workDate: '', days: DEFAULT_DAYS[stage] || 0, note: '', done: false, shot: false, doneAt: '', shotAt: '', ...o });
+  const newRow = (stage, o) => ({ id: '', cid: '', stage, owner: 'personal', people: [], workDate: '', assetDate: '', days: DEFAULT_DAYS[stage] || 0, note: '', done: false, shot: false, doneAt: '', shotAt: '', ...o });
   function planSave(draft, tasks, o) {
     const live = new Map((tasks || []).map(t => [t.id, t])), base = new Map(draft.base.rows.map(t => [t.id, t]));
     const all = [...live.values()], infoPatch = diff(draft.base.info, draft.info), others = all.filter(t => t.cid === draft.cid && !base.has(t.id));
