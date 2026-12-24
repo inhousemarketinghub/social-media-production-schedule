@@ -147,6 +147,7 @@ function infoHtml() {
     + '</div><p class="gf">Shared by every stage of this content.</p></div>';
 }
 /* The Status follows from the steps. Only that a content is planned has to be said, with the first circle; a step that is done says it too. */
+const hasStatus = () => isContent() || ed.rows.some(r => r.stage === 'post');
 const stateWith = phase => SR.stateOf(ed.rows.map(r => ({ ...r, phase }))), statusNow = () => stateWith(ed.info.phase);
 const planTab = () => { const on = statusNow() !== 'none', at = on && stampText(ed.info.plannedAt); return `<button type="button" class="${on ? 'ok' : ''}" data-key="tab:plan" data-e="plan" aria-pressed="${on}" title="${on ? 'Planned' + (at ? ' · ' + at : '') : 'Press when the content is planned'}"><i>${on ? ICON.check : Look.icon('pre')}</i>Plan</button>`; };
 function pressPlan() {
@@ -158,10 +159,11 @@ const hasAssets = r => r.stage === 'shoot' && ed.info.brand !== 'all' && (r.done
 function tabsHtml() {
   const mid = onAsset();
   return `<div class="stabs" data-key="tabs" role="group" aria-label="Stages">${STAGES.map(s => {
-    const l = ed.rows.filter(r => r.stage === s.id), at = l.find(hasAssets), lit = !!at && mid; if (s.id === 'pre' && isContent() && !l.length) return planTab();
+    const l = ed.rows.filter(r => r.stage === s.id), at = l.find(hasAssets), lit = !!at && mid, plan = s.id !== 'pre' || !hasStatus() ? '' : !l.length || (ed.info.phase && !l.every(SR.stageDone)) ? planTab() : ''; if (plan && !l.length) return plan;
     /* Handing over the footage is no stage of its own, but it stands between them, so the line shows it too. */
     const asset = at ? `<button type="button" class="mid${lit ? ' on' : ''}${at.done ? ' ok' : ''}" data-key="tab:asset" data-asset="${esc(at.id)}" aria-pressed="${lit}" aria-label="Assets, ${at.done ? 'handed over' : 'not handed over yet'}"><i>${at.done ? ICON.check : Look.icon('asset')}</i>Assets</button>` : '';
-    return l.map(r => `<button type="button" data-key="tab:${esc(r.id)}" data-row="${esc(r.id)}" class="${r.id === ed.cur && !mid ? 'on' : ''}${SR.stageDone(r) ? ' ok' : ''}" aria-pressed="${r.id === ed.cur && !mid}"><i>${SR.stageDone(r) ? ICON.check : Look.icon(s.id)}</i>${s.short}</button>`).join('') + asset || (canWrite && SR.stagesFor(ed.type).includes(s.id) ? `<button type="button" class="add" data-key="add:${s.id}" data-addst="${s.id}" aria-label="Add ${s.name}" title="Add ${s.name}"><i>+</i>${s.short}</button>` : '');
+    /* A Pre-production card says it as well. Said in Notion while that card is still open, the circle is there too, to take it back. */
+    return plan + l.map(r => `<button type="button" data-key="tab:${esc(r.id)}" data-row="${esc(r.id)}" class="${r.id === ed.cur && !mid ? 'on' : ''}${SR.stageDone(r) ? ' ok' : ''}" aria-pressed="${r.id === ed.cur && !mid}"><i>${SR.stageDone(r) ? ICON.check : Look.icon(s.id)}</i>${s.short}</button>`).join('') + asset || (canWrite && SR.stagesFor(ed.type).includes(s.id) ? `<button type="button" class="add" data-key="add:${s.id}" data-addst="${s.id}" aria-label="Add ${s.name}" title="Add ${s.name}"><i>+</i>${s.short}</button>` : '');
   }).join('')}</div>`;
 }
 function whoHtml(r) {
@@ -216,7 +218,7 @@ function drawEditor(move = true) {
   const r = curRow(), i = ed.info, saved = isSaved(r);
   const meta = metaLine({ ...i, cid: ed.cid }) + (i.date ? ' · Posting ' + SR.dayLong(i.date) : '');
   const mid = onAsset();
-  Motion.morph(sheet, `<header class="sh-h ed-h">${logoHtml(brandOf(i.brand))}<h3 id="taskTitle">${titleBox()}</h3>${isContent() ? `<span class="stp s-${statusNow()}" data-key="stp" title="Status">${SR.STATUS[statusNow()]}</span>` : ''}<button type="button" class="round x" data-close aria-label="Close"></button></header>`
+  Motion.morph(sheet, `<header class="sh-h ed-h">${logoHtml(brandOf(i.brand))}<h3 id="taskTitle">${titleBox()}</h3>${hasStatus() ? `<span class="stp s-${statusNow()}" data-key="stp" title="Status">${SR.STATUS[statusNow()]}</span>` : ''}<button type="button" class="round x" data-close aria-label="Close"></button></header>`
     + topicNote()
     + `<div class="ed-m"><span>${ed.copy ? '<b>Copy, not saved yet</b> · ' : ''}${esc(meta)}</span>${!ed.isNew ? Notion.link(ed.cid) : ''}<button type="button" class="link" data-e="info" aria-expanded="${ed.infoOpen}">${ed.infoOpen ? 'Hide info' : 'Edit info'}</button></div>`
     + `<div class="sh-b">${ed.infoOpen ? infoHtml() : ''}${tabsHtml()}<div data-key="row:${esc(r.id)}:${mid ? 'asset' : r.stage}" class="${ed.swap ? 'fresh' : ''}">${mid ? assetPage(r) : stageHtml(r)}</div></div>`

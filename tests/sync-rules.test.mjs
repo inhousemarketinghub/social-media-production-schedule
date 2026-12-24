@@ -210,12 +210,22 @@ test('Posted set in Notion ticks the posting and nothing else; taken away, the t
   const a = choose('Posted'); assert.deepEqual([a.writes.map(t => [t.id, t.done, t.doneAt]), a.notion], [[['p1', true, NOW]], {}]); assert.deepEqual([a.link.base.status, a.link.base.ticks], ['Posted', 'Posted']);
   const b = choose('Done Production', ticked(['s1', 'e1', 'p1'])); assert.deepEqual([b.writes.map(t => [t.id, t.done, t.doneAt]), b.notion], [[['p1', false, '']], {}]);
 });
+test('two postings, one of them out: a Status chosen in Notion does not take its tick away', () => {
+  const two = [...ticked(['s1', 'p1']), row('p2', { stage: 'post', month: '2027-01', week: 2, post_date: '2027-01-14' })]; for (const s of ['Done Planning', 'Planning', 'Done Production']) assert.deepEqual(choose(s, two).writes.filter(t => t.stage === 'post' && !t.done && t.id === 'p1'), [], s);
+});
+test('a name somebody added to Status in Notion stays until something happens here', () => {
+  const at = (rows, before = reel()) => run({ rows, pages: [pageOf(before, { Status: 'On hold' })], links: [linkOf(before)] }).items; assert.deepEqual(at(reel()).flatMap(i => [i.notion || {}, i.writes || []]).filter(x => Object.keys(x).length), []); assert.equal(one(run({ rows: ticked(['s1']), pages: [pageOf(reel(), { Status: 'On hold' })], links: [linkOf(reel())] })).notion.status, 'Producing');
+});
 test('changed on both sides at once: the one that is further', () => {
   const both = (rows, Status) => one(sync({ before: reel(), rows, notion: { Status } })); assert.deepEqual(both(ticked(['s1']), 'Done Planning').notion, { status: 'Producing' }); const i = both(ticked(['s1']), 'Done Production'); assert.deepEqual([i.notion, i.writes.map(t => t.id)], [{}, ['e1']]);
 });
 test('a memory from before the five names: nothing moves by itself', () => {
   const old = (rows, st) => { const l = linkOf(rows); Object.assign(l.base, st); l.base.rows.forEach(r => { delete r.phase; delete r.planned_at; delete r.format; }); return run({ rows, pages: [pageOf(rows)], links: [l] }).items; };
   for (const [rows, st] of [[reel(), { status: 'Planning', ticks: '', wrote: '' }], [ticked(['s1']), { wrote: 'Producing' }], [ticked(['s1', 'e1', 'p1']), { wrote: 'Posted' }]]) assert.deepEqual(old(rows, st).map(i => [i.kind, i.notion, i.writes]), [['note', {}, []]]);
+});
+test('a memory from before the five names: Done Production in Notion alone does not tick what is still open here', () => {
+  const rows = ticked(['s1']), l = linkOf(rows); delete l.base.format; l.base.status = 'Done Production'; const i = run({ rows, pages: [pageOf(rows, { Status: 'Done Production' })], links: [l] }).items; assert.deepEqual(i.flatMap(x => x.writes || []), []);
+  const m = linkOf(rows); delete m.base.format; assert.deepEqual(run({ rows, pages: [pageOf(rows, { Status: 'Done Production' })], links: [m] }).items.flatMap(x => x.writes || []), []);
 });
 
 /* ---------- a page somebody made in Notion ---------- */
@@ -230,6 +240,11 @@ test('what the page says already comes along: days, people, batch, Status and th
   const i = one(made({ Format: ONE, 'Design Date': '2026-12-29', 'Design by': [BOON], Batch: '2026-12', Status: 'Done Planning' })); assert.deepEqual(i.writes.map(t => [t.stage, t.workDate, t.people, t.cycle, t.phase, t.format]), [['design', '2026-12-29', [BOON], '2026-12', 'planned', ONE], ['post', '', [], '2026-12', 'planned', ONE]]); assert.deepEqual(i.notion, { scheduleId: NID });
   assert.ok(one(made({ Status: 'Posted' })).writes.find(t => t.stage === 'post').done);
 });
+test('a page for this week: no step is put into a week that is over', () => {
+  const at = v => one(made({ 'Posting Date': v })).writes.map(t => [t.stage, t.month, t.week]); assert.deepEqual(at('2026-12-24'), [['shoot', '2026-12', 3], ['edit', '2026-12', 3], ['post', '2026-12', 3]]); assert.deepEqual(at('2026-12-30'), [['shoot', '2026-12', 3], ['edit', '2026-12', 3], ['post', '2026-12', 4]]);
+  assert.deepEqual(at('2026-12-10')[0], ['shoot', '2026-11', 4], 'was to go out before today: as it would have been');
+});
+test('a page with a Status that has no name here: Planning, and its own name stays', () => { const i = one(made({ Status: 'On hold' })); assert.deepEqual([i.writes.some(SR.stageDone), phases(i), i.notion.status], [false, '', undefined]); });
 test('not yet: Project, Format or Posting Date is missing, it is a Story, or it is from before', () => {
   for (const v of [{ Project: [] }, { Project: [id(77)] }, { Format: '' }, { Format: 'Story' }, { 'Posting Date': '' }]) assert.deepEqual(made(v).items, [], JSON.stringify(v));
   assert.deepEqual(made({}, { created_time: '2026-12-22T07:59:00.000Z' }).items, []); assert.deepEqual(made({}, {}, { since: undefined }).items, []); assert.deepEqual(made({}, { in_trash: true }).items, []);

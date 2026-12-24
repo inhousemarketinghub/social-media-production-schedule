@@ -57,7 +57,7 @@ export function morning({ tasks, today, people, settings, lang = 'en' }) {
   const posted = SR.outOf(tasks), open = tasks.filter(t => !SR.stageDone(t) && !posted.has(t.cid)), left = new Set(open), by = (a, b) => SR.STAGE_ORDER.indexOf(a.stage) - SR.STAGE_ORDER.indexOf(b.stage) || CR.until(a).localeCompare(CR.until(b)) || name(a).localeCompare(name(b));
   /* A content has a posting. How far each one that is not out yet is, the next to go out first: the same Status as on the dashboard and in Notion. */
   const whole = new Map(); tasks.forEach(t => whole.set(t.cid, [...(whole.get(t.cid) || []), t]));
-  const far = [...whole.values()].filter(l => SR.formatOf(l) && l.some(t => t.stage === 'post')).map(l => ({ cid: l[0].cid, name: name(l.find(t => t.title) || l[0]), state: SR.stateOf(l), until: CR.until(l.find(t => t.stage === 'post')) })).filter(c => c.state !== 'posted').sort((a, b) => a.until.localeCompare(b.until) || a.name.localeCompare(b.name));
+  const far = [...whole.values()].filter(l => l.some(t => t.stage === 'post')).map(l => ({ cid: l[0].cid, name: name(l.find(t => t.title) || l[0]), state: SR.stateOf(l), until: CR.until(l.find(t => t.stage === 'post')) })).filter(c => c.state !== 'posted').sort((a, b) => a.until.localeCompare(b.until) || a.name.localeCompare(b.name));
   const none = far.filter(c => c.state === 'none'), undecided = new Set(none.map(c => c.cid));
   /* rows: what one kind says, count: how many things that are. */
   const out = { risk: [], today: [], late: [], plan: [], week: [] }, count = { risk: 0, today: 0, late: 0, week: 0 };

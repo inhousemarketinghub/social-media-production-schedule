@@ -145,21 +145,26 @@ function takeOver({ s, n, base, fresh, template, newer, settings, has, type }) {
 }
 
 /* Whose Status counts? Returns the one to take over from Notion, or '' when the Schedule's stays: the side that changed since the last sync.
-   Both, or nobody knows: the one that is further. */
-function statusFrom({ s, n, base, fresh, template }) {
-  const rank = v => STATUS.indexOf(v); if (s === n || rank(n) < 0) return '';
+   Both, or nobody knows: the one that is further. old: the memory is from before the five names counted. Done Production was not taken over then,
+   and taking it over now would tick every open step at once, with today as the day it was done. */
+function statusFrom({ s, n, base, fresh, template, old }) {
+  const rank = v => STATUS.indexOf(v); if (s === n || rank(n) < 0 || (old && n === STATUS[3])) return '';
   /* On a page that was just made, this comes from the template, not from a person. */
   if (fresh && (n === STATUS[0] || n === template)) return '';
   const here = !base || s !== (base.ticks || STATUS[0]), there = !base || n !== base.status;
   return (here === there ? rank(n) > rank(s) : there) ? n : '';
 }
+/* A name that somebody added to Status in Notion. It stays there until something happens here. */
+const strange = v => !!v && !STATUS.includes(v);
 const same = (a, b) => !!a && !!b && Date.parse(a) === Date.parse(b), when = t => t.stage === 'shoot' ? t.shotAt : t.doneAt;
 /* Ticks that are still as the sync made them. Somebody who ticked the step again, or gave it another day, has made it theirs. */
 const stillAuto = (t, auto) => t.stage !== 'post' && SR.stageDone(t) && !(t.stage === 'shoot' && t.done) && same(when(t), (auto || {})[t.id]);
 /* The tasks of one content as a Status chosen in Notion makes them. What was ticked by hand happened and stays, so the outcome may be another
    Status than asked for: then that one goes back to Notion. auto is filled with what is ticked here. */
 function toStatus(list, status, auto, now) {
-  const want = SR.STATES[STATUS.indexOf(status)]; let l = list.map(t => t.stage === 'post' && !!t.done !== (want === 'posted') ? SR.tick(t, 'stage', want === 'posted', now) : t); if (want === 'posted') return l;
+  const want = SR.STATES[STATUS.indexOf(status)], out = want === 'posted';
+  /* Of two postings one can be out already. Its tick only goes when the content was Posted and is not any more. */
+  let l = list.map(t => t.stage === 'post' && !!t.done !== out && (out || SR.stateOf(list) === 'posted') ? SR.tick(t, 'stage', out, now) : t); if (out) return l;
   const work = t => t.stage !== 'post' && t.stage !== 'pre';
   l = l.map(t => { if (!work(t)) return t; if (want === 'ready') { if (SR.stageDone(t)) return t; auto[t.id] = now; return SR.tick(t, 'stage', true, now); } return stillAuto(t, auto) ? SR.tick(t, 'stage', false, now) : t; });
   const said = SR.phaseOf(l), begun = l.some(t => work(t) && SR.stageDone(t)), phase = want === 'none' ? '' : want === 'planned' ? 'planned' : want === 'ready' ? (l.some(work) ? said : 'ready') : begun ? (said === 'ready' ? 'producing' : said) : 'producing';
@@ -337,10 +342,10 @@ export function planRun({ rows, deleted = [], pages, links: allLinks, settings, 
     const edited = mineNow.map(t => (raw.get(t.id) || {}).updated_at || '').map(v => Date.parse(v) || 0), newer = Date.parse(n.edited) > Math.max(...edited);
     if (!fresh && halfway({ n, base, has: stage => mineNow.some(t => t.stage === stage), type, now, settings: set, moved: moved[page.id] })) { resting++; continue; }
     const model1 = over || model[type.toLowerCase()], change = takeOver({ s, n, base, fresh, template: model1, newer, settings: set, has: stage => mineNow.some(t => t.stage === stage), type });
-    const status = statusFrom({ s: s.status, n: n.status, base, fresh, template: model1 && model1.status }), auto = { ...(base && base.auto) }; if (status) change.status = status;
+    const status = statusFrom({ s: s.status, n: n.status, base, fresh, template: model1 && model1.status, old: !!link.base && link.base.format === undefined }), auto = { ...(base && base.auto) }; if (status) change.status = status;
     const writes = Object.keys(change).length ? applyToSchedule(change, mineNow, all(), { settings: set, now, uid, auto }) : [];
     const after = [...new Map([...mineNow, ...writes.filter(t => t.cid === cid)].map(t => [t.id, t])).values()].sort((a, b) => order(a) - order(b)), s2 = sideOf(after);
-    const notion = toWrite({ s: s2, n, base: base || s, change, cid }); if (s2.status !== n.status) notion.status = s2.status;
+    const notion = toWrite({ s: s2, n, base: base || s, change, cid }); if (s2.status !== n.status && !(strange(n.status) && base && s2.status === base.ticks)) notion.status = s2.status;
     const next = baseOf(s2, { status: s2.status, ticks: s2.status, auto: autoOf(after, auto) }, after), log = [];
     Object.keys(change).forEach(k => { if (!deep(s[k], s2[k])) log.push({ field: k, side: 'schedule', was: s[k], now: s2[k] }); });
     Object.keys(notion).forEach(k => log.push({ field: k, side: 'notion', was: k === 'project' ? n[k][0] || '' : n[k], now: notion[k] }));
@@ -357,11 +362,13 @@ export function planRun({ rows, deleted = [], pages, links: allLinks, settings, 
     const n = notionSide(page, props), kind = kindOf(n.format), project = known(n.project, set), cid = cidOf(page); if (n.removed || !kind || !project || !n.post || mineAlready(n)) continue;
     const ago = Date.parse(now) - Date.parse(n.edited), seen = moved[page.id]; if (seen && n.title && !n.scheduleId ? Date.parse(now) - Date.parse(seen) < PAUSE : ago <= REST) { resting++; continue; }
     const day = meaning(n.post), at = SR.weekOf(start(day)), steps = SR.flow(kind.toLowerCase(), at.ym, at.w), first = SR.weekOf(SR.addDays(SR.weekStart(at.ym, at.w), -7 * (steps.length - 1)));
-    const bare = SR.flow(kind.toLowerCase(), first.ym, first.w).map(f => SR.newRow(f.stage, { id: uid(), cid, item: kind, brand: '', title: '', cycle: at.ym, date: '', month: f.month, week: f.week, ...(f.stage === 'post' ? {} : { owner: 'outsource', days: 0 }) }));
-    const change = { title: n.title, project, format: n.format, post: day, status: n.status || STATUS[0], ...(usable('batch', n.batch, set) ? { batch: n.batch } : {}), ...(n.assetsDate ? { assetsDate: n.assetsDate } : {}) }, auto = {};
+    /* A step does not start in a week that is over, unless the posting itself does. */
+    const week = SR.weekOf(start(local(now))), from = SR.weekStart(week.ym, week.w), late = SR.weekStart(at.ym, at.w) < from, fit = f => late || SR.weekStart(f.month, f.week) >= from ? f : { ...f, month: week.ym, week: week.w };
+    const bare = SR.flow(kind.toLowerCase(), first.ym, first.w).map(fit).map(f => SR.newRow(f.stage, { id: uid(), cid, item: kind, brand: '', title: '', cycle: at.ym, date: '', month: f.month, week: f.week, ...(f.stage === 'post' ? {} : { owner: 'outsource', days: 0 }) }));
+    const change = { title: n.title, project, format: n.format, post: day, status: !n.status || strange(n.status) ? STATUS[0] : n.status, ...(usable('batch', n.batch, set) ? { batch: n.batch } : {}), ...(n.assetsDate ? { assetsDate: n.assetsDate } : {}) }, auto = {};
     STAGES.forEach(([stage, date, by]) => { if (stage === 'design' && kind === 'Reels') return; if (n[date]) change[date] = meaning(n[date]); if (n[by].length) change[by] = n[by]; });
     const made = new Map(bare.map(t => [t.id, t])); applyToSchedule(change, bare, [...all(), ...bare], { settings: set, now, uid, auto }).forEach(t => made.set(t.id, t));
-    const writes = [...made.values()], own = writes.filter(t => t.cid === cid).sort((a, b) => order(a) - order(b)), s = sideOf(own), notion = toWrite({ s, n, base: s, change, cid }); if (s.status !== n.status) notion.status = s.status;
+    const writes = [...made.values()], own = writes.filter(t => t.cid === cid).sort((a, b) => order(a) - order(b)), s = sideOf(own), notion = toWrite({ s, n, base: s, change, cid }); if (s.status !== n.status && !strange(n.status)) notion.status = s.status;
     add(item('import', cid, { pageId: page.id, title: s.title, notion, seen: n, took: Object.keys(change), writes, link: { ...ALIVE, page_id: page.id, url: n.url, base: baseOf(s, { status: s.status, ticks: s.status, auto: autoOf(own, auto) }, own) }, log: [{ field: 'title', side: 'schedule', was: '', now: s.title }] }));
   }
   for (const cid of new Set([...plain.keys(), ...all().map(t => t.cid)])) {

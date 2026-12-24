@@ -505,7 +505,8 @@ function renderFilters() {
   const S = (id, items, key) => Motion.morph($(id), segHtml(items, ui[key], key));
   S('#fOwner', [{ v: 'all', l: 'All' }, { v: 'personal', l: 'Self' }, { v: 'outsource', l: 'Outsource' }], 'owner');
   S('#fBrand', [{ v: 'all', l: 'All' }, ...state.settings.brands.map(b => ({ v: b.id, l: b.name, logo: logoHtml(b) }))], 'brand');
-  $('#fType').innerHTML = Object.entries({ all: 'All', ...FORMAT_NAME }).map(([v, l]) => `<option value="${v}"${v === ui.type ? ' selected' : ''}>${l}</option>`).join('');
+  /* Made once: written again, the open list would close whenever somebody else changes something. */
+  if (!$('#fType').options.length) $('#fType').append(...Object.entries({ all: 'All', ...FORMAT_NAME }).map(([v, l]) => new Option(l, v))); $('#fType').value = ui.type;
   S('#fStatus', [{ v: 'all', l: 'All' }, { v: 'open', l: 'Hide done' }, { v: 'late', l: 'Late only' }], 'status');
   /* Workload counts everything, done or not, so there is nothing to choose there. */
   const counts = ui.view === 'schedule' && ui.sub === 'capacity', onBoard = ui.view !== 'template' && !counts; $('#rowStatus').hidden = !onBoard;

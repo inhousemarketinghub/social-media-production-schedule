@@ -324,3 +324,5 @@ test('the filter knows the two kinds of Post apart, and a copied month is not pl
 test('Status means one thing: how far a content is, as in Notion; a single step and the filter have words of their own', () => {
   assert.doesNotMatch(editor, /'Status'/); assert.doesNotMatch(html, />Status</); assert.match(html, /<span class="flabel">Show<\/span><div class="seg" id="fStatus" role="group" aria-label="Show">/);
 });
+test('on a phone the Status has a line of its own, so the topic keeps its room', () => { assert.match(css, /@media \(max-width:600px\)\{\.ed-h\{flex-wrap:wrap\}[^\n]*\.ed-h>\.stp\{order:1/); });
+test('a change from somebody else does not close the list of Formats while it is open', () => { assert.doesNotMatch(app, /\$\('#fType'\)\.innerHTML = /); assert.match(app, /\$\('#fType'\)\.value = ui\.type/); });

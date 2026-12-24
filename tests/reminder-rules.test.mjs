@@ -116,6 +116,7 @@ test('Monday starts with the contents that are not planned yet, by name, and how
   assert.deepEqual(say(l, '2026-12-21', { lang: 'zh' }), { title: '还有 2 条没计划', body: `📝 没计划${G}A、B\n📊 已计划 2 · 制作中 1 · 等发布 1`, open: '?open=status' });
 });
 test('Monday: what there is none of is left out', () => {
+  assert.equal(say(C('Greeting', 'none', { item: 'Festive' }), '2026-12-21').title, '1 not planned yet', 'neither Reels nor Post, but it goes out');
   assert.equal(say(C('A'), '2026-12-21').body, `📝 Not planned${G}A`); assert.deepEqual(say(C('G', 'going'), '2026-12-21'), { title: '1 in the works', body: '📊 1 producing' }); assert.equal(say(C('X', 'posted'), '2026-12-21'), null); assert.equal(say([T('pre', '', { item: 'Content Drafting', month: '2027-01' })], '2026-12-21'), null, 'no content');
 });
 test('Monday: many names take three lines at most, none of them wraps, and two contents of one name count as two', () => {

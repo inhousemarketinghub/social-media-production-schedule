@@ -130,7 +130,7 @@ export function makeTools({ rest, now, uid }) {
     },
     async tick(a) {
       if (low(str(a.stage, 'stage') || '') === 'plan') {
-        const w = await world(), cid = w.need(a.content_id), l = w.of(cid); if (typeof a.done !== 'boolean') no('done has to be true or false.'); if (!SR.formatOf(l)) no('Only a Reels or a Post can be planned.'); if (a.done && SR.phaseOf(l)) return { say: 'It is already like that. Nothing was changed.' };
+        const w = await world(), cid = w.need(a.content_id), l = w.of(cid); if (typeof a.done !== 'boolean') no('done has to be true or false.'); if (!SR.hasStatus(l)) no('Only a content that is posted can be planned.'); if (a.done && SR.phaseOf(l)) return { say: 'It is already like that. Nothing was changed.' };
         return save(w, l.map(t => SR.setPhase(t, a.done ? 'planned' : '', new Date(now()).toISOString())), cid, { overtime_ok: true });
       }
       const w = await world(), cid = w.need(a.content_id), id = w.stage(a.stage), only = str(a.card_id, 'card_id'), all = w.of(cid).filter(t => t.stage === id), l = only ? all.filter(t => t.id === only) : all, assets = a.what === 'assets'; if (typeof a.done !== 'boolean') no('done has to be true or false.'); if (a.what !== undefined && !['step', 'assets'].includes(a.what)) no('what has to be step or assets.'); if (assets && id !== 'shoot') no('Only Shooting has assets.'); if (!all.length) no(`This content has no ${STAGES[id]} step.`); if (!l.length) no(`There is no such card for ${STAGES[id]} in this content.`);

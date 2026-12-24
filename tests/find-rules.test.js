@@ -17,6 +17,10 @@ test('also by project, Format, Status, month and posting date, after what is fou
 test('the name of a Status alone: the contents that have it, and topics with that word, not the other Status that has the word in it', () => {
   const k = [T('New one', 'post'), T('Decided one', 'post', { phase: 'planned' }), T('Planning a room', 'post', { done: true })]; assert.deepEqual(find(k, 'Planning'), ['New one', 'Planning a room']); assert.deepEqual(find(k, 'done planning'), ['Decided one']); assert.deepEqual(find(k, 'plann one'), ['Decided one', 'New one'], 'more than the name alone: words as always');
 });
+test('Chinese signs are found as they were typed, and as the plain ones', () => {
+  const k = [T('第1集：沙发（开箱）', 'post')]; for (const q of ['第1集：沙发', '第1集:沙发', '（开箱', '(开箱)']) assert.equal(find(k, q).length, 1, q); assert.deepEqual(FR.marks('第1集：沙发', '集:沙'), [['第1', 0], ['集：沙', 1], ['发', 0]]); assert.equal(FR.marks('½ ﬁne', 'ne').map(x => x[0]).join(''), '½ ﬁne');
+});
+test('a posting that is neither Reels nor Post has a Status too, as on the dashboard', () => { const e = FR.search([T('Festive greeting', 'post', { item: 'Greeting' })], 'planning', OPT); assert.deepEqual(e.map(x => [x.name, x.state, x.format]), [['Festive greeting', 'none', '']]); });
 test('the kind of apostrophe and extra blanks make no difference', () => { const k = [T('Boss’s  pick', 'post')]; assert.equal(find(k, "boss's pick").length, 1); assert.equal(find(k, '  BOSS’S ').length, 1); });
 test('before anything is typed: what goes out next, nothing that is out, and no other tasks', () => { assert.deepEqual(find(l, ''), ['Best sofa for a cat', 'Sofa care tips', '沙发怎么选', 'Bed frame guide']); assert.deepEqual(find(l, '   ').length, 4); assert.equal(FR.search(Array.from({ length: 20 }, (_, i) => T('A' + i, 'post')), '', OPT).length, FR.FEW); });
 test('a result opens where the work is: the next step, or the posting once it is out', () => {

@@ -163,6 +163,8 @@
     return said || (pre.length && pre.every(stageDone)) ? 'planned' : 'none';
   }
   const setPhase = (t, phase, now) => ({ ...t, phase, plannedAt: phase ? t.plannedAt || now : '' });
+  /* What has a Status: whatever is a Reels or a Post, or goes out. */
+  const hasStatus = l => !!formatOf(l) || l.some(t => t.stage === 'post');
   const formatOf = l => { const item = String((l[0] || {}).item || ''); return /^reel/i.test(item) ? FORMATS[0] : !/^post/i.test(item) ? '' : l.some(t => t.format === SINGLE) ? SINGLE : FORMATS[1]; };
   /* what: 'stage' (done, or shot for a shoot) or 'asset' (assets handed over, on a shoot).
      A tick that was already on keeps its time. Handing over assets means it was shot; not shot means no assets. */
@@ -463,7 +465,7 @@
   return {
     STAGE_ORDER, stagesFor, draftSteps, WORK_DAY_STAGES, ASSET_STAGES, DEFAULT_DAYS, DEFAULT_SPECIALIST, DEFAULT_NOTION, UNASSIGNED, OTHER, MAX_NAME, MAX_PEOPLE,
     rowToTask, taskToRow, normTask, newRow, cleanPeople, personName, specialistKey, whoKeys, applyWho, whoLabel, teamOptions, postTooEarly, readAll,
-    STATES, STATUS, FORMATS, SINGLE, stateOf, phaseOf, setPhase, formatOf, shortTitle, isShot, stageDone, tick, addDays, weekStart, weekOf, inWeek, dayShort, dayLong, moveWeek,
+    STATES, STATUS, FORMATS, SINGLE, stateOf, phaseOf, setPhase, formatOf, hasStatus, shortTitle, isShot, stageDone, tick, addDays, weekStart, weekOf, inWeek, dayShort, dayLong, moveWeek,
     dayKey, dayMates, dayBoxes, dayTotal, dayUnsure, selfDays, flow, settleDays, planMove, planDelete, shotWithOptions,
     outOf, merge, equal, assetPlan, assetDue, assetBoxes, planSave, postWeek, rowPatch, revert, replay, touched, takenOver, revertFields, revertList, overtime, halfRound, notionId, withDefaults,
   };
