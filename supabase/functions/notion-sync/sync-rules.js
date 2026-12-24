@@ -16,7 +16,7 @@ const FIELDS = {
 const STATUS = ['Planning', 'Done Planning', 'Producing', 'Done Production', 'Posted'], POSTED = 'Posted';
 const STAGES = [['shoot', 'shootDate', 'shootBy', 'Shoot'], ['edit', 'editDate', 'editBy', 'Edit'], ['design', 'designDate', 'designBy', 'Design']];
 const DATES = ['post', 'shootDate', 'editDate', 'designDate'], BYS = ['shootBy', 'editBy', 'designBy'], WORDS = ['title', 'batch', 'project'];
-const MANY = 5, MINUTE = 60e3;
+const MANY = 5, MINUTE = 60e3, LATELY = 10 * MINUTE, REST = 90e3;
 
 /* ---------- small things ---------- */
 const deep = (a, b) => a === b || (!!a && !!b && typeof a === 'object' && typeof b === 'object' && Array.isArray(a) === Array.isArray(b) && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => deep(a[k], b[k])));
@@ -106,6 +106,14 @@ function says(k, n, v, settings) {
 }
 const usable = (k, n, settings) => k === 'title' ? !!n : k === 'batch' ? /^\d{4}-(0[1-9]|1[0-2])$/.test(n) : k === 'project' ? !!known(n, settings) : true;
 
+/* Somebody may be in the middle of it: a name, batch or project is empty that was not, a date was taken away, or a stage would be made that the
+   content does not have. Answered at once, the old value would come back under their fingers, or a slip would leave a stage behind. So the
+   content is left alone until nobody has touched the page for a while. Notion only says the minute. */
+function halfway({ n, base, has, type, now, settings }) {
+  if (!base || Date.parse(now) - Date.parse(n.edited) > REST) return false;
+  return WORDS.some(k => !usable(k, n[k], settings) && !says(k, n[k], base[k], settings)) || DATES.some(k => !n[k] && base[k])
+    || STAGES.some(([stage, date, by]) => !has(stage) && !(stage === 'design' && type === 'Reels') && ((n[date] && !says(date, n[date], base[date], settings)) || (n[by].length && !says(by, n[by], base[by], settings))));
+}
 /* What the Schedule takes over from Notion. fresh: a page that was just made, where a template may still be filling in fields. */
 function takeOver({ s, n, base, fresh, template, newer, settings, has, type }) {
   const b = base || s, change = {};
@@ -215,7 +223,7 @@ export const missing = (links, pages) => { const here = new Set(pages.map(p => p
 
 /* Everything there is to do, one item for each content, so that one that fails does not stop the others.
    deleted: the last version of every deleted card, as the database kept it. gone: { pageId: 'trash' or why it cannot be found }. confirmed and restore: contents someone chose. waiting: those a choice is still open for.
-   An item: { kind, content_id, pageId, template, notion, writes, dels, link, log }.
+   An item: { kind, content_id, pageId, template, notion, writes, dels, link, log }. took: the fields that come from Notion. resting: how many were left alone because somebody is still at it.
    kind: create, sync, trash and restore (the page), delete and putback (the tasks), note (only the link is updated),
    remember (the same for a content without a page). */
 export function planRun({ rows, deleted = [], pages, links: allLinks, settings, people, schema, props: saved, templates, gone = {}, confirmed = [], restore = [], waiting = [], now, uid }) {
@@ -227,7 +235,7 @@ export function planRun({ rows, deleted = [], pages, links: allLinks, settings, 
   const lost = missing(links, pages).filter(id => !(id in gone)); if (lost.length) throw new SyncStop('Notion could not check every page');
   const set = { ...settings, specialistId }, raw = new Map(rows.map(r => [r.id, r])), live = new Map(rows.map(r => [r.id, SR.rowToTask(r)])), all = () => [...live.values()];
   const order = t => SR.STAGE_ORDER.indexOf(t.stage), mine = cid => all().filter(t => t.cid === cid).sort((a, b) => order(a) - order(b));
-  const pageById = new Map(pages.filter(p => !p.in_trash).map(p => [p.id, p])), linkOf = new Map(links.map(l => [l.content_id, l])), taken = new Set(links.map(l => l.page_id));
+  const pageById = new Map(pages.filter(p => !p.in_trash).map(p => [p.id, p])), linkOf = new Map(links.map(l => [l.content_id, l])), taken = new Set(links.map(l => l.page_id)); let resting = 0;
   const model = {}; Object.entries(templates || {}).forEach(([k, t]) => { if (t && t.page) model[k] = notionSide(t.page, props); });
   const items = [], held = [], add = i => { i.writes.forEach(t => live.set(t.id, t)); i.dels.forEach(id => live.delete(id)); items.push(i); };
   const item = (kind, cid, o) => ({ kind, content_id: cid, pageId: '', template: '', notion: {}, writes: [], dels: [], link: {}, log: [], ...o });
@@ -244,7 +252,9 @@ export function planRun({ rows, deleted = [], pages, links: allLinks, settings, 
      So has one that could not be found before: it may be one that was chosen to come back. */
   const inTrash = links.filter(l => l.state !== 'trashed' && gone[l.page_id] === 'trash' && mine(l.content_id).length && !restore.includes(l.content_id));
   const open = inTrash.filter(l => !confirmed.includes(l.content_id) && !(l.saved_rows && l.trashed_by === 'notion'));
-  open.forEach(l => { if (open.length > MANY || waiting.includes(l.content_id) || l.state === 'lost') held.push(l.content_id); });
+  /* One after the other is many as well, so the ones that went in the last minutes count too. */
+  const lately = links.filter(l => l.state === 'trashed' && l.trashed_by === 'notion' && Date.parse(now) - Date.parse(l.trashed_at || 0) < LATELY).length;
+  open.forEach(l => { if (open.length + lately > MANY || waiting.includes(l.content_id) || l.state === 'lost') held.push(l.content_id); });
 
   const contents = [...new Set([...links.map(l => l.content_id), ...all().filter(t => t.stage === 'post').map(t => t.cid)])], create = [];
   for (const cid of contents) {
@@ -256,6 +266,8 @@ export function planRun({ rows, deleted = [], pages, links: allLinks, settings, 
       const asked = plain.get(cid); if (!page) { if (!asked || asked.state !== 'new' || Date.parse(now) - (Date.parse(asked.synced_at) || 0) > MINUTE) create.push(cid); continue; }
       link = { content_id: cid, page_id: page.id, state: 'new', base: (asked && asked.base) || null, isNew: true }; taken.add(page.id);
     }
+    /* Out of the trash again, but too early to be sure: looked at once more soon. */
+    if (link.state === 'trashed' && link.trashed_by === 'notion' && page && Date.parse(now) - Date.parse(link.trashed_at || 0) <= MINUTE) resting++;
     const saved_rows = link.saved_rows && link.saved_rows.length ? lastly(cid, link.saved_rows, link.synced_at) : null;
 
     /* A delete that broke off after the tasks were gone, and the page is out of the trash again: the same as a deleted one that comes back. */
@@ -288,6 +300,7 @@ export function planRun({ rows, deleted = [], pages, links: allLinks, settings, 
     /* The page suddenly has the name of a template: the template was laid over it, late or again. Then nothing on it is a choice somebody made. */
     const over = base && n.title !== base.title && Object.values(model).find(m => m.title && m.title === n.title), fresh = link.state === 'new' || !!over;
     const edited = mineNow.map(t => (raw.get(t.id) || {}).updated_at || '').map(v => Date.parse(v) || 0), newer = Date.parse(n.edited) > Math.max(...edited);
+    if (!fresh && halfway({ n, base, has: stage => mineNow.some(t => t.stage === stage), type, now, settings: set })) { resting++; continue; }
     const change = takeOver({ s, n, base, fresh, template: over || model[type.toLowerCase()], newer, settings: set, has: stage => mineNow.some(t => t.stage === stage), type }), step = statusStep({ s: s.status, n: n.status, base, fresh });
     if ('tick' in step && mineNow.some(t => t.stage === 'post')) change.posted = step.tick;
     const writes = Object.keys(change).length ? applyToSchedule(change, mineNow, all(), { settings: set, now, uid }) : [];
@@ -300,7 +313,7 @@ export function planRun({ rows, deleted = [], pages, links: allLinks, settings, 
     /* A new page is settled once nothing is left to fill in and the template has had time to arrive. */
     const quiet = !Object.keys(notion).length && !writes.length, state = fresh && !(quiet && Date.parse(now) - Date.parse(n.created) > 2 * MINUTE) ? 'new' : 'ok';
     const patch = { state, base: next, error: null }; if (link.isNew) Object.assign(patch, { page_id: page.id, url: n.url }); if (link.state === 'trashed' || saved_rows) Object.assign(patch, ALIVE, { state });
-    if (!quiet || link.isNew || state !== link.state || !deep(next, base) || link.error || saved_rows) add(item(quiet ? 'note' : 'sync', cid, { pageId: page.id, notion, seen: n, writes, link: patch, log }));
+    if (!quiet || link.isNew || state !== link.state || !deep(next, base) || link.error || saved_rows) add(item(quiet ? 'note' : 'sync', cid, { pageId: page.id, notion, seen: n, took: Object.keys(change).map(k => k === 'posted' ? 'status' : k), writes, link: patch, log }));
   }
   for (const cid of new Set([...plain.keys(), ...all().map(t => t.cid)])) {
     if (linkOf.has(cid) || contents.includes(cid)) continue; const l = plain.get(cid), here = mine(cid), back = backOf(l);
@@ -316,5 +329,5 @@ export function planRun({ rows, deleted = [], pages, links: allLinks, settings, 
     if (type) notion.type = type; if (status) notion.status = status; notion.scheduleId = cid;
     add(item('create', cid, { template: type.toLowerCase(), notion, link: { ...ALIVE, state: 'new', base: baseOf(s, { status: status || STATUS[0], ticks: status, wrote: status }, own) } }));
   }
-  return { props, items, held, specialistId };
+  return { props, items, held, resting, specialistId };
 }

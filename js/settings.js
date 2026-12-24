@@ -47,5 +47,5 @@ window.Settings = (function () {
   $('#setBack').addEventListener('click', () => go(''));
   $('#setDrop').addEventListener('click', () => closeOv('#setOv'));
   ['input', 'change', 'click'].forEach(t => $('#setOv').addEventListener(t, () => foot()));
-  return { show, go, draw, foot, close, page: () => page };
+  return { show, go, draw, foot, close, dirty: () => canWrite && changed(), page: () => page };
 })();

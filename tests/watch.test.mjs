@@ -13,10 +13,12 @@ const stamp = x => new Date(x.w.now()).toISOString();
 
 /* Two contents, synced and settled, and already looked at once. go(plan) looks for a minute; plan: [[after so many seconds, what happens]]. */
 async function world(o = {}) {
-  const w = fakeNotion(), d = fakeDb({ rows: [...content(1), ...content(2)], settings: { specialistId: nid(1), brands: [{ id: 'dc', name: 'Dream Crafter' }] } }); let n = 0; d.now = w.now;
+  const w = fakeNotion(), d = fakeDb({ rows: o.rows || [...content(1), ...content(2)], settings: { specialistId: nid(1), brands: [{ id: 'dc', name: 'Dream Crafter' }] } }); let n = 0; d.now = w.now;
   const x = { w, d, at: {}, page: cid => [...w.pages.values()].find(p => w.value(p, 'Schedule ID') === cid), title: id => d.rows.find(r => r.id === id).title };
   const notion = sleep => makeNotion({ key: x.key || KEY, dataSource: DATA, fetch: w.fetch, sleep, now: w.now }), uid = () => 'n' + (++n);
   x.type = (cid, text) => { const p = x.page(cid); p.values[w.schema.Topic.id] = [{ type: 'text', plain_text: text }]; p.last_edited_time = stamp(x); };
+  x.set = (cid, name, value) => { const p = x.page(cid); p.values[w.schema[name].id] = value; p.last_edited_time = stamp(x); };
+  x.minutes = async (n, plan, until) => { let at = null; for (let i = 0; i < n; i++) { await x.go(i ? [] : plan, until); if (at === null && x.at.done !== undefined) at = i * 60 + x.at.done; } return at; };
   x.move = (id, more) => Object.assign(d.rows.find(r => r.id === id), more, { updated_at: stamp(x) });
   /* until: what is waited for; at.done is how many seconds after the last event it came true. */
   x.go = async (plan = [], until) => {
@@ -45,3 +47,34 @@ test('both sides are compared in full every five minutes all the same', async ()
 test('the very first time, nothing is known yet: it syncs and goes on looking', async () => { const x = await world({ fresh: true }); await x.go([[30, () => x.type('c1', 'New name')]], () => x.title('t1p') === 'New name'); assert.ok(x.at.done < 10, x.at.done + ' s'); });
 test('switched off meanwhile: it stops', async () => { const x = await world(); await x.go([[10, () => { x.d.state.enabled = false; }]]); assert.ok(x.at.took < 15, x.at.took + ' s'); });
 test('the key does not work any more: one try a minute, and the reason is kept', async () => { const x = await world(); x.move('t1p', { note: 'Hello' }); x.w.fault({ status: 401, times: 99, path: /data_sources\/[^/]*$/ }); await x.go(); assert.equal(x.d.runs, 1); assert.ok(x.at.took < 15); assert.match(x.d.state.last_error, /key/); x.w.faults.length = 0; await x.go(); assert.equal(x.d.state.last_error, null, 'and tried again the minute after'); });
+
+/* ---------- somebody is not finished yet ---------- */
+test('a name that is being typed anew: the old one is not put back while the field is empty, and is after a while', async () => {
+  const x = await world(), name = () => x.w.value(x.page('c1'), 'Topic'); let after = null; await x.go([[5, () => x.type('c1', '')], [25, () => { after = name(); x.type('c1', 'New name'); }]], () => x.title('t1p') === 'New name'); assert.equal(after, ''); assert.ok(x.at.done < 10, x.at.done + ' s'); assert.equal(name(), 'New name');
+  const y = await world(), back = await y.minutes(4, [[5, () => y.type('c1', '')]], () => y.w.value(y.page('c1'), 'Topic') === 'Title c1'); assert.ok(back > 25 && back < 150, back + ' s'); assert.equal(y.title('t1p'), 'Title c1');
+});
+test('a date set by mistake and cleared again leaves no new stage behind; one that stays makes the stage', async () => {
+  const day = { start: '2026-12-24', end: null }, stages = x => x.d.rows.filter(r => r.content_id === 'c1').map(r => r.stage).sort().join(), post = [{ ...content(1)[2], item: 'Post 1' }, ...content(2)];
+  const x = await world({ rows: post }); await x.minutes(3, [[5, () => x.set('c1', 'Edit Date', day)], [15, () => x.set('c1', 'Edit Date', null)]]); assert.equal(stages(x), 'post'); assert.equal(x.w.value(x.page('c1'), 'Edit Date'), null);
+  const y = await world({ rows: post }), came = await y.minutes(4, [[5, () => y.set('c1', 'Edit Date', day)]], () => stages(y) === 'edit,post'); assert.ok(came !== null && came < 150, came + ' s');
+});
+test('a date that is cleared to pick another one: nothing is written into it meanwhile', async () => {
+  const x = await world(); let after = ''; await x.go([[5, () => x.set('c1', 'Shoot Date', null)], [25, () => { after = x.w.value(x.page('c1'), 'Shoot Date'); x.set('c1', 'Shoot Date', { start: '2026-12-23', end: null }); }]], () => x.d.rows.find(r => r.id === 't1s').work_date === '2026-12-23'); assert.equal(after, null); assert.ok(x.at.done < 10, x.at.done + ' s');
+});
+test('many pages deleted one after the other are still many: after five it asks first', async () => {
+  const rows = Array.from({ length: 12 }, (_, i) => content(i + 1)).flat(), x = await world({ rows }), pages = Array.from({ length: 12 }, (_, i) => x.page('c' + (i + 1))); await x.minutes(4, pages.slice(0, 7).map((p, i) => [2 + i * 8, () => { p.in_trash = true; }])); for (const p of pages.slice(7)) { p.in_trash = true; await x.go(); }
+  const left = new Set(x.d.rows.map(r => r.content_id)).size; assert.ok(left >= 7, left + ' left'); assert.ok(x.d.state.summary.held.length >= 6, x.d.state.summary.held.length + ' asked about');
+});
+test('taken out of the trash again right after it was gone here: back within two minutes', async () => {
+  const x = await world(), p = x.page('c2'); let done = false; const came = await x.minutes(4, [[2, () => { p.in_trash = true; }], [50, () => { done = !x.d.rows.some(r => r.content_id === 'c2'); p.in_trash = false; p.last_edited_time = stamp(x); }]], () => x.d.rows.filter(r => r.content_id === 'c2').length === 3); assert.equal(done, true); assert.ok(came !== null && came < 160, came + ' s');
+});
+
+/* ---------- the look itself goes wrong ---------- */
+test('the look is refused: the reason is kept, and once a minute it is tried again', async () => { const x = await world(); x.w.fault({ status: 401, times: 99 }); await x.go(); assert.match(x.d.state.last_error, /key/); assert.ok(x.at.took < 15); x.w.faults.length = 0; await x.go(); assert.equal(x.d.state.last_error, null); });
+test('a field gets another name in Notion: the sync learns it and goes on', async () => {
+  const x = await world(), f = x.w.schema.Batch; delete x.w.schema.Batch; f.name = 'Month'; x.w.schema.Month = f; x.w.fault({ status: 400, times: 99, path: /query$/, asks: /filter_properties=Batch/ }); await x.go([[10, () => x.type('c1', 'New name')]], () => x.title('t1p') === 'New name'); assert.ok(x.at.done < 10, x.at.done + ' s');
+});
+test('the list of Notion is behind: what was just written there is not taken for a change by somebody', async () => {
+  const x = await world(), p = x.page('c1'), names = []; x.w.behind = 6000; await x.go([[5, () => ['t1s', 't1e', 't1p'].forEach(id => x.move(id, { title: 'One' }))], [9, () => x.move('t1p', { note: 'a' })], [13, () => x.move('t1p', { note: 'b' })]], () => { if (names.at(-1) !== x.title('t1p')) names.push(x.title('t1p')); return false; });
+  assert.deepEqual(names, ['One']); assert.equal(x.w.value(p, 'Topic'), 'One');
+});

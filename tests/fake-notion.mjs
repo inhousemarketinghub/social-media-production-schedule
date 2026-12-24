@@ -27,6 +27,9 @@ export function fakeNotion({ start = '2026-12-22T10:00:00.000Z', size = 100, tem
   w.fault = f => w.faults.push({ times: 1, skip: 0, ...f });
   /* p.slow: the list has not noticed yet that this page is in the trash. */
   const listed = p => (!p.in_trash || p.slow) && !p.template;
+  /* behind: the list shows a page as it was so many milliseconds ago; asked for by itself, it is up to date. */
+  const old = new Map(), asListed = p => { if (!w.behind) return p; const l = old.get(p.id) || []; return l.filter(v => v.at <= clock - w.behind).at(-1)?.p || l[0]?.p || p; };
+  const remember = () => { if (w.behind) w.pages.forEach(p => { const l = old.get(p.id) || []; if (!l.length || JSON.stringify(l.at(-1).p.values) !== JSON.stringify(p.values)) old.set(p.id, [...l, { at: clock, p: structuredClone(p) }]); }); };
   function handle(method, path, query, body) {
     let m;
     if (method === 'GET' && path === `/v1/data_sources/${DATA}`) return { object: 'data_source', id: DATA, in_trash: false, properties: w.schema };
@@ -36,7 +39,7 @@ export function fakeNotion({ start = '2026-12-22T10:00:00.000Z', size = 100, tem
       /* Notion only knows the minute of an edit. */
       if (body.filter && body.filter.timestamp) l = l.filter(p => Math.floor(Date.parse(p.last_edited_time) / 60000) * 60000 >= Date.parse(body.filter.last_edited_time.on_or_after));
       else if (body.filter) l = l.filter(p => w.value(p, Object.values(w.schema).find(d => d.id === body.filter.property || d.name === body.filter.property).name) === body.filter.rich_text.equals);
-      const from = Number(body.start_cursor || 0), n = Math.min(size, body.page_size || 100), out = l.slice(from, from + n), more = from + n < l.length;
+      const from = Number(body.start_cursor || 0), n = Math.min(size, body.page_size || 100), out = l.slice(from, from + n).map(asListed), more = from + n < l.length;
       return { object: 'list', results: out.map(p => ({ ...show(p, only.length ? only : ['title']), ...(p.slow ? { in_trash: false } : {}) })), has_more: more, next_cursor: more ? String(from + n) : null };
     }
     /* Guests are not on the list of users; who knows their id can ask for each of them. */
@@ -51,12 +54,12 @@ export function fakeNotion({ start = '2026-12-22T10:00:00.000Z', size = 100, tem
     throw { status: 400, message: 'The fake does not know ' + method + ' ' + path };
   }
   w.fetch = async (url, init = {}) => {
-    const u = new URL(url), method = init.method || 'GET', body = init.body ? JSON.parse(init.body) : {}; clock += 60; arrive(); w.calls.push({ method, path: u.pathname, query: u.searchParams, body, at: clock, headers: init.headers });
+    const u = new URL(url), method = init.method || 'GET', body = init.body ? JSON.parse(init.body) : {}; clock += 60; arrive(); remember(); w.calls.push({ method, path: u.pathname, query: u.searchParams, body, at: clock, headers: init.headers });
     const answer = (status, data, headers = {}) => new Response(JSON.stringify(data), { status, headers }), bad = (status, message, more = {}, headers) => answer(status, { object: 'error', status, code: more.code || 'x', message, ...more }, headers);
     if (init.headers.Authorization !== 'Bearer ' + KEY) return bad(401, 'API token is invalid.');
     if (init.headers['Notion-Version'] !== '2026-12-01') return bad(400, 'wrong version');
     w.rest = w.rest.filter(t => t > clock - 1000); if (w.rest.length >= 3) return bad(429, 'Slow down', { code: 'rate_limited' }, { 'Retry-After': '1' }); w.rest.push(clock);
-    const f = w.faults.find(x => x.times > 0 && (!x.method || x.method === method) && (!x.path || x.path.test(u.pathname)) && (!x.when || x.when(body))); let done;
+    const f = w.faults.find(x => x.times > 0 && (!x.method || x.method === method) && (!x.path || x.path.test(u.pathname)) && (!x.when || x.when(body)) && (!x.asks || x.asks.test(u.search))); let done;
     if (f && f.skip > 0) f.skip--; else if (f) { f.times--; if (f.after) done = handle(method, u.pathname, u.searchParams, body); if (f.drop) throw new TypeError('fetch failed'); return bad(f.status, f.message || 'broken', { ...(f.body || {}), ...(f.commits ? { additional_data: { committed_resource_id: done.id } } : {}) }, f.headers); }
     try { return answer(200, handle(method, u.pathname, u.searchParams, body)); } catch (e) { if (e.status) return bad(e.status, e.message, { code: e.code }); throw e; }
   };

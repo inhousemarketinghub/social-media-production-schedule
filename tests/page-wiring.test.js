@@ -227,4 +227,7 @@ test('settings that may not be saved, or never get through, are an error and not
   await assert.rejects(storeMeta(metaTable({ a: 1 }, { ro: true }), [])('settings', { a: 1 }, { a: 2 }), e => e.code === '42501'); let n = 0;
   await assert.rejects(storeMeta(metaTable({ a: 1 }, { between: put => put({ a: 1, n: ++n }) }), [])('settings', { a: 1 }, { a: 2 }), e => /same moment/.test(e.message));
 });
+test('nothing closes or fills the Settings window again over what is not saved yet: not copying a month, not a message from Notion', () => {
+  assert.match(app, /'Copy to ' \+ monthLabel\(to\), writes\)\) \{ if \(!Settings\.dirty\(\)\) closeOv\('#setOv'\);/); assert.match(notion, /function toSettings\(id\) \{ if \(seen\('#setOv'\)\) \{ Settings\.go\('notion'\); settings\(\); \} else openSettings\(\$\('#meBtn'\), 'notion'\);/);
+});
 test('the Settings window saves only what was changed in it', () => { assert.match(app, /sBase = clone\(state\.settings\)/); assert.match(app, /SR\.merge\(sBase, SR\.withDefaults\(\{ \.\.\.sBase, \.\.\.sForm\(\) \}\)/); });

@@ -986,7 +986,7 @@ $('#copyBtn').onclick = async () => {
   if (!await onTop(to, 'Add the copies on top of them?')) return;
   /* Days belong to the old month, so copies have none. A shoot day's total goes to its first shoot, so the copy adds up to the same. */
   const cids = {}, seen = new Set(), writes = src.map(t => { cids[t.cid] = cids[t.cid] || cidOf(); const k = SR.dayKey(t), again = k && seen.has(k), days = k ? SR.dayTotal(src.filter(x => SR.dayKey(x) === k)) : t.days; if (k) seen.add(k); return SR.postWeek(SR.normTask({ ...t, id: uid(), cid: cids[t.cid], month: to, week: Math.min(t.week, weeksIn(to)), cycle: addMonths(t.cycle || t.month, shift), date: t.date ? shiftDate(t.date, shift) : '', workDate: '', days: again ? 0 : days, done: false, shot: false, doneAt: '', shotAt: '' })); });
-  if (await commit('Copy to ' + monthLabel(to), writes)) { closeOv('#setOv'); toast(`Copied ${writes.length} task(s) to ${monthLabel(to)}`); }
+  if (await commit('Copy to ' + monthLabel(to), writes)) { if (!Settings.dirty()) closeOv('#setOv'); toast(`Copied ${writes.length} task(s) to ${monthLabel(to)}`); }
 };
 
 /* ================= menu ================= */
