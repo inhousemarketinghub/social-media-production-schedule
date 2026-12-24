@@ -12,17 +12,17 @@ test('a content counts once, in the month it is posted, whatever batch it belong
   const l = [T('a', 'edit'), T('a', 'post'), T('b', 'post', { cycle: '2026-11' }), T('c', 'edit'), T('c', 'post', { month: '2027-01', week: 1 }), T('d', 'shoot')];
   assert.deepEqual(DR.contents(l, '2026-12').map(c => c.cid).sort(), ['a', 'b']); assert.deepEqual(DR.contents(l, '2027-01').map(c => c.cid), ['c']); assert.deepEqual(DR.contents([], '2026-12'), []);
 });
-test('how far a content is: not started, in progress, ready to post, posted', () => {
+test('how far a content is, in the words of Notion', () => {
   const of = l => DR.contents(l, '2026-12')[0].state;
   assert.equal(of([T('a', 'shoot'), T('a', 'edit'), T('a', 'post')]), 'none'); assert.equal(of([T('a', 'shoot', DONE), T('a', 'edit'), T('a', 'post')]), 'going');
-  assert.equal(of([T('a', 'shoot', DONE), T('a', 'edit', DONE), T('a', 'post')]), 'ready'); assert.equal(of([T('a', 'edit'), T('a', 'post', DONE)]), 'posted'); assert.equal(of([T('a', 'post')]), 'ready', 'nothing but posting is left');
+  assert.equal(of([T('a', 'shoot', DONE), T('a', 'edit', DONE), T('a', 'post')]), 'ready'); assert.equal(of([T('a', 'edit'), T('a', 'post', DONE)]), 'posted'); assert.equal(of([T('a', 'post')]), 'none', 'nobody has said that it is planned'); assert.equal(of([T('a', 'edit', { phase: 'planned' }), T('a', 'post')]), 'planned');
 });
 test('posted twice: it is out when both are', () => {
-  const l = [T('a', 'post', DONE), T('a', 'post', { week: 4 })]; assert.equal(DR.contents(l, '2026-12').length, 1); assert.equal(DR.contents(l, '2026-12')[0].state, 'ready'); assert.equal(DR.contents(l, '2026-12')[0].post.week, 4, 'the one that is still open stands for it');
+  const l = [T('a', 'post', DONE), T('a', 'post', { week: 4 }), T('a', 'edit', DONE)]; assert.equal(DR.contents(l, '2026-12').length, 1); assert.equal(DR.contents(l, '2026-12')[0].state, 'ready'); assert.equal(DR.contents(l, '2026-12')[0].post.week, 4, 'the one that is still open stands for it');
 });
 test('from not started to posted, and by day within one state', () => {
-  const l = [T('out', 'post', DONE), T('late', 'post', { week: 4 }), T('soon', 'post', { date: '2026-12-22' }), T('new', 'edit'), T('new', 'post'), T('half', 'shoot', DONE), T('half', 'edit'), T('half', 'post')];
-  assert.deepEqual(DR.contents(l, '2026-12').map(c => c.cid), ['new', 'half', 'soon', 'late', 'out']); assert.deepEqual(DR.STATES, ['none', 'going', 'ready', 'posted']);
+  const l = [T('out', 'post', DONE), T('late', 'edit', DONE), T('late', 'post', { week: 4 }), T('soon', 'edit', DONE), T('soon', 'post', { date: '2026-12-22' }), T('plan', 'edit', { phase: 'planned' }), T('plan', 'post'), T('new', 'edit'), T('new', 'post'), T('half', 'shoot', DONE), T('half', 'edit'), T('half', 'post')];
+  assert.deepEqual(DR.contents(l, '2026-12').map(c => c.cid), ['new', 'plan', 'half', 'soon', 'late', 'out']); assert.deepEqual(DR.STATES, ['none', 'planned', 'going', 'ready', 'posted']);
 });
 
 const att = (l, today = '2026-12-23') => DR.attention(l, today).map(x => [x.kind, x.t.cid, x.t.stage]);
@@ -83,4 +83,11 @@ test('needs attention: assets that were not handed over in time', () => {
 });
 test('what is out needs no attention, even when a tick was forgotten', () => {
   const l = [T('a', 'shoot', { week: 1, shot: true }), T('a', 'edit', { workDate: '2026-12-18' }), T('a', 'post', DONE)]; assert.deepEqual(att(l), []); assert.equal(att([...l, T('a', 'post')]).length, 1, 'it goes out a second time');
+});
+
+test('what comes next for a content: plan it, its first open step, then the posting', () => {
+  const next = (...l) => { const t = DR.nextOf(l); return t && (t.plan ? 'plan' : t.stage); };
+  assert.equal(next(T('a', 'shoot'), T('a', 'edit'), T('a', 'post')), 'plan'); assert.equal(next(T('a', 'shoot', { phase: 'planned' }), T('a', 'edit'), T('a', 'post')), 'shoot'); assert.equal(next(T('a', 'edit'), T('a', 'shoot', DONE), T('a', 'post')), 'edit');
+  assert.equal(next(T('a', 'edit', DONE), T('a', 'post')), 'post'); assert.equal(next(T('a', 'edit'), T('a', 'post', DONE)), null);
+  const p = T('a', 'pre'); assert.equal(DR.nextOf([p, T('a', 'edit'), T('a', 'post')]), p, 'a Pre-production card is the planning'); assert.equal(next(T('a', 'post', { phase: 'planned' })), 'post', 'nothing to produce');
 });

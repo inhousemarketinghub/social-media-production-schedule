@@ -13,7 +13,10 @@
   const DEFAULT_NOTION = { dc: '16a7ce8e74e18000b10ecfddbe7e1655', '2990': '29c7ce8e74e1807198d0fb297f821fcd' };
   const UNASSIGNED = 'Not assigned', OTHER = 'other:';
   const MAX_NAME = 50, MAX_PEOPLE = 20;
-  const INFO = ['item', 'brand', 'title', 'cycle', 'date'];
+  /* How far a content is, in the words Notion has for it. */
+  const STATES = ['none', 'planned', 'going', 'ready', 'posted'], STATUS = { none: 'Planning', planned: 'Done Planning', going: 'Producing', ready: 'Done Production', posted: 'Posted' };
+  /* What somebody said about it that no step tells: planned, or, in Notion only, further than its steps are. */
+  const PHASES = ['', 'planned', 'producing', 'ready'], SINGLE = 'Static Post - Single Image', FORMATS = ['Meta Reels', 'Static Post - Carousel', SINGLE];
 
   const same = (a, b) => JSON.stringify(a ?? '') === JSON.stringify(b ?? '');
   const changed = (a, b) => Object.keys({ ...a, ...b }).some(k => !same(a[k], b[k]));
@@ -64,6 +67,7 @@
       item: r.item, title: r.title || '', owner: r.owner, people: cleanPeople(namesIn(r.people)), days: Number(r.days) || 0, cycle: r.cycle || r.month,
       date: r.post_date || '', note: r.note || '', done: !!r.done, shot: r.stage === 'shoot' && (!!r.shot || !!r.done),
       doneAt: r.done_at || '', shotAt: r.shot_at || '', workDate: r.work_date || '', assetDate: r.stage === 'shoot' ? r.asset_date || '' : '',
+      phase: r.phase || '', plannedAt: r.planned_at || '', format: r.format || '',
     };
     /* The week was moved by a page that does not know days: the week wins. */
     if (t.workDate && !inWeek(t.workDate, t.month, t.week)) t.workDate = '';
@@ -75,7 +79,7 @@
       id: t.id, content_id: t.cid || ('c_' + t.id), month: t.month, week: Number(t.week), stage: t.stage, brand: t.brand || '',
       item: t.item, title: t.title || '', owner: t.owner, days: Number(t.days) || 0, cycle: t.cycle || t.month,
       post_date: t.date || null, note: t.note || '', done: !!t.done, done_at: t.doneAt || null,
-      shot: !!t.shot, shot_at: t.shotAt || null, work_date: t.workDate || null, asset_date: t.assetDate || null, people: t.people || [], updated_at: now || new Date().toISOString(),
+      shot: !!t.shot, shot_at: t.shotAt || null, work_date: t.workDate || null, asset_date: t.assetDate || null, people: t.people || [], phase: t.phase || '', planned_at: t.plannedAt || null, format: t.format || '', updated_at: now || new Date().toISOString(),
     };
   }
   /* Only the columns that changed, so saving never writes over what someone else changed on the same card. */
@@ -147,6 +151,19 @@
 
   const isShot = t => !!(t.shot || t.done);
   const stageDone = t => t.stage === 'shoot' ? isShot(t) : !!t.done;
+  /* ---------- Status and Format ----------
+     Both are about the whole content, so they stand on all of its cards. One that knows it is enough: an older page may have added a card without. */
+  const phaseOf = l => PHASES[Math.max(0, ...l.map(t => PHASES.indexOf(t.phase || '')))];
+  /* l: all cards of one content. The steps say it; what was said by hand only fills in what they cannot tell. */
+  function stateOf(l) {
+    const posts = l.filter(t => t.stage === 'post'), pre = l.filter(t => t.stage === 'pre'), work = l.filter(t => t.stage !== 'post' && t.stage !== 'pre'), done = work.filter(stageDone).length, said = phaseOf(l);
+    if (posts.length && posts.every(stageDone)) return 'posted';
+    if (work.length ? done === work.length : said === 'ready') return 'ready';
+    if (done || said === 'producing' || said === 'ready') return 'going';
+    return said || (pre.length && pre.every(stageDone)) ? 'planned' : 'none';
+  }
+  const setPhase = (t, phase, now) => ({ ...t, phase, plannedAt: phase ? t.plannedAt || now : '' });
+  const formatOf = l => { const item = String((l[0] || {}).item || ''); return /^reel/i.test(item) ? FORMATS[0] : !/^post/i.test(item) ? '' : l.some(t => t.format === SINGLE) ? SINGLE : FORMATS[1]; };
   /* what: 'stage' (done, or shot for a shoot) or 'asset' (assets handed over, on a shoot).
      A tick that was already on keeps its time. Handing over assets means it was shot; not shot means no assets. */
   function tick(t, what, on, now) {
@@ -345,7 +362,7 @@
   /* ---------- undo ----------
      A step remembers each thing before (was) and after (now). Undo puts back only what the step changed, and only where
      nobody changed it again since. What belongs together goes back together or not at all. */
-  const TICKS = ['done', 'doneAt', 'shot', 'shotAt'], WHO = ['owner', 'people'], WHEN = ['month', 'week', 'workDate'];
+  const TICKS = ['done', 'doneAt', 'shot', 'shotAt'], WHO = ['owner', 'people'], WHEN = ['month', 'week', 'workDate'], PLANNED = ['phase', 'plannedAt'];
   /* The database writes the same moment differently than the page does. */
   const alike = (k, a, b) => same(a, b) || (/At$/.test(k) && Date.parse(a) === Date.parse(b));
   function revertFields(step, cur, together) {
@@ -362,13 +379,13 @@
     if (!step.was) return cur && !touched(step.now, cur) ? null : undefined;
     if (!step.now) return cur ? undefined : step.was;
     if (!cur) return undefined;
-    const out = normTask(revertFields(step, cur, [TICKS, WHO, cur.stage === 'post' ? [...WHEN, 'date'] : WHEN]));
+    const out = normTask(revertFields(step, cur, [TICKS, WHO, PLANNED, cur.stage === 'post' ? [...WHEN, 'date'] : WHEN]));
     return changed(cur, out) ? out : undefined;
   }
   /* The same change once more, after a save that did not arrive, on what is there by now. null: it is there already. undefined: somebody else
      changed the same thing, or something that belongs to it, so it is not for this page to decide. */
   function replay(was, want, cur) {
-    const mine = Object.keys({ ...was, ...want }).filter(k => !alike(k, was[k], want[k])), near = new Set(mine.flatMap(k => [TICKS, WHO, [...WHEN, 'date']].find(g => g.includes(k)) || [k]));
+    const mine = Object.keys({ ...was, ...want }).filter(k => !alike(k, was[k], want[k])), near = new Set(mine.flatMap(k => [TICKS, WHO, PLANNED, [...WHEN, 'date']].find(g => g.includes(k)) || [k]));
     if (mine.every(k => alike(k, cur[k], want[k]))) return null; if ([...near].some(k => !alike(k, cur[k], was[k]))) return undefined;
     return { ...cur, ...Object.fromEntries(mine.map(k => [k, want[k]])) };
   }
@@ -446,7 +463,7 @@
   return {
     STAGE_ORDER, stagesFor, draftSteps, WORK_DAY_STAGES, ASSET_STAGES, DEFAULT_DAYS, DEFAULT_SPECIALIST, DEFAULT_NOTION, UNASSIGNED, OTHER, MAX_NAME, MAX_PEOPLE,
     rowToTask, taskToRow, normTask, newRow, cleanPeople, personName, specialistKey, whoKeys, applyWho, whoLabel, teamOptions, postTooEarly, readAll,
-    shortTitle, isShot, stageDone, tick, addDays, weekStart, weekOf, inWeek, dayShort, dayLong, moveWeek,
+    STATES, STATUS, FORMATS, SINGLE, stateOf, phaseOf, setPhase, formatOf, shortTitle, isShot, stageDone, tick, addDays, weekStart, weekOf, inWeek, dayShort, dayLong, moveWeek,
     dayKey, dayMates, dayBoxes, dayTotal, dayUnsure, selfDays, flow, settleDays, planMove, planDelete, shotWithOptions,
     outOf, merge, equal, assetPlan, assetDue, assetBoxes, planSave, postWeek, rowPatch, revert, replay, touched, takenOver, revertFields, revertList, overtime, halfRound, notionId, withDefaults,
   };

@@ -502,3 +502,32 @@ test('the same change once more: on top of other changes, not over the same ones
   assert.deepEqual(R.replay(was, want, { ...was, note: 'theirs' }), { ...want, note: 'theirs' }); assert.equal(R.replay(was, want, { ...was, workDate: '2026-12-24' }), undefined, 'a week and its day belong together');
   assert.equal(R.replay(was, want, want), null, 'it did arrive'); assert.equal(R.replay(was, { ...was, done: true, doneAt: '2026-12-22T01:00:00.000Z' }, { ...was, done: true, doneAt: '2026-12-22T02:00:00.000Z' }), undefined);
 });
+
+/* ---------- Status and Format: one word each for the whole content, the same as in Notion ---------- */
+const ON = { done: true, shot: true }, of = (...l) => R.stateOf(l.map(([stage, o]) => T('A', { cid: 'x', stage, ...o })));
+test('Status: Planning, Done Planning, Producing, Done Production, Posted', () => {
+  assert.deepEqual(R.STATES.map(s => R.STATUS[s]), ['Planning', 'Done Planning', 'Producing', 'Done Production', 'Posted']);
+  assert.equal(of(['shoot'], ['edit'], ['post']), 'none'); assert.equal(of(['shoot', { phase: 'planned' }], ['edit'], ['post']), 'planned', 'one card that knows it is enough');
+  assert.equal(of(['shoot', ON], ['edit'], ['post']), 'going', 'something done counts as planned, also when nobody said so'); assert.equal(of(['shoot', ON], ['edit', ON], ['post']), 'ready'); assert.equal(of(['shoot'], ['edit'], ['post', ON]), 'posted');
+  assert.equal(of(['design', { phase: 'producing' }], ['post']), 'going', 'said in Notion, before any step is done'); assert.equal(of(['design', { phase: 'ready' }], ['post']), 'going', 'a step is still open');
+});
+test('Status with nothing to produce: what was said counts; two postings are both needed', () => {
+  assert.deepEqual(['', 'planned', 'producing', 'ready'].map(phase => of(['post', { phase }])), ['none', 'planned', 'going', 'ready']); assert.equal(of(['edit', ON], ['post', ON], ['post']), 'ready'); assert.equal(of(['edit', ON]), 'ready');
+});
+test('Status: a Pre-production card is the planning, not the producing', () => { assert.equal(of(['pre', ON], ['edit'], ['post']), 'planned'); assert.equal(of(['pre'], ['edit'], ['post']), 'none'); assert.equal(of(['pre'], ['edit', ON], ['post']), 'ready'); });
+test('planned keeps the moment it was first said, and lets go of it', () => {
+  const a = R.setPhase(T('A'), 'planned', 'then'); assert.deepEqual([a.phase, a.plannedAt], ['planned', 'then']); const b = R.setPhase(a, 'producing', 'later'); assert.deepEqual([b.phase, b.plannedAt], ['producing', 'then']); const c = R.setPhase(b, '', 'x'); assert.deepEqual([c.phase, c.plannedAt], ['', '']);
+});
+test('Format: the names of Notion; a carousel unless somebody said a single image', () => {
+  const f = (...l) => R.formatOf(l.map(([item, format]) => T('A', { item, format }))); assert.deepEqual(R.FORMATS, ['Meta Reels', 'Static Post - Carousel', 'Static Post - Single Image']);
+  assert.equal(f(['Reels 1']), 'Meta Reels'); assert.equal(f(['Post 2']), 'Static Post - Carousel'); assert.equal(f(['Post 2'], ['Post 2', 'Static Post - Single Image']), 'Static Post - Single Image'); assert.equal(f(['Reels 1', 'Static Post - Single Image']), 'Meta Reels'); assert.equal(f(['Content Planning']), '');
+});
+test('Status and Format are kept in the database, and only written when they change', () => {
+  const row = R.taskToRow(T('A')), t = R.rowToTask({ ...row, phase: 'planned', planned_at: '2026-12-20T01:00:00Z', format: 'Static Post - Single Image' }); assert.deepEqual([t.phase, t.plannedAt, t.format], ['planned', '2026-12-20T01:00:00Z', 'Static Post - Single Image']);
+  assert.deepEqual([row.phase, row.planned_at, row.format], ['', null, '']); assert.deepEqual(R.rowPatch(R.rowToTask(row), t), { phase: 'planned', planned_at: '2026-12-20T01:00:00Z', format: 'Static Post - Single Image' });
+  const { phase, planned_at, format, ...old } = row; assert.deepEqual(R.rowPatch(R.rowToTask(old), R.normTask(T('A'))), {}, 'a card from before this changes nothing');
+});
+test('undo puts "planned" and its moment back together, or not at all', () => {
+  const was = T('A', { phase: '', plannedAt: '' }), now = R.setPhase(was, 'planned', 'then'); assert.deepEqual([R.revert({ was, now }, now).phase, R.revert({ was, now }, now).plannedAt], ['', '']);
+  assert.equal(R.revert({ was, now }, { ...now, phase: 'producing' }), undefined, 'somebody went on with it');
+});

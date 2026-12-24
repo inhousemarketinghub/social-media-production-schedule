@@ -28,11 +28,11 @@ export async function runSync({ db, notion, now = Date.now, sleep = ms => new Pr
     /* Templates are only asked for when one may have been laid over a page: a new page, or a page with another name. */
     const isNew = links.some(l => l.page_id && (l.state === 'new' || (l.base && named.has(l.page_id) && named.get(l.page_id) !== l.base.title))) || rows.some(r => r.stage === 'post' && !linked.has(r.content_id || 'c_' + r.id));
     const templates = isNew ? await notion.templates() : {}, chosen = a => first && action === a ? contentIds : [];
-    const plan = planRun({ rows, deleted, pages, links, settings: settings && SR.withDefaults(settings), people: everyone, schema, props: state.props, templates, gone, confirmed: chosen('confirm-deletes'), restore: chosen('restore'), waiting: (state.summary && state.summary.held) || [], now: iso(), uid, moved });
+    const plan = planRun({ rows, deleted, pages, links, settings: settings && SR.withDefaults(settings), people: everyone, schema, props: state.props, templates, gone, confirmed: chosen('confirm-deletes'), restore: chosen('restore'), waiting: (state.summary && state.summary.held) || [], since: state.pages_since || '', now: iso(), uid, moved });
     sum.resting = plan.resting;
     /* Chosen to come back, but Notion does not have them any more. */
     if (first) sum.lost = chosen('restore').filter(cid => links.some(l => l.content_id === cid && l.page_id && l.page_id in gone && gone[l.page_id] !== 'trash'));
-    if (first && !dry) plan.items.forEach(i => { if (i.kind === 'restore' && !i.writes.length) notBack.add(i.content_id); }); const wait = () => { sum.held = [...new Set([...plan.held, ...notBack])]; }; wait(); const link = cid => links.find(l => l.content_id === cid), title = i => (i.notion.title || nameOf(i.content_id, rows, link(i.content_id)));
+    if (first && !dry) plan.items.forEach(i => { if (i.kind === 'restore' && !i.writes.length) notBack.add(i.content_id); }); const wait = () => { sum.held = [...new Set([...plan.held, ...notBack])]; }; wait(); const link = cid => links.find(l => l.content_id === cid), title = i => (i.notion.title || i.title || nameOf(i.content_id, rows, link(i.content_id)));
     if (dry) { sum.plan = plan.items.filter(i => i.kind !== 'remember').map(i => ({ content_id: i.content_id, kind: i.kind, title: title(i), notion: i.notion, schedule: i.log.filter(l => l.side === 'schedule'), dels: i.dels.length })); return 0; }
 
     const old = new Map(people.map(p => [p.id, p])), fresh = everyone.filter(p => { const o = old.get(p.id); return !o || o.name !== p.name || o.uses !== p.uses; });
@@ -68,7 +68,7 @@ export async function runSync({ db, notion, now = Date.now, sleep = ms => new Pr
         catch (e) { if (!e.maybe) throw e; await sleep(3000); page = await notion.findPage(props, cid); if (!page) throw e; }
         await keep({ page_id: page.id, url: page.url }); made++; sum.created++; return;
       }
-      if (i.kind === 'sync') {
+      if (i.kind === 'sync' || i.kind === 'import') {
         /* Looked at once more, right before: what somebody typed there since it was read is not written over, and what the list still
            shows from before is not taken for a change. The next run decides. */
         if ((fields || i.took.length) && !unchanged(await notion.getPage(i.pageId), i.seen, { ...i.notion, ...Object.fromEntries(i.took.map(k => [k, 1])) }, props)) return;

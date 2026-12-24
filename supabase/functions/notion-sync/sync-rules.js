@@ -9,16 +9,16 @@ const SR = globalThis.ScheduleRules || shared.default;
 export class SyncStop extends Error {}
 
 const FIELDS = {
-  title: ['Topic', 'title'], post: ['Posting Date', 'date'], project: ['Project', 'relation'], status: ['Status', 'status'], type: ['Content Type', 'select'], batch: ['Batch', 'select'],
+  title: ['Topic', 'title'], post: ['Posting Date', 'date'], project: ['Project', 'relation'], status: ['Status', 'status'], format: ['Format', 'select'], batch: ['Batch', 'select'],
   shootDate: ['Shoot Date', 'date'], editDate: ['Edit Date', 'date'], designDate: ['Design Date', 'date'], shootBy: ['Shoot by', 'people'], editBy: ['Edit by', 'people'], designBy: ['Design by', 'people'],
   others: ['Others', 'rich_text'], scheduleId: ['Schedule ID', 'rich_text'],
   assetsDate: ['Assets Date', 'date'],
 };
 /* Until when the footage has to be handed over. A calendar without this field is synced all the same. */
 const EXTRA = ['assetsDate'];
-const STATUS = ['Planning', 'Done Planning', 'Producing', 'Done Production', 'Posted'], POSTED = 'Posted';
+const STATUS = SR.STATES.map(k => SR.STATUS[k]);
 const STAGES = [['shoot', 'shootDate', 'shootBy', 'Shoot'], ['edit', 'editDate', 'editBy', 'Edit'], ['design', 'designDate', 'designBy', 'Design']];
-const DATES = ['post', 'shootDate', 'editDate', 'designDate', ...EXTRA], BYS = ['shootBy', 'editBy', 'designBy'], WORDS = ['title', 'batch', 'project'];
+const DATES = ['post', 'shootDate', 'editDate', 'designDate', ...EXTRA], BYS = ['shootBy', 'editBy', 'designBy'], WORDS = ['title', 'batch', 'project', 'format'];
 const MANY = 5, MINUTE = 60e3, LATELY = 10 * MINUTE, REST = 90e3, PAUSE = 8e3;
 
 /* ---------- small things ---------- */
@@ -34,6 +34,8 @@ const nights = v => { const [a, b] = v.split('/'); return b ? Math.round((Date.p
 /* What a date in Notion means here: a day, or a whole week when it is a week or longer. A short range means its first day. */
 const meaning = v => nights(v) >= 6 ? weekAt(SR.addDays(start(v), Math.floor(nights(v) / 2))) : start(v);
 const typeOf = item => { const s = String(item || '').toLowerCase(); return s.startsWith('reel') ? 'Reels' : s.startsWith('post') ? 'Post' : ''; };
+/* What a Format makes here. A Story is none of the Schedule's business. */
+const kindOf = f => !SR.FORMATS.includes(f) ? '' : f === SR.FORMATS[0] ? 'Reels' : 'Post';
 
 /* ---------- the calendar's fields ---------- */
 /* saved: the field ids of earlier runs. A field that was deleted and made again has a new id and is empty everywhere, which would look
@@ -60,7 +62,7 @@ export function notionSide(page, props) {
   const all = Object.values(page.properties || {}), at = k => { const p = all.find(x => x.id === props[k].id); return p ? p[props[k].type] : undefined; };
   const out = { pageId: page.id, url: page.url || '', removed: !!(page.in_trash || page.archived), edited: page.last_edited_time || '', created: page.created_time || '', hour: {} };
   out.title = words(at('title')); out.others = words(at('others')); out.scheduleId = words(at('scheduleId'));
-  out.status = (at('status') || {}).name || ''; out.type = (at('type') || {}).name || ''; out.batch = (at('batch') || {}).name || '';
+  out.status = (at('status') || {}).name || ''; out.format = (at('format') || {}).name || ''; out.batch = (at('batch') || {}).name || '';
   out.project = (at('project') || []).map(x => compact(x.id));
   DATES.filter(k => props[k]).forEach(k => { const d = at(k); out[k] = rawDate(d); if (d && d.start && d.start.length > 10) out.hour[k] = local(d.start).slice(11, 19); });
   BYS.forEach(k => { out[k] = uniq((at(k) || []).map(x => uuid(x.id)).filter(Boolean)); });
@@ -75,10 +77,10 @@ function span(list, day) {
 const monthShort = ym => { const m = Number(String(ym || '').slice(5, 7)); return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1] || ''; };
 /* tasks: all of one content. */
 export function scheduleSide(tasks, settings) {
-  const posts = tasks.filter(t => t.stage === 'post'), head = posts[0] || tasks[0], work = tasks.filter(t => t.stage !== 'post'), out = {}, others = [];
+  const posts = tasks.filter(t => t.stage === 'post'), head = posts[0] || tasks[0], out = {}, others = [];
   const brand = (settings.brands || []).find(b => b.id === head.brand);
   out.title = head.title.trim() || [monthShort(head.cycle), head.item].filter(Boolean).join(' - ');
-  out.batch = head.cycle || ''; out.project = brand && brand.notion ? SR.notionId(brand.notion) : ''; out.type = typeOf(head.item);
+  out.batch = head.cycle || ''; out.project = brand && brand.notion ? SR.notionId(brand.notion) : ''; out.type = typeOf(head.item); out.format = SR.formatOf([head, ...tasks]);
   out.post = span(posts, t => t.date);
   STAGES.forEach(([stage, date, by, label]) => {
     const l = tasks.filter(t => t.stage === stage), keys = l.flatMap(t => SR.whoKeys(t, settings.specialistId)), rest = [...new Set(keys.filter(k => !uuid(k)))];
@@ -89,16 +91,16 @@ export function scheduleSide(tasks, settings) {
   /* Several shoots: the last one counts. */
   const shoots = tasks.filter(t => t.stage === 'shoot'), last = l => l.sort().pop() || '';
   out.assetsDate = last(shoots.map(t => (SR.assetDue(t, tasks.filter(x => x.id !== t.id), { lead: settings.assetLead, workDays: settings.workDays, today: '' }) || {}).due || t.assetDate || ''));
-  out.status = posts.length && posts.every(t => t.done) ? POSTED : work.length && work.every(SR.stageDone) ? 'Done Production' : work.some(SR.stageDone) ? 'Producing' : '';
+  out.status = SR.STATUS[SR.stateOf(tasks)];
   return out;
 }
 
 /* The memory of a sync. rows: the tasks as they were, so a content deleted in the Schedule can still be brought back.
-   status: what Notion showed, ticks: what the ticks said, wrote: the Status the sync itself put there, or ''. */
+   status: what Notion showed, ticks: the Status the Schedule had, auto: { task id: when } the steps that were ticked because Notion said Done Production. */
 const instant = v => v && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : v;
 const keep = t => { const r = SR.taskToRow(t, '-'); delete r.updated_at; r.done_at = instant(r.done_at); r.shot_at = instant(r.shot_at); return r; };
 export function baseOf(s, st, tasks) {
-  const out = { status: st.status, ticks: st.ticks, wrote: st.wrote, rows: tasks.map(keep).sort((a, b) => SR.STAGE_ORDER.indexOf(a.stage) - SR.STAGE_ORDER.indexOf(b.stage) || (a.id < b.id ? -1 : 1)) };
+  const out = { status: st.status, ticks: st.ticks, ...(st.auto && Object.keys(st.auto).length ? { auto: st.auto } : {}), rows: tasks.map(keep).sort((a, b) => SR.STAGE_ORDER.indexOf(a.stage) - SR.STAGE_ORDER.indexOf(b.stage) || (a.id < b.id ? -1 : 1)) };
   [...WORDS, ...DATES, ...BYS].filter(k => k in s).forEach(k => { out[k] = s[k]; }); return out;
 }
 
@@ -111,7 +113,7 @@ function says(k, n, v, settings) {
   if (k === 'project') return v ? n.includes(v) : !known(n, settings);
   return n === (v || '');
 }
-const usable = (k, n, settings) => k === 'title' ? !!n : k === 'batch' ? /^\d{4}-(0[1-9]|1[0-2])$/.test(n) : k === 'project' ? !!known(n, settings) : true;
+const usable = (k, n, settings) => k === 'title' ? !!n : k === 'batch' ? /^\d{4}-(0[1-9]|1[0-2])$/.test(n) : k === 'project' ? !!known(n, settings) : k === 'format' ? !!kindOf(n) : true;
 
 /* Somebody may be in the middle of it: a name, batch or project is empty that was not, a date was taken away, or a stage would be made that the
    content does not have. Answered at once, the old value would come back under their fingers, or a slip would leave a stage behind. So the
@@ -128,6 +130,7 @@ function takeOver({ s, n, base, fresh, template, newer, settings, has, type }) {
   const blank = k => !n[k].length || (template && deep(template[k], n[k]));
   [...WORDS, ...DATES, ...BYS].filter(k => k in n).forEach(k => {
     if (says(k, n[k], s[k], settings) || says(k, n[k], b[k], settings) || !usable(k, n[k], settings)) return;
+    if (k === 'format' && !s.format) return;
     if ((fresh || !base) && blank(k)) return;
     /* Without a memory nobody knows which side changed it: the later one counts. */
     if ((!base || !deep(s[k], b[k])) && !newer) return;
@@ -141,35 +144,46 @@ function takeOver({ s, n, base, fresh, template, newer, settings, has, type }) {
   return change;
 }
 
-/* Status goes forward with the ticks, and Posted goes both ways. Returns a tick for Posting, or a Status to write. */
-function statusStep({ s, n, base, fresh }) {
-  const rank = v => STATUS.indexOf(v), inN = n === POSTED, inS = s === POSTED;
-  /* On a page that was just made, a Status that is not Posted comes from the template, not from a person. */
-  if (inN !== inS && (inN || !fresh) && (base ? inN !== (base.status === POSTED) && inS === (base.ticks === POSTED) : inN)) return { tick: inN };
-  if (base && !fresh && s === base.ticks) return {};
-  if (rank(s) > rank(n)) return { write: s };
-  if (base && s !== base.ticks && n === base.wrote && rank(s) < rank(n)) return { write: s || STATUS[1] };
-  return {};
+/* Whose Status counts? Returns the one to take over from Notion, or '' when the Schedule's stays: the side that changed since the last sync.
+   Both, or nobody knows: the one that is further. */
+function statusFrom({ s, n, base, fresh, template }) {
+  const rank = v => STATUS.indexOf(v); if (s === n || rank(n) < 0) return '';
+  /* On a page that was just made, this comes from the template, not from a person. */
+  if (fresh && (n === STATUS[0] || n === template)) return '';
+  const here = !base || s !== (base.ticks || STATUS[0]), there = !base || n !== base.status;
+  return (here === there ? rank(n) > rank(s) : there) ? n : '';
+}
+const same = (a, b) => !!a && !!b && Date.parse(a) === Date.parse(b), when = t => t.stage === 'shoot' ? t.shotAt : t.doneAt;
+/* Ticks that are still as the sync made them. Somebody who ticked the step again, or gave it another day, has made it theirs. */
+const stillAuto = (t, auto) => t.stage !== 'post' && SR.stageDone(t) && !(t.stage === 'shoot' && t.done) && same(when(t), (auto || {})[t.id]);
+/* The tasks of one content as a Status chosen in Notion makes them. What was ticked by hand happened and stays, so the outcome may be another
+   Status than asked for: then that one goes back to Notion. auto is filled with what is ticked here. */
+function toStatus(list, status, auto, now) {
+  const want = SR.STATES[STATUS.indexOf(status)]; let l = list.map(t => t.stage === 'post' && !!t.done !== (want === 'posted') ? SR.tick(t, 'stage', want === 'posted', now) : t); if (want === 'posted') return l;
+  const work = t => t.stage !== 'post' && t.stage !== 'pre';
+  l = l.map(t => { if (!work(t)) return t; if (want === 'ready') { if (SR.stageDone(t)) return t; auto[t.id] = now; return SR.tick(t, 'stage', true, now); } return stillAuto(t, auto) ? SR.tick(t, 'stage', false, now) : t; });
+  const said = SR.phaseOf(l), begun = l.some(t => work(t) && SR.stageDone(t)), phase = want === 'none' ? '' : want === 'planned' ? 'planned' : want === 'ready' ? (l.some(work) ? said : 'ready') : begun ? (said === 'ready' ? 'producing' : said) : 'producing';
+  return l.map(t => (t.phase || '') === phase ? t : SR.setPhase(t, phase, now));
 }
 
 /* ---------- writing to the Schedule ---------- */
-/* change: fields taken over from Notion, and posted (true or false). tasks: the content's own, all: everybody's.
+/* change: fields taken over from Notion, and status. tasks: the content's own, all: everybody's.
    Returns every task that changes, also other contents' shoots of the same day. */
-export function applyToSchedule(change, tasks, all, { settings, now, uid }) {
+export function applyToSchedule(change, tasks, all, { settings, now, uid, auto = {} }) {
   const map = new Map(tasks.map(t => [t.id, t])), of = stage => [...map.values()].filter(t => t.stage === stage), set = (t, p) => map.set(t.id, SR.normTask({ ...map.get(t.id), ...p }));
   const at = v => { const w = SR.weekOf(start(v)); return { month: w.ym, week: w.w }; }, info = {};
   if ('title' in change) info.title = change.title;
   if ('batch' in change) info.cycle = change.batch;
   if ('project' in change) info.brand = settings.brands.find(b => b.notion && SR.notionId(b.notion) === change.project).id;
+  if ('format' in change) { const kind = kindOf(change.format); info.format = change.format === SR.SINGLE ? SR.SINGLE : ''; if (typeOf(tasks[0].item) !== kind) info.item = kind; }
   if ('post' in change) info.date = isDay(change.post) ? change.post : '';
   if (Object.keys(info).length) tasks.forEach(t => set(t, info));
   /* A new stage starts in the week of the stage before it, like in the editor. */
   const add = (stage, v) => {
-    const before = [...map.values()].filter(t => SR.STAGE_ORDER.indexOf(t.stage) < SR.STAGE_ORDER.indexOf(stage)).pop() || [...map.values()][0], { item, brand, title, cycle, date } = before;
-    const t = SR.newRow(stage, { id: uid(), cid: before.cid, item, brand, title, cycle, date, month: before.month, week: before.week, ...(v ? at(v) : {}) }); map.set(t.id, t);
+    const before = [...map.values()].filter(t => SR.STAGE_ORDER.indexOf(t.stage) < SR.STAGE_ORDER.indexOf(stage)).pop() || [...map.values()][0], { item, brand, title, cycle, date, phase, plannedAt, format } = before;
+    const t = SR.newRow(stage, { id: uid(), cid: before.cid, item, brand, title, cycle, date, phase, plannedAt, format, month: before.month, week: before.week, ...(v ? at(v) : {}) }); map.set(t.id, t);
   };
   if (change.post) { if (!of('post').length) add('post', change.post); of('post').forEach(t => set(t, at(change.post))); }
-  if ('posted' in change) of('post').forEach(t => map.set(t.id, SR.tick(t, 'stage', change.posted, now)));
   STAGES.forEach(([stage, date, by]) => {
     if (!(date in change || by in change)) return;
     if (!of(stage).length) add(stage, change[date]);
@@ -181,6 +195,7 @@ export function applyToSchedule(change, tasks, all, { settings, now, uid }) {
   });
   /* Planned until: a day somebody chose, or empty and so automatic again. */
   if ('assetsDate' in change) of('shoot').forEach(t => set(t, { assetDate: change.assetsDate.slice(-10) }));
+  if ('status' in change) toStatus([...map.values()], change.status, auto, now).forEach(t => map.set(t.id, t));
   const old = new Map(tasks.map(t => [t.id, t]));
   return SR.settleDays([...map.values()].filter(t => !old.has(t.id) || Object.keys(SR.rowPatch(old.get(t.id), t)).length), [], all);
 }
@@ -195,6 +210,8 @@ function toWrite({ s, n, base, change, cid }) {
   if (n.title !== s.title) out.title = s.title;
   if (n.batch !== s.batch) out.batch = s.batch;
   if (s.project && !n.project.includes(s.project)) out.project = s.project;
+  /* Something the Schedule has no word for, like a Story, stays unless it was changed here. */
+  if (s.format && n.format !== s.format && (!n.format || kindOf(n.format) || (base && s.format !== base.format))) out.format = s.format;
   DATES.filter(k => k in n).forEach(k => {
     if (n[k] === s[k]) return;
     /* The content has no such stage: clear it when the Schedule had one, else it is none of our business. */
@@ -231,12 +248,16 @@ export const memberOf = (members, email) => { const p = email && (members || [])
 /* Linked pages the calendar did not list. Each has to be asked for by itself: in the trash, or just not to be seen? */
 export const missing = (links, pages) => { const here = new Set(pages.map(p => p.id)); return links.filter(l => l.state !== 'trashed' && l.page_id && !here.has(l.page_id)).map(l => l.page_id); };
 
+const autoOf = (tasks, auto) => Object.fromEntries(tasks.filter(t => stillAuto(t, auto)).map(t => [t.id, auto[t.id]]));
+/* The content a page made in Notion becomes. Always the same one for a page, so that a run that breaks off makes no second. */
+const cidOf = page => 'n_' + compact(page.id);
+
 /* Everything there is to do, one item for each content, so that one that fails does not stop the others.
    deleted: the last version of every deleted card, as the database kept it. gone: { pageId: 'trash' or why it cannot be found }. confirmed and restore: contents someone chose. waiting: those a choice is still open for.
-   An item: { kind, content_id, pageId, template, notion, writes, dels, link, log }. took: the fields that come from Notion. resting: how many were left alone because somebody is still at it.
-   kind: create, sync, trash and restore (the page), delete and putback (the tasks), note (only the link is updated),
+   An item: { kind, content_id, pageId, template, notion, writes, dels, link, log }. took: the fields that come from Notion. since: pages made in Notion from then on become contents here; without it none do. resting: how many were left alone because somebody is still at it.
+   kind: create, sync, import (a page made in Notion becomes a content), trash and restore (the page), delete and putback (the tasks), note (only the link is updated),
    remember (the same for a content without a page). */
-export function planRun({ rows, deleted = [], pages, links: allLinks, settings, people, schema, props: saved, templates, gone = {}, confirmed = [], restore = [], waiting = [], now, uid, moved = {} }) {
+export function planRun({ rows, deleted = [], pages, links: allLinks, settings, people, schema, props: saved, templates, gone = {}, confirmed = [], restore = [], waiting = [], since = '', now, uid, moved = {} }) {
   if (!rows || !rows.length) throw new SyncStop('The Schedule came back empty');
   if (!settings || !Array.isArray(settings.brands)) throw new SyncStop('The settings could not be read');
   /* A page that could not be made leaves a link without a page, only to show why. */
@@ -273,7 +294,7 @@ export function planRun({ rows, deleted = [], pages, links: allLinks, settings, 
     const mineNow = mine(cid); let link = linkOf.get(cid), page = link && pageById.get(link.page_id);
     if (!link) {
       const back = backOf(plain.get(cid)); if (back.length) { add(item('putback', cid, { writes: putBack(back), link: { ...ALIVE } })); continue; }
-      page = pages.filter(p => !p.in_trash && !taken.has(p.id) && notionSide(p, props).scheduleId === cid).sort((a, b) => a.created_time < b.created_time ? -1 : 1)[0];
+      page = pages.filter(p => !p.in_trash && !taken.has(p.id) && (notionSide(p, props).scheduleId === cid || cidOf(p) === cid)).sort((a, b) => a.created_time < b.created_time ? -1 : 1)[0];
       /* It was asked for a moment ago and nobody knows whether it is there: the list needs a while to show a new page. */
       const asked = plain.get(cid); if (!page) { if (!asked || asked.state !== 'new' || Date.parse(now) - (Date.parse(asked.synced_at) || 0) > MINUTE) create.push(cid); continue; }
       link = { content_id: cid, page_id: page.id, state: 'new', base: (asked && asked.base) || null, isNew: true }; taken.add(page.id);
@@ -308,38 +329,54 @@ export function planRun({ rows, deleted = [], pages, links: allLinks, settings, 
     }
 
     /* Both are there. */
-    const n = notionSide(page, props), s = sideOf(mineNow), base = link.base || null, type = s.type;
+    const n = notionSide(page, props), s = sideOf(mineNow), type = s.type;
+    /* A memory from before Format was synced: as if it had been what it is here. */
+    const base = link.base ? { ...link.base, format: link.base.format ?? s.format } : null;
     /* The page suddenly has the name of a template: the template was laid over it, late or again. Then nothing on it is a choice somebody made. */
     const over = base && n.title !== base.title && Object.values(model).find(m => m.title && m.title === n.title), fresh = link.state === 'new' || !!over;
     const edited = mineNow.map(t => (raw.get(t.id) || {}).updated_at || '').map(v => Date.parse(v) || 0), newer = Date.parse(n.edited) > Math.max(...edited);
     if (!fresh && halfway({ n, base, has: stage => mineNow.some(t => t.stage === stage), type, now, settings: set, moved: moved[page.id] })) { resting++; continue; }
-    const change = takeOver({ s, n, base, fresh, template: over || model[type.toLowerCase()], newer, settings: set, has: stage => mineNow.some(t => t.stage === stage), type }), step = statusStep({ s: s.status, n: n.status, base, fresh });
-    if ('tick' in step && mineNow.some(t => t.stage === 'post')) change.posted = step.tick;
-    const writes = Object.keys(change).length ? applyToSchedule(change, mineNow, all(), { settings: set, now, uid }) : [];
+    const model1 = over || model[type.toLowerCase()], change = takeOver({ s, n, base, fresh, template: model1, newer, settings: set, has: stage => mineNow.some(t => t.stage === stage), type });
+    const status = statusFrom({ s: s.status, n: n.status, base, fresh, template: model1 && model1.status }), auto = { ...(base && base.auto) }; if (status) change.status = status;
+    const writes = Object.keys(change).length ? applyToSchedule(change, mineNow, all(), { settings: set, now, uid, auto }) : [];
     const after = [...new Map([...mineNow, ...writes.filter(t => t.cid === cid)].map(t => [t.id, t])).values()].sort((a, b) => order(a) - order(b)), s2 = sideOf(after);
-    const notion = toWrite({ s: s2, n, base: base || s, change, cid }); if (step.write) notion.status = step.write;
-    const showing = notion.status || n.status, wrote = notion.status || ('posted' in change ? (change.posted ? POSTED : '') : n.status === POSTED && s2.status === POSTED ? POSTED : base && base.wrote === n.status ? base.wrote : '');
-    const next = baseOf(s2, { status: showing, ticks: s2.status, wrote }, after), log = [];
-    Object.keys(change).forEach(k => { const [f, was, is] = k === 'posted' ? ['status', s.status, s2.status] : [k, s[k], s2[k]]; if (!deep(was, is)) log.push({ field: f, side: 'schedule', was, now: is }); });
+    const notion = toWrite({ s: s2, n, base: base || s, change, cid }); if (s2.status !== n.status) notion.status = s2.status;
+    const next = baseOf(s2, { status: s2.status, ticks: s2.status, auto: autoOf(after, auto) }, after), log = [];
+    Object.keys(change).forEach(k => { if (!deep(s[k], s2[k])) log.push({ field: k, side: 'schedule', was: s[k], now: s2[k] }); });
     Object.keys(notion).forEach(k => log.push({ field: k, side: 'notion', was: k === 'project' ? n[k][0] || '' : n[k], now: notion[k] }));
     /* A new page is settled once nothing is left to fill in and the template has had time to arrive. */
     const quiet = !Object.keys(notion).length && !writes.length, state = fresh && !(quiet && Date.parse(now) - Date.parse(n.created) > 2 * MINUTE) ? 'new' : 'ok';
     const patch = { state, base: next, error: null }; if (link.isNew) Object.assign(patch, { page_id: page.id, url: n.url }); if (link.state === 'trashed' || saved_rows) Object.assign(patch, ALIVE, { state });
-    if (!quiet || link.isNew || state !== link.state || !deep(next, base) || link.error || saved_rows) add(item(quiet ? 'note' : 'sync', cid, { pageId: page.id, notion, seen: n, took: Object.keys(change).map(k => k === 'posted' ? 'status' : k), writes, link: patch, log }));
+    if (!quiet || link.isNew || state !== link.state || !deep(next, link.base) || link.error || saved_rows) add(item(quiet ? 'note' : 'sync', cid, { pageId: page.id, notion, seen: n, took: Object.keys(change), writes, link: patch, log }));
+  }
+  /* Pages somebody made in Notion. They come in once Project, Format and Posting Date are filled in and nobody has touched them for a moment,
+     longer when the topic is still empty or the page is a copy, which is full from the start and about to be changed. */
+  const begin = Date.parse(since), mineAlready = n => !!n.scheduleId && (all().some(t => t.cid === n.scheduleId) || allLinks.some(l => l.content_id === n.scheduleId)) && !linkOf.has(n.scheduleId);
+  for (const page of begin ? pages : []) {
+    if (page.in_trash || taken.has(page.id) || !(Date.parse(page.created_time) >= begin)) continue;
+    const n = notionSide(page, props), kind = kindOf(n.format), project = known(n.project, set), cid = cidOf(page); if (n.removed || !kind || !project || !n.post || mineAlready(n)) continue;
+    const ago = Date.parse(now) - Date.parse(n.edited), seen = moved[page.id]; if (seen && n.title && !n.scheduleId ? Date.parse(now) - Date.parse(seen) < PAUSE : ago <= REST) { resting++; continue; }
+    const day = meaning(n.post), at = SR.weekOf(start(day)), steps = SR.flow(kind.toLowerCase(), at.ym, at.w), first = SR.weekOf(SR.addDays(SR.weekStart(at.ym, at.w), -7 * (steps.length - 1)));
+    const bare = SR.flow(kind.toLowerCase(), first.ym, first.w).map(f => SR.newRow(f.stage, { id: uid(), cid, item: kind, brand: '', title: '', cycle: at.ym, date: '', month: f.month, week: f.week, ...(f.stage === 'post' ? {} : { owner: 'outsource', days: 0 }) }));
+    const change = { title: n.title, project, format: n.format, post: day, status: n.status || STATUS[0], ...(usable('batch', n.batch, set) ? { batch: n.batch } : {}), ...(n.assetsDate ? { assetsDate: n.assetsDate } : {}) }, auto = {};
+    STAGES.forEach(([stage, date, by]) => { if (stage === 'design' && kind === 'Reels') return; if (n[date]) change[date] = meaning(n[date]); if (n[by].length) change[by] = n[by]; });
+    const made = new Map(bare.map(t => [t.id, t])); applyToSchedule(change, bare, [...all(), ...bare], { settings: set, now, uid, auto }).forEach(t => made.set(t.id, t));
+    const writes = [...made.values()], own = writes.filter(t => t.cid === cid).sort((a, b) => order(a) - order(b)), s = sideOf(own), notion = toWrite({ s, n, base: s, change, cid }); if (s.status !== n.status) notion.status = s.status;
+    add(item('import', cid, { pageId: page.id, title: s.title, notion, seen: n, took: Object.keys(change), writes, link: { ...ALIVE, page_id: page.id, url: n.url, base: baseOf(s, { status: s.status, ticks: s.status, auto: autoOf(own, auto) }, own) }, log: [{ field: 'title', side: 'schedule', was: '', now: s.title }] }));
   }
   for (const cid of new Set([...plain.keys(), ...all().map(t => t.cid)])) {
-    if (linkOf.has(cid) || contents.includes(cid)) continue; const l = plain.get(cid), here = mine(cid), back = backOf(l);
+    if (linkOf.has(cid) || contents.includes(cid) || items.some(i => i.kind === 'import' && i.content_id === cid)) continue; const l = plain.get(cid), here = mine(cid), back = backOf(l);
     if (here.length) {
-      const base = baseOf(sideOf(here), { status: '', ticks: '', wrote: '' }, here);
+      const base = baseOf(sideOf(here), { status: '', ticks: '' }, here);
       if (back.length) add(item('putback', cid, { writes: putBack(back), link: { ...ALIVE } })); else if (!l || l.state !== 'ok' || l.error || !deep(base, l.base)) add(item('remember', cid, { link: { ...ALIVE, base } }));
     } else if (l.state !== 'trashed' && l.base && l.base.rows.length) add(item('remember', cid, { link: { state: 'trashed', trashed_by: 'schedule', trashed_at: now, saved_rows: lastly(cid, l.base.rows, l.synced_at), error: null } }));
     else if (l.state === 'trashed' && (l.saved_rows || []).length) { const more = again(lastly(cid, l.saved_rows, l.synced_at), l); if (more) add(item('remember', cid, { link: more })); }
   }
   /* New pages last: they are the slowest, and what is left over is made in the next run. */
   for (const cid of create) {
-    const own = mine(cid), s = sideOf(own), { status, type, ...rest } = s, notion = Object.fromEntries(Object.entries(rest).filter(([k, v]) => v !== null && (v !== '' || k === 'others')));
-    if (type) notion.type = type; if (status) notion.status = status; notion.scheduleId = cid;
-    add(item('create', cid, { template: type.toLowerCase(), notion, link: { ...ALIVE, state: 'new', base: baseOf(s, { status: status || STATUS[0], ticks: status, wrote: status }, own) } }));
+    const own = mine(cid), s = sideOf(own), { type, ...rest } = s, notion = Object.fromEntries(Object.entries(rest).filter(([k, v]) => v !== null && (v !== '' || k === 'others')));
+    notion.scheduleId = cid;
+    add(item('create', cid, { template: type.toLowerCase(), notion, link: { ...ALIVE, state: 'new', base: baseOf(s, { status: s.status, ticks: s.status }, own) } }));
   }
   return { props, items, held, resting, specialistId };
 }

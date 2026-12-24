@@ -14,7 +14,7 @@ test('the database files run in order on top of the live tables, and the open on
   db = await PGlite.create(); await db.exec(read('tests/base.sql'));
   const tasks = async () => (await db.query('select id, content_id, month, week, stage, brand, item, title, owner, days, post_date, updated_at from public.sm_tasks order by id')).rows, before = await tasks();
   await db.exec(read('migrations/20261221_sm_feedback.sql'));
-  for (const f of ['20261222_sm_tasks_foundation.sql', '20261223_sm_notion.sql', '20261224_sm_reminders.sql', '20261225_sm_user_settings.sql', '20261226_sm_people.sql', '20261227_sm_notion_look.sql', '20261228_sm_settings_admin.sql', '20261229_sm_calendar.sql', '20261230_sm_asset_date.sql', '20261231_sm_plan_log.sql']) { await db.exec(read('migrations/' + f)); await db.exec(read('migrations/' + f)); }
+  for (const f of ['20261222_sm_tasks_foundation.sql', '20261223_sm_notion.sql', '20261224_sm_reminders.sql', '20261225_sm_user_settings.sql', '20261226_sm_people.sql', '20261227_sm_notion_look.sql', '20261228_sm_settings_admin.sql', '20261229_sm_calendar.sql', '20261230_sm_asset_date.sql', '20261231_sm_plan_log.sql', '20270101_sm_status_format.sql']) { await db.exec(read('migrations/' + f)); await db.exec(read('migrations/' + f)); }
   assert.equal(before.length, 2); assert.deepEqual(await tasks(), before);
   assert.deepEqual((await db.query('select id, enabled, running_since from public.sm_notion_state')).rows, [{ id: 1, enabled: false, running_since: null }]);
 });
@@ -72,4 +72,10 @@ test('the reminders: their own key, every ten minutes from 6:00 to 12:50 in Kual
 });
 test('feedback is saved even when sending the note breaks', { skip }, async () => {
   const count = async () => (await db.query('select count(*)::int as n from public.sm_feedback')).rows[0].n, was = await count(); await db.exec('alter table net.sent rename to away'); await db.exec("insert into public.sm_feedback(submitted_by, kind, message) values ('x', 'bug', 'Hello')"); await db.exec('alter table net.away rename to sent'); assert.equal(await count(), was + 1);
+});
+test('Status and Format: an editor writes them, a page that does not know them still saves, and the moment new Notion pages count from is kept', { skip }, async () => {
+  await db.exec(`begin; insert into public.sm_allowed_users(email, role) values ('st@example.test', 'editor'); select set_config('request.jwt.claims', '{"email":"st@example.test","role":"authenticated"}', true); set local role authenticated;
+    insert into public.sm_tasks(id, month, week, stage, item, phase, planned_at, format) values ('st-1', '2026-12', 3, 'edit', 'Post', 'planned', '2026-12-24T01:00:00Z', 'Static Post - Single Image'); insert into public.sm_tasks(id, month, week, stage, item) values ('st-2', '2026-12', 3, 'edit', 'Post')`);
+  assert.deepEqual((await db.query("select id, phase, planned_at is not null as at, format from public.sm_tasks where id like 'st-%' order by id")).rows, [{ id: 'st-1', phase: 'planned', at: true, format: 'Static Post - Single Image' }, { id: 'st-2', phase: '', at: false, format: '' }]); await db.exec('rollback');
+  const since = async () => (await db.query('select pages_since::text as s from public.sm_notion_state')).rows[0].s, was = await since(); assert.ok(was); await db.exec(read('migrations/20270101_sm_status_format.sql')); assert.equal(await since(), was, 'running it again does not move it');
 });

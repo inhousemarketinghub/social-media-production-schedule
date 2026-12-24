@@ -28,7 +28,7 @@ const edit = (x, cid, props) => { const p = x.page(cid); for (const [name, v] of
 
 test('sixteen new contents: one page each, and the late template does not win', async () => {
   const x = world({ rows: many(16) }), r = await x.go(); assert.deepEqual([r.ok, r.created, r.problems], [true, 16, []]); assert.equal(x.w.pages.size, 16);
-  for (let i = 1; i <= 16; i++) { const p = x.page('c' + i); assert.deepEqual([x.w.value(p, 'Topic'), x.w.value(p, 'Posting Date'), x.w.value(p, 'Shoot by'), x.w.value(p, 'Content Type'), x.w.value(p, 'Project'), x.w.value(p, 'Content Pillar')], ['Title c' + i, '2026-12-28/2027-01-03', [YIWEN], 'Reels', [DC], 'Lifestyle']); assert.equal(x.link('c' + i).page_id, p.id); }
+  for (let i = 1; i <= 16; i++) { const p = x.page('c' + i); assert.deepEqual([x.w.value(p, 'Topic'), x.w.value(p, 'Posting Date'), x.w.value(p, 'Shoot by'), x.w.value(p, 'Format'), x.w.value(p, 'Project'), x.w.value(p, 'Content Pillar')], ['Title c' + i, '2026-12-28/2027-01-03', [YIWEN], 'Meta Reels', [DC], 'Lifestyle']); assert.equal(x.link('c' + i).page_id, p.id); }
   assert.equal(x.w.calls.filter(c => c.headers.Authorization !== 'Bearer ' + KEY).length, 0); assert.equal(x.d.state.running_since, null);
 });
 test('a second sync writes nothing, on either side', async () => {
@@ -243,4 +243,21 @@ test('brought back here, changed, and deleted again before the next sync: Restor
   const x = await settled({ rows: [...many(2), row('solo', 'c9', { stage: 'pre', item: 'Meeting' })] }), all = ['solo', 't1s', 't1e', 't1p'], was = x.d.rows.filter(r => all.includes(r.id)).map(r => ({ ...r })); x.d.remove(...all); await x.go(); x.later(5); await x.go(); x.later(5);
   x.d.rows.push(...was.map(r => ({ ...r }))); change(x, 't1e', { note: 'second time' }); change(x, 'solo', { note: 'second time' }); x.d.remove(...all); await x.go(); assert.equal(x.link('c1').saved_rows.find(r => r.id === 't1e').note, 'second time'); assert.equal(x.link('c9').saved_rows[0].note, 'second time');
   assert.equal(x.link('c1').state, 'trashed'); x.d.writes = 0; x.later(5); await x.go(); x.w.calls.length = 0; const n = x.d.writes; x.later(5); await x.go(); assert.equal(x.w.count('PATCH', PAGE), 0); assert.ok(x.d.writes - n <= n + 1, 'and then it is quiet');
+});
+
+/* ---------- made in Notion, Status and Format ---------- */
+const newPage = (x, more = {}) => x.w.make({ Topic: title('From Notion'), 'Posting Date': { date: { start: '2027-01-06' } }, Project: { relation: [{ id: DC }] }, Format: { select: { name: 'Meta Reels' } }, ...more });
+test('a page made in Notion is a content here after a moment, once, and from then on both sides are one', async () => {
+  const x = await settled({ state: { pages_since: '2026-12-22T09:30:00.000Z' } }), p = newPage(x); let r = await x.go(); assert.deepEqual([r.pulled, r.resting], [0, 1]); x.later(3); r = await x.go(); assert.deepEqual([r.pulled, r.problems], [1, []]);
+  const cid = x.w.value(p, 'Schedule ID'), mine = () => x.d.rows.filter(t => t.content_id === cid); assert.deepEqual(mine().map(t => t.stage).sort(), ['edit', 'post', 'shoot']); assert.equal(x.link(cid).page_id, p.id); assert.equal(x.w.pages.size, 2);
+  x.w.calls.length = 0; x.later(3); r = await x.go(); assert.deepEqual([r.pulled, r.updated, x.w.count('PATCH', PAGE)], [0, 0, 0]); edit(x, cid, { Status: { status: { name: 'Done Planning' } } }); await x.go(); assert.ok(mine().every(t => t.phase === 'planned' && t.planned_at)); assert.equal(mine().length, 3);
+});
+test('it breaks off right after the steps are written: the next sync finishes it, without a second page or second steps', async () => {
+  const x = await settled({ state: { pages_since: '2026-12-22T09:30:00.000Z' } }), p = newPage(x); x.later(3); x.w.fault({ method: 'PATCH', path: PAGE, status: 400, message: 'No', times: 1 }); let r = await x.go(); assert.equal(r.problems.length, 1); assert.equal(r.problems[0].title, 'From Notion');
+  x.later(3); await x.go(); x.later(3); await x.go(); const cid = x.w.value(p, 'Schedule ID'); assert.equal(x.d.rows.filter(t => t.content_id === cid).length, 3); assert.equal(x.w.pages.size, 2); assert.equal(x.link(cid).page_id, p.id); assert.equal(x.link(cid).error, null);
+});
+test('without a moment to count from no page comes in', async () => { const x = await settled(); newPage(x); x.later(5); const r = await x.go(); assert.equal(r.pulled, 0); assert.equal(x.d.rows.length, 3); });
+test('Done Production in Notion and back: the steps are as they were', async () => {
+  const x = await settled(), set = async name => { edit(x, 'c1', { Status: { status: { name } } }); x.later(3); await x.go(); return x.d.rows.map(t => t.done || t.shot); }; assert.deepEqual(await set('Done Production'), [true, true, false]); assert.deepEqual(await set('Producing'), [false, false, false]);
+  assert.equal(x.w.value(x.page('c1'), 'Status'), 'Producing'); x.later(3); x.w.calls.length = 0; await x.go(); assert.equal(x.w.count('PATCH', PAGE), 0); assert.deepEqual(await set('Planning'), [false, false, false]); assert.ok(x.d.rows.every(t => !t.phase));
 });

@@ -2,18 +2,20 @@
    Pure functions on top of js/schedule-rules.js and js/calendar-rules.js, so Node can test them. The phone reminders use the same ones.
    In the page this is window.DashRules (DR in js/dash.js). */
 (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./schedule-rules.js'), require('./calendar-rules.js')); else root.DashRules = make(root.ScheduleRules, root.CalendarRules); })(globalThis, function (SR, CR) {
-  /* none: nothing is done, going: some of the work is, ready: only posting is left, posted: it is out. */
-  const STATES = ['none', 'going', 'ready', 'posted'], order = t => SR.STAGE_ORDER.indexOf(t.stage), first = (a, b) => CR.until(a).localeCompare(CR.until(b)) || order(a) - order(b);
+  /* none: not planned, planned: its content is decided, going: some of the work is done, ready: only posting is left, posted: it is out. */
+  const { STATES } = SR, order = t => SR.STAGE_ORDER.indexOf(t.stage), first = (a, b) => CR.until(a).localeCompare(CR.until(b)) || order(a) - order(b);
   const weeksIn = ym => SR.weekStart(ym, 5) ? 5 : 4, lastDay = ym => SR.addDays(SR.weekStart(ym, weeksIn(ym)), 6), nextMonth = ym => SR.addDays(ym + '-28', 10).slice(0, 7);
   const byContent = tasks => { const m = new Map(); tasks.forEach(t => { if (m.has(t.cid)) m.get(t.cid).push(t); else m.set(t.cid, [t]); }); return [...m.values()]; };
 
-  function stateOf(l) {
-    const work = l.filter(t => t.stage !== 'post'), done = work.filter(SR.stageDone).length;
-    return l.every(t => t.stage !== 'post' || SR.stageDone(t)) ? 'posted' : done === work.length ? 'ready' : done ? 'going' : 'none';
+  /* The one thing to do next. { plan } stands for saying that it is planned, which has no card. null: it is out. */
+  function nextOf(l) {
+    const state = SR.stateOf(l), open = l.filter(t => !SR.stageDone(t)).sort((a, b) => order(a) - order(b) || first(a, b)); if (state === 'posted') return null;
+    if (state === 'none') return open.find(t => t.stage === 'pre') || { plan: true, t: l[0] };
+    return open.find(t => t.stage !== 'pre' && t.stage !== 'post') || open.find(t => t.stage === 'post') || null;
   }
   /* A content counts once, in the month it is posted, whatever batch it belongs to. post: the posting it is about, an open one first. */
   function contents(tasks, ym) {
-    return byContent(tasks).map(l => { const posts = l.filter(t => t.stage === 'post' && t.month === ym).sort(first), post = posts.find(t => !SR.stageDone(t)) || posts[0]; return post && { cid: post.cid, post, state: stateOf(l) }; })
+    return byContent(tasks).map(l => { const posts = l.filter(t => t.stage === 'post' && t.month === ym).sort(first), post = posts.find(t => !SR.stageDone(t)) || posts[0]; return post && { cid: post.cid, post, state: SR.stateOf(l), l }; })
       .filter(Boolean).sort((a, b) => STATES.indexOf(a.state) - STATES.indexOf(b.state) || CR.until(a.post).localeCompare(CR.until(b.post)));
   }
 
@@ -54,5 +56,5 @@
     return { ...(done.length ? { tasks: done } : {}), ...(was || lost.length ? { planned: write([...rest, ...lost]) } : {}) };
   }
 
-  return { STATES, contents, attention, planning, toPlan, isPlanned, planCards, tickPlan, lastDay };
+  return { STATES, contents, nextOf, attention, planning, toPlan, isPlanned, planCards, tickPlan, lastDay };
 });

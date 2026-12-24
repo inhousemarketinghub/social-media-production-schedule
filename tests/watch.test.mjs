@@ -96,3 +96,8 @@ test('a new content has its page within a few seconds, filled in again after the
   const x = await world(), at = () => x.page('c3'); await x.go([[10, () => x.d.rows.push(...content(3).map(r => ({ ...r, updated_at: stamp(x) })))]], () => !!at()); assert.ok(x.at.done < 6, x.at.done + ' s'); await x.go(); assert.equal([...x.w.pages.values()].filter(p => x.w.value(p, 'Schedule ID') === 'c3').length, 1); assert.equal(x.w.value(at(), 'Topic'), 'Title c3');
 });
 test('at night it looks less often', async () => { const x = await world(); await x.w.sleep(((23 + 24 - (new Date(x.w.now()).getUTCHours() + 8) % 24) % 24) * 3600e3 + 600e3); await x.go(); await x.go(); assert.ok(x.w.calls.length < 30, x.w.calls.length + ' questions'); });
+test('a page made in Notion is here within a quarter of a minute after somebody stopped filling it in', async () => {
+  const x = await world(); x.d.state.pages_since = '2026-12-22T09:30:00.000Z'; let p; const ready = () => x.d.rows.some(r => r.title === 'Made there');
+  await x.go([[5, () => { p = x.w.make({ Topic: { title: [{ text: { content: 'Made there' } }] } }); }], [15, () => { p.values[x.w.schema['Posting Date'].id] = { start: '2027-01-06', end: null }; p.values[x.w.schema.Project.id] = [{ id: '16a7ce8e74e18000b10ecfddbe7e1655' }]; p.values[x.w.schema.Format.id] = { name: 'Meta Reels' }; p.last_edited_time = stamp(x); }]], ready);
+  assert.ok(x.at.done <= 15, x.at.done + ' s'); assert.ok(x.w.value(p, 'Schedule ID')); assert.equal(x.d.rows.filter(r => r.title === 'Made there').length, 3);
+});

@@ -1,6 +1,6 @@
 /* A stand-in for the Notion API, only as much as the sync uses, with its bad habits: pages of results, at most three requests a second,
    templates that arrive late and write over what is there, people without an email address. Time is not real: sleep moves the clock. */
-const TYPES = { Topic: 'title', 'Posting Date': 'date', Project: 'relation', Status: 'status', 'Content Type': 'select', 'Shoot Date': 'date', 'Edit Date': 'date', 'Design Date': 'date',
+const TYPES = { Topic: 'title', 'Posting Date': 'date', Project: 'relation', Status: 'status', 'Content Type': 'select', Format: 'select', 'Shoot Date': 'date', 'Edit Date': 'date', 'Design Date': 'date',
   'Shoot by': 'people', 'Edit by': 'people', 'Design by': 'people', Others: 'rich_text', Batch: 'select', 'Schedule ID': 'rich_text', 'Production Team': 'people', 'Content Pillar': 'select' };
 const STATUS = ['Planning', 'Done Planning', 'Producing', 'Done Production', 'Posted'];
 export const nid = n => `1a1a1a1a-0000-4000-8000-${String(n).padStart(12, '0')}`;
