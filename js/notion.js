@@ -61,7 +61,18 @@ window.Notion = (function () {
   const fate = cid => has(cid) ? 'page' : on() && links.has(cid) ? 'kept' : '';
   const has = cid => !!pageOf(cid), hrefOf = id => 'https://www.notion.so/' + id;
   const openLink = id => `<a class="nlink" href="${hrefOf(id)}" target="_blank" rel="noopener">Open in Notion${ARROW}</a>`, link = cid => has(cid) ? openLink(pageOf(cid)) : '';
-  const go = cid => window.open(hrefOf(pageOf(cid)), '_blank', 'noopener');
+  /* ---------- opening a page ----------
+     On a computer in the Notion app: the same address with notion: in front wakes it up. A page cannot ask whether the app is there, but when it
+     comes to the front this window loses the focus. If not, the browser is offered, and remembered for this computer. A phone finds its app by itself. */
+  const WEB = 'sm-notion-web', desk = /^Win/.test(navigator.platform) || (/^Mac/.test(navigator.platform) && !(navigator.maxTouchPoints > 1)); let web = false, waiting = null;
+  try { web = localStorage.getItem(WEB) === '1'; } catch (e) { /* private mode */ }
+  function openIn(where) { web = where === 'web'; try { localStorage.setItem(WEB, web ? '1' : '0'); } catch (e) { /* private mode: until the page closes */ } draw(); }
+  function visit(url) {
+    const tab = () => window.open(url, '_blank', 'noopener'); if (!desk || web) { tab(); return; }
+    if (waiting) waiting(); let asked = false; const left = () => { stop(); if (asked) $('#toast').classList.toggle('show', false); }, t = setTimeout(() => { asked = true; toast('Did Notion not open?', 8000, { label: 'Open in browser', run: () => { stop(); openIn('web'); tab(); } }); }, 2000);
+    const stop = waiting = () => { clearTimeout(t); removeEventListener('blur', left); waiting = null; }; addEventListener('blur', left); location.href = url.replace('https:', 'notion:');
+  }
+  const go = cid => visit(hrefOf(pageOf(cid)));
 
   /* ---------- how it is doing ---------- */
   const okAt = () => Date.parse((st && st.last_ok_at) || '') || 0, stopped = () => on() && (okAt() ? Date.now() - okAt() > STOPPED : !!st.last_error);
@@ -79,7 +90,7 @@ window.Notion = (function () {
   }
   function settings() {
     const s = stopped(), when = okAt() ? 'Last synced ' + clock(okAt()) : 'Never synced', row = (dot, a, b) => `<div class="gr"><span class="dot${dot}"></span><span class="two">${a}${b ? `<small>${b}</small>` : ''}</span>${on() && canWrite ? `<button class="btn sm" data-n="sync"${busy ? ' disabled' : ''}>${busy ? 'Syncing' : 'Sync now'}</button>` : ''}</div>`;
-    put('nState', !st || (!on() && !okAt()) ? row(' none', 'Not connected yet') : !on() ? row(' none', 'Switched off', when) : row(s ? ' off' : '', s ? 'Stopped' : 'Working', when) + (st.last_error ? `<div class="gr"><span class="two late">${esc(st.last_error)}<small>${s ? 'Nothing was changed on either side since.' : 'It is tried again every 5 minutes.'}</small></span></div>` : ''));
+    put('nState', !st || (!on() && !okAt()) ? row(' none', 'Not connected yet') : !on() ? row(' none', 'Switched off', when) : row(s ? ' off' : '', s ? 'Stopped' : 'Working', when) + (st.last_error ? `<div class="gr"><span class="two late">${esc(st.last_error)}<small>${s ? 'Nothing was changed on either side since.' : 'It is tried again every 5 minutes.'}</small></span></div>` : '') + (desk && st ? `<div class="gr"><label class="two" for="nOpen">Open pages in<small>Only on this computer</small></label><div class="gv"><select id="nOpen">${[['app', 'Desktop app'], ['web', 'Browser']].map(([v, l]) => `<option value="${v}"${(v === 'web') === web ? ' selected' : ''}>${l}</option>`).join('')}</select></div></div>` : ''));
     const bad = on() ? [...links.values()].filter(l => l.error && alive(l.content_id)) : [];
     put('nIssues', bad.length ? `<h4 class="gh">Not synced</h4><div class="grp">${bad.map(l => `<div class="gr"><span class="two"><span>${esc(nameOf(rowsOf(l.content_id)[0]))}</span><small>${esc(l.error)}</small></span>${link(l.content_id)}</div>`).join('')}</div>` : '');
     const l = recent();
@@ -158,13 +169,16 @@ window.Notion = (function () {
   };
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-n]'); if (b) { act[b.dataset.n](b); return; }
+    /* With a key held down the browser does what it always does with a link. */
+    const a = e.target.closest('a.nlink'); if (a && desk && !web && !e.button && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); visit(a.href); return; }
     /* Pressing anywhere else closes the field when nothing was changed. */
     if (fixing >= 0 && seen('#setOv') && !e.target.closest('.gr.fix') && !touched()) shut(false);
   });
+  $id('nState').addEventListener('change', e => { if (e.target.id === 'nOpen') openIn(e.target.value); });
   $id('projRows').addEventListener('input', e => { if (e.target.id !== 'nLink') return; typed = e.target.value; e.target.removeAttribute('aria-invalid'); $id('nErr').hidden = true; });
   $id('projRows').addEventListener('keydown', e => { if (e.target.id !== 'nLink' || composing(e) || !['Enter', 'Escape'].includes(e.key)) return; e.preventDefault(); e.stopPropagation(); if (e.key === 'Enter') keep(true); else shut(true); });
   /* "Stopped" and "3 h ago" are about the time that passes. */
   setInterval(draw, MIN);
 
-  return { cloud, use, whoAmI, load, draw, settings, projects, take, forget, has, fate, link, go };
+  return { cloud, use, whoAmI, load, draw, settings, projects, take, forget, has, fate, link, go, openIn };
 })();
