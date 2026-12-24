@@ -251,3 +251,7 @@ test('a message may offer two things, each with its own button', () => {
   const toast = new Function('$', 'setTimeout', 'clearTimeout', src + '; return toast;')(() => box, () => 0, () => {}), ran = []; toast('Moved', 100, null, { label: 'Undo', run: () => ran.push('undo') }); assert.deepEqual([box.kids.length, box.kids[1].textContent, box.classList.on.has('two')], [2, 'Undo', false]);
   toast('Moved', 100, { label: 'Add', run: () => ran.push('add') }, { label: 'Undo', run: () => ran.push('undo') }); assert.deepEqual([box.kids[0].textContent, box.kids[1].textContent, box.kids[2].textContent, box.classList.on.has('two')], ['Moved', 'Add', 'Undo', true]); box.kids[1].onclick(); box.kids[2].onclick(); assert.deepEqual(ran, ['add', 'undo']); toast('Plain'); assert.equal(box.classList.on.has('act'), false);
 });
+test('the small pieces of a Settings row have styles of their own: the note in the editor shares a short name with them', () => {
+  const css = read('css/app.css').replace(/\/\*[\s\S]*?\*\//g, ''), rules = [...css.matchAll(/([^{}]+)\{/g)].flatMap(m => m[1].split(',')).map(x => x.trim());
+  assert.match(editor, /class="grp nt"/); assert.deepEqual(rules.filter(r => /^\.(nt|nv|nc|nd|nf)(?![\w-])/.test(r)), []); assert.ok(rules.includes('.nav .nt'));
+});

@@ -1177,9 +1177,9 @@ body.has-bd{padding-bottom:128px}
 /* ---------- Settings: a list, and a page behind each row ---------- */
 #setOv .sheet{height:min(100%,730px)}#setTitle{margin-right:auto}#setBack{margin-left:-8px}#setBack svg{margin-left:-1px}.set-w{padding-left:4px;font-size:13px;font-weight:600;color:var(--muted)}
 .gr.nav{min-height:58px;gap:12px;padding:8px 12px 8px 12px}.gr.nav+.gr.nav::before{left:58px}.nav .two{line-height:1.3}
-.nt{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:rgb(var(--g)/.065)}.nt svg{width:18px;height:18px}
-.nv{flex:none;display:flex;align-items:center;gap:8px;max-width:46%;overflow:hidden;font-size:13.5px;color:var(--muted);white-space:nowrap}.nc{flex:none;width:14px;height:14px;fill:none;stroke:var(--faint);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:translate .3s cubic-bezier(.32,1.6,.4,1)}.nav:hover .nc{translate:2px 0}
-.nd,.nf{display:flex}.nd .swd{width:20px;height:20px}.nd .swd+.swd{margin-left:-6px}.nf img{width:38px;height:38px;margin:-4px 0;object-fit:contain}.nf img+img{margin-left:-10px}
+.nav .nt{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:rgb(var(--g)/.065)}.nav .nt svg{width:18px;height:18px}
+.nav .nv{flex:none;display:flex;align-items:center;gap:8px;max-width:46%;overflow:hidden;font-size:13.5px;color:var(--muted);white-space:nowrap}.nav .nc{flex:none;width:14px;height:14px;fill:none;stroke:var(--faint);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:translate .3s cubic-bezier(.32,1.6,.4,1)}.nav:hover .nc{translate:2px 0}
+.nav .nd,.nav .nf{display:flex}.nav .nd .swd{width:20px;height:20px}.nav .nd .swd+.swd{margin-left:-6px}.nav .nf img{width:38px;height:38px;margin:-4px 0;object-fit:contain}.nav .nf img+img{margin-left:-10px}
 
 /* ---------- a shoot day into the calendar (js/invite.js) ---------- */
 .inv-top{display:flex;flex-direction:column;gap:2px;padding:2px 4px 14px}.inv-top b{font-size:16px;font-weight:700;letter-spacing:-.01em;overflow-wrap:anywhere}.inv-top span{color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
