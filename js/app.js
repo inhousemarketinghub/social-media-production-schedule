@@ -20,7 +20,7 @@ const BRAND_COLOR = { clay: '#9A3D25', olive: '#4A6010', sun: '#8A6400', sky: '#
 const COLOR_MIGRATE = { blue: 'sky', green: 'olive', peach: 'clay', yellow: 'sun', lilac: 'plum' };
 const STAGE_COLOR = { pre: '#E3B321', design: '#7B5EA7', shoot: '#BA4E33', edit: '#6B8A1E', post: '#2E8B74' };
 const GENERAL = { id: '', name: 'General', short: '', color: 'sun' };
-const ALLB = { id: 'all', name: 'All brands', short: '', color: 'stone' };
+const ALLB = { id: 'all', name: 'All projects', short: '', color: 'stone' };
 const DEFAULT_SETTINGS = {
   brands: [{ id: 'dc', name: 'Dream Crafter', short: 'DC', color: 'clay' }, { id: '2990', name: "2990's", short: "2990's", color: 'olive' }],
   workDays: 5, subtitle: '1 Social Media Specialist | 2 Projects',
@@ -30,8 +30,8 @@ const WEEKS_WEEK_DEFAULT = [1, 2, 3, 4].map(w => ({ dm: 0, w }));
 const WEEKS_MATRIX_DEFAULT = [{ dm: -1, w: 4 }, ...WEEKS_WEEK_DEFAULT, { dm: 1, w: 1 }, { dm: 1, w: 2 }];
 /* What a card can show besides its name. The preview always shows everything. */
 const FIELDS = [
-  ['day', 'Day', true], ['days', 'Number of days', true], ['who', 'Done by, when others take part', false], ['mo', 'Batch month', false],
-  ['rank', 'Place in the batch, like 2/5', false], ['date', 'Posting date on every stage', false], ['note', 'Note', false],
+  ['day', 'Day', true], ['days', 'Number of days', true], ['who', 'People, when others take part', false], ['mo', 'Batch month', false],
+  ['rank', 'Place in the batch, like 2/5', false], ['date', 'Posting Date on every stage', false], ['note', 'Note', false],
 ];
 
 /* ================= helpers ================= */
@@ -953,7 +953,7 @@ function openSettings(from, where) {
 const sForm = () => { const days = parseFloat($('#sDays').value); return { brands: sBrands.filter(b => b.name.trim()).map(b => ({ ...b, name: b.name.trim(), short: b.short.trim() || b.name.trim().slice(0, 4) })), specialistId: $('#sSpec').value === SR.DEFAULT_SPECIALIST ? '' : $('#sSpec').value, assetLead: Number($('#sLead').value), workDays: days > 0 ? Math.min(7, days) : 5, subtitle: $('#sSub').value.trim() }; };
 const sFacts = () => { const f = sForm(), o = $('#sSpec').selectedOptions[0]; return { brands: f.brands.length > 3 ? String(f.brands.length) : f.brands.map(b => logoHtml(b)).join(''), plan: `${o ? o.text + ', ' : ''}${f.workDays} ${f.workDays === 1 ? 'day' : 'days'}` }; };
 function brandRows() {
-  $('#brandRows').innerHTML = sBrands.map((b, i) => `<div class="gr brow"><button class="logo-btn" data-logo="${i}" title="Upload a logo">${b.logo ? `<img src="${esc(b.logo)}" alt="Logo">` : 'Add logo'}</button><input class="plain" data-i="${i}" data-k="name" value="${esc(b.name)}" placeholder="Brand name" aria-label="Brand name"><input class="plain short" data-i="${i}" data-k="short" value="${esc(b.short)}" placeholder="Short" maxlength="8" aria-label="Short name">${b.logo ? `<button class="link rm-logo" data-rmlogo="${i}">Remove logo</button>` : ''}<button class="round x" data-rm="${i}" aria-label="Remove brand" title="Remove brand"></button></div>`).join('') + '<button class="gr act" id="addBrand">Add brand</button>';
+  $('#brandRows').innerHTML = sBrands.map((b, i) => `<div class="gr brow"><button class="logo-btn" data-logo="${i}" title="Upload a logo">${b.logo ? `<img src="${esc(b.logo)}" alt="Logo">` : 'Add logo'}</button><input class="plain" data-i="${i}" data-k="name" value="${esc(b.name)}" placeholder="Project name" aria-label="Project name"><input class="plain short" data-i="${i}" data-k="short" value="${esc(b.short)}" placeholder="Short" maxlength="8" aria-label="Short name">${b.logo ? `<button class="link rm-logo" data-rmlogo="${i}">Remove logo</button>` : ''}<button class="round x" data-rm="${i}" aria-label="Remove project" title="Remove project"></button></div>`).join('') + '<button class="gr act" id="addBrand">Add project</button>';
   Notion.projects(sBrands);
 }
 $('#setOv').addEventListener('input', e => { const { i, k } = e.target.dataset; if (k) sBrands[i][k] = e.target.value; });
@@ -962,7 +962,7 @@ $('#setOv').addEventListener('click', e => {
   if (b.id === 'addBrand') { sBrands.push({ id: 'b' + Date.now().toString(36), name: '', short: '', color: Object.keys(BRAND_COLOR)[sBrands.length % 6] }); brandRows(); $('#brandRows').querySelectorAll('.brow input[data-k=name]')[sBrands.length - 1].focus(); }
   if (d.logo) { logoTarget = Number(d.logo); logoInput.value = ''; logoInput.click(); }
   if (d.rmlogo) { delete sBrands[d.rmlogo].logo; brandRows(); }
-  if (d.rm) { if (allTasks().some(t => t.brand === sBrands[d.rm].id)) toast('This brand still has tasks. Delete or move them first.', 3200); else { sBrands.splice(d.rm, 1); Notion.forget(); brandRows(); } }
+  if (d.rm) { if (allTasks().some(t => t.brand === sBrands[d.rm].id)) toast('This project still has tasks. Delete or move them first.', 3200); else { sBrands.splice(d.rm, 1); Notion.forget(); brandRows(); } }
 });
 const logoInput = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', hidden: true }); document.body.append(logoInput);
 let logoTarget = null;

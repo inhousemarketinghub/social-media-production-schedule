@@ -255,3 +255,25 @@ test('the small pieces of a Settings row have styles of their own: the note in t
   const css = read('css/app.css').replace(/\/\*[\s\S]*?\*\//g, ''), rules = [...css.matchAll(/([^{}]+)\{/g)].flatMap(m => m[1].split(',')).map(x => x.trim());
   assert.match(editor, /class="grp nt"/); assert.deepEqual(rules.filter(r => /^\.(nt|nv|nc|nd|nf)(?![\w-])/.test(r)), []); assert.ok(rules.includes('.nav .nt'));
 });
+test('the names in the editor are the ones in Notion', async () => {
+  const { FIELDS } = await import('../supabase/functions/notion-sync/sync-rules.js').then(m => ({ FIELDS: fs.readFileSync(path.join(__dirname, '../supabase/functions/notion-sync/sync-rules.js'), 'utf8') }));
+  for (const n of ['Topic', 'Posting Date', 'Project', 'Content Type', 'Batch', 'Others']) { assert.ok(FIELDS.includes(`['${n}', `), n); assert.ok(editor.includes(`'${n}', `), n); }
+  /* Made from the short name of the stage: Shoot Date, Shoot by. */
+  assert.match(editor, /stageOf\(r\.stage\)\.short \+ ' Date'/); assert.match(editor, /\$\{stageOf\(r\.stage\)\.short\} by</); for (const s of ['Shoot', 'Edit', 'Design']) { assert.ok(FIELDS.includes(`['${s} Date', `) && FIELDS.includes(`['${s} by', `)); assert.match(app, new RegExp(`short: '${s}'`)); }
+  for (const f of [html, app, editor, read('js/settings.js'), read('js/template.js'), read('js/dash.js')]) assert.doesNotMatch(f, /['">](Done by|All brands|Brands?|Content batch|Posting date)\b/);
+});
+test('Assets have a page of their own in the editor: its circle is lit, not the one of Shoot', () => {
+  const src = editor.slice(editor.indexOf('/* ---------- drawing'), editor.indexOf('function whoHtml(')) + editor.slice(editor.indexOf('/* The page of the assets'), editor.indexOf('function stageHtml('));
+  const make = (row, asset, plan = { due: '2026-12-25', ym: '2026-12', w: 3, use: { stage: 'edit', month: '2026-12', week: 4 } }) => new Function('ed', 'plan', `const STAGES = [{ id: 'shoot', short: 'Shoot', name: 'Shooting' }, { id: 'edit', short: 'Edit', name: 'Editing' }], esc = String, canWrite = true, ICON = { check: 'V' }, Look = { icon: s => s }, assetInfo = () => plan, today = () => '2026-12-24', stampText = s => s, stageOf = id => STAGES.find(s => s.id === id), weekName = (m, w) => m + ' W' + w, NOW = {}, addMonths = String, curRow = () => ed.rows.find(r => r.id === ed.cur),
+    SR = { stageDone: r => r.stage === 'shoot' ? !!(r.shot || r.done) : !!r.done, isShot: r => !!(r.shot || r.done), stagesFor: () => ['shoot', 'edit'], dayLong: d => 'day ' + d, weekStart: (m, w) => w === 3 ? '2026-12-21' : '2026-12-28' }; ${src}; return { tabs: tabsHtml(), page: assetPage(curRow()), on: onAsset() };`)({ rows: [{ id: 's', stage: 'shoot', workDate: '2026-12-24', ...row }, { id: 'e', stage: 'edit' }], cur: 's', asset, info: { brand: 'dc' }, type: 'reels' }, plan);
+  const lit = h => [...h.matchAll(/<button type="button"([^>]*)>.*?<\/i>(\w+)/g)].filter(m => /class="[^"]*\bon\b/.test(m[1])).map(m => { assert.match(m[1], /aria-pressed="true"/); return m[2]; });
+  assert.deepEqual(lit(make({}, true).tabs), ['Assets']); assert.deepEqual(lit(make({}, false).tabs), ['Shoot']); assert.deepEqual(lit(make({ done: true }, true).tabs), ['Assets']);
+  const h = make({}, true).page; for (const t of ['Handed over', 'day 2026-12-25', 'Editing', '1 week later', 'Not shot yet']) assert.ok(h.includes(t), t);
+  /* Nothing is waiting for them any more: there is no such page, and Shoot is lit again. */
+  const none = make({}, true, null); assert.equal(none.on, false); assert.deepEqual(lit(none.tabs), ['Shoot']);
+});
+test('the files of the page share one space for names: no name is made twice', () => {
+  const seen = new Map(), twice = [], files = [...html.matchAll(/<script[^>]*src="(js\/[\w-]+\.js)/g)].map(m => m[1]); assert.ok(files.length > 15);
+  for (const f of files) for (const m of read(f).matchAll(/^(?:async )?(?:function|const|let|var|class)\s+(\w+)/gm)) { if (seen.has(m[1])) twice.push(`${m[1]}: ${seen.get(m[1])}, ${f}`); seen.set(m[1], f); }
+  assert.deepEqual(twice, []);
+});

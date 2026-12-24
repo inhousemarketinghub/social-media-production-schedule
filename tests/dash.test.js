@@ -18,7 +18,7 @@ const inOrder = (html, ...bits) => bits.reduce((at, b) => { const i = html.index
 const plain = v => JSON.parse(JSON.stringify(v));
 
 const month = () => [T('Out', 'post', DONE), T('Ready', 'edit', DONE), T('Ready', 'post'), T('Half', 'shoot', DONE), T('Half', 'edit'), T('Half', 'post', { week: 4 }), T('New', 'edit', { week: 4 }), T('New', 'post', { week: 4 }), T('Other', 'post', { brand: '2990', date: '2026-12-21' })];
-test('the number, what is left, and what is late', () => { const h = page(month()).html(); inOrder(h, '<b>1</b>', 'of 5 posted in December', 'All brands.', '4 to go until Sun 3 Jan', '1 posting late'); });
+test('the number, what is left, and what is late', () => { const h = page(month()).html(); inOrder(h, '<b>1</b>', 'of 5 posted in December', 'All projects.', '4 to go until Sun 3 Jan', '1 posting late'); });
 test('the legend and the blocks go from not started to posted, one row per project', () => {
   const h = page(month()).html(); inOrder(h, 'Not started<', 'In progress<', 'Ready to post<', 'Posted<', 'Dream Crafter', '1 of 4', 's-none', '>New<', 's-going', '>Half<', 's-ready', '>Ready<', 's-posted', '>Out<', "2990's", '0 of 1', '>Other<');
   assert.match(h, /aria-label="Half, In progress"/); assert.match(h, /data-c="Half"[^>]*role="group"/);

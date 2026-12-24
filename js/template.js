@@ -32,7 +32,7 @@ window.Template = (function () {
   function view() {
     const v = { title: 'Monthly template', extra: '' };
     if (!list().length) { v.hint = 'The rule every month runs on.'; v.html = emptyHtml('No template yet', 'Add the contents you make every month, or start from a month that already has them.', `<br><button class="btn ink" id="buildTpl" ${canWrite ? '' : 'disabled'}>Build template from ${monthLabel(ui.month)}</button>`); return v; }
-    v.hint = 'One line per content, the same every month. ' + (innerWidth <= 700 ? 'Tap a step to change it.' : 'Drag a step to another week, or click it to change it. Days are for each brand.');
+    v.hint = 'One line per content, the same every month. ' + (innerWidth <= 700 ? 'Tap a step to change it.' : 'Drag a step to another week, or click it to change it. Days are for each project.');
     const ls = lines().filter(l => l.steps.some(byWho)), cols = []; for (let c = Math.min(0, ...ls.map(l => l.a)), z = Math.max(6, ...ls.map(l => l.z)); c <= z; c++) cols.push(c);
     const before = cols.filter(c => c < 1).length, after = cols.filter(c => c > 4).length;
     v.html = `<div class="mx-box" data-key="v:tpl">${Sea.html(48, 96)}<div class="mx-wrap"><table class="tl"><thead><tr class="g"><th></th><th class="far" colspan="${before}">Month before</th><th colspan="4">The month</th><th class="far" colspan="${after}">Month after</th></tr><tr><th>Content</th>${cols.map(c => `<th class="${outside(c) ? 'far' : ''}">W${TR.place(c).week}</th>`).join('')}</tr></thead><tbody>`
@@ -64,7 +64,7 @@ window.Template = (function () {
   function brandRow(s, i, b) {
     const t = s.by[b], n = esc(nameOfBrand(b)), at = `data-i="${i}" data-b="${esc(b)}"`, away = t.owner === 'outsource';
     return line('b:' + esc(b), logoHtml(brandOf(b)) + n, s.stage === 'post' ? `<select ${at} data-day aria-label="Posting day of ${n}"><option value="">Any day</option>${DAYS.map((l, k) => `<option value="${k}"${t.day === k ? ' selected' : ''}>${l}</option>`).join('')}</select>`
-      : seg(`data-who ${at}`, [['personal', 'Self'], ['outsource', 'Outsource']], t.owner, 'Done by, ' + n) + stepper(.5, `<input ${at} data-days inputmode="decimal" value="${t.days || ''}" placeholder="0" aria-label="Days for ${n}">`, away));
+      : seg(`data-who ${at}`, [['personal', 'Self'], ['outsource', 'Outsource']], t.owner, 'Who does it, ' + n) + stepper(.5, `<input ${at} data-days inputmode="decimal" value="${t.days || ''}" placeholder="0" aria-label="Days for ${n}">`, away));
   }
   function stepHtml(s, i, lo, hi) {
     let weeks = ''; for (let c = lo; c <= hi; c++) weeks += `<option value="${c}"${c === s.col ? ' selected' : ''}>${TR.weekText(c)}</option>`;
@@ -73,9 +73,9 @@ window.Template = (function () {
   function draw(live = true) {
     $('#tplTitle').textContent = d.isNew ? 'New content' : TR.itemOf(d) || 'Content'; $('#tDel').hidden = d.isNew || !canWrite; $('#tSave').textContent = d.isNew ? 'Add' : 'Save'; $('#tSave').disabled = !canWrite;
     d.steps.sort((a, b) => a.col - b.col || stageIdx(a.stage) - stageIdx(b.stage)); const at = d.steps.map(s => s.col), lo = Math.min(0, ...at), hi = Math.max(6, ...at), left = canWrite ? TR.allowed(d).filter(s => !d.steps.some(x => x.stage === s)) : [];
-    Motion.morph(body, `<div class="grp" data-key="info">${line('type', 'Type', seg('data-type', [['reels', 'Reels'], ['post', 'Post'], ['general', 'Other']], d.type, 'Type'))}`
+    Motion.morph(body, `<div class="grp" data-key="info">${line('type', 'Content Type', seg('data-type', [['reels', 'Reels'], ['post', 'Post'], ['general', 'Other']], d.type, 'Type'))}`
       + (d.type === 'general' ? line('name', 'Name', `<input class="plain" id="tName" value="${esc(d.name)}" placeholder="Content Planning" maxlength="200">`, 'tName') : line('num', 'No.', stepper(1, `<input id="tNum" inputmode="numeric" value="${esc(d.num)}">`), 'tNum'))
-      + line('brands', 'Brands', [...state.settings.brands.map(b => b.id), ...d.odd].map(b => `<button type="button" class="bpick${d.brands.includes(b) ? ' on' : ''}" data-brand="${esc(b)}" aria-pressed="${d.brands.includes(b)}">${logoHtml(brandOf(b))}${esc(nameOfBrand(b))}</button>`).join('')) + '</div>'
+      + line('brands', 'Projects', [...state.settings.brands.map(b => b.id), ...d.odd].map(b => `<button type="button" class="bpick${d.brands.includes(b) ? ' on' : ''}" data-brand="${esc(b)}" aria-pressed="${d.brands.includes(b)}">${logoHtml(brandOf(b))}${esc(nameOfBrand(b))}</button>`).join('')) + '</div>'
       + d.steps.map((s, i) => stepHtml(s, i, lo, hi)).join('')
       + (left.length ? `<div class="adds" data-key="add">${left.map(s => `<button type="button" class="btn" data-addst="${s}"><span class="si">${Look.icon(s)}</span>Add ${stageOf(s).name}</button>`).join('')}</div>` : '') + '<p class="gf bad" id="tBad" data-key="bad" role="alert" hidden></p>', live);
     if (!canWrite) body.querySelectorAll('button,input,select').forEach(n => { n.disabled = true; });
@@ -147,7 +147,7 @@ window.Template = (function () {
   function preview() {
     const to = $('#aMonth').value, s = TR.summary(forMonth(to)), made = TR.make(list(), to, brandIds(), newIds), all = TR.byBrand(made, allTasks(), to, inTpl(made)), has = all.filter(b => on.has(b.brand)).reduce((n, b) => n + b.there, 0), total = all.filter(b => on.has(b.brand)).reduce((n, b) => n + b.adds, 0); had = TR.already(allTasks(), to); const day = ds => SR.dayShort(ds), week = ds => { const w = SR.weekOf(ds); return weekName(w.ym, w.w); };
     $('#aGo').textContent = `Generate ${total} content${total === 1 ? '' : 's'}`; $('#aGo').disabled = !s || !canWrite;
-    const rows = `<div class="grp abr" role="group" aria-label="Brands">${all.map(b => `<label class="gr"><input type="checkbox" class="tick lg" data-gb="${esc(b.brand)}" ${on.has(b.brand) ? 'checked' : ''} ${b.adds ? '' : 'disabled'}>${logoHtml(brandOf(b.brand))}<span class="ab"><b>${esc(brandOf(b.brand).name)}</b><small>${b.adds ? `Adds ${b.adds}` : 'Nothing in the template'}${b.there ? ` · ${b.there} already there` : ''}${b.twice ? ` · <span class="late">${b.twice} by the same name</span>` : ''}</small></span></label>`).join('')}</div>`;
+    const rows = `<div class="grp abr" role="group" aria-label="Projects">${all.map(b => `<label class="gr"><input type="checkbox" class="tick lg" data-gb="${esc(b.brand)}" ${on.has(b.brand) ? 'checked' : ''} ${b.adds ? '' : 'disabled'}>${logoHtml(brandOf(b.brand))}<span class="ab"><b>${esc(brandOf(b.brand).name)}</b><small>${b.adds ? `Adds ${b.adds}` : 'Nothing in the template'}${b.there ? ` · ${b.there} already there` : ''}${b.twice ? ` · <span class="late">${b.twice} by the same name</span>` : ''}</small></span></label>`).join('')}</div>`;
     $('#aSay').innerHTML = rows + (s ? `<div class="grp">${line('n', 'Contents', [[s.reels, 'Reels'], [s.post, 'Post'], [s.general, 'other']].filter(x => x[0]).map(x => x.join(' ')).join(', '))}${line('from', 'First work', `${week(s.from)}, from ${day(s.from)}`)}${line('to', 'Last week', `${week(s.to)}, until ${day(s.to)}`)}${s.posts ? line('dated', 'Posting day filled in', `${s.dated} of ${s.posts}`) : ''}</div>${has ? `<p class="gf warn">${monthLabel(to)} already has ${has} content${has > 1 ? 's' : ''}. The new ones come on top.</p>` : ''}` : `<p class="gf">${all.some(b => b.adds) ? 'Tick at least one brand.' : 'The template has nothing for your brands yet.'}</p>`);
   }
   /* month: the one to fill, else the next that is still free. */

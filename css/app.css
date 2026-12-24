@@ -176,7 +176,7 @@ input[type=date].plain{width:auto;font-variant-numeric:tabular-nums}
 .fbn{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#C73A18;color:#fff;font-size:11px;font-weight:700}
 .card{position:relative;background:var(--panel);border-radius:22px;padding:18px 20px;box-shadow:0 0 0 .5px rgb(var(--g)/.08),0 12px 28px -20px rgb(4 50 47/.35)}
 .frow{display:flex;align-items:center;gap:10px}
-.flabel{flex:none;width:76px;font-size:12.5px;color:var(--muted);font-weight:550}
+.flabel{flex:none;width:88px;font-size:12.5px;color:var(--muted);font-weight:550}
 
 /* Title, Schedule or Template, account. */
 .top{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px 14px;margin-bottom:16px}
@@ -854,7 +854,7 @@ select.fbst{padding-right:22px;background-position:right 8px center}
   .tb.add{position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));width:56px;height:56px;box-shadow:0 0 0 .5px rgb(var(--g)/.12),0 12px 22px -10px rgb(4 50 47/.6)}
   .tb.add svg{width:22px;height:22px}
   .fpanel{left:8px;right:8px;width:auto;padding:14px;bottom:calc(84px + env(safe-area-inset-bottom,0px))}
-  .fpanel .flabel{width:70px}
+  .fpanel .flabel{width:84px}
   .fpanel .seg>button{padding-inline:9px}
   .under{margin:0 4px 10px}
   .bsum{margin-left:0;width:100%}
@@ -1140,8 +1140,7 @@ body.has-bd{padding-bottom:128px}
 .onm{width:100%;text-align:left;border-radius:9px;padding:3px 4px;margin:-3px -4px}.onm:hover{background:rgb(var(--g)/.05)}
 .onames{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:2px 12px;padding:4px 0 10px}.onl{display:flex;align-items:center;gap:9px;min-height:32px;padding:3px 8px;border-radius:9px;cursor:pointer;font-size:13px}.onl:hover{background:rgb(var(--g)/.05)}.onl i{flex:none;background-color:var(--o);box-shadow:var(--os,0 0 #0000)}.onl b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:550}.onl small{flex:none;font-size:12px;color:var(--muted)}.onl .late{color:var(--red);font-weight:650}
 /* ---------- the editor ---------- */
-.stabs .mid i{transform:scale(.8)}.stabs .mid{opacity:.85}
-.gr.lit{animation:lit 1.8s ease-out}@keyframes lit{0%,60%{background:rgb(255 184 45/.32)}to{background:transparent}}
+.stabs .mid i{transform:scale(.8)}.stabs .mid{opacity:.85}.stabs .mid.on{opacity:1}.stabs .mid.on i{transform:scale(1)}
 .ro :is(input,select):disabled,.ro textarea{opacity:1;background:none;-webkit-text-fill-color:var(--text);cursor:default}.ro select{appearance:none;-webkit-appearance:none;padding-right:4px;background-image:none}.ro input[type=date]::-webkit-calendar-picker-indicator{display:none}
 .ro :is(.addb,.chip button,.step button,.stabs .add,.gv>.round){display:none!important}.ro .seg button:disabled{opacity:1}.ro .seg button:disabled:not(.on){opacity:.35}.ro .step,.ro .chip{background:none}.ro-t{margin-right:auto;font-size:13px;font-weight:600;color:var(--muted)}
 /* ---------- generate a month, by brand; the time of the reminder; jumping in Settings ---------- */

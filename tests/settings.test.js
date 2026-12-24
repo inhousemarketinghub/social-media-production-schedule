@@ -30,7 +30,7 @@ test('a page somebody has no row for does not open from anywhere else either', (
 });
 test('a row leads to its page and Back to the list; the parts of My view are drawn for the page that is open', () => {
   const p = page(); p.row('cards'); assert.deepEqual(p.seen(), ['#setMine']); assert.equal(p.title(), 'Cards'); assert.equal(p.at('#setBack').hidden, false); assert.equal(p.panels.at(-1), 'cards');
-  p.at('#setBack').hear.click(); assert.deepEqual(p.seen(), ['#setHome']); p.row('brands'); assert.deepEqual(p.seen(), ['#setBrands']); assert.equal(p.title(), 'Brands');
+  p.at('#setBack').hear.click(); assert.deepEqual(p.seen(), ['#setHome']); p.row('brands'); assert.deepEqual(p.seen(), ['#setBrands']); assert.equal(p.title(), 'Projects');
 });
 test('it can open on one page straight away, and an unknown one is the list', () => { const p = page(); p.S.show('notion'); assert.deepEqual(p.seen(), ['#setNotion']); p.S.show('nothing'); assert.deepEqual(p.seen(), ['#setHome']); p.S.show('buddy'); assert.deepEqual(p.seen(), ['#setMine']); });
 test('where Notion pages open is chosen on the list; a device with nothing to choose has no such row', () => {

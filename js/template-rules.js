@@ -52,7 +52,7 @@
   const fresh = (type, tasks, brands) => ({ ids: [], base: [], type, num: type === 'general' ? '' : String(nextNo(tasks, type)), name: '', brands: [...brands], steps: startSteps(type, brands) });
   /* What stands in the way of saving: a sentence, or { twice, item } when that brand has this content already. */
   function wrong(d, tasks) {
-    const item = itemOf(d); if (d.type !== 'general' && !Number(d.num)) return 'Give it a number, like 5 for Reels 5.'; if (!item) return 'Give it a name first.'; if (!d.brands.length) return 'Pick at least one brand.'; if (!d.steps.length) return 'Add at least one step.';
+    const item = itemOf(d); if (d.type !== 'general' && !Number(d.num)) return 'Give it a number, like 5 for Reels 5.'; if (!item) return 'Give it a name first.'; if (!d.brands.length) return 'Pick at least one project.'; if (!d.steps.length) return 'Add at least one step.';
     const twice = d.brands.find(b => tasks.some(t => t.item === item && t.brand === b && !d.ids.includes(t.id))); return twice === undefined ? null : { twice, item };
   }
   const rows = d => d.steps.flatMap(s => d.brands.map(b => { const t = s.by[b], post = s.stage === 'post', out = !post && t.owner === 'outsource'; return { id: t.id, item: itemOf(d), brand: b, stage: s.stage, owner: out ? 'outsource' : 'personal', days: post || out ? 0 : Number(t.days) || 0, ...place(s.col), note: String(t.note || '').trim(), ...(post && dayOf(t) !== null ? { day: dayOf(t) } : {}) }; }));

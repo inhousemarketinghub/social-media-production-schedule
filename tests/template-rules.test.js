@@ -102,7 +102,7 @@ test('deleted by someone else meanwhile: a line that was not touched stays delet
 });
 test('what is wrong with a line, in words', () => {
   const d = o => ({ ...TR.draft(TR.lines(REEL, BRANDS)[0]), ...o }), bad = (o, l = REEL) => TR.wrong(d(o), l); assert.equal(bad({}), null);
-  assert.match(bad({ num: '' }), /number/); assert.match(bad({ type: 'general', name: '  ' }), /name/); assert.match(bad({ brands: [] }), /brand/); assert.match(bad({ steps: [] }), /step/);
+  assert.match(bad({ num: '' }), /number/); assert.match(bad({ type: 'general', name: '  ' }), /name/); assert.match(bad({ brands: [] }), /project/); assert.match(bad({ steps: [] }), /step/);
   const two = [...REEL, t('q', 'Reels 2', '2990', 'post', 1)]; assert.deepEqual(bad({ num: '2' }, two), { twice: '2990', item: 'Reels 2' });
 });
 test('a new line starts with the steps its type needs', () => {

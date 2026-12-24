@@ -1,4 +1,4 @@
-/* Notion on the page: who can be picked in Done by, which content has which page, how the sync is doing, what was deleted
+/* Notion on the page: who can be picked for a stage, which content has which page, how the sync is doing, what was deleted
    lately, and the links to the projects. It reads the tables the sync keeps (supabase/functions/notion-sync) and can ask
    the sync to run; it never talks to Notion itself. Loaded after app.js. */
 window.Notion = (function () {
@@ -144,7 +144,7 @@ window.Notion = (function () {
   function projects(list) {
     const names = (st && st.projects) || {}, ed = (i, label) => canWrite ? label(i) : '';
     $id('projRows').innerHTML = list.map((b, i) => {
-      const id = SR.notionId(b.notion || ''), name = esc(b.name || 'New brand');
+      const id = SR.notionId(b.notion || ''), name = esc(b.name || 'New project');
       if (fixing === i) return `<div class="gr fix"><label for="nLink">${name}</label><input class="field" id="nLink" value="${esc(typed)}" placeholder="Paste the Notion link" aria-describedby="nErr" autocomplete="off" spellcheck="false"><button type="button" class="round" data-n="projno" aria-label="Cancel" title="Cancel">${CROSS}</button><button type="button" class="round ok" data-n="projok" aria-label="Save the link" title="Save the link">${ICON.check}</button><small class="nerr" id="nErr" role="alert" hidden>This is not a link to a Notion page. Copy the link in Notion and paste it here.</small></div>`;
       if (!id) return `<div class="gr">${logoHtml(b)}<span class="projn"><b>${name}</b><small>Not linked</small></span>${ed(i, n => `<button type="button" class="btn sm" data-n="proj" data-i="${n}">Add link</button>`)}</div>`;
       return `<div class="gr">${logoHtml(b)}<span class="projn"><b>${name}</b><small>${esc((names[id] && names[id].name) || 'Notion page')}</small></span>${openLink(id)}${ed(i, n => `<button type="button" class="round x0" data-n="proj" data-i="${n}" aria-label="Change the link" title="Change the link">${PEN}</button>`)}</div>`;
