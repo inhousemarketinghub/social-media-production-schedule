@@ -91,5 +91,7 @@
     const long = Math.min(3.6, 1.5 + high / 8), u = Math.min(1, (s - UP) / long), k = .12, fall = x => x - k * (1 - Math.exp(-x / k));
     return { y: Math.max(0, high * (1 - fall(u) / fall(1))), up: false, open: Math.min(1, (s - UP) / .35), done: u >= 1 };
   }
-  return { HOLD, stroll, pace, stride, push, flight, KINDS, MAX, NAME, EVENTS, BIG, CARES, DEFAULT, clean, eventOf, pick, withName, arrive, touch, careDue, cared, later };
+  /* Is the mouse at one of these boxes, or nearly? off: how far they are out of their place right now; where they belong is what counts. */
+  const ROOM = 60, near = (p, boxes, off = { x: 0, y: 0 }) => !!p && boxes.some(r => p.x > r.left - off.x - ROOM && p.x < r.right - off.x + ROOM && p.y > r.top - off.y - ROOM && p.y < r.bottom - off.y + ROOM);
+  return { HOLD, near, stroll, pace, stride, push, flight, KINDS, MAX, NAME, EVENTS, BIG, CARES, DEFAULT, clean, eventOf, pick, withName, arrive, touch, careDue, cared, later };
 });

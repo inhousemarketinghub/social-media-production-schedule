@@ -115,10 +115,12 @@ window.Buddy = (function () {
   const stray = () => crew.forEach(b => { if (b.held || ![b.x, b.tx ?? 0, ...b.path].some(x => x > P.w - 40)) return; b.tx = null; b.path = [home(b)]; b.fast = true; if (!b.asleep && b.until === 1e9) b.until = clock; });
   /* A phone has room for one: the first that was chosen. */
   /* ---------- making room ----------
-     They step aside while somebody scrolls, carries a card or points at one they stand on, and come back a moment later. Not while they ask or count. */
-  let duckT = 0; const duck = (ms = 900) => { if (!el || !crew.length || caring || crew.some(b => b.held || b.fly)) return; el.classList.add('duck'); clearTimeout(duckT); duckT = setTimeout(() => el.classList.remove('duck'), ms); };
+     They step aside while somebody scrolls or carries a card (that one is in the CSS), and come back a moment later. Not while they ask or count,
+     and never from a mouse that comes to them: whoever wants to touch one has to find it there. Away already, they are back at once. */
+  let duckT = 0, at = null; const close = () => { if (!at) return false; const m = new DOMMatrix(getComputedStyle(el).transform); return BR.near(at, [...el.querySelectorAll('.bd-hit,.bd-dish:not([hidden])')].map(n => n.getBoundingClientRect()), { x: m.m41, y: m.m42 }); };
+  const stay = () => { clearTimeout(duckT); el.classList.remove('duck'); }, duck = () => { if (!el || !crew.length || caring || crew.some(b => b.held || b.fly) || close()) return; el.classList.add('duck'); clearTimeout(duckT); duckT = setTimeout(stay, 900); };
   addEventListener('scroll', () => duck(), { passive: true, capture: true });
-  document.addEventListener('pointermove', e => { const c = el && e.pointerType === 'mouse' && e.target.closest && e.target.closest('#viewRoot [data-id]'); if (!c) return; if (document.body.classList.contains('drag')) { duck(1200); return; } const r = c.getBoundingClientRect(); if (crew.some(b => r.right > b.x - 46 && r.left < b.x + 46 && r.bottom > innerHeight - P.floor - (b.r.h + .3) * P.s)) duck(1200); }, { passive: true });
+  document.addEventListener('pointermove', e => { at = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null; if (el && el.classList.contains('duck') && close()) stay(); }, { passive: true });
   const small = matchMedia('(max-width:699px)'), chosen = () => set.who.slice(0, small.matches ? 1 : MAX), team = () => chosen().filter(k => !away.includes(k)); small.addEventListener('change', () => sync(true));
   /* ---------- going home for a while ----------
      Sent home is not the same as not chosen: they come back with B, with the little tab at the edge, or from the menu. */

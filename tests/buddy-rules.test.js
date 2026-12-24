@@ -141,3 +141,13 @@ test('up in a rush, the parachute opens at the top, down gently, and not for lon
     /* It touches the ground softly: slower than it went up. */
     assert.ok((l.at(-3).y - l.at(-2).y) * 60 < high / .8); }
 });
+
+/* ---------- somebody wants to touch it ---------- */
+test('a mouse that comes close is wanted: near counts from where it stands, also while it is out of the way', () => {
+  const box = { left: 1300, right: 1380, top: 790, bottom: 880 }, near = (x, y, off) => BR.near({ x, y }, [box], off);
+  assert.equal(near(1340, 840), true); assert.equal(near(1260, 740), true, 'on its way'); assert.equal(near(900, 840), false); assert.equal(near(1340, 500), false); assert.equal(BR.near(null, [box]), false, 'no mouse, like on a phone');
+  const low = { ...box, top: box.top + 76, bottom: box.bottom + 76 }; assert.equal(BR.near({ x: 1340, y: 735 }, [low], { x: 0, y: 76 }), true); assert.equal(BR.near({ x: 1340, y: 735 }, [low]), false);
+});
+test('pointing at a card never sends a buddy away, only scrolling and a card in the hand do', () => {
+  const code = require('node:fs').readFileSync(require('node:path').join(__dirname, '../js/buddy.js'), 'utf8'), calls = code.match(/[^\n]*\bduck\([^\n]*/g).filter(l => !/const duck/.test(l)); assert.equal(calls.length, 1); assert.match(calls[0], /'scroll'/);
+});
