@@ -324,7 +324,7 @@ test('the filter knows the two kinds of Post apart, and a copied month is not pl
 test('Status means one thing: how far a content is, as in Notion; a single step and the filter have words of their own', () => {
   assert.doesNotMatch(editor, /'Status'/); assert.doesNotMatch(html, />Status</); assert.match(html, /<span class="flabel">Show<\/span><div class="seg" id="fStatus" role="group" aria-label="Show">/);
 });
-test('on a phone the Status has a line of its own, so the topic keeps its room', () => { assert.match(css, /@media \(max-width:600px\)\{\.ed-h\{flex-wrap:wrap\}[^\n]*\.ed-h>\.stp\{order:1/); });
+test('on a phone the Status has a line of its own, so the topic keeps its room', () => { assert.match(css, /@media \(max-width:600px\)\{\.ed-h\{position:relative\}\.ed-h:has\(>\.stp\)\{padding-bottom:44px\}\.ed-h>\.stp\{position:absolute;/); assert.doesNotMatch(css, /\.ed-h\{flex-wrap:wrap\}/, 'nothing in it wraps: with a wide logo the close button would'); });
 test('a change from somebody else does not close the list of Formats while it is open', () => { assert.doesNotMatch(app, /\$\('#fType'\)\.innerHTML = /); assert.match(app, /\$\('#fType'\)\.value = ui\.type/); });
 test('the small preview of a card says the Status of its content, in the words and colours of the editor', () => { assert.match(app, /<div class="sub pop-m"><span>\$\{esc\(metaLine\(t\)\)\}<\/span>\$\{SR\.hasStatus\(all\) \? `<span class="stp s-\$\{SR\.stateOf\(all\)\}" data-key="stp" title="Status">/); });
 test('the template keeps formats and tasks apart as well', () => { const t = read('js/template.js'); assert.doesNotMatch(t, /general: 'Other'/); assert.match(t, /line\('kind', 'Kind', seg\('data-kind', \[\['content', 'Content'\], \['task', 'Task'\]\]/); });
