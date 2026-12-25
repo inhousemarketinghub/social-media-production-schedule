@@ -433,8 +433,11 @@ const moreHtml = t => canWrite ? `<button type="button" class="more" data-more a
 /* A card holds a tick and a menu, so it is a group with a name, not one big button. Enter opens it. */
 const cardAttrs = (t, k = t.stage) => { const day = t.stage === 'post' ? t.date : t.workDate; return `role="group" tabindex="0" aria-label="${esc(nameOf(t))}, ${k === 'asset' ? 'Assets' : stageOf(t.stage).name}${day && k !== 'asset' ? ', ' + SR.dayLong(day) : ''}. Press Enter to open."`; };
 const daysTag = t => t.owner !== 'personal' || t.stage === 'post' ? '' : t.days > 0 ? (ui.card.days ? `<span class="tg">${t.days}d</span>` : '') : '<span class="tg ask" title="Nobody has said how many days this takes">Days?</span>';
-/* Its batch is drafted, but this one is still Planning: said once, on its first step that is open. */
-const waitTag = t => WAITS.get(t.cid) === t.id ? '<span class="tg soon" title="Content Drafting of this batch is done, but this content is still Planning">Not planned</span>' : '';
+/* Its batch is drafted, but this one is still Planning: a yellow dot under the circle of its first step that is open.
+   Under its own key, or redrawing would turn the logo into it and leave its colour behind. */
+const waitTag = (circle, t) => WAITS.get(t.cid) === t.id ? `<span class="tw" data-key="tw">${circle}<i class="wd" role="img" aria-label="Not planned yet" title="Not planned yet. Content Drafting of this batch is done, but this content is still Planning"></i></span>` : circle;
+/* Content Planning and Drafting are about a whole batch, so they say which. */
+const batchTag = t => window.DashRules.isJob(t) && t.cycle && !ui.card.mo ? `<span class="bt">${monthShort(t.cycle)} batch</span>` : '';
 const whoTag = t => { const w = ui.card.who ? SR.whoLabel(t, specialist(), personName) : ''; return w ? `<span class="tg">${esc(w)}</span>` : ''; };
 function metaTags(t, o) {
   const F = ui.card, out = [];
@@ -444,7 +447,7 @@ function metaTags(t, o) {
   if (o.late) out.push(`<span class="lt">${d ? SR.dayShort(d) : weekName(t.month, t.week)}</span>`); else if (F.day && d && !o.noDay) out.push(`<span>${SR.dayShort(d)}</span>`);
   if (due && (late || !o.noDay)) out.push(`<span class="tg ${late ? 'late' : 'soon'}">${due}</span>`);
   if (t.stage === 'post' && early.has(t.cid)) out.push(`<span class="tg late">⚠️ Before ${stageOf(early.get(t.cid)).name}</span>`);
-  out.push(waitTag(t), daysTag(t), whoTag(t));
+  out.push(daysTag(t), batchTag(t), whoTag(t));
   if (F.date && t.date && t.stage !== 'post') out.push(`<span>Posts ${dayMonth(t.date)}</span>`);
   if (F.mo && t.cycle) out.push(`<span class="tg">${monthShort(t.cycle)}</span>`);
   if (F.rank && rankMap[t.cid]) out.push(`<span class="tg">${rankMap[t.cid]}</span>`);
@@ -454,13 +457,13 @@ const tickWord = t => t.stage === 'shoot' ? 'Shot' : stageOf(t.stage).name + ' d
 /* Every card is drawn the same way: the circle in front of the name, the day below it. */
 function cardHtml(t) {
   const done = SR.stageDone(t), meta = metaTags(t, {}), note = ui.card.note && t.note ? `<div class="tk-note">${esc(t.note)}</div>` : '';
-  return `<div class="tk ${Look.of(itemType(t.item), t.stage)}${t.owner === 'outsource' && t.stage !== 'post' ? ' out' : ''}${doneCls(done)}" data-key="t:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="${t.stage}" data-c="${esc(t.cid)}" ${cardAttrs(t)}><div class="tk-top">${tickHtml('stage', done, tickWord(t), nameOf(t))}${logoHtml(brandOf(t.brand))}<span class="tk-name"><span class="tx">${esc(nameOf(t))}</span></span></div>${meta ? `<div class="tk-meta">${meta}</div>` : ''}${note}${moreHtml(t)}</div>`;
+  return `<div class="tk ${Look.of(itemType(t.item), t.stage)}${t.owner === 'outsource' && t.stage !== 'post' ? ' out' : ''}${doneCls(done)}" data-key="t:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="${t.stage}" data-c="${esc(t.cid)}" ${cardAttrs(t)}><div class="tk-top">${waitTag(tickHtml('stage', done, tickWord(t), nameOf(t)), t)}${logoHtml(brandOf(t.brand))}<span class="tk-name"><span class="tx">${esc(nameOf(t))}</span></span></div>${meta ? `<div class="tk-meta">${meta}</div>` : ''}${note}${moreHtml(t)}</div>`;
 }
 /* Shoots of one day: one box, one line per content. The title acts for the whole day, hidden lines included. */
 function dayHtml(b) {
   const f = b.all[0], one = b.all.every(x => x.brand === f.brand);
   return `<div class="day${f.owner === 'outsource' ? ' out' : ''}" data-key="d:${b.key}" data-leave><div class="hd" data-day="${b.key}" title="Drag to move the whole day">${tickHtml('day', b.all.every(SR.isShot), 'All shot', 'Shoot on ' + SR.dayLong(b.date))}${dayLogo(one, f)}${dayBtn(b, SR.dayShort(b.date))}${dayTags(b)}</div>`
-    + Moves.show(b).members.map((t, i) => `<div class="ditem ${Look.of(itemType(t.item), 'shoot')}${doneCls(SR.isShot(t))}" style="--n:${i}" data-key="t:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="shoot" data-c="${esc(t.cid)}" ${cardAttrs(t)}>${tickHtml('stage', SR.isShot(t), 'Shot', nameOf(t))}${one ? '' : logoHtml(brandOf(t.brand))}<b><span class="tx">${esc(nameOf(t))}</span>${waitTag(t)}</b>${moreHtml(t)}</div>`).join('') + '</div>';
+    + Moves.show(b).members.map((t, i) => `<div class="ditem ${Look.of(itemType(t.item), 'shoot')}${doneCls(SR.isShot(t))}" style="--n:${i}" data-key="t:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="shoot" data-c="${esc(t.cid)}" ${cardAttrs(t)}>${waitTag(tickHtml('stage', SR.isShot(t), 'Shot', nameOf(t)), t)}${one ? '' : logoHtml(brandOf(t.brand))}<b><span class="tx">${esc(nameOf(t))}</span></b>${moreHtml(t)}</div>`).join('') + '</div>';
 }
 /* The title of a shoot day: its day can be pressed to choose another one. Then how long it takes, how late it is, and what a filter hides. */
 const dayBtn = (b, word) => canWrite ? `<button type="button" class="dayb" data-dayb="${esc(b.all[0].id)}" title="Change the day" aria-label="Shoot on ${SR.dayLong(b.date)}, change the day">${word}</button>` : `<b>${word}</b>`;

@@ -13,13 +13,13 @@ window.Calendar = (function () {
   const attrs = t => `data-key="t:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="${t.stage}" data-c="${esc(t.cid)}" ${cardAttrs(t)}`;
   function card(t, o = { noDay: true }) {
     const done = SR.stageDone(t), meta = metaTags(t, o), note = ui.card.note && t.note ? `<div class="tk-note">${esc(t.note)}</div>` : '';
-    return `<div class="tk ${colour(t)}${t.owner === 'outsource' && t.stage !== 'post' ? ' out' : ''}${doneCls(done)}" ${attrs(t)}><div class="tk-top">${sign(t, done)}${logoHtml(brandOf(t.brand))}<span class="tk-name"><span class="tx">${esc(nameOf(t))}</span></span><span class="cs">${stageOf(t.stage).short}</span></div>${meta ? `<div class="tk-meta">${meta}</div>` : ''}${note}${moreHtml(t)}</div>`;
+    return `<div class="tk ${colour(t)}${t.owner === 'outsource' && t.stage !== 'post' ? ' out' : ''}${doneCls(done)}" ${attrs(t)}><div class="tk-top">${waitTag(sign(t, done), t)}${logoHtml(brandOf(t.brand))}<span class="tk-name"><span class="tx">${esc(nameOf(t))}</span></span><span class="cs">${stageOf(t.stage).short}</span></div>${meta ? `<div class="tk-meta">${meta}</div>` : ''}${note}${moreHtml(t)}</div>`;
   }
   /* Shoots of one day: one box. The day is in the calendar already, so its title says Shoot. */
   function shoots(b) {
     const f = b.all[0], one = b.all.every(x => x.brand === f.brand);
     return `<div class="day${f.owner === 'outsource' ? ' out' : ''}" data-key="d:${b.key}" data-leave><div class="hd" data-day="${b.key}" title="Drag to move the whole shoot">${tickHtml('day', b.all.every(SR.isShot), 'All shot', 'Shoot on ' + SR.dayLong(b.date))}<span class="si">${Look.icon('shoot')}</span>${dayLogo(one, f)}${dayBtn(b, 'Shoot')}${dayTags(b)}</div>`
-      + Moves.show(b).members.map((t, i) => `<div class="ditem ${colour(t)}${doneCls(SR.isShot(t))}" style="--n:${i}" ${attrs(t)}>${tickHtml('stage', SR.isShot(t), 'Shot', nameOf(t))}${one ? '' : logoHtml(brandOf(t.brand))}<b><span class="tx">${esc(nameOf(t))}</span>${waitTag(t)}</b>${moreHtml(t)}</div>`).join('') + '</div>';
+      + Moves.show(b).members.map((t, i) => `<div class="ditem ${colour(t)}${doneCls(SR.isShot(t))}" style="--n:${i}" ${attrs(t)}>${waitTag(tickHtml('stage', SR.isShot(t), 'Shot', nameOf(t)), t)}${one ? '' : logoHtml(brandOf(t.brand))}<b><span class="tx">${esc(nameOf(t))}</span></b>${moreHtml(t)}</div>`).join('') + '</div>';
   }
   const cards = (l, o) => SR.dayBoxes(l.slice().sort(inOrder), allTasks()).map(e => e.t ? card(e.t, o) : shoots(e)).join('');
   const due = l => l.map(b => assetHtml(b, b.late ? 'Assets late' : 'Assets due')).join('');

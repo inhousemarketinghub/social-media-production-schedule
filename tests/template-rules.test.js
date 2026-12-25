@@ -128,3 +128,7 @@ test('a line can be a Static Post - Single Image: it is kept, changed, copied, a
   assert.ok(TR.make(out, '2027-01', ['dc'], ids()).every(x => x.format === SINGLE)); assert.ok(TR.copyLine(out, l, ids()).slice(2).every(x => x.format === SINGLE)); const back = TR.draft(l); back.single = false; assert.ok(TR.planLine(back, out, ids()).every(x => !x.format));
   assert.ok(TR.fromMonth(TR.make(out, '2027-01', ['dc'], ids()), '2027-01', ids()).every(x => x.format === SINGLE));
 });
+test('Content Planning and Drafting that a batch has already are not made a second time', () => {
+  const l = [t('a', 'Content Drafting', 'dc', 'pre', 1, { days: 1 }), t('b', 'Content Drafting', '2990', 'pre', 1, { days: 1 }), t('c', 'Post 1', 'dc', 'post', 2)], made = TR.make(l, '2027-01', BRANDS, ids()), there = (o = {}) => [{ id: 'x', cid: 'x', stage: 'pre', item: 'Content Drafting', title: 'My name', brand: 'dc', month: '2026-12', week: 4, cycle: '2027-01', ...o }], left = x => TR.missing(made, x).map(y => y.item + ' ' + y.brand).sort();
+  assert.deepEqual(left(there()), ['Content Drafting 2990', 'Post 1 dc']); assert.deepEqual(left(there({ brand: 'all' })), ['Post 1 dc']); assert.equal(left(there({ cycle: '2026-12' })).length, 3); assert.equal(left([{ ...there()[0], stage: 'post', item: 'Post 1' }]).length, 3, 'contents come on top, as before');
+});

@@ -105,8 +105,8 @@ test('taken back: only what that tick planned goes back; what was said by hand o
   /* The database writes the same moment another way. */
   const back = now.map(t => t.plannedAt === AT ? { ...t, plannedAt: '2027-01-05T03:00:00+00:00', done: t.id === 'Madeedit' } : t), r = tickIt(back, false); assert.deepEqual([ids(r.writes), r.n], [['Aedit', 'Apost'], 1]); assert.ok(r.writes.every(t => !t.phase && !t.plannedAt));
 });
-test('a drafting in the last two weeks of a month is about the next one, whatever batch it says, as for Content Planning', () => {
-  assert.equal(DR.draftMonth(draft({ month: '2026-12', week: 4, cycle: '2026-12' })), '2027-01'); assert.equal(DR.draftMonth(draft({ month: '2026-12', week: 1, cycle: '2026-12' })), '2026-12'); assert.equal(DR.draftMonth(draft({ month: '2026-12', week: 4, cycle: '2027-02' })), '2027-02'); assert.equal(DR.draftMonth(draft({ month: '2026-11', week: 2, cycle: '2026-12' })), '2026-12');
+test('a drafting is about the batch it says, and a new one in the last two weeks of a month starts with the next', () => {
+  assert.equal(DR.draftMonth(draft({ month: '2026-12', week: 4, cycle: '2026-12' })), '2026-12', 'what the card says is what happens'); assert.equal(DR.draftMonth(draft({ month: '2026-12', week: 4, cycle: '2027-01' })), '2027-01'); assert.deepEqual([[ '2026-12', 2 ], ['2026-12', 3], ['2026-12', 4], ['2026-11', 3], ['2026-11', 4]].map(([month, week]) => DR.batchFor({ month, week })), ['2026-12', '2027-01', '2027-01', '2026-11', '2026-12']); assert.equal(DR.draftMonth(draft({ month: '2026-12', week: 4, cycle: '2027-02' })), '2027-02'); assert.equal(DR.draftMonth(draft({ month: '2026-11', week: 2, cycle: '2026-12' })), '2026-12');
 });
 test('who still waits to be planned: only once the drafting is done, marked on the first step that is open', () => {
   const l = [draft(), jan('A', 'shoot'), jan('A', 'post'), jan('B', 'post', { phase: 'planned' })]; assert.equal(DR.unplanned(l).size, 0); const m = DR.unplanned([{ ...l[0], done: true }, ...l.slice(1)]); assert.deepEqual([...m], [['A', 'Ashoot']]);
@@ -117,6 +117,8 @@ test('the dashboard lists them after what is late or at risk, each content once'
 test('the list to look through: planned or not, with what is being made only counted', () => {
   const r = DR.batchOf([draft(), jan('B', 'post', { date: '2027-01-20' }), jan('A', 'post', { phase: 'planned', date: '2027-01-12' }), jan('C', 'edit', { done: true })], draft()); assert.deepEqual([r.month, r.list.map(c => [c.cid, c.state]), r.further], ['2027-01', [['A', 'planned'], ['B', 'none']], 1]);
 });
-test('two drafting cards for one batch: as long as one is done, taking back the other changes nothing', () => {
+test('two drafting cards for one batch: once one is done the other changes nothing, so what was put back stays back', () => {
+  assert.equal(tickIt([draft({ done: true, doneAt: AT }), draft({ id: 'two', cid: 'two' }), jan('A', 'post')], true, AT, 'two').n, 0);
   const l = [draft({ done: true, doneAt: AT }), draft({ id: 'two', cid: 'two', done: true, doneAt: AT }), jan('A', 'post', { phase: 'planned', plannedAt: AT })]; assert.equal(tickIt(l, false).n, 0); assert.equal(tickIt([l[0], { ...l[1], done: false, doneAt: '' }, l[2]], false).n, 1);
 });
+test('which cards are about a whole batch', () => { assert.equal(DR.isJob(draft()), true); assert.equal(DR.isJob(draft({ item: 'Content Planning' })), true); assert.equal(DR.isJob(draft({ item: 'Stock photos' })), false); assert.equal(DR.isJob(jan('A', 'post')), false); });

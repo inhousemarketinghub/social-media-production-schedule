@@ -94,7 +94,16 @@ test('the title of the editor is where the topic is typed, and there is no secon
   p.fresh(); assert.match(p.run('titleBox()'), /placeholder="Type the topic here"[^>]*><\/textarea>/); p.ctx.canWrite = false; p.edit('a'); assert.equal(p.run('titleBox()'), 'Sofa &lt;1&gt;', 'only to read');
 });
 test('a task that is no Reels or Post: its own name is typed there, a fixed name is only shown', () => {
-  const p = page(); Object.assign(p.ctx, { esc: v => String(v), metaLine: () => '' }); p.fresh(); p.type('other'); assert.match(p.run('titleBox()'), /id="eItem" data-i="item"[^>]*placeholder="Name of the task"/); p.type('plan'); assert.equal(p.run('titleBox()'), 'Content Planning');
+  const p = page(); Object.assign(p.ctx, { esc: v => String(v), metaLine: () => '' }); p.fresh(); p.type('other'); assert.match(p.run('titleBox()'), /id="eItem" data-i="item"[^>]*placeholder="Name of the task"/); p.type('plan'); assert.match(p.run('titleBox()'), /id="eTitle" data-i="title"[^>]*aria-label="Name"[^>]*placeholder="Content Planning"[^>]*>Content Planning<\/textarea>/);
+});
+test('Content Drafting can have a name of its own and stays what it is; emptied, it has its first name again', () => {
+  const p = page([{ id: 'd', stage: 'pre', item: 'Content Drafting', title: '', month: '2026-12', week: 4, cycle: '2027-01' }]); Object.assign(p.ctx, { esc: v => String(v), metaLine: () => '' }); p.edit('d'); const type = v => p.run(`typeName(${JSON.stringify(v)}), 1`), shown = () => p.run('titleBox()').match(/>([^<]*)<\/textarea>/)[1];
+  type('Launch ideas'); assert.equal(shown(), 'Launch ideas'); assert.deepEqual(p.run("SR.planSave(ed, allTasks(), { uid, brands: ['dc'] }).writes").map(t => [t.title, t.item]), [['Launch ideas', 'Content Drafting']]);
+  type(''); assert.equal(shown(), '', 'it can be emptied to type another'); type('Content Drafting'); assert.equal(p.run('ed.info.title'), ''); assert.equal(p.dirty(), false); assert.deepEqual(p.run('sameTopic()'), []);
+});
+test('a new Content Planning or Drafting in the last two weeks of a month belongs to the next batch, until somebody picks one', () => {
+  const p = page(); p.ctx.DashRules = require('../js/dash-rules.js'); p.fresh(); const first = p.run('ed.info.cycle'); p.run("Object.assign(ed.rows[0], { month: '2026-12', week: 4 }), 1"); p.type('draft'); p.run('autoBatch(), 1'); assert.equal(p.run('ed.info.cycle'), '2027-01'); p.run("ed.rows[0].week = 1, autoBatch(), 1"); assert.equal(p.run('ed.info.cycle'), '2026-12');
+  p.type('reels'); p.run('autoBatch(), 1'); assert.equal(p.run('ed.info.cycle'), first); p.type('draft'); p.run("ed.ownBatch = true, ed.info.cycle = '2027-03', autoBatch(), 1"); assert.equal(p.run('ed.info.cycle'), '2027-03');
 });
 test('a line break in a name becomes a space', () => { const p = page(); assert.equal(p.run("oneLine('Sofa\\r\\n  guide\\n')"), 'Sofa guide '); assert.equal(p.run("oneLine('Sofa  guide ')"), 'Sofa  guide '); });
 

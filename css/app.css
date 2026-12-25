@@ -1238,4 +1238,13 @@ body.has-bd{padding-bottom:128px}
 @media (prefers-reduced-motion:reduce){.find{transform:none!important;transition:none}}
 /* The batch of a Content Drafting card, to look through. */
 #batchBody .ows{display:grid;gap:6px;margin:10px 0}#batchBody .ox{flex:1}#batchBody .stp{padding:2px 10px;font-size:12px}
-.ditem b .tg{margin-left:5px;font-size:11px;vertical-align:1px}
+/* Not planned yet: a dot under the circle. .bt: which batch a Content Planning or Drafting is about, said quietly. */
+.tw{position:relative;flex:none;display:flex}
+/* It stands beside the line below the name; only a card without one makes room for it. */
+.tk:not(:has(>.tk-meta))>.tk-top:has(>.tw){min-height:31px}
+.ditem:has(>.tw){min-height:41px}
+.cl .tw{flex-direction:column;align-items:flex-end;gap:3px}
+.cl .bt{display:none}
+.wd{position:absolute;right:5px;top:calc(100% + 5px);width:7px;height:7px;border-radius:50%;background:#F5B81C;box-shadow:0 0 0 .5px rgb(120 80 0/.45);pointer-events:none}
+.cl .wd{position:static;margin-right:5px}
+.bt{font-size:12px;font-weight:500;opacity:.66;white-space:nowrap}

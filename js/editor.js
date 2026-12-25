@@ -123,15 +123,20 @@ function weekOpts(ym, w) {
 /* Other contents with the same topic, one card of each. Capitals, blanks and the kind of apostrophe make no difference, and neither does
    the month in front. Two that share a topic already are left alone: it is said about a new content, or when the topic is changed. */
 function sameTopic() {
+  if (isJob()) return [];
   const key = t => SR.shortTitle(String(t || '').normalize('NFKC')).toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ').trim(), k = key(ed.info.title); if (!k || k === key(ed.base.info.title)) return [];
   const seen = new Set([ed.cid]); return allTasks().filter(t => key(t.title) === k && !seen.has(t.cid) && seen.add(t.cid));
 }
-/* What the title at the top is: the topic, or the name of a task that has none. Content Planning and the like have a fixed name. */
-const named = () => isContent() || ed.info.title || ed.base.info.title ? 'title' : ed.type === 'other' ? 'item' : '';
+/* What the title at the top is: the topic, or the name of a task that has none. Content Planning and Drafting are called that until somebody
+   types another name; what they are stays in item, so their tick keeps its meaning. */
+const isJob = () => ed.type === 'plan' || ed.type === 'draft', named = () => isContent() || isJob() || ed.info.title || ed.base.info.title ? 'title' : 'item';
+function typeName(v) { ed.bare = !v; ed.info.title = isJob() && v.trim() === ed.info.item ? '' : v; }
+/* A new one belongs to the batch people work on by then, until somebody picks one. */
+function autoBatch() { if (ed.isNew && !ed.copy && !ed.ownBatch) ed.info.cycle = isJob() ? window.DashRules.batchFor(ed.rows[0]) : ed.first.info.cycle; }
 /* It is typed right there. data-t: the same words once more behind it, so the box is as high as they need (app.css). */
 function titleBox() {
-  const k = named(), v = k ? ed.info[k] : ed.info.item; if (!k || !canWrite) return esc(v || ed.info.item);
-  const [id, label, hint, max] = k === 'title' ? ['eTitle', 'Topic', 'Type the topic here', 300] : ['eItem', 'Task', 'Name of the task', 200];
+  const k = named(), v = ed.info[k] || (isJob() && !ed.bare ? ed.info.item : ''); if (!canWrite) return esc(v || ed.info.item);
+  const [id, label, hint, max] = isJob() ? ['eTitle', 'Name', ed.info.item, 300] : k === 'title' ? ['eTitle', 'Topic', 'Type the topic here', 300] : ['eItem', 'Task', 'Name of the task', 200];
   return `<span class="ed-t" data-t="${esc(v || hint)}"><textarea id="${id}" data-i="${k}" rows="1" aria-label="${label}" placeholder="${hint}" maxlength="${max}" enterkeyhint="done">${esc(v)}</textarea></span>`;
 }
 const oneLine = v => v.replace(/\s*[\r\n]+\s*/g, ' ');
@@ -241,7 +246,7 @@ function stepEditor(fwd) {
   if (!ed || ed.busy) return true;
   const s = fwd ? ed.steps.forward() : ed.steps.back(); if (!s) return false;
   const f = document.activeElement, typing = sheet.contains(f) && f.matches('input,textarea'); if (typing) f.blur();
-  Object.assign(ed, s); drawEditor(); if (typing && f.isConnected) f.focus({ preventScroll: true });
+  Object.assign(ed, s, { bare: false }); drawEditor(); if (typing && f.isConnected) f.focus({ preventScroll: true });
   return true;
 }
 /* The small month for a day in the editor: of the stage, of the posting, or until when the footage is handed over. That one is worked out
@@ -298,9 +303,9 @@ function pressStep(r, v) {
 }
 sheet.addEventListener('input', e => {
   if (!ed || !canWrite) return; const { i, r: f } = e.target.dataset, v = e.target.value, r = curRow();
-  if (i === 'type') setType(v);
-  else if (i) { const s = ['title', 'item'].includes(i) ? oneLine(v) : v; if (s !== v) e.target.value = s; ed.info[i] = s; }
-  if (f === 'week') { const [ym, w] = v.split('|'); setWeek(r, ym, Number(w)); follow(r); }
+  if (i === 'type') { setType(v); autoBatch(); }
+  else if (i) { const s = ['title', 'item'].includes(i) ? oneLine(v) : v; if (s !== v) e.target.value = s; if (i === 'title') typeName(s); else ed.info[i] = s; if (i === 'cycle') ed.ownBatch = true; }
+  if (f === 'week') { const [ym, w] = v.split('|'); setWeek(r, ym, Number(w)); follow(r); autoBatch(); }
   if (f === 'days') r.days = Math.max(0, SR.halfRound(parseFloat(v) || 0));
   if (f === 'note') r.note = v;
   if (f === 'oth') r.people = r.people.map((k, n) => n === Number(e.target.dataset.n) ? SR.OTHER + v : k);
@@ -309,7 +314,7 @@ sheet.addEventListener('input', e => {
   if (i || f) drawEditor();
 });
 /* Leaving a field shows what it was understood as. */
-sheet.addEventListener('focusout', e => { if (ed && e.target.dataset && e.target.dataset.r === 'days') setTimeout(() => { if (ed) drawEditor(); }, 0); });
+sheet.addEventListener('focusout', e => { const d = e.target.dataset; if (ed && d && (d.r === 'days' || d.i === 'title' && ed.bare && isJob())) setTimeout(() => { if (ed) { ed.bare = false; drawEditor(); } }, 0); });
 sheet.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !ed) return; const { e: what, v, row, addst } = b.dataset, r = curRow();
   if (row) { showRow(row); return; }
@@ -321,7 +326,7 @@ sheet.addEventListener('click', e => {
   if (what === 'info') { ed.infoOpen = !ed.infoOpen; drawEditor(); }
   if (what === 'st') { pressStep(r, v); drawEditor(); }
   if (what === 'batch') Batch.open({ ...r, ...ed.info }, b);
-  if (what === 'kind') { pressKind(v); drawEditor(); }
+  if (what === 'kind') { pressKind(v); autoBatch(); drawEditor(); }
   if (what === 'ast' && (v === '1') !== !!r.done) { setAsset(r, v === '1'); drawEditor(); }
   if (what === 'nodate') { if (v === 'eDay') setDay(r, ''); else setPostDate(''); drawEditor(); const f = $('#' + v); if (f) f.focus(); }
   if (what === 'pickday') pickDate(v, b);

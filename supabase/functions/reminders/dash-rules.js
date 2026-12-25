@@ -60,17 +60,21 @@
 
   /* ---------- Content Drafting ----------
      The detailed planning of a whole batch. Ticked, it says for every content of that batch which is still Planning that it is planned. One that
-     is not can be put back, and is marked until it is. A card in the last two weeks of a month is about the next month, whatever batch it says. */
+     is not can be put back, and is marked until it is. Its batch stands on the card, so what the card says is what happens. */
+  const isJob = t => t.stage === 'pre' && /^\s*content (planning|drafting)\b/i.test(t.item);
+  /* The batch a new one starts with: in the last two weeks of a month people work on the next. */
+  const batchFor = t => t.week >= weeksIn(t.month) - 1 ? nextMonth(t.month) : t.month;
   const isDraft = t => t.stage === 'pre' && /^\s*content drafting\b/i.test(t.item);
-  const draftMonth = t => { const next = nextMonth(t.month); return t.week >= weeksIn(t.month) - 1 && !(t.cycle > next) ? next : t.cycle || t.month; };
+  const draftMonth = t => t.cycle || t.month;
   const covers = (card, l, ym = draftMonth(card)) => SR.hasStatus(l) && (l[0].cycle || l[0].month) === ym && (card.brand === 'all' || l[0].brand === card.brand);
   /* What a change of the schedule brings along: the cards to write besides, the month they are of, and how many contents that is.
-     Taken back, only what that very tick has planned goes back: plannedAt is the moment of the tick. */
+     Taken back, only what that very tick has planned goes back: plannedAt is the moment of the tick. A second card for a batch that is drafted
+     already changes nothing, or it would plan what somebody has put back. */
   function carry(tasks, writes) {
     const by = new Map(tasks.map(t => [t.id, t])), busy = new Set(writes.map(w => w.cid)), out = new Map(); let month = '', all = null; const others = tasks.filter(t => isDraft(t) && t.done && !writes.some(w => w.id === t.id));
     writes.filter(isDraft).forEach(w => {
       const was = by.get(w.id), on = !!w.done; if (on === !!(was && was.done)) return; const ym = month = draftMonth(w), at = on ? w.doneAt : was.doneAt; all = all || byContent(tasks);
-      all.filter(l => !busy.has(l[0].cid) && !out.has(l[0].cid) && covers(w, l, ym) && (on || !others.some(c => covers(c, l)))).forEach(l => {
+      all.filter(l => !busy.has(l[0].cid) && !out.has(l[0].cid) && covers(w, l, ym) && !others.some(c => covers(c, l))).forEach(l => {
         const state = SR.stateOf(l), mine = state === 'planned' && SR.phaseOf(l) === 'planned' && at && l.some(t => t.plannedAt && Date.parse(t.plannedAt) === Date.parse(at));
         if (on ? state === 'none' : mine) out.set(l[0].cid, l.map(t => SR.setPhase({ ...t, plannedAt: '' }, on ? 'planned' : '', at)));
       });
@@ -88,5 +92,5 @@
     return { month, list: open, further: l.length - open.length };
   }
 
-  return { isDraft, draftMonth, carry, unplanned, batchOf, STATES, contents, nextOf, attention, planning, toPlan, isPlanned, planCards, tickPlan, lastDay };
+  return { isJob, batchFor, isDraft, draftMonth, carry, unplanned, batchOf, STATES, contents, nextOf, attention, planning, toPlan, isPlanned, planCards, tickPlan, lastDay };
 });

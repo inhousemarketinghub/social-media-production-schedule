@@ -76,6 +76,11 @@
       return mine.map(({ t, stage, week, month }) => SR.normTask(SR.newRow(stage, { id: o.uid(), cid, item: l.item, title: '', brand, owner: t.owner, days: share > 1 ? SR.halfRound((Number(t.days) || 0) / share) : Number(t.days) || 0, note: t.note || '', month, week, cycle: to, date, format: t.format || '' })));
     })));
   }
+  /* Without Content Planning and Drafting where the batch has them already: one of each is enough, and people make them by hand as well. */
+  function missing(made, tasks) {
+    const job = t => t.stage === 'pre' && (/^\s*content (planning|drafting)\b/i.exec(t.item) || [])[1], word = t => (job(t) || '').toLowerCase();
+    return made.filter(t => !job(t) || !tasks.some(x => word(x) === word(t) && batchOf(x) === batchOf(t) && (x.brand === t.brand || x.brand === 'all')));
+  }
   /* What a month will be, said before it is made. */
   function summary(list) {
     if (!list.length) return null; const by = new Map(); list.forEach(t => by.set(t.cid, [...(by.get(t.cid) || []), t])); const all = [...by.values()], n = k => all.filter(l => typeOf(l[0].item) === k).length, days = list.map(t => SR.weekStart(t.month, t.week)).sort(), posts = all.filter(l => l.some(t => t.stage === 'post'));
@@ -101,5 +106,5 @@
     return mine.map(t => { const k = SR.dayKey(t), again = k && days.has(k); if (k) days.add(k); return { id: o.uid(), item: names.get(t.cid), brand: t.brand, stage: t.stage, owner: t.owner, days: again || t.owner === 'outsource' || t.stage === 'post' ? 0 : k ? SR.dayTotal(mine.filter(x => SR.dayKey(x) === k)) : Number(t.days) || 0, week: Math.min(4, t.week), cycleRel: gap(t), note: t.note || '', ...(t.format ? { format: t.format } : {}) }; });
   }
 
-  return { fromMonth, col, place, weekText, dayOf, typeOf, lines, moveStep, turned, load, nextNo, draft, itemOf, allowed, fill, startSteps, fresh, wrong, planLine, copyLine, make, summary, byBrand, nextFree, already };
+  return { fromMonth, col, place, weekText, dayOf, typeOf, lines, moveStep, turned, load, nextNo, draft, itemOf, allowed, fill, startSteps, fresh, wrong, planLine, copyLine, make, missing, summary, byBrand, nextFree, already };
 });
