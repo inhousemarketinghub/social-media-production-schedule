@@ -174,7 +174,7 @@ window.Buddy = (function () {
   const hush = () => { if (!say) return; if (caring && !caring.till) caring = null; clearInterval(typed); clearTimeout(off); say.classList.remove('show'); speaker = null; };
   function talk(b, e, o = {}) {
     /* What it asks or counts stays until it is answered. */
-    if (caring) return; const all = e.startsWith('care-') ? L[b.kind].care[e.slice(5)] : L[b.kind][e]; if (!all || !crew.includes(b)) return; const key = b.kind + e, me = short(Profile.called()), { line: raw, had } = BR.pick(all, told[key] || [], !!o.t, Math.random, !me ? '' : o.me || !told[key] ? 'first' : 'any'); told[key] = had; hush(); speaker = b;
+    if (caring) return; const all = e.startsWith('care-') ? L[b.kind].care[e.slice(5)] : e.startsWith('tip-') ? L[b.kind].tip[e.slice(4)] : L[b.kind][e]; if (!all || !crew.includes(b)) return; const key = b.kind + e, me = short(Profile.called()), { line: raw, had } = BR.pick(all, told[key] || [], !!o.t, Math.random, !me ? '' : o.me || !told[key] ? 'first' : 'any'); told[key] = had; hush(); speaker = b;
     const text = BR.withName(raw, me).replace('{n}', () => o.t ? short(nameOf(o.t)) : '').replace('{d}', o.d || ''), w = [...text]; heardBy.textContent = called(b.kind) + ': ' + text; say.className = 'bd-say show'; say.innerHTML = (crew.length > 1 ? `<small>${esc(called(b.kind))}</small>` : '') + '<span></span><i></i>' + (o.ask || ''); const [on, rest] = say.querySelectorAll('span,i'); let n = Motion.calm() ? w.length : 1;
     const put = () => { on.textContent = w.slice(0, n).join(''); rest.textContent = w.slice(n).join(''); }; put(); if (n < w.length) typed = setInterval(() => { n++; put(); if (n >= w.length) clearInterval(typed); }, 42);
     /* As wide as its text, not wider. */
@@ -196,6 +196,17 @@ window.Buddy = (function () {
   const dress = () => { const on = Profile.birthday(); crew.forEach(b => b.r.hat(on)); };
   function wish() { const e = crew.length && !caring && Profile.wish(); if (!e) return false; Profile.wished(); on(e); return true; }
   function saw(before, after) { serve(true); const x = crew.length && BR.eventOf(before, after, { today: today(), cap: capDays() }); if (x) on(x.e, x); }
+
+  /* ---------- the mouse rests on something that wants attention ----------
+     The page marks it (data-say). One of those who are awake says what is wrong, in its own way; the others go on with what they do. Not when the mouse
+     only passes, not twice in a row about the same, never over something else that is said, and not for somebody who only wants the big moments. */
+  const REST = 450, TWICE = 8000, LIKE = { full: 'heavy', fine: 'well' }; let rest = 0, said = { key: '', at: 0 }, tipped = null;
+  function hint(n, k) {
+    if (!n.isConnected || !n.matches(':hover') || set.talk !== 'all' || caring || topOv() || menuFor || document.body.classList.contains('drag') || (speaker && heardBy.textContent !== tipped)) return;
+    const at = n.closest('[data-id]'), t = at && state.tasks[at.dataset.id], key = k + (t ? t.cid : ''), b = any(awake()); if (!b || (key === said.key && Date.now() - said.at < TWICE)) return;
+    said = { key, at: Date.now() }; ++turn; feel(b, LIKE[k] || 'idle'); talk(b, 'tip-' + k, { t }); tipped = heardBy.textContent;
+  }
+  document.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse' || !crew.length) return; const n = e.target.closest && e.target.closest('[data-say]'); if (n && n.contains(e.relatedTarget)) return; clearTimeout(rest); if (n && !e.buttons) rest = setTimeout(hint, REST, n, n.dataset.say); });
 
   /* ---------- looking after the person ----------
      It does the thing itself first, then asks. Two answers: do it, or not now. No answer: it lets go by itself. */

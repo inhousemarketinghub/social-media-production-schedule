@@ -42,6 +42,11 @@ test('every line is short enough to read in passing, and nobody repeats somebody
   const seen = new Set(); for (const k of BR.KINDS) for (const [e, l] of [...BR.EVENTS.map(e => [e, LINES[k][e]]), ...BR.CARES.map(c => [c, LINES[k].care[c]])]) l.forEach(s => { assert.ok(letters(s) <= (e === 'idle' || e === 'chat' ? 11 : 9), `${k} ${e} ${s}`); assert.ok(!seen.has(s), s); seen.add(s); });
   assert.ok(seen.size > 600); assert.ok(seen.has('起来别睡了！老板在后面！'));
 });
+test('the mouse rests on something that wants attention: everybody has words for each kind, short and their own, and the yellow dot is about planning', () => {
+  const seen = new Set(BR.KINDS.flatMap(k => [...BR.EVENTS.flatMap(e => LINES[k][e]), ...BR.CARES.flatMap(c => LINES[k].care[c])]));
+  assert.deepEqual(BR.TIPS, ['plan', 'late', 'soon', 'days', 'asset', 'early', 'cal', 'full', 'risk', 'month', 'fine']);
+  for (const k of BR.KINDS) { assert.deepEqual(Object.keys(LINES[k].tip), BR.TIPS, k); for (const [e, l] of Object.entries(LINES[k].tip)) { assert.ok(l.length >= 2 && l.some(s => !s.includes('{')), `${k} ${e}`); l.forEach(s => { assert.ok(letters(s) <= 12, `${k} ${e} ${s} ${letters(s)}`); assert.ok(!/\{(?!n\})/.test(s), s); assert.ok(!seen.has(s), s); seen.add(s); }); } assert.ok(LINES[k].tip.plan.every(s => s.includes('plan')), k); }
+});
 test('no line twice before all the others were said, and never the same one twice in a row', () => {
   let had = [], out = []; for (let i = 0; i < 40; i++) { const r = BR.pick(['a', 'b', 'c', 'd'], had, false, () => .99); out.push(r.line); had = r.had; }
   for (let i = 0; i < 40; i += 4) if (i) assert.notEqual(out[i], out[i - 1]); assert.equal(new Set(out.slice(0, 4)).size, 4); assert.equal(new Set(out).size, 4); out.forEach((x, i) => i && assert.notEqual(x, out[i - 1]));

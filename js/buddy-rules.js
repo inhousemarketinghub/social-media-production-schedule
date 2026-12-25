@@ -6,6 +6,9 @@
   const EVENTS = ['hi', 'add', 'done', 'all', 'late', 'del', 'undo', 'later', 'sooner', 'edit', 'heavy', 'poke', 'pick', 'fly', 'land', 'wake', 'well', 'idle', 'chat', 'bday', 'bdlate', 'noted', 'eat', 'love', 'envy'];
   /* These are said even to somebody who wants to hear little. */
   const BIG = ['hi', 'add', 'done', 'all', 'late', 'heavy', 'del', 'poke', 'pick', 'fly', 'land', 'wake', 'well', 'idle', 'bday', 'bdlate', 'noted', 'eat', 'love', 'envy'];
+  /* What the mouse can rest on that wants attention (data-say in the page): not planned, late, due soon, no days given, assets missing, posting before the work is done,
+     another day in the calendar, a week too full, posting soon and not ready, a month to plan. And fine: nothing wrong. */
+  const TIPS = ['plan', 'late', 'soon', 'days', 'asset', 'early', 'cal', 'full', 'risk', 'month', 'fine'];
   /* What it reminds of, and after how many minutes each is wanted again: only the order comes from this, not how often something is said. */
   const NEED = { water: 100, walk: 120, far: 110, eyes: 170, stretch: 130, wrist: 140, lunch: 0, breath: 120, home: 0 }, CARES = Object.keys(NEED);
 
@@ -93,5 +96,5 @@
   }
   /* Is the mouse at one of these boxes, or nearly? off: how far they are out of their place right now; where they belong is what counts. */
   const ROOM = 60, near = (p, boxes, off = { x: 0, y: 0 }) => !!p && boxes.some(r => p.x > r.left - off.x - ROOM && p.x < r.right - off.x + ROOM && p.y > r.top - off.y - ROOM && p.y < r.bottom - off.y + ROOM);
-  return { HOLD, near, stroll, pace, stride, push, flight, KINDS, MAX, NAME, EVENTS, BIG, CARES, DEFAULT, clean, eventOf, pick, withName, arrive, touch, careDue, cared, later };
+  return { HOLD, near, stroll, pace, stride, push, flight, KINDS, MAX, NAME, EVENTS, BIG, TIPS, CARES, DEFAULT, clean, eventOf, pick, withName, arrive, touch, careDue, cared, later };
 });

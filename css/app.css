@@ -1245,6 +1245,9 @@ body.has-bd{padding-bottom:128px}
 .ditem:has(>.tw){min-height:41px}
 .cl .tw{flex-direction:column;align-items:flex-end;gap:3px}
 .cl .bt{display:none}
-.wd{position:absolute;right:5px;top:calc(100% + 5px);width:7px;height:7px;border-radius:50%;background:#F5B81C;box-shadow:0 0 0 .5px rgb(120 80 0/.45);pointer-events:none}
+.wd{position:absolute;right:5px;top:calc(100% + 5px);width:7px;height:7px;border-radius:50%;background:#F5B81C;box-shadow:0 0 0 .5px rgb(120 80 0/.45)}
+/* Small to look at, easier to point at. */
+.wd::after{content:"";position:absolute;inset:-5px -8px -8px}
+.pop .pop-w{display:flex;align-items:center;gap:7px}.pop-w .wd{position:static;flex:none}.pop-w .wd::after{content:none}
 .cl .wd{position:static;margin-right:5px}
 .bt{font-size:12px;font-weight:500;opacity:.66;white-space:nowrap}

@@ -74,7 +74,7 @@ window.Invite = (function () {
   /* The line in a card's menu. */
   function menu(t) { if (!on() || !isShoot(t)) return []; const m = fit(t); return m.state === 'none' && !t.workDate ? [] : [{ v: 'cal', l: { none: 'Add to Google Calendar…', same: 'In your calendar…', unsure: 'In your calendar…' }[m.state] || 'Update Google Calendar…' }]; }
   /* On the card itself only what is wrong: the guests were told another day. */
-  function tag(t) { if (!linked() || !isShoot(t) || SR.isShot(t)) return ''; const m = fit(t); return m.state === 'moved' ? `<span class="tg late" title="The event in your Google Calendar is still on that day">Calendar: ${SR.dayShort(oldDay(m))}</span>` : ''; }
+  function tag(t) { if (!linked() || !isShoot(t) || SR.isShot(t)) return ''; const m = fit(t); return m.state === 'moved' ? `<span class="tg late" data-say="cal" title="The event in your Google Calendar is still on that day">Calendar: ${SR.dayShort(oldDay(m))}</span>` : ''; }
   /* Beside Undo, after a save, a move or a deletion. step: what was just done (pushUndo in app.js). A shoot the calendar has on another day
      comes first, then one that got a day. What has passed or is filmed needs no invitation. ask: the same as a question, for after the editor. */
   function tip(step) {

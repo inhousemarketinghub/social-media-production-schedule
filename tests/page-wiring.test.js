@@ -148,7 +148,7 @@ test('one Assets to hand over is a card like the others, two share the day on to
   const two = drawCards(`assetsIn('2026-12', 4)`, { boxes: [due(2)] }); assert.match(two, /class="abox"/); inOrder(two, 'Due Fri 25', '[tick asset', 'Name a', '[tick asset', 'Name b');
 });
 test('one Assets that is late says so in red, below its name', () => {
-  inOrder(drawCards(`assetsIn('2026-12', 4)`, { boxes: [due(1, { late: true })] }), 'Name a', 'tk-meta', '<span class="tg late">Late · Was due Fri 25</span>');
+  inOrder(drawCards(`assetsIn('2026-12', 4)`, { boxes: [due(1, { late: true })] }), 'Name a', 'tk-meta', '<span class="tg late" data-say="asset">Late · Was due Fri 25</span>');
 });
 test('the Calendar keeps its own Assets box, also for one', () => {
   const html = drawCards(`assetHtml(assets.boxes[0], 'Assets due')`, { boxes: [due(1)] }); assert.match(html, /class="abox"/); inOrder(html, 'Assets due', 'Name a');
@@ -335,8 +335,16 @@ test('Content Drafting ticked on a card: its batch goes with it in one step, and
   run(true); assert.deepEqual(did, [['1 true', [['d', ''], ['a', 'planned']]], ['1 true', 9000, undefined, 'check d']]); did.length = 0; run(false); assert.deepEqual(did[0], ['1 false', [['d', ''], ['a', '']]]); assert.equal(did[1][3], undefined);
 });
 test('not planned yet: a yellow dot under the circle of the first open step, on a card and on a line of a shoot day, on the board and the calendar', () => {
-  const waitTag = new Function('WAITS', app.match(/const waitTag = [^\n]*/)[0] + ' return waitTag;')(new Map([['a', 'a1']])); assert.equal(waitTag('[tick]', { id: 'a2', cid: 'a' }), '[tick]'); assert.match(waitTag('[tick]', { id: 'a1', cid: 'a' }), /^<span class="tw" data-key="tw">\[tick\]<i class="wd" role="img" aria-label="Not planned yet" title="[^"]+"><\/i><\/span>$/);
+  const waitTag = new Function('WAITS', app.match(/const waitTag = [^\n]*/)[0] + ' return waitTag;')(new Map([['a', 'a1']])); assert.equal(waitTag('[tick]', { id: 'a2', cid: 'a' }), '[tick]'); assert.match(waitTag('[tick]', { id: 'a1', cid: 'a' }), /^<span class="tw" data-key="tw">\[tick\]<i class="wd" role="img" aria-label="Not planned yet" data-say="plan"><\/i><\/span>$/);
   assert.match(app, /WAITS = window\.DashRules\.unplanned\(allTasks\(\)\)/); assert.equal((app.match(/waitTag\(tickHtml\(/g) || []).length, 2); assert.equal((read('js/calendar.js').match(/waitTag\((tickHtml|sign)\(/g) || []).length, 2); assert.doesNotMatch(app, />Not planned</); assert.match(css, /\.wd\{/);
+});
+test('what wants attention is marked for the buddies, can be reached with the mouse, and the small preview gives the reason in words', () => {
+  const BR = require('../js/buddy-rules.js'), all = [app, read('js/calendar.js'), read('js/dash.js'), read('js/invite.js')].join(''), used = new Set([...all.matchAll(/data-say="(\w+)"/g)].map(m => m[1])); used.forEach(k => assert.ok(BR.TIPS.includes(k), k)); BR.TIPS.forEach(k => assert.ok(used.has(k) || new RegExp(`'${k}'`).test(all), k));
+  assert.doesNotMatch(css.match(/\n\.wd\{[^}]*\}/)[0], /pointer-events:none/); assert.match(app.match(/function popHtml[\s\S]*?\n\}/)[0], /WAITS\.has\(t\.cid\)[^`]*`<div class="sub pop-w">[^<]*<i class="wd"><\/i>Not planned yet, though Content Drafting is done/);
+});
+test('a hint is only for a mouse that stays, for somebody who wants to hear everything, and never talks over something else', () => {
+  const src = buddy.slice(buddy.indexOf('const REST ='), buddy.indexOf('/* ---------- looking after the person')), run = o => { const did = [], b = { kind: 'ox' }; new Function('set', 'caring', 'topOv', 'menuFor', 'document', 'speaker', 'heardBy', 'state', 'any', 'awake', 'feel', 'talk', 'n', `let turn = 0, crew = [1]; ${src}; hint(n, 'plan'); hint(n, 'plan');`)({ talk: o.talk || 'all' }, null, () => o.window, null, { body: { classList: { contains: () => false } }, addEventListener() {} }, o.speaker || null, { textContent: 'x' }, { tasks: { a: { cid: 'c' } } }, l => l[0], () => o.nap ? [] : [b], (...a) => did.push(a[1]), (...a) => did.push([a[1], a[2].t.cid]), { isConnected: true, matches: () => !o.gone, closest: () => ({ dataset: { id: 'a' } }) }); return did; };
+  assert.deepEqual(run({}), ['idle', ['tip-plan', 'c']]); for (const o of [{ talk: 'big' }, { window: true }, { speaker: {} }, { nap: true }, { gone: true }]) assert.deepEqual(run(o), [], JSON.stringify(o)); assert.match(src, /pointerType !== 'mouse'/);
 });
 test('a card that is about a whole batch says which one, quietly, and not twice', () => {
   const tag = (t, mo) => new Function('window', 'ui', 'monthShort', app.match(/const batchTag = [^\n]*/)[0] + ' return batchTag;')({ DashRules: require('../js/dash-rules.js') }, { card: { mo } }, () => 'Jan')(t), t = { stage: 'pre', item: 'Content Drafting', cycle: '2027-01' };

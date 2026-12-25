@@ -22,6 +22,7 @@ The social media specialist works alone with the schedule all day. The buddies k
 
 ## Decisions left to the builder
 - Choices are stored in the row of My view, no new table. "Sent home" and what was reminded today stay on the device.
+- Hints (2026-12-25): when the mouse rests for about half a second on something that wants attention, one of them says what is wrong. The page marks these places with `data-say`: not planned, late, due soon, no days given, assets missing, posting before the work is done, another day in Google Calendar, a week too full, posting soon and not ready, a month to plan, and nothing wrong. Not when "Only at big moments" is chosen, not from one that naps, not over something else that is said. Only with a mouse: a finger has nothing to rest.
 - The figurines are sculpted by `tools/buddies` and stored packed in `buddies/`. Only the chosen ones are loaded, and three.js only when somebody has a buddy.
 
 ## Added the same evening
