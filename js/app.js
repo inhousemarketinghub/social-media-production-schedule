@@ -726,12 +726,13 @@ both('pointerout', e => { const el = e.target.closest('[data-id]'); if (!el || !
 pop.addEventListener('pointerenter', () => clearTimeout(tHide));
 pop.addEventListener('pointerleave', () => { clearTimeout(tHide); tHide = setTimeout(hidePop, 200); });
 addEventListener('scroll', () => { if (popFrom || document.querySelector('.kin')) hidePop(true); }, { passive: true, capture: true });
-/* What the yellow dot means: a few words beside it for a moment, gone by themselves. In front of the small preview, which has no line about it. */
+/* What the yellow dot means: a few words to its left for a moment, gone by themselves; below it where the window ends. In front of the small preview, which has no line about it. */
 const wordTip = document.createElement('div'); wordTip.className = 'wtip'; wordTip.setAttribute('aria-hidden', 'true'); document.body.append(wordTip); let tTip = 0;
 const hideTip = () => { clearTimeout(tTip); wordTip.classList.remove('show'); };
 function showTip(dot) {
   if (!dot.isConnected) return; const r = dot.getBoundingClientRect(); wordTip.textContent = dot.getAttribute('aria-label'); const w = wordTip.offsetWidth, h = wordTip.offsetHeight;
-  wordTip.style.left = Math.max(8, Math.min(r.left - 9, innerWidth - w - 8)) + 'px'; wordTip.style.top = (r.bottom + 8 + h > innerHeight - 8 ? r.top - h - 8 : r.bottom + 8) + 'px'; wordTip.classList.add('show'); tTip = setTimeout(hideTip, 1600);
+  const side = r.left - w - 10 >= 8; wordTip.classList[side ? 'remove' : 'add']('low'); wordTip.style.left = (side ? r.left - w - 10 : r.left - 9) + 'px';
+  wordTip.style.top = (side ? r.top + r.height / 2 - h / 2 : r.bottom + 8 + h > innerHeight - 8 ? r.top - h - 8 : r.bottom + 8) + 'px'; wordTip.classList.add('show'); tTip = setTimeout(hideTip, 1600);
 }
 document.addEventListener('pointerover', e => { const d = e.target.closest && e.target.closest('.wd'); if (!d || !mouse(e)) return; hideTip(); tTip = setTimeout(() => showTip(d), 120); });
 document.addEventListener('pointerout', e => { if (e.target.closest && e.target.closest('.wd')) hideTip(); });

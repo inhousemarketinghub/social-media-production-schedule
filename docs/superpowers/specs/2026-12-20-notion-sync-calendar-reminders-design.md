@@ -148,7 +148,7 @@
   - Producing、Done Production、Posted 跟着 Schedule 的打勾自动变：任何一个生产环节开始打勾 → Producing；全部生产环节做完 → Done Production；posting 打勾 → Posted。忘了按 Plan 也没关系，后面的勾一打就算计划好了。
   - 只有一个生产环节的 content（例如只有 Design 的 Post）：打勾就直接是 Done Production 了，中间不会经过 Producing。所以这一步多一格 Doing，按了 → Producing；不按也可以，直接打勾照样到 Done Production。有两个以上生产环节的，没有这一格。
   - **Content Drafting 打勾（2026-12-24 定）**：Content Drafting 就是整个 batch 的详细 planning。一打勾，同 project、同 batch 还在 Planning 的 content 全部变 Done Planning；已经开工的不动。取消打勾，只退回因为这个勾而变的。算哪个 batch 只看卡片上写的 Batch（2026-12-25 改）；月底最后两个星期新建的 Planning 或 Drafting，Batch 自动先填下个月。同一个 batch 已经有一张 Drafting 打了勾，再勾第二张不会改变什么。Generate 不会再做已经有的 Planning 和 Drafting。这两种卡片可以改名，卡片上用浅色小字写 batch。还没 plan 好的标回 Planning。
-  - **Not planned 标记**：batch 的 Drafting 已经打勾、自己却还在 Planning 的 content，在它第一个还没做的步骤的卡片上，圆圈下面有一个小黄点，也列在 Dashboard 的 Needs attention。Drafting 打勾之后才加的 content 也一样，因为没有人 plan 过它。红色留给迟了的事。 鼠标停在黄点上，旁边弹出「Not planned yet」，一会儿自己消失；小预览里不加字。
+  - **Not planned 标记**：batch 的 Drafting 已经打勾、自己却还在 Planning 的 content，在它第一个还没做的步骤的卡片上，圆圈下面有一个小黄点，也列在 Dashboard 的 Needs attention。Drafting 打勾之后才加的 content 也一样，因为没有人 plan 过它。红色留给迟了的事。 鼠标停在黄点上，左边弹出「Not planned yet」，一会儿自己消失；小预览里不加字。
   - 在 Notion 把 Status 改成 Posted，Schedule 的 posting 也会自动打勾；从 Posted 改回别的，勾也拿掉。
   - 勾说得出来的，以勾为准：已经拍好的内容在 Notion 改回 Planning，会自己变回真正的那一格。
 - **合拍的内容**：每一条内容的 Notion page 都写上这场拍摄的 Shoot Date 和 Shoot by。
