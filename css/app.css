@@ -1248,6 +1248,8 @@ body.has-bd{padding-bottom:128px}
 .wd{position:absolute;right:5px;top:calc(100% + 5px);width:7px;height:7px;border-radius:50%;background:#F5B81C;box-shadow:0 0 0 .5px rgb(120 80 0/.45)}
 /* Small to look at, easier to point at. */
 .wd::after{content:"";position:absolute;inset:-5px -8px -8px}
-.pop .pop-w{display:flex;align-items:center;gap:7px}.pop-w .wd{position:static;flex:none}.pop-w .wd::after{content:none}
+.wtip{position:fixed;z-index:75;left:0;top:0;padding:4px 10px 5px;border-radius:999px;background:var(--thumb);box-shadow:var(--float);color:var(--text);font-size:12px;font-weight:550;white-space:nowrap;pointer-events:none;opacity:0;visibility:hidden;transform:translateY(-3px) scale(.94);transform-origin:12px 0;transition:opacity .22s,transform .22s,visibility 0s .22s}
+.wtip.show{opacity:1;visibility:visible;transform:none;transition:opacity .14s,transform .34s cubic-bezier(.3,1.5,.45,1),visibility 0s}
+@media (prefers-reduced-motion:reduce){.wtip,.wtip.show{transform:none;transition:none}}
 .cl .wd{position:static;margin-right:5px}
 .bt{font-size:12px;font-weight:500;opacity:.66;white-space:nowrap}
