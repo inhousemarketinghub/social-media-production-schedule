@@ -68,27 +68,29 @@
   const draftMonth = t => t.cycle || t.month;
   const covers = (card, l, ym = draftMonth(card)) => SR.hasStatus(l) && (l[0].cycle || l[0].month) === ym && (card.brand === 'all' || l[0].brand === card.brand);
   /* What a change of the schedule brings along: the cards to write besides, the month they are of, and how many contents that is.
-     Taken back, only what that very tick has planned goes back: plannedAt is the moment of the tick. A second card for a batch that is drafted
+     Taken back, only what that very tick has planned goes back: plannedAt is the moment of the tick, and goes along when that is corrected. A second card for a batch that is drafted
      already changes nothing, or it would plan what somebody has put back. */
   function carry(tasks, writes) {
-    const by = new Map(tasks.map(t => [t.id, t])), busy = new Set(writes.map(w => w.cid)), out = new Map(); let month = '', all = null; const others = tasks.filter(t => isDraft(t) && t.done && !writes.some(w => w.id === t.id));
+    const by = new Map(tasks.map(t => [t.id, t])), busy = new Set(writes.map(w => w.cid)), out = new Map(), moved = []; let month = '', all = null; const others = tasks.filter(t => isDraft(t) && t.done && !writes.some(w => w.id === t.id));
     writes.filter(isDraft).forEach(w => {
-      const was = by.get(w.id), on = !!w.done; if (on === !!(was && was.done)) return; const ym = month = draftMonth(w), at = on ? w.doneAt : was.doneAt; all = all || byContent(tasks);
-      all.filter(l => !busy.has(l[0].cid) && !out.has(l[0].cid) && covers(w, l, ym) && !others.some(c => covers(c, l))).forEach(l => {
-        const state = SR.stateOf(l), mine = state === 'planned' && SR.phaseOf(l) === 'planned' && at && l.some(t => t.plannedAt && Date.parse(t.plannedAt) === Date.parse(at));
+      const was = by.get(w.id), had = !!(was && was.done), on = !!w.done, stays = on && had, at = on && !had ? w.doneAt : (was || {}).doneAt; if (stays ? !w.doneAt || w.doneAt === at : on === had) return;
+      const card = had ? was : w; if (!stays) month = draftMonth(card); all = all || byContent(tasks);
+      all.filter(l => !busy.has(l[0].cid) && !out.has(l[0].cid) && covers(card, l) && !others.some(c => covers(c, l))).forEach(l => {
+        const its = SR.phaseOf(l) === 'planned' && at && l.some(t => t.plannedAt && Date.parse(t.plannedAt) === Date.parse(at)), state = SR.stateOf(l), mine = state === 'planned' && its;
+        if (stays) { if (its) moved.push(...l.map(t => ({ ...t, plannedAt: w.doneAt }))); return; }
         if (on ? state === 'none' : mine) out.set(l[0].cid, l.map(t => SR.setPhase({ ...t, plannedAt: '' }, on ? 'planned' : '', at)));
       });
     });
-    return { writes: [...out.values()].flat(), month, n: out.size };
+    return { writes: [...out.values()].flat().concat(moved), month, n: out.size };
   }
   /* The contents that are still Planning although their batch is drafted: content -> the card that says so, its first open step. */
   function unplanned(tasks) {
     const cards = tasks.filter(t => isDraft(t) && t.done), out = new Map(); if (!cards.length) return out;
     byContent(tasks).forEach(l => { if (!cards.some(c => covers(c, l)) || SR.stateOf(l) !== 'none') return; const t = l.filter(x => !SR.stageDone(x)).sort((a, b) => order(a) - order(b) || first(a, b))[0]; if (t) out.set(t.cid, t.id); }); return out;
   }
-  /* The batch of a drafting card, to look through. further: how many are being made already, or out. */
+  /* The batch of a drafting card, to look through. fixed: planned because a step of it is done, so it cannot be put back. further: how many are being made already, or out. */
   function batchOf(tasks, card) {
-    const month = draftMonth(card), l = byContent(tasks).filter(x => covers(card, x, month)).map(x => { const s = [...x].sort((a, b) => order(a) - order(b)); return { cid: x[0].cid, t: x.find(t => t.title) || x[0], post: s.find(t => t.stage === 'post') || s[0], state: SR.stateOf(x) }; }).sort((a, b) => first(a.post, b.post)), open = l.filter(c => c.state === 'none' || c.state === 'planned');
+    const month = draftMonth(card), l = byContent(tasks).filter(x => covers(card, x, month)).map(x => { const s = [...x].sort((a, b) => order(a) - order(b)); return { cid: x[0].cid, t: x.find(t => t.title) || x[0], post: s.find(t => t.stage === 'post') || s[0], state: SR.stateOf(x), fixed: SR.stateOf(x) === 'planned' && SR.stateOf(x.map(t => SR.setPhase(t, ''))) === 'planned' }; }).sort((a, b) => first(a.post, b.post)), open = l.filter(c => c.state === 'none' || c.state === 'planned');
     return { month, list: open, further: l.length - open.length };
   }
 

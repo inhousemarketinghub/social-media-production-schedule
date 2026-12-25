@@ -132,3 +132,8 @@ test('Content Planning and Drafting that a batch has already are not made a seco
   const l = [t('a', 'Content Drafting', 'dc', 'pre', 1, { days: 1 }), t('b', 'Content Drafting', '2990', 'pre', 1, { days: 1 }), t('c', 'Post 1', 'dc', 'post', 2)], made = TR.make(l, '2027-01', BRANDS, ids()), there = (o = {}) => [{ id: 'x', cid: 'x', stage: 'pre', item: 'Content Drafting', title: 'My name', brand: 'dc', month: '2026-12', week: 4, cycle: '2027-01', ...o }], left = x => TR.missing(made, x).map(y => y.item + ' ' + y.brand).sort();
   assert.deepEqual(left(there()), ['Content Drafting 2990', 'Post 1 dc']); assert.deepEqual(left(there({ brand: 'all' })), ['Post 1 dc']); assert.equal(left(there({ cycle: '2026-12' })).length, 3); assert.equal(left([{ ...there()[0], stage: 'post', item: 'Post 1' }]).length, 3, 'contents come on top, as before');
 });
+
+test('two lines of the same kind in one project, for Reels and for Posts: having one does not leave out the other', () => {
+  const t = (id, item) => ({ id, item, brand: 'dc', stage: 'pre', cycle: '2027-01', month: '2027-01' }), made = [t('a', 'Content Planning Reels'), t('b', 'Content Planning Posts')], left = there => TR.missing(made, there).map(x => x.id);
+  assert.deepEqual(left([]), ['a', 'b']); assert.deepEqual(left([t('x', 'content planning reels')]), ['b']); assert.deepEqual(TR.missing([made[0]], [t('x', 'Content Planning')]), []);
+});

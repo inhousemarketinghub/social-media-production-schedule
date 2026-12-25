@@ -360,3 +360,5 @@ test('a card that is about a whole batch says which one, quietly, and not twice'
 test('saving Content Drafting as done in the editor carries its batch too, and its card says how far the batch is', () => {
   assert.match(editor, /DashRules\.carry\(allTasks\(\), plan\.writes\)/); assert.match(editor, /\[\.\.\.plan\.writes, \.\.\.more\.writes\]/); assert.match(editor, /line\('r:batch'/); assert.match(html, /id="batchOv"/); assert.ok(html.indexOf('id="batchOv"') > html.indexOf('id="taskOv"')); assert.match(html, /js\/batch\.js/);
 });
+
+test('the batch can be looked through once the tick of Content Drafting is saved: before that, Save would plan what was left out on purpose', () => { assert.match(editor, /f\.n && canWrite && !\(r\.done && !\(state\.tasks\[r\.id\] \|\| \{\}\)\.done\)/); const b = read('js/batch.js'); assert.match(b, /canWrite && !c\.fixed/); assert.match(b, /A step is done already/); });

@@ -76,10 +76,11 @@
       return mine.map(({ t, stage, week, month }) => SR.normTask(SR.newRow(stage, { id: o.uid(), cid, item: l.item, title: '', brand, owner: t.owner, days: share > 1 ? SR.halfRound((Number(t.days) || 0) / share) : Number(t.days) || 0, note: t.note || '', month, week, cycle: to, date, format: t.format || '' })));
     })));
   }
-  /* Without Content Planning and Drafting where the batch has them already: one of each is enough, and people make them by hand as well. */
+  /* Without Content Planning and Drafting where the batch has them already: one of each is enough, and people make them by hand as well.
+     A project with more than one line of a kind (for Reels, for Posts) is told apart by the whole name. */
   function missing(made, tasks) {
-    const job = t => t.stage === 'pre' && (/^\s*content (planning|drafting)\b/i.exec(t.item) || [])[1], word = t => (job(t) || '').toLowerCase();
-    return made.filter(t => !job(t) || !tasks.some(x => word(x) === word(t) && batchOf(x) === batchOf(t) && (x.brand === t.brand || x.brand === 'all')));
+    const job = t => t.stage === 'pre' && (/^\s*content (planning|drafting)\b/i.exec(t.item) || [])[1], word = t => (job(t) || '').toLowerCase(), name = t => t.item.trim().toLowerCase(), split = t => new Set(made.filter(x => word(x) === word(t) && x.brand === t.brand).map(name)).size > 1;
+    return made.filter(t => !job(t) || !tasks.some(x => word(x) === word(t) && (!split(t) || name(x) === name(t)) && batchOf(x) === batchOf(t) && (x.brand === t.brand || x.brand === 'all')));
   }
   /* What a month will be, said before it is made. */
   function summary(list) {

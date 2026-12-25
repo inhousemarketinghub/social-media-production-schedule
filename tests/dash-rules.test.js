@@ -122,3 +122,14 @@ test('two drafting cards for one batch: once one is done the other changes nothi
   const l = [draft({ done: true, doneAt: AT }), draft({ id: 'two', cid: 'two', done: true, doneAt: AT }), jan('A', 'post', { phase: 'planned', plannedAt: AT })]; assert.equal(tickIt(l, false).n, 0); assert.equal(tickIt([l[0], { ...l[1], done: false, doneAt: '' }, l[2]], false).n, 1);
 });
 test('which cards are about a whole batch', () => { assert.equal(DR.isJob(draft()), true); assert.equal(DR.isJob(draft({ item: 'Content Planning' })), true); assert.equal(DR.isJob(draft({ item: 'Stock photos' })), false); assert.equal(DR.isJob(jan('A', 'post')), false); });
+
+test('Content Drafting whose day is corrected, or whose Batch changes with the untick: its contents still go back with it', () => {
+  const c = (id, o = {}) => SR.normTask({ id, cid: id, stage: 'post', item: 'Reels', brand: 'dc', month: '2027-01', week: 2, cycle: '2027-01', ...o }), l = [SR.normTask({ id: 'draft', cid: 'draft', stage: 'pre', item: 'Content Drafting', brand: 'dc', month: '2027-01', week: 1, cycle: '2027-01' }), c('a'), c('b', { phase: 'planned', plannedAt: '2027-01-02T00:00:00.000Z' })];
+  let now = l; const step = w => { const m = DR.carry(now, [w]); now = put(put(now, [w]), m.writes); return m; }, one = id => now.find(t => t.id === id); step(SR.tick(l[0], 'stage', true, AT)); assert.equal(one('a').plannedAt, AT);
+  const day = '2027-01-04T03:00:00.000Z', m = step({ ...one('draft'), doneAt: day }); assert.equal(m.n, 0, 'nothing to say about it'); assert.equal(one('a').plannedAt, day); assert.equal(one('b').plannedAt, '2027-01-02T00:00:00.000Z', 'planned by hand');
+  const back = step({ ...SR.tick(one('draft'), 'stage', false, AT), cycle: '2027-02' }); assert.deepEqual([back.n, back.month], [1, '2027-01']); assert.deepEqual([one('a').phase, one('b').phase], ['', 'planned']);
+});
+test('a content that is planned because a step of it is done cannot be put back in the list, and says so', () => {
+  const c = (id, o) => SR.normTask({ id, cid: 'x', item: 'Reels', brand: 'dc', month: '2027-01', week: 2, cycle: '2027-01', ...o }), card = { id: 'd', cid: 'd', stage: 'pre', item: 'Content Drafting', brand: 'dc', month: '2027-01', cycle: '2027-01' };
+  const of = (...l) => DR.batchOf(l, card).list.map(x => [x.state, x.fixed]); assert.deepEqual(of(c('p', { stage: 'pre', done: true, doneAt: AT }), c('q', { stage: 'post' })), [['planned', true]]); assert.deepEqual(of(c('q', { stage: 'post', phase: 'planned', plannedAt: AT })), [['planned', false]]); assert.deepEqual(of(c('q', { stage: 'post' })), [['none', false]]);
+});
