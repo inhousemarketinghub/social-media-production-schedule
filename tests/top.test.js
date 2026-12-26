@@ -27,25 +27,29 @@ function page(over = {}) {
 }
 const names = m => m.items.map(i => i.l), LOOK = { weeks: 0, cover: false };
 
-test('the account menu starts with the person, opens Settings and Feedback, switches the theme and signs out', () => {
+test('the account menu starts with the person, then the same order as its sister product: Settings, Dark mode, Feedback, Sign out, with what only Schedule has in between', () => {
   const p = page(), m = p.press('#meBtn');
-  assert.deepEqual(names(m), ['Yiwen', 'Search contents', 'Settings', 'Phone reminders', 'Feedback', 'Dark mode', 'Sign out']);
+  assert.deepEqual(names(m), ['Yiwen', 'Search contents', 'Settings', 'Phone reminders', 'Dark mode', 'Feedback', 'Sign out']);
   assert.match(m.items[0].html, /someone@example\.com/); assert.equal(m.items[6].hint, undefined, 'the address stands at the top, once is enough');
   const rest = m.items.slice(1); rest.forEach(i => assert.match(i.ic, /^<svg [^>]*aria-hidden="true"/, i.l + ' has its picture')); assert.equal(new Set(rest.map(i => i.ic)).size, 6, 'each its own');
   m.items.forEach(i => m.pick(i.v));
-  assert.deepEqual(p.said.map(s => s[0]), ['profile', 'find', 'settings', 'phone', 'feedback', 'theme', 'out']);
+  assert.deepEqual(p.said.map(s => s[0]), ['profile', 'find', 'settings', 'phone', 'theme', 'feedback', 'out']);
 });
-test('the admin has People right under Settings, with the number of those who wait', () => {
-  const p = page({ People: { can: () => true, asks: () => 2, open: () => p.said.push(['people']) } }), m = p.press('#meBtn'); assert.deepEqual(names(m).slice(0, 4), ['Yiwen', 'Search contents', 'Settings', 'People']); assert.equal(m.items[3].n, 2); assert.match(m.items[3].ic, /^<svg/); m.pick('people'); assert.deepEqual(p.said, [['people']]);
-  const q = page({ People: { can: () => true, asks: () => 0, open() {} } }).press('#meBtn'); assert.equal(q.items[3].n, 0);
+test('the admin has People right above Settings, with the number of those who wait: Profile, People, Settings, Dark mode, Feedback, Sign out', () => {
+  const p = page({ People: { can: () => true, asks: () => 2, open: () => p.said.push(['people']) } }), m = p.press('#meBtn'); assert.deepEqual(names(m), ['Yiwen', 'Search contents', 'People', 'Settings', 'Phone reminders', 'Dark mode', 'Feedback', 'Sign out']);
+  assert.deepEqual(names(m).filter(n => !['Search contents', 'Phone reminders'].includes(n)), ['Yiwen', 'People', 'Settings', 'Dark mode', 'Feedback', 'Sign out'], 'the shared rows, in the shared order'); assert.equal(m.items[2].n, 2); assert.match(m.items[2].ic, /^<svg/); m.pick('people'); assert.deepEqual(p.said, [['people']]);
+  const q = page({ People: { can: () => true, asks: () => 0, open() {} } }).press('#meBtn'); assert.equal(q.items[2].n, 0);
 });
-test('nobody signed in: there is nothing to sign out of', () => {
-  assert.deepEqual(names(page({ session: null }).press('#meBtn')), ['Search contents', 'Settings', 'Phone reminders', 'Feedback', 'Dark mode']);
+test('nobody signed in: there is nothing to sign out of, and no profile', () => {
+  assert.deepEqual(names(page({ session: null }).press('#meBtn')), ['Search contents', 'Settings', 'Phone reminders', 'Dark mode', 'Feedback']);
+});
+test('Dark mode says whether it is on', () => {
+  const of = t => page({ document: { addEventListener() {}, body: {}, documentElement: { getAttribute: () => t } } }).press('#meBtn').items.find(i => i.v === 'theme'); assert.equal(of('light').hint, 'Off'); assert.equal(of('dark').hint, 'On');
 });
 test('Feedback shows how many are new', () => {
-  const p = page(); p.ctx.$('#fbCount').textContent = 3;
-  assert.equal(p.press('#meBtn').items[4].hint, '3 new');
-  p.nodes['#fbCount'].hidden = true; assert.equal(p.press('#meBtn').items[4].hint, '');
+  const fb = m => m.items.find(i => i.v === 'feedback'), p = page(); p.ctx.$('#fbCount').textContent = 3;
+  assert.equal(fb(p.press('#meBtn')).hint, '3 new');
+  p.nodes['#fbCount'].hidden = true; assert.equal(fb(p.press('#meBtn')).hint, '');
 });
 
 test('View holds the weeks and the card fields', () => {

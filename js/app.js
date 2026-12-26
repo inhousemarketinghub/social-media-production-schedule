@@ -104,7 +104,9 @@ function applyTheme(t) {
   $('meta[name=theme-color]').content = t === 'dark' ? '#0B1D1B' : '#F0F5F2';
 }
 (function () { let t = 'light'; try { t = localStorage.getItem(LS_THEME) || t; } catch (e) { /* private mode */ } applyTheme(t); })();
-function flipTheme() { const t = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'; applyTheme(t); try { localStorage.setItem(LS_THEME, t); } catch (e) { /* private mode */ } }
+/* One setting with two values, kept on this device: Dark mode in the account menu flips it, Theme in Settings (js/look.js) sets it. */
+function setTheme(t) { applyTheme(t); try { localStorage.setItem(LS_THEME, t); } catch (e) { /* private mode */ } }
+function flipTheme() { setTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'); }
 
 /* ================= state ================= */
 let state = { tasks: {}, settings: SR.withDefaults(clone(DEFAULT_SETTINGS)), template: { tasks: [] }, people: [] };

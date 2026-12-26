@@ -55,8 +55,10 @@
   $('#meBtn').onclick = e => {
     show(false); const b = e.currentTarget, c = $('#fbCount'), dark = document.documentElement.getAttribute('data-theme') === 'dark';
     const go = { me: () => Profile.show(b), find: () => Find.open(b), settings: () => openSettings(b), people: () => People.open(b), phone: () => Reminders.open(b), feedback: () => Feedback.open(), theme: flipTheme, out: signOut };
+    /* The order it has in the sister product too: Profile, People, Settings, Dark mode, Feedback, Sign out. The search and the phone
+       reminders are only here, and stay between the rows they stood between. Profile opens Settings on its page (js/profile.js). */
     openMenu(b, [
-      ...(session ? [Profile.item()] : []), { v: 'find', l: 'Search contents', hint: Find.KEY }, { v: 'settings', l: 'Settings' }, ...(People.can() ? [{ v: 'people', l: 'People', n: People.asks() }] : []), { v: 'phone', l: 'Phone reminders' }, { v: 'feedback', l: 'Feedback', hint: c.hidden || !c.textContent ? '' : c.textContent + ' new' }, { v: 'theme', l: 'Dark mode', hint: dark ? 'On' : 'Off' },
+      ...(session ? [Profile.item()] : []), { v: 'find', l: 'Search contents', hint: Find.KEY }, ...(People.can() ? [{ v: 'people', l: 'People', n: People.asks() }] : []), { v: 'settings', l: 'Settings' }, { v: 'phone', l: 'Phone reminders' }, { v: 'theme', l: 'Dark mode', hint: dark ? 'On' : 'Off' }, { v: 'feedback', l: 'Feedback', hint: c.hidden || !c.textContent ? '' : c.textContent + ' new' },
       ...(session ? [{ v: 'out', l: 'Sign out', cls: 'sep out' }] : []),
     ].map(i => ({ ...i, ic: PIC[i.v] })), { pick: v => go[v]() });
   };

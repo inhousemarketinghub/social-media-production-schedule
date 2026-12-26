@@ -4,16 +4,32 @@ const D = BR.DEFAULT, MIN = 60000, at = (h, m = 0, d = 23) => new Date(2026, 11,
 
 /* ---------- what is stored ---------- */
 test('a new account starts with the tiger, talking after everything, caring about every hour', () => {
-  for (const raw of [null, undefined, 5, 'x', [], {}]) assert.deepEqual(BR.clean(raw), D); assert.deepEqual(D, { on: true, who: ['tiger'], talk: 'all', care: 'hour', skip: [], names: {} });
+  for (const raw of [null, undefined, 5, 'x', [], {}]) assert.deepEqual(BR.clean(raw), D); assert.deepEqual(D, { on: true, who: ['tiger'], talk: 'all', speak: 'app', care: 'hour', skip: [], names: {} });
 });
 test('what was chosen stays: up to three, each once, only ones that exist', () => {
   assert.deepEqual(BR.clean({ who: ['pig', 'pig', 'shrek', 'dog', 'rat', 'ox'] }).who, ['pig', 'dog', 'rat']); assert.deepEqual(BR.clean({ who: [] }).who, []); assert.deepEqual(BR.clean({ who: ['constructor'] }).who, ['tiger']); assert.deepEqual(BR.clean({ who: 'dog' }).who, ['tiger']);
   const v = BR.clean({ on: false, talk: 'big', care: 'half', skip: ['eyes', 'x', 'eyes'], names: { dog: '  Milo  ', cat: 'No', ox: '', pig: 7, tiger: 'A very long name indeed' }, more: 1 });
-  assert.deepEqual(v, { on: false, who: ['tiger'], talk: 'big', care: 'half', skip: ['eyes'], names: { dog: 'Milo', tiger: 'A very long' } }); assert.deepEqual(BR.clean(v), v);
+  assert.deepEqual(v, { on: false, who: ['tiger'], talk: 'big', speak: 'app', care: 'half', skip: ['eyes'], names: { dog: 'Milo', tiger: 'A very long' } }); assert.deepEqual(BR.clean(v), v);
 });
 test('a name is cut at twelve signs without breaking one in half', () => { assert.equal([...BR.clean({ names: { dog: '🐶'.repeat(20) } }).names.dog].length, 12); });
 test('it is part of My view, so it goes with the account', () => {
   assert.deepEqual(LR.withDefaults(null, {}).buddy, D); assert.deepEqual(LR.withDefaults({ buddy: { who: ['dog'], names: { dog: '<b>' } } }, {}).buddy, { ...D, who: ['dog'], names: { dog: '<b>' } });
+});
+test('which language they speak is a choice like the others, and nothing chosen is what they always spoke', () => {
+  assert.equal(D.speak, 'app'); assert.deepEqual(BR.SPEAK, ['app', 'en', 'zh']);
+  /* What was stored before the choice existed has no such field. */
+  assert.equal(BR.clean({ on: true, who: ['dog'], talk: 'big', care: 'half', skip: [], names: {} }).speak, 'app'); assert.equal(LR.withDefaults({ buddy: { who: ['dog'] } }, {}).buddy.speak, 'app');
+  for (const v of [undefined, null, '', 'EN', 'fr', 5, ['en'], {}]) assert.equal(BR.clean({ speak: v }).speak, 'app', String(v));
+  for (const v of BR.SPEAK) { assert.equal(BR.clean({ speak: v }).speak, v); assert.equal(LR.withDefaults({ buddy: { speak: v } }, {}).buddy.speak, v); }
+  /* The page has one language and the buddies have had another from the start: left to the app, they go on as they did. */
+  assert.deepEqual(BR.SPEAK.map(v => BR.speaks({ speak: v })), ['zh', 'en', 'zh']); assert.equal(BR.speaks(BR.clean(null)), 'zh'); assert.equal(BR.speaks({}), 'zh');
+});
+test('this page offers the two languages they have and no "Same as the app": whatever is stored reads as one of the two, and never chosen is Chinese', () => {
+  assert.deepEqual(BR.SPOKEN, ['en', 'zh']); BR.SPOKEN.forEach(v => { assert.ok(BR.SPEAK.includes(v), v); assert.equal(BR.speaks({ speak: v }), v); assert.equal(BR.clean({ speak: v }).speak, v, 'what is chosen here is stored as it is'); });
+  /* What the row shows as chosen: app, nothing and anything unknown are Chinese, so nobody's buddy changes. */
+  for (const v of ['app', undefined, null, '', 'fr', 'EN', 5]) { assert.equal(BR.speaks({ speak: v }), 'zh', String(v)); assert.equal(BR.speaks(BR.clean({ speak: v })), 'zh', String(v)); }
+  /* The field and its three values stay, so the sister product reads the same rows. */
+  assert.deepEqual(BR.SPEAK, ['app', 'en', 'zh']); assert.equal(BR.clean({ speak: 'app' }).speak, 'app'); assert.equal(D.speak, 'app');
 });
 
 /* ---------- what just happened ---------- */
@@ -46,6 +62,24 @@ test('the mouse rests on something that wants attention: everybody has words for
   const seen = new Set(BR.KINDS.flatMap(k => [...BR.EVENTS.flatMap(e => LINES[k][e]), ...BR.CARES.flatMap(c => LINES[k].care[c])]));
   assert.deepEqual(BR.TIPS, ['plan', 'late', 'soon', 'days', 'asset', 'early', 'cal', 'full', 'risk', 'month', 'fine']);
   for (const k of BR.KINDS) { assert.deepEqual(Object.keys(LINES[k].tip), BR.TIPS, k); for (const [e, l] of Object.entries(LINES[k].tip)) { assert.ok(l.length >= 2 && l.some(s => !s.includes('{')), `${k} ${e}`); l.forEach(s => { assert.ok(letters(s) <= 12, `${k} ${e} ${s} ${letters(s)}`); assert.ok(!/\{(?!n\})/.test(s), s); assert.ok(!seen.has(s), s); seen.add(s); }); } assert.ok(LINES[k].tip.plan.every(s => s.includes('plan')), k); }
+});
+/* The same in English: LINES[k].english has what LINES[k] has in Chinese, key by key and line by line. */
+const han = s => /[\u3400-\u9FFF]/.test(s), marks = s => (s.match(/\{\w+\}/g) || []).join(''), both = k => { const a = LINES[k], b = LINES[k].english; return [...BR.EVENTS.map(e => [e, a[e], b[e]]), ...BR.CARES.map(c => ['care ' + c, a.care[c], b.care[c]]), ...BR.TIPS.map(t => ['tip ' + t, a.tip[t], b.tip[t]])]; };
+test('everything they say is there in Chinese and in English: the same keys, as many lines, and a name put in where the other has one', () => {
+  let zh = 0, en = 0;
+  for (const k of BR.KINDS) {
+    const b = LINES[k].english; assert.deepEqual(Object.keys(b).sort(), [...BR.EVENTS, 'care', 'tip'].sort(), k); assert.deepEqual(Object.keys(b.care), Object.keys(LINES[k].care), k); assert.deepEqual(Object.keys(b.tip), Object.keys(LINES[k].tip), k);
+    for (const [e, x, y] of both(k)) { assert.ok(Array.isArray(y), `${k} ${e}`); assert.equal(y.length, x.length, `${k} ${e}`); assert.deepEqual(y.map(marks), x.map(marks), `${k} ${e}`); zh += x.length; en += y.length; }
+  }
+  assert.deepEqual([zh, en], [1152, 1152]);
+});
+test('the Chinese is Chinese and the English is English, short enough to read in passing, and nobody repeats somebody else', () => {
+  const seen = new Set();
+  for (const k of BR.KINDS) for (const [e, x, y] of both(k)) {
+    x.forEach(s => assert.ok(han(s), `${k} ${e} ${s}`));
+    y.forEach(s => { assert.ok(!han(s) && !/[\u3000-\u303F\uFF00-\uFFEF]/.test(s) && /[A-Za-z]/.test(s) && s === s.trim(), `${k} ${e} ${s}`); assert.ok(letters(s) <= (/^(idle|chat|tip )/.test(e) ? 30 : 26), `${k} ${e} ${s} ${letters(s)}`); assert.ok(!seen.has(s), s); seen.add(s); });
+  }
+  assert.equal(seen.size, 1152); for (const k of BR.KINDS) assert.ok(LINES[k].english.tip.plan.every(s => /plan/i.test(s)), k);
 });
 test('no line twice before all the others were said, and never the same one twice in a row', () => {
   let had = [], out = []; for (let i = 0; i < 40; i++) { const r = BR.pick(['a', 'b', 'c', 'd'], had, false, () => .99); out.push(r.line); had = r.had; }

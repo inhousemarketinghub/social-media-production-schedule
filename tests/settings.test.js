@@ -2,42 +2,65 @@
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const code = fs.readFileSync(path.join(__dirname, '../js/settings.js'), 'utf8'), rest = () => new Promise(r => setImmediate(r));
 
-function page({ canWrite = true, isAdmin = canWrite, where = 'app', state = { text: 'Synced 3 min ago', bad: false }, answer = null } = {}) {
-  const nodes = {}, closed = [], asked = [], panels = [], opened = [];
+function page({ canWrite = true, isAdmin = canWrite, signedIn = true, where = 'app', state = { text: 'Synced 3 min ago', bad: false }, answer = null } = {}) {
+  const nodes = {}, closed = [], asked = [], panels = [], opened = [], pros = [];
   const node = k => ({ id: k.slice(1), hidden: false, textContent: '', html: '', scrollTop: 0, value: '', hear: {}, classList: { on: false, contains() { return this.on; } }, addEventListener(t, f) { this.hear[t] = f; }, querySelector: () => null, animate() {}, focus() { nodes.focus = this.id; } }), at = k => nodes[k] = nodes[k] || node(k);
   const form = { brands: [{ id: 'dc', name: 'DC', short: 'DC', notion: 'n1' }], specialistId: '', assetLead: 1, workDays: 5, subtitle: '' }; let typing = false;
-  const ctx = { $: at, esc: String, canWrite, isAdmin, sForm: () => JSON.parse(JSON.stringify(form)), sFacts: () => ({ brands: '2 logos', plan: 'Yiwen, 5 days' }), closeOv: k => { closed.push(k); at(k).classList.on = false; }, ask: async (...a) => { asked.push(a[0]); return answer; }, Motion: { morph: (el, h) => { el.html = h; }, calm: () => true, thumbs() {} },
-    Look: { pic: () => '<svg></svg>', glance: k => `<dots ${k}>`, panel: () => panels.push(ctx.Settings.page()), shut() {} }, Buddy: { glance: () => 'faces' }, Notion: { where: () => where, state: () => state, typing: () => typing, openIn: v => opened.push(v), settings() {} } };
+  const ctx = { $: at, esc: String, canWrite, isAdmin, session: signedIn ? { user: { id: 'u1' } } : null, sForm: () => JSON.parse(JSON.stringify(form)), sFacts: () => ({ brands: '2 logos', plan: 'Yiwen, 5 days' }), closeOv: k => { closed.push(k); at(k).classList.on = false; }, ask: async (...a) => { asked.push(a[0]); return answer; }, Motion: { morph: (el, h) => { el.html = h; }, calm: () => true, thumbs() {} },
+    Look: { pic: () => '<svg></svg>', glance: () => 'Light<dots>', panel: () => panels.push(ctx.Settings.page()), shut() {} }, Buddy: { glance: () => 'faces' }, Profile: { page: () => pros.push(ctx.Settings.page()), glance: () => 'Mei Ling' }, Notion: { where: () => where, state: () => state, typing: () => typing, openIn: v => opened.push(v), settings() {} } };
   ctx.window = ctx; vm.runInNewContext(code, ctx); const S = ctx.Settings; at('#setOv').classList.on = true; S.show();
   const row = p => at('#setHome').hear.click({ target: { closest: () => ({ dataset: { page: p } }) } });
-  return { S, at, form, closed, asked, panels, opened, row, type: v => { typing = v; }, title: () => at('#setTitle').textContent, home: () => at('#setHome').html, seen: () => ['#setHome', '#setMine', '#setBrands', '#setPlan', '#setNotion'].filter(k => !at(k).hidden), save: () => !at('#setFootAll').hidden };
+  return { S, at, form, closed, asked, panels, opened, pros, row, type: v => { typing = v; }, title: () => at('#setTitle').textContent, home: () => at('#setHome').html, seen: () => ['#setHome', '#proBody', '#setMine', '#setBrands', '#setPlan', '#setNotion'].filter(k => !at(k).hidden), save: () => !at('#setFootAll').hidden };
 }
 
-const pages = p => [...p.home().matchAll(/data-page="(\w+)"/g)].map(m => m[1]);
-test('it opens on a short list: what is only yours first, then Notion, then what only an admin can change', () => {
-  const p = page(), h = p.home(), at = [...h.matchAll(/data-page="(\w+)"/g)].map(m => m[1]); assert.deepEqual(at, ['buddy', 'cards', 'bg', 'notion', 'brands', 'plan']); assert.deepEqual(p.seen(), ['#setHome']); assert.equal(p.title(), 'Settings'); assert.equal(p.at('#setBack').hidden, true);
-  assert.ok(h.indexOf('Only for you') < h.indexOf('data-page="buddy"') && h.indexOf('data-page="bg"') < h.indexOf('id="nOpen"') && h.indexOf('id="nOpen"') < h.indexOf('data-page="notion"') && h.indexOf('data-page="notion"') < h.indexOf('Admin only') && h.indexOf('Admin only') < h.indexOf('data-page="brands"'));
+const pages = p => [...p.home().matchAll(/data-page="(\w+)"/g)].map(m => m[1]), heads = h => [...h.matchAll(/<h4 class="gh">([^<]*)<\/h4>/g)].map(m => m[1]), rows = h => [...h.matchAll(/class="two"[^>]*>([^<]+)<small>([^<]+)</g)].map(m => [m[1], m[2]]);
+test('it opens on a short list in two groups: You, what is only yours, then Team, what everybody shares', () => {
+  const p = page(), h = p.home(); assert.deepEqual(pages(p), ['profile', 'appearance', 'buddy', 'brands', 'plan', 'notion']); assert.deepEqual(heads(h), ['You', 'Team']); assert.deepEqual(p.seen(), ['#setHome']); assert.equal(p.title(), 'Settings'); assert.equal(p.at('#setBack').hidden, true);
+  assert.deepEqual(rows(h), [['Profile', 'Your name, picture and linked accounts'], ['Appearance', 'Theme, background and cards'], ['Buddy', 'Who keeps you company'], ['Open Notion pages in', 'Only on this computer'], ['Projects', 'Names, logos and their match in Notion'], ['Planning', 'Specialist, work days, assets'], ['Notion', 'How it is doing, and what was deleted']]);
+  const at = x => h.indexOf(x); assert.ok(at('>You<') < at('data-page="profile"') && at('data-page="buddy"') < at('id="nOpen"') && at('id="nOpen"') < at('>Team<') && at('>Team<') < at('data-page="brands"'));
+  assert.doesNotMatch(h, /Only for you|Working Buddy|>Sync<|Admin only|>Cards<|>Background</, 'the names from before are gone');
 });
 test('each row says how it is now, and a stopped sync stands out', () => {
-  const h = page().home(); ['faces', '<dots cards>', '<dots bg>', '2 logos', 'Yiwen, 5 days', 'Synced 3 min ago'].forEach(x => assert.ok(h.includes(x), x)); assert.doesNotMatch(h, /class="nv late"/); assert.match(page({ state: { text: 'Stopped', bad: true } }).home(), /class="nv late">Stopped/);
+  const h = page().home(); ['Mei Ling', 'Light<dots>', 'faces', '2 logos', 'Yiwen, 5 days', 'Synced 3 min ago'].forEach(x => assert.ok(h.includes(x), x)); assert.doesNotMatch(h, /class="nv late"/); assert.match(page({ state: { text: 'Stopped', bad: true } }).home(), /class="nv late">Stopped/);
 });
-test('everybody sees what they can change and nothing else: an editor has no brands and no planning, a viewer only their own', () => {
-  assert.match(page().home(), /Only admins see these two\. What you change here changes for the whole team\./);
-  const e = page({ isAdmin: false }); assert.deepEqual(pages(e), ['buddy', 'cards', 'bg', 'notion']); assert.doesNotMatch(e.home(), /Admin|whole team/); const v = page({ canWrite: false }); assert.deepEqual(pages(v), ['buddy', 'cards', 'bg']); assert.doesNotMatch(v.home(), /Admin|whole team|not change/);
+test('everybody sees what they can change and nothing else: an editor has Notion alone under Team, a viewer no Team at all, and one line tells the admin which rows are theirs', () => {
+  assert.match(page().home(), /<p class="gf">Only admins see Projects and Planning\. What you change there changes for the whole team\.<\/p>$/);
+  const e = page({ isAdmin: false }); assert.deepEqual(pages(e), ['profile', 'appearance', 'buddy', 'notion']); assert.deepEqual(heads(e.home()), ['You', 'Team']); assert.doesNotMatch(e.home(), /admin|whole team/i);
+  const v = page({ canWrite: false }); assert.deepEqual(pages(v), ['profile', 'appearance', 'buddy']); assert.deepEqual(heads(v.home()), ['You']); assert.doesNotMatch(v.home(), /admin|whole team|not change/i);
+});
+test('nobody signed in has no profile: no row, and no way in from elsewhere', () => {
+  const p = page({ signedIn: false }); assert.deepEqual(pages(p), ['appearance', 'buddy', 'brands', 'plan', 'notion']); p.S.show('profile'); assert.deepEqual(p.seen(), ['#setHome']); assert.deepEqual(p.pros, []);
 });
 test('a page somebody has no row for does not open from anywhere else either', () => {
   const e = page({ isAdmin: false }); ['brands', 'plan'].forEach(x => { e.S.show(x); assert.deepEqual(e.seen(), ['#setHome'], x); }); e.S.show('notion'); assert.deepEqual(e.seen(), ['#setNotion']); const v = page({ canWrite: false }); v.S.show('notion'); assert.deepEqual(v.seen(), ['#setHome']);
 });
 test('a row leads to its page and Back to the list; the parts of My view are drawn for the page that is open', () => {
-  const p = page(); p.row('cards'); assert.deepEqual(p.seen(), ['#setMine']); assert.equal(p.title(), 'Cards'); assert.equal(p.at('#setBack').hidden, false); assert.equal(p.panels.at(-1), 'cards');
-  p.at('#setBack').hear.click(); assert.deepEqual(p.seen(), ['#setHome']); p.row('brands'); assert.deepEqual(p.seen(), ['#setBrands']); assert.equal(p.title(), 'Projects');
+  const p = page(); p.row('appearance'); assert.deepEqual(p.seen(), ['#setMine']); assert.equal(p.title(), 'Appearance'); assert.equal(p.at('#setBack').hidden, false); assert.equal(p.panels.at(-1), 'appearance');
+  p.at('#setBack').hear.click(); assert.deepEqual(p.seen(), ['#setHome']); p.row('buddy'); assert.deepEqual(p.seen(), ['#setMine']); assert.equal(p.title(), 'Buddy'); assert.equal(p.panels.at(-1), 'buddy'); p.row('brands'); assert.deepEqual(p.seen(), ['#setBrands']); assert.equal(p.title(), 'Projects');
+});
+test('the profile is a page like the others: its row opens it, the profile draws itself, Back leads to the list', () => {
+  const p = page(); p.row('profile'); assert.deepEqual(p.seen(), ['#proBody']); assert.equal(p.title(), 'Profile'); assert.equal(p.at('#setBack').hidden, false); assert.deepEqual(p.pros, ['profile']); assert.equal(p.save(), false, 'nothing of it waits for Save');
+  p.at('#setBack').hear.click(); assert.deepEqual(p.seen(), ['#setHome']); p.S.show('profile'); assert.deepEqual(p.seen(), ['#proBody']); assert.deepEqual(p.pros, ['profile', 'profile']); p.row('buddy'); assert.deepEqual(p.pros.length, 2, 'only while it is the page');
 });
 test('it can open on one page straight away, and an unknown one is the list', () => { const p = page(); p.S.show('notion'); assert.deepEqual(p.seen(), ['#setNotion']); p.S.show('nothing'); assert.deepEqual(p.seen(), ['#setHome']); p.S.show('buddy'); assert.deepEqual(p.seen(), ['#setMine']); });
+test('the pages that became sections are still found by their old names: Background and Cards open Appearance, at their heading', () => {
+  const p = page(), sheet = {}, box = p.at('#setBody'), at = { '[data-sec="bg"]': { offsetTop: 300, offsetParent: sheet }, '[data-sec="cards"]': { offsetTop: 700, offsetParent: sheet } }; Object.assign(box, { offsetTop: 60, offsetParent: sheet }); p.at('#setMine').querySelector = s => at[s] || null;
+  for (const [old, y] of [['bg', 232], ['cards', 632]]) {
+    p.S.show(old); assert.equal(p.S.page(), 'appearance', old); assert.deepEqual(p.seen(), ['#setMine']); assert.equal(p.title(), 'Appearance'); assert.equal(p.panels.at(-1), 'appearance'); assert.equal(box.scrollTop, y, old + ' from outside');
+    p.S.show(); box.scrollTop = 40; p.S.go(old); assert.equal(p.S.page(), 'appearance'); assert.equal(box.scrollTop, y, old + ' from the list'); p.S.go(''); assert.equal(box.scrollTop, 40, 'and the list is where it was left');
+    p.row(old); assert.equal(p.S.page(), 'appearance', 'a row drawn before the change'); assert.equal(box.scrollTop, y); p.S.go('');
+  }
+  p.S.show('appearance'); assert.equal(box.scrollTop, 0, 'by its own name: from the top'); p.S.go('buddy'); assert.equal(box.scrollTop, 0);
+  /* A scroller that is the frame of its own content measures from itself. */
+  box.offsetParent = {}; at['[data-sec="bg"]'].offsetParent = box; p.S.show('bg'); assert.equal(box.scrollTop, 292);
+  /* The heading is not there (the page did not draw): the top, and no mistake. */
+  p.at('#setMine').querySelector = () => null; p.S.show('cards'); assert.equal(box.scrollTop, 0); assert.equal(p.S.page(), 'appearance');
+});
 test('where Notion pages open is chosen on the list; a device with nothing to choose has no such row', () => {
   const p = page({ where: 'web' }); assert.match(p.home(), /<option value="web" selected>Browser/); p.at('#setHome').hear.change({ target: { id: 'nOpen', value: 'app' } }); assert.deepEqual(p.opened, ['app']); assert.doesNotMatch(page({ where: '' }).home(), /nOpen/);
 });
 test('Save is only there when something waits for it, and it stays while other pages are looked at', () => {
-  const p = page(); assert.equal(p.save(), false); p.form.workDays = 4; p.at('#setOv').hear.input(); assert.equal(p.save(), true); p.row('cards'); assert.equal(p.save(), true); p.form.workDays = 5; p.at('#setOv').hear.input(); assert.equal(p.save(), false);
+  const p = page(); assert.equal(p.save(), false); p.form.workDays = 4; p.at('#setOv').hear.input(); assert.equal(p.save(), true); p.row('appearance'); assert.equal(p.save(), true); p.row('profile'); assert.equal(p.save(), true); p.form.workDays = 5; p.at('#setOv').hear.input(); assert.equal(p.save(), false);
 });
 test('a Notion link saves itself with its tick, so only one that is still being typed waits for Save', () => { const p = page(); p.form.brands[0].notion = 'n2'; p.S.foot(); assert.equal(p.save(), false); p.type(true); p.S.foot(); assert.equal(p.save(), true); });
 test('closing with changes that are not saved asks first; without any it just closes', async () => {

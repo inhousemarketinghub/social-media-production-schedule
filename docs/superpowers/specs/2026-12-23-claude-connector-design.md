@@ -18,7 +18,7 @@
 
 ## People：一个地方管两种权限
 
-圆形按钮的菜单里，Settings 下面多一行 People，只有 admin 看得到。不放在 Settings：Settings 改的是 Schedule 长什么样，要按 Save；权限管的是人，改了马上算数，也只有 admin 能动。两种权限放在同一行，一眼看得出一个人自己能做什么、他的 Claude 能做什么。
+圆形按钮的菜单里，Settings 上面一行是 People，只有 admin 看得到（2026-12-26 起排在 Settings 上面，跟 Lead Gen OS 的菜单同一个顺序；之前在 Settings 下面）。不放在 Settings：Settings 改的是 Schedule 长什么样，要按 Save；权限管的是人，改了马上算数，也只有 admin 能动。两种权限放在同一行，一眼看得出一个人自己能做什么、他的 Claude 能做什么。
 
 - 最上面是 Waiting for you（有人申请才出现）：Decline、Approve。批准后 Claude 的权限跟本人一样，可以再调低。
 - 每人一行：名字、email、Schedule（Admin、Can edit、View only、Remove）、Claude（Can edit、View only、Turn off；没接写 Not linked）。

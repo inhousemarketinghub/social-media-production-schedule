@@ -1,5 +1,6 @@
-/* My view: what belongs to one person. Colours, stage icons and the background are chosen in Settings (settings.js shows the page), the buddies too,
-   the calendar in its View menu, the time of the reminder with the reminders. All of it works as soon as it is changed.
+/* My view: what belongs to one person. Colours, stage icons and the background are chosen in Settings on the Appearance page (settings.js shows it),
+   under the theme, which is the Dark mode of the account menu and stays on the device (app.js). The buddies have their page there too,
+   the calendar is in its View menu, the time of the reminder with the reminders. All of it works as soon as it is changed.
    Rules: js/look-rules.js. Loaded before app.js, which asks it for a card's class and a stage's icon. */
 window.Look = (function () {
   const LR = window.LookRules, KEY = 'sm-look', line = d => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -40,7 +41,10 @@ window.Look = (function () {
      that (IR.touch). So a copy that lacks the part, or has it untouched, leaves it as it is here, and it goes back to the account.
      LATER: the parts that came after the first release. Nothing set here, nothing to keep. */
   const LATER = ['cal'], untouched = (v, k) => !(k in v) || same(LR.withDefaults({ [k]: v[k] }, ICONS)[k], LR.DEFAULT[k]);
-  const lacks = v => v && typeof v === 'object' ? LATER.filter(k => !same(look[k], LR.DEFAULT[k]) && untouched(v, k)) : [], whole = v => { const l = lacks(v); return l.length ? { ...v, ...Object.fromEntries(l.map(k => [k, look[k]])) } : v; };
+  /* The same for one choice inside a part that was always there: the language of the buddies. A page from before it saves them without
+     it; a page that knows it always writes it, also when it was set back. So only a copy without it leaves the choice as it is here. */
+  const mute = v => look.buddy.speak !== LR.DEFAULT.buddy.speak && !Object.hasOwn(Object(v.buddy), 'speak');
+  const lacks = v => v && typeof v === 'object' ? [...LATER.filter(k => !same(look[k], LR.DEFAULT[k]) && untouched(v, k)), ...(mute(v) ? ['buddy'] : [])] : [], whole = v => { const l = lacks(v); return l.length ? { ...v, ...Object.fromEntries(l.map(k => [k, k === 'buddy' ? { ...v.buddy, speak: look.buddy.speak } : look[k]])) } : v; };
   /* One after the other, so an older choice never arrives last. got: what the account has, when that was just read. */
   async function push(got) {
     if (busy || !cloud) return; busy = true;
@@ -121,13 +125,18 @@ window.Look = (function () {
     const g = look.by, seg = `<div class="seg" role="group" aria-label="Colour by"><i class="thumb" data-live></i>${[['type', 'Type'], ['stage', 'Stage']].map(([v, l]) => `<button type="button" data-by="${v}" class="${g === v ? 'on' : ''}" aria-pressed="${g === v}">${l}</button>`).join('')}</div>`;
     const colours = Object.keys(look[g]).map(k => { const id = g + '.' + k, v = look[g][k]; return `<button type="button" class="gr act lk-c" data-key="r:${id}" data-row="${id}" aria-expanded="${open === id}"><span class="gl">${(g === 'stage' ? STAGE : NAMES)[k]}</span><span class="gv"><small>${v === LR.GLASS ? 'Clear glass' : v}</small>${dot(v)}</span></button>` + (open === id ? picker(g, k) : ''); }).join('');
     return `${sample()}<div class="grp" data-key="cg">${row('Colour by', seg)}${colours}</div>
-      <h4 class="gh" data-key="ih">Stage icons</h4><div class="grp" data-key="ig"><div class="ict" role="group" aria-label="Stages">${LR.ICONS_FOR.map(k => `<button type="button" data-key="t:${k}" data-irow="${k}" class="${open === 'icon.' + k ? 'on' : ''}" aria-expanded="${open === 'icon.' + k}"><span>${icon(k)}</span><small>${SHORT[k]}</small></button>`).join('')}</div>${open.startsWith('icon.') ? icons(open.slice(5)) : ''}</div>`;
+      <div class="grp" data-key="ig">${row('Stage icons', '')}<div class="ict" role="group" aria-label="Stages">${LR.ICONS_FOR.map(k => `<button type="button" data-key="t:${k}" data-irow="${k}" class="${open === 'icon.' + k ? 'on' : ''}" aria-expanded="${open === 'icon.' + k}"><span>${icon(k)}</span><small>${SHORT[k]}</small></button>`).join('')}</div>${open.startsWith('icon.') ? icons(open.slice(5)) : ''}</div>`;
   }
-  /* The page of Settings that is open, when it is one of these. The list there shows a little of each. */
-  const OWN = { buddy: () => buddy('panel') || '<p class="gf first">Working Buddy did not load. Reload the page.</p>', cards, bg: backdrop };
+  /* Appearance: one page of three sections, each under a heading. Theme is the same setting as Dark mode in the account menu: Light or Dark.
+     Background and Cards were pages of their own; data-sec is where their old names still lead (settings.js). */
+  const dark = () => document.documentElement.dataset.theme === 'dark', head = (k, t, sec) => `<h4 class="gh" data-key="${k}"${sec ? ` data-sec="${sec}"` : ''}>${t}</h4>`;
+  const theme = () => `${head('th', 'Theme')}<div class="grp" data-key="tg">${row('Theme', `<div class="seg" role="group" aria-label="Theme"><i class="thumb" data-live></i>${[['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => { const on = dark() === (v === 'dark'); return `<button type="button" data-thm="${v}" class="${on ? 'on' : ''}" aria-pressed="${on}">${l}</button>`; }).join('')}</div>`)}</div><p class="gf" data-key="tf">Kept on this device. The rest of this page goes with your account.</p>`;
+  const appearance = () => theme() + head('bh', 'Background', 'bg') + backdrop() + head('ch', 'Cards', 'cards') + cards();
+  /* The page of Settings that is open, when it is one of these. The list there shows a little of it. */
+  const OWN = { buddy: () => buddy('panel') || '<p class="gf first">Buddy did not load. Reload the page.</p>', appearance };
   let drawnPage = '';
   function panel() { const p = Settings.page(); if (!OWN[p]) { Settings.draw(); return; } Motion.morph($('#setMine'), OWN[p](), p === drawnPage); drawnPage = p; Motion.thumbs($('#setMine')); }
-  const glance = p => p === 'bg' && look.bg.mode === 'clean' ? 'Clean' : `<span class="nd">${(p === 'bg' ? [look.bg.c1, look.bg.c2, look.bg.c3].filter(c => c !== LR.GLASS) : Object.values(group())).map(dot).join('')}</span>`;
+  const glance = () => `${dark() ? 'Dark' : 'Light'}<span class="nd">${Object.values(group()).map(dot).join('')}</span>`;
   const at = () => open.split('.');
   function pad(el, e) { const r = el.getBoundingClientRect(), c = (v, m) => Math.max(0, Math.min(1, v / m)); put(...at(), LR.fromHsl(c(e.clientX - r.left, r.width) * 359.9, 1, 1 - c(e.clientY - r.top, r.height))); }
 
@@ -146,6 +155,7 @@ window.Look = (function () {
     const box = $('#setMine'); draw(); document.body.append(file); file.onchange = () => { if (file.files[0]) take(file.files[0]); };
     box.addEventListener('click', async e => {
       const b = e.target.closest('button'); if (!b) return; const d = b.dataset, [g, k] = at();
+      if (d.thm) { setTheme(d.thm === 'dark' ? 'dark' : 'light'); panel(); return; }
       if (d.bgm) { open = ''; set({ ...look, bg: { ...look.bg, mode: d.bgm } }); } else if (d.bgs) { const s = LR.SETS[d.bgs]; open = ''; set({ ...look, bg: { ...look.bg, c1: s[1], c2: s[2], c3: s[3] } }); } else if (d.by) { open = ''; set({ ...look, by: d.by }); } else if (d.row) { open = open === d.row ? '' : d.row; panel(); } else if (d.irow) { open = open === 'icon.' + d.irow ? '' : 'icon.' + d.irow; panel(); }
       else if (d.sw) put(g, k, d.sw); else if (d.ic) put('icon', k, d.ic); else if ('up' in d) { file.value = ''; file.click(); } else if ('back' in d) put(g, k, LR.DEFAULT[g][k]); else if ('iback' in d) put('icon', k, LR.DEFAULT.icon[k]);
       else if ('drop' in d) { try { put(g, k, LR.hex((await new EyeDropper().open()).sRGBHex)); } catch (x) { /* Escape */ } }

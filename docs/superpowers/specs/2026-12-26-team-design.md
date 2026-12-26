@@ -154,7 +154,7 @@ Senior 和 Junior：Senior 是 Project 的负责人，把 Junior 加进 Senior �
 - 在 Notion 建的页面：Owner 是空的，就用「谁建的」填上；已经填了，就照填的。
 - 由 Schedule 建进 Notion 的页面，Notion 显示的「谁建的」是同步程序，所以 Owner 由 Schedule 填。
 - **Schedule 的锁管不到 Notion。** 能打开 Notion 数据库的人，在 Notion 里看得到全部 Project，也能改，改动会照常同步进 Schedule。
-- Notion 自己可以按人名栏位上锁（一个人只看到 Owner 是自己的页面），但只有 Business 和 Enterprise 方案有，而且要 Notion 的 owner 去设。来源：<https://www.notion.com/help/sharing-and-permissions>。要不要做由用户和 Notion 的 owner 决定，不在这份设计里。
+- Notion 自己可以按人名栏位上锁（一个人只看到 Owner 是自己的页面），但只有 Business 和 Enterprise 方案有。来源：<https://www.notion.com/help/sharing-and-permissions>。用户 2026-12-26 说他们两个方案都不是，所以 Notion 那边不能按人上锁。用户知道这一点，照样做。
 
 ## 比较过的做法
 

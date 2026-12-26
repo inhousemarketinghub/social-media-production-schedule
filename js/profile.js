@@ -1,9 +1,10 @@
-/* Who is signed in: the picture at the top right, the window behind it, and whose work is shown. Kept with My view (look.js), so it
-   goes with the account and nobody else sees it. Rules: js/profile-rules.js. Loaded after app.js. */
+/* Who is signed in: the picture at the top right, the Profile page of Settings behind it, and whose work is shown. Kept with My view
+   (look.js), so it goes with the account and nobody else sees it. The page is the one place where a profile is changed: it has no window
+   of its own, settings.js shows #proBody like its other pages and this file fills it. Rules: js/profile-rules.js. Loaded after app.js. */
 window.Profile = (function () {
   const PR = window.ProfileRules, MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'], ASKED = 'sm-who', LEFT = 'sm-to-notion', DAY = 864e5, SIDE = 184;
   const me = () => Look.get().me, put = o => Look.set({ me: { ...me(), ...o } }, true), mail = () => (session && session.user.email) || '';
-  /* typed: the name while it is being typed. open: the pictures to choose from. was: how it stood when the window opened.
+  /* typed: the name while it is being typed. open: the pictures to choose from. was: how it stood when the page was first shown in this window.
      seek: 'busy' while Notion is asked who this is, 'fail' when it did not answer. linked: they linked their Notion account themselves,
      null while that is not known.
      came: how it went at Notion, when this page was opened by coming back from there; landing: that is being looked up. */
@@ -21,7 +22,7 @@ window.Profile = (function () {
   /* The first line of the menu. */
   const item = () => ({ v: 'me', l: 'Profile', cls: 'me-row', html: `${face(undefined, 'mid')}<span class="mt"><b>${esc(name() || 'Your profile')}</b><em>${esc(mail())}</em></span><svg class="go" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.2 3.6L10.6 8l-4.4 4.4"/></svg>` });
 
-  /* ---------- the window ---------- */
+  /* ---------- the page ---------- */
   const row = (l, body, id) => `<div class="gr">${id ? `<label for="${id}">${l}</label>` : `<span class="gl">${l}</span>`}<div class="gv">${body}</div></div>`, opt = (v, l, on) => `<option value="${esc(String(v))}"${on ? ' selected' : ''}>${esc(l)}</option>`;
   const CAM = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.5h2l1-2h5l1 2h2v7h-11z"/><circle cx="8" cy="9" r="2.2"/></svg>', OUT = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.6 2.6H4.8A1.8 1.8 0 003 4.4v7.2a1.8 1.8 0 001.8 1.8h1.8M10.3 5l3 3-3 3M13 8H6.6"/></svg>';
   function pictures(m) {
@@ -35,8 +36,8 @@ window.Profile = (function () {
     if (!state.people.length) return `<div class="grp">${row('You in Notion', said('Not connected yet'))}</div><p class="gf">Once Notion is connected you can show only your own work.</p>`;
     const off = linked ? act('unlink', 'Unlink Notion') : '';
     if (m.notion) return `<div class="grp">${row('You in Notion', said(esc(SR.personName(state.people, m.notion))))}${row('Only my work', `<span class="sw"><input type="checkbox" id="pMine" ${m.only ? 'checked' : ''}><i></i></span>`, 'pMine')}${off || (linked === false ? act('link', 'Use another Notion account') : '')}</div>
-      <p class="gf">${linked === null && seek === 'fail' ? 'Notion did not answer. Open this window again in a moment.' : `${linked === false ? 'Schedule knows you by the email you signed in with. ' : ''}Only my work hides the cards of others. It is in Filter too.`}</p>`;
-    if (seek === 'fail' || landing) return `<div class="grp">${row('You in Notion', said(landing ? 'Checking…' : 'No answer'))}</div>${landing ? '' : '<p class="gf">Notion did not answer. Open this window again in a moment.</p>'}`;
+      <p class="gf">${linked === null && seek === 'fail' ? 'Notion did not answer. Open this page again in a moment.' : `${linked === false ? 'Schedule knows you by the email you signed in with. ' : ''}Only my work hides the cards of others. It is in Filter too.`}</p>`;
+    if (seek === 'fail' || landing) return `<div class="grp">${row('You in Notion', said(landing ? 'Checking…' : 'No answer'))}</div>${landing ? '' : '<p class="gf">Notion did not answer. Open this page again in a moment.</p>'}`;
     if (linked) return `<div class="grp">${off}</div><p class="gf">Your Notion is linked. Your name is not on any content yet.</p>`;
     return `<div class="grp">${act('link', 'Link Notion')}</div><p class="gf">Tells Schedule who you are in Notion, so you can show only your own work. Your Notion email can be a different one.</p>`;
   }
@@ -68,18 +69,22 @@ window.Profile = (function () {
       ${session ? `<div class="grp"><button type="button" class="gr act pr-out" data-p="out">${OUT}<span>Sign out</span></button></div>` : ''}
       <p class="gf pr-end">Only you see your profile. It goes with your account to your other devices.</p>`, true);
   }
-  const isOpen = () => $('#proOv').classList.contains('show');
+  /* In front: Settings is open, and on this page. */
+  const inSet = () => $('#setOv').classList.contains('show'), isOpen = () => inSet() && !$('#proBody').hidden;
   /* My view changed, here or on another device, or somebody signed in. */
   function look() { top(); if (isOpen()) draw(); }
   /* What Notion said last, on this device: { who, at, is, linked }. */
   function recall() { let last = null; try { last = JSON.parse(localStorage.getItem(ASKED) || 'null'); } catch (e) { /* ask again */ } if (!last || !session || last.who !== session.user.id) return null; if ('linked' in last) linked = !!last.linked; return last; }
-  function openUp(from) { recall(); const m = me(); was = { name: m.name, day: m.day, month: m.month }; open = false; draw(); openOv('#proOv', from); }
-  function show(from) { openUp(from); if ((!me().notion || linked === null) && state.people.length) find(true); }
-  /* What was changed is answered by a buddy as soon as the window is gone. */
+  /* Settings shows the page (settings.js, turn). quiet: Notion is being asked already, by the one who opens it. */
+  let quiet = false;
+  function page() { recall(); const m = me(); was = was || { name: m.name, day: m.day, month: m.month }; open = false; draw(); if (!quiet && (!me().notion || linked === null) && state.people.length) find(true); }
+  /* From the menu, and by itself on the way back from Notion or Google: Settings, on this page. */
+  function show(from) { if ($('#setOv').classList.contains('show')) Settings.go('profile'); else openSettings(from, 'profile'); }
+  /* What was changed is answered by a buddy as soon as Settings is gone: not when only the page was left for another one. */
   new MutationObserver(() => {
-    if (isOpen() || !was) return; const w = was, m = me(); was = null; if (!window.Buddy) return; Buddy.dress();
+    if (inSet() || !was) return; const w = was, m = me(); was = null; if (!window.Buddy) return; Buddy.dress();
     if (m.day && m.month && (w.day !== m.day || w.month !== m.month)) { if (!Buddy.wish()) Buddy.on('noted'); } else if (m.name && w.name !== m.name) Buddy.on('hi', { me: true });
-  }).observe($('#proOv'), { attributes: true, attributeFilter: ['class'] });
+  }).observe($('#setOv'), { attributes: true, attributeFilter: ['class'] });
 
   /* ---------- hands ---------- */
   const body = $('#proBody'), file = Object.assign(document.createElement('input'), { id: 'pFile', type: 'file', accept: 'image/*', hidden: true }); document.body.append(file);
@@ -95,7 +100,7 @@ window.Profile = (function () {
   body.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return; const { p, pic } = b.dataset;
     if (p === 'link') toNotion(); if (p === 'unlink') unlink(); if (p === 'cut') cut(); if (p === 'cal') Invite.link(); if (p === 'uncal') Invite.unlink(); if (p === 'stray') Invite.clear(b.dataset.v);
-    if (p === 'pic') { open = !open; draw(); } else if (p === 'out') { closeOv('#proOv'); signOut(); } else if (pic === 'own') file.click();
+    if (p === 'pic') { open = !open; draw(); } else if (p === 'out') { closeOv('#setOv'); signOut(); } else if (pic === 'own') file.click();
     else if (pic !== undefined) { put({ pic }); if (!Motion.calm()) body.querySelector('.av.big').animate([{ transform: 'scale(.8)' }, { transform: 'scale(1)' }], { duration: 480, easing: 'cubic-bezier(.3,1.6,.45,1)' }); }
   });
   body.addEventListener('input', e => { if (e.target.id !== 'pName') return; typed = e.target.value; $('#prName').textContent = name() || 'Add your name'; const l = PR.letters(name(), mail()); body.querySelectorAll('.av b').forEach(b => { b.textContent = l; }); top(); });
@@ -136,7 +141,7 @@ window.Profile = (function () {
      now: somebody who is not known looks at their profile, or just came back from Notion. No answer changes nothing. */
   async function find(now) {
     if (!session || seek === 'busy') return; const id = session.user.id, from = came; came = '';
-    if (from) { landing = from === 'yes' && !!state.people.length; now = now || landing; openUp(); if (from !== 'yes') toast(from === 'taken' ? 'This Notion account is linked to somebody else here.' : 'Notion was not linked.', 5000); }
+    if (from) { landing = from === 'yes' && !!state.people.length; now = now || landing; quiet = true; show(); quiet = false; if (from !== 'yes') toast(from === 'taken' ? 'This Notion account is linked to somebody else here.' : 'Notion was not linked.', 5000); }
     const last = recall(); if (!now && last && linked !== null && last.is === me().notion && Date.now() - last.at < DAY) return; seek = 'busy'; look(); const is = await Notion.whoAmI(), landed = landing; landing = false; if (!session || session.user.id !== id) { seek = ''; return; }
     seek = is ? '' : 'fail'; if (is) { linked = is.linked; try { localStorage.setItem(ASKED, JSON.stringify({ who: id, at: Date.now(), is: is.person, linked })); } catch (e) { /* private mode */ } if (is.person !== me().notion) put({ notion: is.person }); } look();
     if (landed && is) toast(linked ? 'Notion is linked.' : 'Notion was not linked. Try again.', 3500);
@@ -144,5 +149,7 @@ window.Profile = (function () {
 
   /* ---------- asked by the buddies ---------- */
   const called = () => PR.callOf(me(), google()), birthday = () => PR.isBirthday(me(), new Date()), wish = () => PR.wish(me(), new Date()), wished = () => put({ wished: PR.yearOf(me(), new Date()) });
-  return { cloud, use, back, show, look, item, face, known, only, setOnly, hides, find, called, birthday, wish, wished };
+  /* In the list of Settings: the name. */
+  const glance = () => esc(name());
+  return { cloud, use, back, show, page, glance, look, item, face, known, only, setOnly, hides, find, called, birthday, wish, wished };
 })();

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
-const html = read('index.html'), app = read('js/app.js'), editor = read('js/editor.js'), feedback = read('js/feedback.js'), top = read('js/top.js'), notion = read('js/notion.js'), look = read('js/look.js'), calendar = read('js/calendar.js'), reminders = read('js/reminders.js'), template = read('js/template.js'), buddy = read('js/buddy.js'), profile = read('js/profile.js'), people = read('js/people.js');
+const html = read('index.html'), app = read('js/app.js'), editor = read('js/editor.js'), feedback = read('js/feedback.js'), top = read('js/top.js'), notion = read('js/notion.js'), look = read('js/look.js'), calendar = read('js/calendar.js'), reminders = read('js/reminders.js'), template = read('js/template.js'), buddy = read('js/buddy.js'), profile = read('js/profile.js'), people = read('js/people.js'), settings = read('js/settings.js'), invite = read('js/invite.js');
 const local = [...html.matchAll(/(?:src|href)="((?:js|css)\/[^"?]+)(?:\?v=(\w+))?"/g)];
 
 test('scripts load in the order they need each other, and the app starts last', () => {
@@ -105,8 +105,11 @@ test('phone reminders: an app for the Home Screen, and the helper that shows a m
   assert.match(html, /<link rel="manifest" href="manifest\.webmanifest">/); assert.match(html, /<link rel="apple-touch-icon"[^>]*href="apple-touch-icon\.png">/); assert.match(reminders, /serviceWorker\.register\('sw\.js'\)/); assert.match(app, /async function signOut\(\) \{ await Reminders\.leave\(\); await sb\.auth\.signOut\(\{ scope: 'local' \}\)/);
 });
 
-test('the profile: a window of its own, who first in the filter, and Only my work leaves the template and the dashboard alone', () => {
-  assert.match(html, /id="proOv"[\s\S]*?id="proBody"/); const panel = html.match(/id="fPanel"[\s\S]*?\n  <\/div>/)[0]; assert.ok(panel.indexOf('id="fWho"') > 0 && panel.indexOf('id="fWho"') < panel.indexOf('id="fBrand"'));
+test('the profile: a page of Settings and no window of its own, who first in the filter, and Only my work leaves the template and the dashboard alone', () => {
+  const pages = html.match(/id="setBody"[\s\S]*?id="setFootMine"/)[0]; assert.match(pages, /<div id="proBody" hidden><\/div>/); assert.ok(pages.indexOf('id="setHome"') < pages.indexOf('id="proBody"') && pages.indexOf('id="proBody"') < pages.indexOf('id="setMine"')); assert.equal(html.split('id="proBody"').length, 2, 'one place');
+  assert.doesNotMatch(html + app + top + profile + invite + settings, /proOv|proTitle/); assert.match(profile, /function show\(from\) \{ if \(\$\('#setOv'\)\.classList\.contains\('show'\)\) Settings\.go\('profile'\); else openSettings\(from, 'profile'\); \}/); assert.match(settings, /else if \(box === '#proBody'\) Profile\.page\(\);/);
+  assert.match(top, /me: \(\) => Profile\.show\(b\)/); assert.match(invite, /landing = true; Profile\.show\(\);/, 'back from Google: Settings opens on the profile');
+  const panel = html.match(/id="fPanel"[\s\S]*?\n  <\/div>/)[0]; assert.ok(panel.indexOf('id="fWho"') > 0 && panel.indexOf('id="fWho"') < panel.indexOf('id="fBrand"'));
   assert.match(app, /ui\.view !== 'template' && Profile\.hides\(t\)\) return false/); assert.doesNotMatch(read('js/dash.js'), /visible\(|Profile/);
   const kept = app.match(/const KEEP_UI = \[([^\]]*)\]/)[1]; assert.doesNotMatch(kept, /who/, 'kept with the account, not on the computer');
 });
@@ -173,6 +176,20 @@ test('the buddies hear of every change of the schedule once it is saved, and of 
 });
 test('an error of the buddies never reaches the schedule or Settings', () => {
   assert.match(app, /const buddy = \(f, \.\.\.a\) => \{ try \{ if \(window\.Buddy\) Buddy\[f\]\(\.\.\.a\); \} catch/); assert.doesNotMatch(app.replace(/const buddy = [^\n]+/, ''), /\bBuddy\b/); assert.doesNotMatch(editor + notion + calendar + template + reminders + top, /\bBuddy\./);
+});
+test('the buddies speak what the person chose: one more row in their settings, and none of their words is written down outside the two languages', () => {
+  const panel = buddy.match(/function panel\(\) \{[\s\S]*?\n  \}/)[0], at = l => panel.indexOf(`row('${l}'`); assert.match(panel, /row\('Buddy speaks', `<select id="bdSpeak">/); assert.ok(at('Talks') > 0 && at('Talks') < at('Buddy speaks') && at('Buddy speaks') < at('Looks after you'));
+  /* Their page reads in the order it has in the sister product. What Schedule does not have there is the birthday: that is in Profile. */
+  const spots = ["row('Show at the bottom right'", 'aria-label="Who"', 'alt="">Name`', "row('Talks'", "row('Buddy speaks'", "row('Looks after you'", 'aria-label="What it reminds you of"'].map(x => panel.indexOf(x)); assert.ok(spots.every((n, i) => n > 0 && (!i || spots[i - 1] < n)), spots.join()); assert.doesNotMatch(panel, /birthday/i); assert.match(profile, /row\('Birthday'/);
+  /* The page has no language of its own to follow: two choices, and the one they speak now is the one shown, also for somebody who never chose. */
+  const said = panel.match(/<select id="bdSpeak">\$\{(\[\[.*?\]\])\.map\(\(\[v, l\]\) => `<option value="\$\{v\}"\$\{tongue\(\) === v \? ' selected' : ''\}>\$\{l\}<\/option>`\)/); assert.ok(said, 'the row shows what they speak'); const choices = [...said[1].matchAll(/\['(\w+)', '([^']+)'\]/g)].map(m => [m[1], m[2]]);
+  assert.deepEqual(choices, [['en', 'English'], ['zh', '中文']]); assert.deepEqual(choices.map(c => c[0]), require('../js/buddy-rules.js').SPOKEN); assert.doesNotMatch(buddy + look + settings, /Same as the app/); assert.match(buddy, /if \(e\.target\.id === 'bdSpeak'\) change\(\{ speak: e\.target\.value \}\)/);
+  /* What they say: the lines of that language, and the few words of the bubble itself. */
+  assert.match(buddy, /const tongue = \(\) => BR\.speaks\(set\), lines = k => tongue\(\) === 'en' \? L\[k\]\.english : L\[k\]/); assert.match(buddy.match(/function talk\(b, e, o = \{\}\) \{[\s\S]*?\n  \}/)[0], /W = lines\(b\.kind\)/); assert.doesNotMatch(buddy, /L\[b\.kind\]/);
+  const LINES = require('../js/buddy-lines.js'), of = speak => new Function('BR', 'L', 'set', buddy.match(/const tongue = [^\n]+/)[0] + ' return lines;')(require('../js/buddy-rules.js'), LINES, { speak })('ox'), zh = LINES.ox, en = LINES.ox.english;
+  assert.deepEqual([undefined, 'app', 'zh', 'en'].map(v => [of(v).hi, of(v).care.water, of(v).tip.plan]), [[zh.hi, zh.care.water, zh.tip.plan], [zh.hi, zh.care.water, zh.tip.plan], [zh.hi, zh.care.water, zh.tip.plan], [en.hi, en.care.water, en.tip.plan]]); assert.notEqual(en.hi, zh.hi);
+  const ask = buddy.match(/const ASK = \{ zh: \{[^}]+\}, en: \{[^}]+\} \}/); assert.ok(ask); const ASK = new Function('return ' + ask[0].slice(12))(); assert.deepEqual(Object.keys(ASK.en), Object.keys(ASK.zh)); assert.deepEqual(ASK.zh, { go: '开始', ok: '好了', later: '等下', stop: '停', in: '吸……', out: '呼……' });
+  Object.values(ASK.en).forEach(s => assert.match(s, /^[A-Za-z]+…?$/)); assert.doesNotMatch(buddy.replace(ask[0], '').replace("'中文'", ''), /[\u3400-\u9FFF]/);
 });
 test('they come after signing in, when it is known who was chosen', () => { assert.match(app, /const view = Look\.use\(Look\.cloud\(sb, email\), session\.user\.id\);/); assert.match(app, /view\.then\(async there => \{ buddy\('start', session\.user\.id\);/); assert.doesNotMatch(app.match(/function boot\(\)[^\n]+/)[0], /buddy/); });
 test('only the chosen figurines and only one fixed version of the library are fetched', () => { const bodies = read('js/buddy-bodies.js'); assert.match(bodies, /cdn\.jsdelivr\.net\/npm\/three@\d+\.\d+\.\d+\//); assert.doesNotMatch(html, /three@|buddies\//); assert.match(buddy, /B\.load\(team\(\)\)/); });
@@ -362,3 +379,25 @@ test('saving Content Drafting as done in the editor carries its batch too, and i
 });
 
 test('the batch can be looked through once the tick of Content Drafting is saved: before that, Save would plan what was left out on purpose', () => { assert.match(editor, /f\.n && canWrite && !\(r\.done && !\(state\.tasks\[r\.id\] \|\| \{\}\)\.done\)/); const b = read('js/batch.js'); assert.match(b, /canWrite && !c\.fixed/); assert.match(b, /A step is done already/); });
+
+test('Settings reads like its sister product: Profile, Appearance and Buddy under You, Projects, Planning and Notion under Team, and every way in still lands', () => {
+  assert.match(settings, /const PAGES = \{ profile: \['Profile', '#proBody'\], appearance: \['Appearance', '#setMine'\], buddy: \['Buddy', '#setMine'\], brands: \['Projects', '#setBrands'\], plan: \['Planning', '#setPlan'\], notion: \['Notion', '#setNotion'\] \}/);
+  assert.match(settings, /const SECTION = \{ bg: 'appearance', cards: 'appearance' \}/); assert.match(look, /const OWN = \{ buddy: [^\n]*, appearance \};/);
+  /* Who sees which row is as it was. */
+  assert.match(settings, /may = p => p === 'profile' \? !!session : p === 'brands' \|\| p === 'plan' \? isAdmin : p !== 'notion' \|\| canWrite/);
+  /* The ways in from elsewhere. */
+  assert.match(buddy, /openSettings\(null, 'buddy'\)/); assert.match(notion, /openSettings\(\$\('#meBtn'\), 'notion'\)/); assert.match(notion, /Settings\.go\('notion'\)/); assert.match(app, /Settings\.go\('brands'\)/); assert.match(top, /settings: \(\) => openSettings\(b\)/);
+  const ways = [...(app + top + buddy + notion + profile + invite + look).matchAll(/(?:openSettings\([^,()]*(?:\([^)]*\))?, |Settings\.(?:go|show)\()'(\w+)'/g)].map(m => m[1]), PAGES = [...settings.match(/const PAGES = \{([^}]*)\}/)[1].matchAll(/(\w+): \[/g)].map(m => m[1]); assert.ok(ways.length >= 5); ways.forEach(w => assert.ok(PAGES.includes(w), w));
+  /* The parts of the window. */
+  const boxes = settings.match(/const BOXES = \[([^\]]*)\]/)[1].match(/#\w+/g); assert.deepEqual(boxes, ['#setHome', '#proBody', '#setMine', '#setBrands', '#setPlan', '#setNotion']); boxes.forEach(b => assert.equal(html.split(`id="${b.slice(1)}"`).length, 2, b));
+  assert.match(html, /<footer class="sh-f" id="setFootAll" hidden><span class="set-w">Not saved yet<\/span><span class="sp"><\/span><button class="btn" id="setDrop">Cancel<\/button><button class="btn ink" id="sSave">Save<\/button><\/footer>/);
+});
+test('Theme in Appearance and Dark mode in the account menu are one setting: light or dark, kept on the device', () => {
+  assert.match(look, /if \(d\.thm\) \{ setTheme\(d\.thm === 'dark' \? 'dark' : 'light'\); panel\(\); return; \}/); assert.doesNotMatch(look, /lkDark/); assert.match(top, /theme: flipTheme/); assert.match(top, /\{ v: 'theme', l: 'Dark mode', hint: dark \? 'On' : 'Off' \}/, 'the menu keeps its row');
+  const src = app.slice(app.indexOf('function applyTheme('), app.indexOf('/* ================= state')), run = kept => {
+    const box = new Map(kept ? [['sm-theme', kept]] : []), attrs = {}, meta = { content: '' }, document = { documentElement: { setAttribute: (k, v) => { attrs[k] = v; }, getAttribute: k => attrs[k] } };
+    const f = new Function('$', 'document', 'localStorage', 'LS_THEME', src + '; return { setTheme, flipTheme };')(() => meta, document, { getItem: k => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) }, 'sm-theme'); return { ...f, now: () => [attrs['data-theme'], box.get('sm-theme'), meta.content] };
+  };
+  const p = run(); assert.deepEqual(p.now(), ['light', undefined, '#F0F5F2'], 'never chosen: light'); p.setTheme('dark'); assert.deepEqual(p.now(), ['dark', 'dark', '#0B1D1B']); p.flipTheme(); assert.deepEqual(p.now(), ['light', 'light', '#F0F5F2'], 'the menu switches what the page of Settings set'); p.flipTheme(); p.setTheme('dark'); assert.deepEqual(p.now().slice(0, 2), ['dark', 'dark']);
+  assert.deepEqual(run('dark').now().slice(0, 2), ['dark', 'dark'], 'it is there again on the next visit');
+});

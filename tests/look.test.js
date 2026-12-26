@@ -114,9 +114,70 @@ test('nobody was ever invited: an older copy is left as it is, and a list emptie
   const q = page(), d = cloud({ cal: GUESTS }); await q.L.use(d, 'a'); d.value = plain(LR.withDefaults({ weeks: 3, cal: { at: '2026-12-24T02:00:00.000Z', since: GUESTS.since } })); await q.L.pull(); await q.wait();
   assert.deepEqual(plain(q.L.get().cal), { ...LR.DEFAULT.cal, at: '2026-12-24T02:00:00.000Z', since: GUESTS.since }, 'a page that knows the guests took them all off: the change carries its time, and it is the same list');
 });
+/* The same for one choice inside a part that was always there: a page from before the buddies could be told what to speak saves them without it. */
+const mute = v => { const o = plain(LR.withDefaults(v)); delete o.buddy.speak; return o; };
+test('an older page saved the buddies without their language: the choice stays here, and goes back to the account', async () => {
+  const p = page(), c = cloud({ buddy: { who: ['dog'], speak: 'en' }, weeks: 2 }); await p.L.use(c, 'a'); assert.equal(p.L.get().buddy.speak, 'en');
+  c.value = mute({ weeks: 5, buddy: { who: ['ox', 'pig'] } }); c.at = '2026-12-24T01:00:00+00:00'; const saves = c.saves; assert.equal(await p.L.pull(), true); await p.wait();
+  assert.deepEqual([p.weeks(), p.L.get().buddy.who.join(), p.L.get().buddy.speak], [5, 'ox,pig', 'en'], 'what the older page changed is taken, who it chose too');
+  assert.equal(c.saves, saves + 1, 'written back once'); assert.deepEqual([c.value.weeks, c.value.buddy.who.join(), c.value.buddy.speak], [5, 'ox,pig', 'en']);
+  assert.equal(await p.L.pull(), true); await p.wait(); assert.equal(c.saves, saves + 1, 'and not again');
+});
+test('an older page saved while a change waited here: both stay, the language too', async () => {
+  const p = page(), c = cloud({ buddy: { speak: 'zh' } }); await p.L.use(c, 'a'); c.value = mute({ weeks: 5 }); c.at = '2026-12-24T01:00:00+00:00';
+  p.L.set({ cover: true }); await p.wait(); assert.deepEqual([p.weeks(), p.L.get().cover, p.L.get().buddy.speak], [5, true, 'zh']); assert.deepEqual([c.value.weeks, c.value.cover, c.value.buddy.speak], [5, true, 'zh']);
+});
+test('the language was set back on a page that knows it: that is taken as it is; and where nobody chose, an older copy is left alone', async () => {
+  const p = page(), c = cloud({ buddy: { speak: 'en' } }); await p.L.use(c, 'a'); c.value = plain(LR.withDefaults({ weeks: 3 })); c.at = '2026-12-24T01:00:00+00:00'; assert.equal(c.value.buddy.speak, 'app'); const saves = c.saves;
+  await p.L.pull(); await p.wait(); assert.deepEqual([p.weeks(), p.L.get().buddy.speak, c.saves], [3, 'app', saves]);
+  const q = page(), d = cloud(mute({ weeks: 5 })); await q.L.use(d, 'a'); await q.wait(); assert.deepEqual([q.weeks(), q.L.get().buddy.speak, d.saves, 'speak' in d.value.buddy], [5, 'app', 0, false]);
+  /* Chosen on another device meanwhile: it comes here like any other choice. */
+  const r = page(), e = cloud({ buddy: { speak: 'en' } }); await r.L.use(e, 'a'); e.value = plain(LR.withDefaults({ buddy: { speak: 'zh' } })); await r.L.pull(); assert.equal(r.L.get().buddy.speak, 'zh');
+});
 test('two devices each added a guest, and one of them took somebody off: every change stays', async () => {
   const start = { ...GUESTS, guests: [{ id: 'mei@example.com' }, { id: 'old@example.com' }] }, p = page(), c = cloud({ cal: start }); await p.L.use(c, 'a');
   c.value = plain(LR.withDefaults({ cal: { ...start, guests: [{ id: 'mei@example.com' }, { id: 'sam@example.com' }], at: '2026-12-24T01:00:00.000Z' } })); c.at = '2026-12-24T01:00:00+00:00';
   p.L.set({ cal: { ...p.L.get().cal, guests: [...start.guests, { id: 'kim@example.org' }], at: '2026-12-24T01:05:00.000Z' } }); await p.wait();
   assert.deepEqual(who(p.L.get().cal), ['kim@example.org', 'mei@example.com', 'sam@example.com']); assert.deepEqual(who(c.value.cal), ['kim@example.org', 'mei@example.com', 'sam@example.com']);
+});
+
+/* ---------- the Appearance page of Settings: Theme, Background and Cards in one ---------- */
+function appearance(kept, theme = 'light') {
+  const p = page(kept), heard = {}, themes = [], box = { addEventListener: (t, f) => { heard[t] = f; } }; let html = '', where = 'appearance';
+  p.root.dataset.theme = theme; p.ctx.Settings.page = () => where; p.ctx.Motion.morph = (el, h) => { html = h; }; p.ctx.document.querySelector = k => k === '#setMine' ? box : null; p.ctx.document.body = { append() {} };
+  p.ctx.setTheme = t => { themes.push(t); p.root.dataset.theme = t; }; p.L.start(); p.L.panel();
+  return { ...p, themes, html: () => html, to: w => { where = w; p.L.panel(); }, press: dataset => heard.click({ target: { closest: () => ({ dataset }) } }), change: target => heard.change({ target: { matches: () => false, ...target } }) };
+}
+const heads = h => [...h.matchAll(/<h4 class="gh"([^>]*)>([^<]+)<\/h4>/g)].map(m => m[2]), order = (h, ...l) => l.map(x => { const i = h.indexOf(x); assert.ok(i >= 0, x); return i; }).every((n, i, a) => !i || a[i - 1] < n);
+test('Appearance is one page: Theme, Background and Cards under headings of the usual kind, in that order', () => {
+  const h = appearance().html(); assert.deepEqual(heads(h), ['Theme', 'Background', 'Cards'], 'three sections, and no heading that looks like a fourth');
+  assert.ok(order(h, '>Theme</h4>', 'data-thm="light"', '>Background</h4>', 'data-key="bgv"', 'data-bgm="waves"', 'id="lkSpeed"', 'data-bgs="0"', 'data-row="bg.c1"', 'Behind the board, calendar, to-do and workload.', '>Cards</h4>', 'class="lk-now"', 'data-by="type"', 'data-row="type.reels"', '>Stage icons</span>', 'data-irow="pre"'), 'each section holds what its page held');
+  /* The stage icons belong to Cards: named by a row at the top of their own group, the way every other row is named. */
+  assert.match(h, /<div class="grp" data-key="ig"><div class="gr"><span class="gl">Stage icons<\/span><div class="gv"><\/div><\/div><div class="ict" role="group" aria-label="Stages">/); assert.doesNotMatch(h, /<h4[^>]*>Stage icons/);
+  /* Where the old names of the two pages land (settings.js). */
+  assert.match(h, /<h4 class="gh" data-key="bh" data-sec="bg">Background<\/h4>/); assert.match(h, /<h4 class="gh" data-key="ch" data-sec="cards">Cards<\/h4>/);
+  /* Each piece is told apart by its own key, so nothing of one section is taken for a piece of the other when the page is drawn again. */
+  const keys = [...h.matchAll(/<(?:h4|div|p)[^>]* data-key="([^"]+)"/g)].map(m => m[1]); assert.equal(new Set(keys).size, keys.length, keys.join());
+});
+test('everything on it works as it did on the two pages: the style of the background, the colours, what colours the cards, the icons', () => {
+  const p = appearance(); p.press({ bgm: 'still' }); assert.equal(p.L.get().bg.mode, 'still'); assert.doesNotMatch(p.html(), /id="lkSpeed"/); p.press({ bgs: '3' }); assert.equal(p.L.get().bg.c1, LR.SETS[3][1]);
+  p.press({ by: 'stage' }); assert.equal(p.L.get().by, 'stage'); assert.match(p.html(), /data-row="stage\.shoot"/); p.press({ row: 'stage.shoot' }); assert.match(p.html(), /data-key="p:stage\.shoot"/); p.press({ sw: '#2F4B8F' }); assert.equal(p.L.get().stage.shoot, '#2F4B8F');
+  /* Reset is where it was: with the one colour or icon that was changed. There never was one for a whole page. */
+  assert.equal((p.html().match(/data-back/g) || []).length, 1); p.press({ back: '' }); assert.equal(p.L.get().stage.shoot, LR.DEFAULT.stage.shoot); assert.doesNotMatch(p.html(), /data-back/);
+  p.press({ row: 'bg.c2' }); assert.match(p.html(), /data-key="p:bg\.c2"/); assert.doesNotMatch(p.html(), /data-key="p:stage/, 'one colour is open at a time, on the whole page');
+  p.press({ irow: 'edit' }); p.press({ ic: 'wand' }); assert.equal(p.L.get().icon.edit, 'wand');
+});
+test('Theme is the Dark mode of the account menu, as a choice of two: Light or Dark and nothing else, and it says where it is kept', () => {
+  const p = appearance(), part = () => p.html().slice(0, p.html().indexOf('data-sec="bg"')), seg = on => `<div class="gr"><span class="gl">Theme</span><div class="gv"><div class="seg" role="group" aria-label="Theme"><i class="thumb" data-live></i><button type="button" data-thm="light" class="${on === 'light' ? 'on' : ''}" aria-pressed="${on === 'light'}">Light</button><button type="button" data-thm="dark" class="${on === 'dark' ? 'on' : ''}" aria-pressed="${on === 'dark'}">Dark</button></div></div></div>`;
+  assert.ok(part().includes(seg('light')), part()); assert.equal((part().match(/<(input|select|button)/g) || []).length, 2, 'two choices, no switch'); assert.doesNotMatch(p.html(), /lkDark|Dark mode/);
+  assert.match(part(), /Kept on this device\. The rest of this page goes with your account\./); p.press({ thm: 'dark' }); assert.deepEqual(p.themes, ['dark']); assert.ok(part().includes(seg('dark')), 'drawn again, with the ready-made colours in the dark'); p.press({ thm: 'light' }); assert.deepEqual(p.themes, ['dark', 'light']); assert.ok(part().includes(seg('light')));
+  p.press({ thm: 'sepia' }); assert.equal(p.themes.at(-1), 'light', 'only the two the setting knows');
+  assert.ok(appearance(undefined, 'dark').html().includes(seg('dark'))); assert.ok(!('theme' in p.L.get()), 'not a part of My view: it does not go with the account');
+});
+test('the list of Settings says in short how it looks: light or dark, and the colours of the cards', () => {
+  const p = appearance(), dots = h => (h.match(/class="swd/g) || []).length; assert.match(p.L.glance(), /^Light<span class="nd">/); assert.equal(dots(p.L.glance()), 3); p.L.set({ by: 'stage' }); assert.equal(dots(p.L.glance()), 5); assert.match(appearance(undefined, 'dark').L.glance(), /^Dark</);
+});
+test('the buddies keep their own page, and any other page of Settings leaves My view alone', () => {
+  const p = appearance(); p.ctx.window.Buddy = { look() {}, panel: () => '<div>the buddies</div>' }; p.to('buddy'); assert.equal(p.html(), '<div>the buddies</div>'); let drew = 0; p.ctx.Settings.draw = () => { drew++; };
+  for (const w of ['profile', 'notion', '', 'cards', 'bg']) { p.to(w); assert.equal(p.html(), '<div>the buddies</div>', w); } assert.equal(drew, 5);
 });

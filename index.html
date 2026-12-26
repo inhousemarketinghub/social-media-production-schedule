@@ -84,12 +84,6 @@
   <div class="sh-b" id="pplBody"></div>
 </div></div>
 
-<!-- who is signed in: js/profile.js fills it -->
-<div class="ov" id="proOv"><div class="sheet small" role="dialog" aria-modal="true" aria-labelledby="proTitle" tabindex="-1">
-  <header class="sh-h"><h3 id="proTitle">Profile</h3><button class="round x" data-close aria-label="Close"></button></header>
-  <div class="sh-b" id="proBody"></div>
-</div></div>
-
 <!-- editor: js/editor.js fills it -->
 <div class="ov" id="taskOv"><div class="sheet ed" role="dialog" aria-modal="true" aria-labelledby="taskTitle" tabindex="-1" id="taskSheet"></div></div>
 
@@ -98,6 +92,9 @@
   <!-- the list and its pages: js/settings.js shows one at a time -->
   <div class="sh-b" id="setBody">
     <div id="setHome"></div>
+    <!-- who is signed in: js/profile.js fills it -->
+    <div id="proBody" hidden></div>
+    <!-- Appearance and Buddy: js/look.js and js/buddy.js fill it -->
     <div id="setMine" hidden></div>
     <div id="setBrands" hidden>
     <div class="grp" id="brandRows"></div>

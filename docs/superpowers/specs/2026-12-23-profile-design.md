@@ -5,6 +5,7 @@
 ## 做什么
 
 - 右上角的圆形按钮，登入后是你的头像。菜单第一行是头像、名字、email，点进去是 Profile。Sign out 在菜单和 Profile 里都有。
+- **2026-12-26 起，Profile 是 Settings 里的一页，不再是自己一个窗口**（跟 Lead Gen OS 同一套）：Settings 清单 `You` 组的第一行。菜单第一行、从 Notion 或 Google 连接回来，都是打开 Settings 并停在这一页。里面的东西一样没少（头像、名字、生日、Notion、Google Calendar、Claude、权限、Sign out），改了照旧马上存。改 Profile 的地方只有这一个：`index.html` 里的 `#proBody` 搬进了 Settings，`js/profile.js` 照旧填它。没登入的人没有这一行。
 - Profile 里只有：头像、名字、生日（日和月，不问年份）、你在 Notion 是哪一位、Only my work、权限（Can edit / View only）、Sign out。改了马上存，没有 Save。
 - 头像三选一：自己的照片、名字的字母、十二只 buddy。照片切成正方形，缩成 184 x 184，原图不留。
 - 名字一开始用 Google 账号的名字。Google 账号的名字太长（例如部门名），buddies 就不拿来叫人。
@@ -37,7 +38,7 @@
 
 - 打招呼和全部做完时会叫名字，其他时候不叫。
 - 生日当天整天戴纸帽，第一次打开时庆祝一次。当天没打开，三天内补祝一次。2 月 29 日在平年算 28 日。
-- 刚填好生日，关掉窗口时回一句。
+- 刚填好生日，关掉窗口时回一句。（2026-12-26 起是关掉 Settings 时；只是退回清单不算。）
 
 ## 存在哪里
 
@@ -46,4 +47,4 @@
 
 ## 文件
 
-规则 `js/profile-rules.js`，画面 `js/profile.js`，认人 `supabase/functions/notion-sync/door.js`（action `me`）和 `memberOf`，生日帽 `js/buddy-bodies.js`，句子 `js/buddy-lines.js`。
+规则 `js/profile-rules.js`，画面 `js/profile.js`（由 `js/settings.js` 叫出来），认人 `supabase/functions/notion-sync/door.js`（action `me`）和 `memberOf`，生日帽 `js/buddy-bodies.js`，句子 `js/buddy-lines.js`。

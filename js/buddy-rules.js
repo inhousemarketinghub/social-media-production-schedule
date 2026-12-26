@@ -13,12 +13,17 @@
   const NEED = { water: 100, walk: 120, far: 110, eyes: 170, stretch: 130, wrist: 140, lunch: 0, breath: 120, home: 0 }, CARES = Object.keys(NEED);
 
   /* ---------- what is stored ---------- */
-  const DEFAULT = { on: true, who: ['tiger'], talk: 'all', care: 'hour', skip: [], names: {} };
+  /* speak: which language their lines are in. app: the app's own. This page has one language and no choice of it, and the buddies have
+     spoken Chinese in it from the start, so that is what app means here (APP): nothing changes for anybody who never chose.
+     SPEAK is what may be stored, the same three as in the sister product. SPOKEN is what this page offers: "Same as the app" says nothing
+     where the app has no language to choose, so the row shows the two they have, and speaks() tells which one is on. */
+  const SPEAK = ['app', 'en', 'zh'], SPOKEN = ['en', 'zh'], APP = 'zh', speaks = set => SPOKEN.includes(set.speak) ? set.speak : APP;
+  const DEFAULT = { on: true, who: ['tiger'], talk: 'all', speak: 'app', care: 'hour', skip: [], names: {} };
   const some = (l, of) => Array.isArray(l) ? [...new Set(l)].filter(k => of.includes(k)) : null;
   const nameOf = v => typeof v === 'string' ? [...v.trim()].slice(0, NAME).join('').trim() : '';
   function clean(raw) {
     const o = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}, who = some(o.who, KINDS), names = o.names && typeof o.names === 'object' ? o.names : {};
-    return { on: o.on !== false, who: who && (who.length || !o.who.length) ? who.slice(0, MAX) : [...DEFAULT.who], talk: o.talk === 'big' ? 'big' : 'all', care: ['half', 'off'].includes(o.care) ? o.care : 'hour', skip: some(o.skip, CARES) || [],
+    return { on: o.on !== false, who: who && (who.length || !o.who.length) ? who.slice(0, MAX) : [...DEFAULT.who], talk: o.talk === 'big' ? 'big' : 'all', speak: SPEAK.includes(o.speak) ? o.speak : 'app', care: ['half', 'off'].includes(o.care) ? o.care : 'hour', skip: some(o.skip, CARES) || [],
       names: Object.fromEntries(KINDS.map(k => [k, Object.hasOwn(names, k) ? nameOf(names[k]) : '']).filter(([, n]) => n)) };
   }
 
@@ -96,5 +101,5 @@
   }
   /* Is the mouse at one of these boxes, or nearly? off: how far they are out of their place right now; where they belong is what counts. */
   const ROOM = 60, near = (p, boxes, off = { x: 0, y: 0 }) => !!p && boxes.some(r => p.x > r.left - off.x - ROOM && p.x < r.right - off.x + ROOM && p.y > r.top - off.y - ROOM && p.y < r.bottom - off.y + ROOM);
-  return { HOLD, near, stroll, pace, stride, push, flight, KINDS, MAX, NAME, EVENTS, BIG, TIPS, CARES, DEFAULT, clean, eventOf, pick, withName, arrive, touch, careDue, cared, later };
+  return { HOLD, near, stroll, pace, stride, push, flight, KINDS, MAX, NAME, EVENTS, BIG, TIPS, CARES, SPEAK, SPOKEN, DEFAULT, clean, speaks, eventOf, pick, withName, arrive, touch, careDue, cared, later };
 });

@@ -289,7 +289,7 @@
    - Posting 写发布日期，Assets 写哪天前要交，或哪天交了。
    - Monthly template 没有日期，照旧写 `W1` 到 `W4`。
 13. **页面顶部**（设计图，等你确认）：照"用的频率"和"管什么"分区，不再一整块放在日程上面。
-   - 标题那一行：右边是 `Schedule | Template` 和一个头像按钮。头像里放 Settings、Phone reminders、Feedback、Dark mode、Sign out；右下角小点是同步状态，绿色是正常。只能看或连不上时，头像旁边写字。
+   - 标题那一行：右边是 `Schedule | Template` 和一个头像按钮。头像里放 Settings、Phone reminders、Feedback、Dark mode、Sign out；右下角小点是同步状态，绿色是正常。只能看或连不上时，头像旁边写字。（2026-12-26 起，菜单的顺序跟 Lead Gen OS 同一套：Profile、People、Settings、Dark mode、Feedback、Sign out；只有 Schedule 才有的 Search contents 排在 Profile 后面，Phone reminders 排在 Settings 后面。谁看得到哪一行没有变。）
    - 工具条（往下滚也一直在）：左边换月份，中间换视图（四种），右边 Undo、Redo、Filter、View、Add task。1040px 以下右边只留图标。
    - `Filter` 按了才打开，选了马上生效，不会自己关。选中的条件变成工具条下面的小标签，按 × 拿掉一个，按 `Clear` 全部拿掉。
    - `View` 收着 Weeks to show 和 Card fields；Workload 时是 Rows by stage 或 by week；Calendar 时多一个 Cover later weeks。
@@ -307,7 +307,7 @@
    - 贴错了写红字 `This is not a link to a Notion page.`，留在那一格。清空再按 ✓ 就是不连，那一行写 `Not linked` 和 `Add link`。
    - 开着没按 ✓ 就按底部的 Save，也一起存。
 15. **Matrix 的标题行居中**（Week、Pre-production……），Week 那一列的内容也居中。`Last month · Nov 2026` 那种月份行靠左，因为窗口窄的时候表格要左右滑，放中间会看不到。
-16. **My view：每个人自己的样子**。Settings 分成 `My view`（只有自己看到）和 `Everyone`（大家共用的）。My view 一改马上看到，自动存进账号，换一台电脑也一样；没有网络时先留在这台，之后自动补存。
+16. **My view：每个人自己的样子**。Settings 分成 `My view`（只有自己看到）和 `Everyone`（大家共用的）。（2026-12-26 起，这两组叫 `You` 和 `Team`，跟 Lead Gen OS 同一套。`You`：Profile、Appearance（一页三段：Theme、Background、Cards）、Buddy，再加只有 Schedule 才有的 Open Notion pages in。`Team`：Projects、Planning、Notion；Projects 和 Planning 只有 admin 看得到，Notion 是能改的人看得到，组下面有一行字说明。写法在 `js/settings.js` 开头。）My view 一改马上看到，自动存进账号，换一台电脑也一样；没有网络时先留在这台，之后自动补存。
    - **颜色**：卡片可以照类型或照环节上色。每一个颜色可以从 16 个里选、在色盘上点、打颜色代码，或（Chrome）从屏幕上吸。字的颜色会自己变，深的颜色配白字。default 是 Reels 蓝、Post 粉、General 透明玻璃（跟 Assets 的框一样）。
    - **环节图标**：28 个可以选，也可以上传自己的图片；网页只留重新画过的小图，不留原来的文件。
    - **日历**：显示几周、要不要盖住后面的周。
