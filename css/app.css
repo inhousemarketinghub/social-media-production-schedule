@@ -196,6 +196,8 @@ select option,select optgroup{color:#04322F;background:#fff}
 .me svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round}
 /* The search, beside the account button and as big. */
 .find-b{width:36px;height:36px;background:rgb(var(--g)/.09)}.find-b svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+/* Day, month and year of the birthday stay side by side; where they do not fit beside the word, they go under it. */
+#proBody .gr:has(#pYear){flex-wrap:wrap;row-gap:0}#proBody .gr:has(#pYear)>.gv{flex:1 0 auto;flex-wrap:nowrap}
 .me::after{content:"";position:absolute;right:0;bottom:0;width:9px;height:9px;border-radius:50%;background:var(--faint);box-shadow:0 0 0 2px var(--bg)}
 .me[data-state=ok]::after{background:#34C759}
 .me[data-state=warn]::after{background:var(--today-line)}
@@ -869,6 +871,8 @@ select.fbst{padding-right:22px;background-position:right 8px center}
   .bar{border-radius:22px;top:calc(4px + env(safe-area-inset-top,0px))}
   .top{grid-template-columns:minmax(0,1fr) auto;align-items:start;margin-bottom:12px}
   .top .acct{grid-row:1;grid-column:2}
+  /* Two buttons now: the words about saving go under them, so the title keeps its room. */
+  .top .acct{display:grid;grid-template-columns:auto auto;gap:5px 10px;justify-content:end}.top .acct .sync{grid-column:1/-1;grid-row:2;justify-self:end}
   .top #viewSeg{grid-column:1/-1;display:flex}
   .top #viewSeg>button{flex:1}
   .bar .mid{justify-content:space-between}

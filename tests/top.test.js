@@ -82,7 +82,10 @@ test('Only my work is part of the profile: its label and Clear switch it off the
 test('"Late only" taken off goes back to how the page opens, with finished work hidden', () => { const p = page(); p.ctx.ui.status = 'late'; p.nodes['#fToks'].on.click({ target: { closest: () => ({ dataset: { tok: 'status' } }) } }); assert.equal(p.ctx.ui.status, 'open'); });
 
 test('the search has a button of its own beside the account button, with its keys in the tip; the phone reminders are in the profile', () => {
-  const p = page(); p.press('#findBtn'); assert.deepEqual(p.said.map(x => x[0]), ['find']); assert.match(String(p.nodes['#findBtn'].title), /^Search contents/);
+  const p = page(); p.press('#findBtn'); assert.deepEqual(p.said.map(x => x[0]), ['find']);
+  /* top.js runs before find.js: it may name Find only inside what runs on a press, or the whole account button dies with it. */
+  const early = page({ Find: undefined }); assert.ok(early.press('#meBtn'), 'the menu opens although the search is not loaded yet'); assert.doesNotMatch(code, /Find\.KEY/);
+  assert.match(fs.readFileSync(path.join(__dirname, '../js/find.js'), 'utf8'), /const btn = \$\('#findBtn'\); if \(btn\) btn\.title = 'Search contents' \+ \(KEY \? ' \(' \+ KEY \+ '\)' : ''\)/);
   const h = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8'); assert.match(h, /<button class="round find-b" id="findBtn" type="button" aria-label="Search contents"[^>]*><svg[\s\S]*?<\/button><button class="me" id="meBtn"/);
   assert.doesNotMatch(code, /v: 'find'|v: 'phone'/);
 });

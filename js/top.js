@@ -52,8 +52,8 @@
     theme: pic('<path d="M13.4 9.6A5.8 5.8 0 016.4 2.6a5.8 5.8 0 107 7z"/>'),
     out: pic('<path d="M6.6 2.6H4.8A1.8 1.8 0 003 4.4v7.2a1.8 1.8 0 001.8 1.8h1.8M10.3 5l3 3-3 3M13 8H6.6"/>'),
   };
-  /* The search: always in sight, with its keys in the tip. */
-  $('#findBtn').onclick = e => Find.open(e.currentTarget); $('#findBtn').title = 'Search contents' + (Find.KEY ? ' (' + Find.KEY + ')' : '');
+  /* The search: always in sight. find.js is loaded after this file, so it is only named in what runs on a press; the tip with its keys is set there. */
+  $('#findBtn').onclick = e => Find.open(e.currentTarget);
   $('#meBtn').onclick = e => {
     show(false); const b = e.currentTarget, c = $('#fbCount'), dark = document.documentElement.getAttribute('data-theme') === 'dark';
     const go = { me: () => Profile.show(b), settings: () => openSettings(b), people: () => People.open(b), feedback: () => Feedback.open(), theme: flipTheme, out: signOut };

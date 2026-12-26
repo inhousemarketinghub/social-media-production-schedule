@@ -405,6 +405,9 @@ test('Generate and the editor ask Profile who is signed in, for the PIC of what 
   assert.match(read('js/template.js'), /madeBy = \(\) => \(\{ \.\.\.newIds, lead: \(window\.Profile && Profile\.person && Profile\.person\(\)\) \|\| '' \}\)/); assert.doesNotMatch(read('js/template.js'), /TR\.make\([^)]*newIds\)/);
   assert.match(read('js/profile.js'), /const person = \(\) => me\(\)\.notion \|\| ''/); assert.match(read('js/editor.js'), /const meNow = \(\) => \(window\.Profile && Profile\.person && Profile\.person\(\)\) \|\| ''/);
 });
+test('on a phone the two round buttons stand together and the words about saving go under them; the birthday keeps day, month and year side by side', () => {
+  const css = read('css/app.css'); assert.match(css, /\.top \.acct\{display:grid;grid-template-columns:auto auto;gap:5px 10px;justify-content:end\}\.top \.acct \.sync\{grid-column:1\/-1;grid-row:2;justify-self:end\}/); assert.match(css, /#proBody \.gr:has\(#pYear\)>\.gv\{flex:1 0 auto;flex-wrap:nowrap\}/);
+});
 test('somebody Notion does not know, while everyone has to be: a screen of its own, under the windows for an admin', () => {
   const html = read('index.html'), css = read('css/app.css'), app = read('js/app.js');
   assert.match(html, /<div class="gate" id="needLink" role="dialog" aria-modal="true" aria-labelledby="nlTitle">[\s\S]*id="nlGo">Link Notion<[\s\S]*id="nlAgain">Look again<[\s\S]*id="nlPeople" hidden>People<[\s\S]*id="nlOut">Sign out</);
