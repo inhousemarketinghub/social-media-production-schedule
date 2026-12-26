@@ -32,7 +32,8 @@
     return [r0 + (r / all - r0) * k, g0 + (g / all - g0) * k, b0 + (b / all - b0) * k];
   }
 
-  const html = (w, h) => `<canvas class="sea" width="${w}" height="${h}" aria-hidden="true"></canvas>`;
+  /* fest: over it, on a festival, two layers of small drawings (look.js, css/app.css). Nothing on any other day. */
+  const html = (w, h) => `<canvas class="sea" width="${w}" height="${h}" aria-hidden="true"></canvas><i class="fest" aria-hidden="true"><i></i><b></b></i>`;
   const Sea = { color, html, use, wake() {} };
   if (typeof module === 'object' && module.exports) { module.exports = Sea; return; }
 

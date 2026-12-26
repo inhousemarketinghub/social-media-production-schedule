@@ -1,8 +1,8 @@
 /* Working Buddy: up to three little ones at the bottom right. They walk about, watch what happens to the schedule and react to it
    with a face, a movement and a line of text, make jokes, and look after the person. What was finished brings them a snack. Bodies: buddy-bodies.js,
-   words: buddy-lines.js, what they react to and when they remind: buddy-rules.js, snacks: food-rules.js and buddy-food.js. Who was chosen is part of My view (look.js). Loaded last. */
+   words: buddy-lines.js and buddy-moods.js, what they put on: buddy-wear.js, what they react to and when they remind: buddy-rules.js, snacks: food-rules.js and buddy-food.js. Who was chosen is part of My view (look.js). Loaded last. */
 window.Buddy = (function () {
-  const B = window.BuddyBodies, L = window.BuddyLines, BR = window.BuddyRules, TAU = Math.PI * 2, MAX = BR.MAX;
+  const B = window.BuddyBodies, L = window.BuddyLines, BM = window.BuddyMoods, BR = window.BuddyRules, TAU = Math.PI * 2, MAX = BR.MAX;
   const lim = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), any = l => l[Math.floor(Math.random() * l.length)], between = (a, b) => a + Math.random() * (b - a), ease = u => u < .5 ? 2 * u * u : 1 - (2 - 2 * u) ** 2 / 2;
   /* set: what this person chose. away: who was sent home for a while. mem: what they remember to know when it is time for a break.
      The last two stay on this device, and are nobody else's: me says whose they are. */
@@ -68,20 +68,21 @@ window.Buddy = (function () {
   };
   /* What each event does to everyone, and what each does in its own way. [face, movements, extra] */
   const PARTY = ['excited', ['cheer', 'twirl', 'dance'], 'party'], ACT = { bday: PARTY, bdlate: PARTY, noted: ['happy', ['nod', 'hop'], 'hearts'], hi: ['happy', ['wave']], add: ['excited', ['hop', 'nod']], done: ['happy', ['cheer'], 'confetti'], all: ['excited', ['flip', 'dash', 'dance'], 'party'], late: ['proud', ['spin', 'nod'], 'confetti'], del: ['sad', ['slump']], undo: ['surprised', ['spin']], later: ['proud', ['nod', 'stretch']], sooner: ['surprised', ['hop']], edit: ['wink', ['nod']], heavy: ['angry', ['stomp']], poke: ['cute', ['giggle'], 'hearts'], land: ['happy', []], idle: ['surprised', ['hop', 'wave']], rest: ['cute', ['stretch']], wake: ['surprised', ['hop', 'shake']], well: ['cute', ['hop', 'giggle'], 'hearts'],
+    cross: ['angry', ['shake', 'stomp']], mad: ['angry', ['rage', 'stomp']], sulk: ['angry', ['shake']], peace: ['cute', ['hop', 'giggle'], 'hearts'], fest: ['excited', ['cheer', 'twirl'], 'confetti'],
     'care-water': ['happy', ['sip']], 'care-walk': ['happy', ['march', 'wave']], 'care-far': ['calm', ['gaze']], 'care-eyes': ['sleepy', ['stretch']], 'care-stretch': ['cute', ['stretch', 'stretch']], 'care-wrist': ['happy', ['wrist']], 'care-lunch': ['happy', ['munch']], 'care-breath': ['cute', ['stretch']], 'care-home': ['happy', ['wave', 'hop']] };
   const OWN = {
-    rat: { idle: ['surprised', ['peek', 'hop']], hi: ['wink', ['nibble', 'wave']], add: ['surprised', ['peek']], done: ['excited', ['nibble', 'twirl'], 'confetti'], all: ['excited', ['twirl', 'dash', 'dance'], 'party'], del: ['sad', ['look', 'slump']], undo: ['wink', ['twirl']], edit: ['wink', ['nibble']], heavy: ['angry', ['shake', 'stomp']], late: ['wink', ['nibble', 'hop'], 'confetti'] },
-    ox: { idle: ['sleepy', ['sway']], hi: ['cute', ['sway']], add: ['happy', ['hop', 'sway']], done: ['happy', ['sway', 'cheer'], 'confetti'], all: ['happy', ['sway', 'cheer', 'sway'], 'party'], late: ['happy', ['sway'], 'confetti'], undo: ['cute', ['sway']], sooner: ['surprised', ['huh']], heavy: ['sad', ['slump']], later: ['cute', ['sway']] },
-    snake: { idle: ['stern', ['shake', 'nod']], hi: ['stern', ['bow']], add: ['proud', ['hop', 'nod', 'slither']], done: ['proud', ['slither'], 'confetti'], all: ['excited', ['slither', 'twirl', 'slither'], 'party'], late: ['proud', ['slither'], 'confetti'], undo: ['stern', ['shake']], edit: ['proud', ['nod']], heavy: ['angry', ['shake', 'slither']], poke: ['wink', ['slither'], 'hearts'], sooner: ['proud', ['slither']], land: ['stern', ['shake']] },
-    horse: { idle: ['surprised', ['fright', 'gallop']], hi: ['excited', ['gallop', 'wave']], add: ['excited', ['zoom']], done: ['excited', ['gallop', 'spin'], 'confetti'], all: ['excited', ['gallop', 'dash', 'flip', 'twirl'], 'party'], late: ['excited', ['gallop', 'cheer'], 'confetti'], undo: ['excited', ['spin', 'gallop']], later: ['excited', ['gallop']], sooner: ['excited', ['buzz', 'gallop']], edit: ['excited', ['hop']], heavy: ['angry', ['gallop', 'stomp']], poke: ['excited', ['giggle', 'gallop'], 'hearts'], pick: ['excited', []], land: ['excited', ['cheer']], wake: ['surprised', ['fright', 'gallop']] },
-    goat: { idle: ['sleepy', ['doze']], hi: ['sleepy', ['doze']], add: ['surprised', ['hop', 'doze']], done: ['cute', ['sway'], 'confetti'], all: ['happy', ['cheer', 'sway', 'doze'], 'party'], late: ['cute', ['doze'], 'confetti'], undo: ['surprised', ['hop']], later: ['sleepy', ['stretch']], sooner: ['surprised', ['fright']], heavy: ['sad', ['slump']], edit: ['cute', ['sway']] },
-    monkey: { idle: ['surprised', ['look', 'hop']], hi: ['proud', ['swagger']], add: ['proud', ['swagger']], done: ['proud', ['swagger', 'spin'], 'confetti'], all: ['excited', ['flip', 'dash', 'bow'], 'party'], late: ['proud', ['swagger'], 'confetti'], del: ['surprised', ['shake', 'look']], undo: ['proud', ['twirl']], edit: ['proud', ['swagger']], heavy: ['angry', ['shake', 'stomp']], poke: ['proud', ['swagger'], 'hearts'], land: ['proud', ['bow']] },
-    rooster: { idle: ['angry', ['crow', 'hop']], hi: ['angry', ['crow']], add: ['angry', ['stomp']], done: ['proud', ['crow', 'hop'], 'confetti'], all: ['excited', ['crow', 'dash', 'crow'], 'party'], late: ['proud', ['crow'], 'confetti'], undo: ['proud', ['nod']], sooner: ['excited', ['crow']], heavy: ['angry', ['rage', 'crow']], poke: ['cute', ['shake'], 'hearts'], land: ['angry', ['stomp']], wake: ['angry', ['crow']] },
-    dog: { idle: ['excited', ['hop', 'wag']], hi: ['excited', ['wag', 'wag']], add: ['excited', ['wag']], done: ['excited', ['wag', 'spin'], 'confetti'], all: ['excited', ['wag', 'dash', 'twirl', 'wag'], 'party'], late: ['excited', ['wag'], 'confetti'], del: ['sad', ['sniff', 'slump']], undo: ['excited', ['wag']], later: ['happy', ['wag']], sooner: ['excited', ['wag']], edit: ['happy', ['wag']], heavy: ['angry', ['shake', 'stomp']], poke: ['cute', ['wag'], 'hearts'], land: ['excited', ['wag']], wake: ['excited', ['wag']], well: ['excited', ['wag'], 'hearts'] },
-    pig: { idle: ['surprised', ['fright', 'sniff']], hi: ['happy', ['sniff', 'wave']], add: ['excited', ['sniff', 'hop']], done: ['happy', ['roll', 'cheer'], 'confetti'], all: ['excited', ['roll', 'dash', 'roll', 'dance'], 'party'], late: ['happy', ['roll'], 'confetti'], undo: ['surprised', ['sniff', 'hop']], edit: ['happy', ['twirl']], heavy: ['surprised', ['fright', 'slump']], poke: ['cute', ['giggle'], 'hearts'], land: ['cute', ['roll']] },
-    tiger: { idle: ['angry', ['stomp', 'punch']], hi: ['proud', ['punch']], add: ['angry', ['punch']], done: ['proud', ['punch', 'hop'], 'confetti'], all: ['excited', ['rage', 'dash', 'flip'], 'party'], late: ['proud', ['stomp'], 'confetti'], heavy: ['angry', ['rage', 'stomp']], sooner: ['angry', ['punch']], poke: ['cute', ['shake'], 'hearts'], land: ['angry', ['stomp']], rest: ['angry', ['stomp']], undo: ['proud', ['nod']] },
-    rabbit: { idle: ['blank', ['huh', 'hop']], add: ['surprised', ['hop', 'huh', 'hop']], done: ['happy', ['huh', 'cheer'], 'confetti'], all: ['happy', ['huh', 'cheer', 'dance'], 'party'], late: ['happy', ['nod', 'hop'], 'confetti'], undo: ['surprised', ['huh']], sooner: ['surprised', ['huh', 'hop']], edit: ['happy', ['huh']], pick: ['blank', []] },
-    dragon: { idle: ['stern', ['ahem', 'bow']], hi: ['stern', ['bow']], add: ['proud', ['hop', 'approve']], done: ['stern', ['approve'], 'confetti'], all: ['stern', ['approve', 'secret', 'ahem'], 'party'], late: ['stern', ['approve', 'bow'], 'confetti'], undo: ['stern', ['approve']], later: ['stern', ['approve']], edit: ['stern', ['nod']], poke: ['stern', ['ahem'], 'hearts'], land: ['stern', ['ahem']], rest: ['stern', ['stretch']], heavy: ['angry', ['shake', 'stomp']] },
+    rat: { mad: ['angry', ['twirl', 'rage']], idle: ['surprised', ['peek', 'hop']], hi: ['wink', ['nibble', 'wave']], add: ['surprised', ['peek']], done: ['excited', ['nibble', 'twirl'], 'confetti'], all: ['excited', ['twirl', 'dash', 'dance'], 'party'], del: ['sad', ['look', 'slump']], undo: ['wink', ['twirl']], edit: ['wink', ['nibble']], heavy: ['angry', ['shake', 'stomp']], late: ['wink', ['nibble', 'hop'], 'confetti'] },
+    ox: { cross: ['sad', ['sway']], mad: ['angry', ['stomp', 'rage']], idle: ['sleepy', ['sway']], hi: ['cute', ['sway']], add: ['happy', ['hop', 'sway']], done: ['happy', ['sway', 'cheer'], 'confetti'], all: ['happy', ['sway', 'cheer', 'sway'], 'party'], late: ['happy', ['sway'], 'confetti'], undo: ['cute', ['sway']], sooner: ['surprised', ['huh']], heavy: ['sad', ['slump']], later: ['cute', ['sway']] },
+    snake: { cross: ['stern', ['shake']], mad: ['angry', ['slither', 'rage']], idle: ['stern', ['shake', 'nod']], hi: ['stern', ['bow']], add: ['proud', ['hop', 'nod', 'slither']], done: ['proud', ['slither'], 'confetti'], all: ['excited', ['slither', 'twirl', 'slither'], 'party'], late: ['proud', ['slither'], 'confetti'], undo: ['stern', ['shake']], edit: ['proud', ['nod']], heavy: ['angry', ['shake', 'slither']], poke: ['wink', ['slither'], 'hearts'], sooner: ['proud', ['slither']], land: ['stern', ['shake']] },
+    horse: { mad: ['angry', ['gallop', 'rage']], idle: ['surprised', ['fright', 'gallop']], hi: ['excited', ['gallop', 'wave']], add: ['excited', ['zoom']], done: ['excited', ['gallop', 'spin'], 'confetti'], all: ['excited', ['gallop', 'dash', 'flip', 'twirl'], 'party'], late: ['excited', ['gallop', 'cheer'], 'confetti'], undo: ['excited', ['spin', 'gallop']], later: ['excited', ['gallop']], sooner: ['excited', ['buzz', 'gallop']], edit: ['excited', ['hop']], heavy: ['angry', ['gallop', 'stomp']], poke: ['excited', ['giggle', 'gallop'], 'hearts'], pick: ['excited', []], land: ['excited', ['cheer']], wake: ['surprised', ['fright', 'gallop']] },
+    goat: { cross: ['sleepy', ['doze']], mad: ['angry', ['fright', 'rage']], idle: ['sleepy', ['doze']], hi: ['sleepy', ['doze']], add: ['surprised', ['hop', 'doze']], done: ['cute', ['sway'], 'confetti'], all: ['happy', ['cheer', 'sway', 'doze'], 'party'], late: ['cute', ['doze'], 'confetti'], undo: ['surprised', ['hop']], later: ['sleepy', ['stretch']], sooner: ['surprised', ['fright']], heavy: ['sad', ['slump']], edit: ['cute', ['sway']] },
+    monkey: { cross: ['proud', ['shake']], mad: ['angry', ['rage', 'shake']], idle: ['surprised', ['look', 'hop']], hi: ['proud', ['swagger']], add: ['proud', ['swagger']], done: ['proud', ['swagger', 'spin'], 'confetti'], all: ['excited', ['flip', 'dash', 'bow'], 'party'], late: ['proud', ['swagger'], 'confetti'], del: ['surprised', ['shake', 'look']], undo: ['proud', ['twirl']], edit: ['proud', ['swagger']], heavy: ['angry', ['shake', 'stomp']], poke: ['proud', ['swagger'], 'hearts'], land: ['proud', ['bow']] },
+    rooster: { mad: ['angry', ['crow', 'rage']], idle: ['angry', ['crow', 'hop']], hi: ['angry', ['crow']], add: ['angry', ['stomp']], done: ['proud', ['crow', 'hop'], 'confetti'], all: ['excited', ['crow', 'dash', 'crow'], 'party'], late: ['proud', ['crow'], 'confetti'], undo: ['proud', ['nod']], sooner: ['excited', ['crow']], heavy: ['angry', ['rage', 'crow']], poke: ['cute', ['shake'], 'hearts'], land: ['angry', ['stomp']], wake: ['angry', ['crow']] },
+    dog: { cross: ['sad', ['shake']], idle: ['excited', ['hop', 'wag']], hi: ['excited', ['wag', 'wag']], add: ['excited', ['wag']], done: ['excited', ['wag', 'spin'], 'confetti'], all: ['excited', ['wag', 'dash', 'twirl', 'wag'], 'party'], late: ['excited', ['wag'], 'confetti'], del: ['sad', ['sniff', 'slump']], undo: ['excited', ['wag']], later: ['happy', ['wag']], sooner: ['excited', ['wag']], edit: ['happy', ['wag']], heavy: ['angry', ['shake', 'stomp']], poke: ['cute', ['wag'], 'hearts'], land: ['excited', ['wag']], wake: ['excited', ['wag']], well: ['excited', ['wag'], 'hearts'] },
+    pig: { cross: ['surprised', ['fright']], mad: ['angry', ['rage', 'roll']], idle: ['surprised', ['fright', 'sniff']], hi: ['happy', ['sniff', 'wave']], add: ['excited', ['sniff', 'hop']], done: ['happy', ['roll', 'cheer'], 'confetti'], all: ['excited', ['roll', 'dash', 'roll', 'dance'], 'party'], late: ['happy', ['roll'], 'confetti'], undo: ['surprised', ['sniff', 'hop']], edit: ['happy', ['twirl']], heavy: ['surprised', ['fright', 'slump']], poke: ['cute', ['giggle'], 'hearts'], land: ['cute', ['roll']] },
+    tiger: { cross: ['angry', ['punch']], mad: ['angry', ['rage', 'punch', 'stomp']], idle: ['angry', ['stomp', 'punch']], hi: ['proud', ['punch']], add: ['angry', ['punch']], done: ['proud', ['punch', 'hop'], 'confetti'], all: ['excited', ['rage', 'dash', 'flip'], 'party'], late: ['proud', ['stomp'], 'confetti'], heavy: ['angry', ['rage', 'stomp']], sooner: ['angry', ['punch']], poke: ['cute', ['shake'], 'hearts'], land: ['angry', ['stomp']], rest: ['angry', ['stomp']], undo: ['proud', ['nod']] },
+    rabbit: { cross: ['blank', ['huh']], mad: ['angry', ['hop', 'rage', 'hop']], idle: ['blank', ['huh', 'hop']], add: ['surprised', ['hop', 'huh', 'hop']], done: ['happy', ['huh', 'cheer'], 'confetti'], all: ['happy', ['huh', 'cheer', 'dance'], 'party'], late: ['happy', ['nod', 'hop'], 'confetti'], undo: ['surprised', ['huh']], sooner: ['surprised', ['huh', 'hop']], edit: ['happy', ['huh']], pick: ['blank', []] },
+    dragon: { cross: ['stern', ['ahem']], mad: ['angry', ['rage', 'shake']], peace: ['stern', ['ahem'], 'hearts'], idle: ['stern', ['ahem', 'bow']], hi: ['stern', ['bow']], add: ['proud', ['hop', 'approve']], done: ['stern', ['approve'], 'confetti'], all: ['stern', ['approve', 'secret', 'ahem'], 'party'], late: ['stern', ['approve', 'bow'], 'confetti'], undo: ['stern', ['approve']], later: ['stern', ['approve']], edit: ['stern', ['nod']], poke: ['stern', ['ahem'], 'hearts'], land: ['stern', ['ahem']], rest: ['stern', ['stretch']], heavy: ['angry', ['shake', 'stomp']] },
   };
   /* What they do when nobody looks, and how fast they walk. */
   const TOY = { rat: ['nibble', 'peek', 'sniff'], ox: ['sway', 'stretch', 'sniff'], tiger: ['punch', 'stomp', 'shake'], rabbit: ['huh', 'sniff', 'stretch'], dragon: ['approve', 'secret', 'ahem'], snake: ['slither', 'look', 'nod'], horse: ['gallop', 'zoom', 'buzz'], goat: ['doze', 'stretch', 'sway'], monkey: ['swagger', 'dance', 'look'], rooster: ['crow', 'stomp', 'look'], dog: ['wag', 'sniff', 'twirl'], pig: ['roll', 'sniff', 'giggle'] };
@@ -99,16 +100,17 @@ window.Buddy = (function () {
     await B.load([]); const T = B.T; canvas = document.createElement('canvas'); ren = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' }); el = document.createElement('div'); el.id = 'bd'; canvas.setAttribute('aria-hidden', 'true'); say = document.createElement('div'); say.className = 'bd-say'; heardBy = document.createElement('div'); heardBy.className = 'bd-live'; heardBy.setAttribute('role', 'status'); const veil = document.createElement('div'); veil.className = 'bd-dim'; el.append(veil, canvas, say, heardBy); document.body.append(el);
     scene = B.studio(ren); cam = new T.OrthographicCamera(0, 1, 1, 0, -30, 30); cam.rotation.x = -.13; fit();
     const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, 'rgba(4,40,38,.42)'); g.addColorStop(.5, 'rgba(4,40,38,.2)'); g.addColorStop(1, 'rgba(4,40,38,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); shades = new T.CanvasTexture(c);
-    const heart = new T.Shape(); heart.moveTo(0, -.12); heart.bezierCurveTo(-.2, .02, -.13, .16, 0, .07); heart.bezierCurveTo(.13, .16, .2, .02, 0, -.12); GEO = { paper: new T.PlaneGeometry(.1, .16), heart: new T.ShapeGeometry(heart), drop: new T.SphereGeometry(.055, 14, 10), puff: new T.SphereGeometry(.13, 16, 12) };
+    const heart = new T.Shape(); heart.moveTo(0, -.12); heart.bezierCurveTo(-.2, .02, -.13, .16, 0, .07); heart.bezierCurveTo(.13, .16, .2, .02, 0, -.12); const vein = [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([a, c]) => { const s = new T.Shape(); s.moveTo(a * .035, c * .17); s.quadraticCurveTo(a * .045, c * .045, a * .17, c * .035); s.lineTo(a * .17, c * .08); s.quadraticCurveTo(a * .09, c * .09, a * .08, c * .17); return s; });
+    GEO = { vein: new T.ShapeGeometry(vein), paper: new T.PlaneGeometry(.1, .16), heart: new T.ShapeGeometry(heart), drop: new T.SphereGeometry(.055, 14, 10), puff: new T.SphereGeometry(.13, 16, 12) };
     addEventListener('resize', () => { fit(P.h > LOW); stray(); }); addEventListener('pointermove', e => { mouse = { x: e.clientX, y: e.clientY, at: clock }; }, { passive: true });
     /* A finger has no B key and no right-click: a small button puts them away. */
     const min = document.createElement('button'); min.type = 'button'; min.className = 'bd-min'; min.setAttribute('aria-label', 'Put your buddies away'); min.title = 'Put away'; min.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg>'; min.onclick = () => send(chosen()); el.append(min);
   }
   let GEO = null;
   function join(kind, quiet) {
-    const T = B.T, r = B.build(kind), b = { kind, r, x: 0, y: 0, vx: 0, vy: 0, sq: 0, vsq: 0, yaw: 0, spin: 0, flip: 0, roll: 0, lift: 0, flash: 0, face: 'calm', until: 0, move: null, moves: [], tx: null, path: [], fast: false, next: 2, blink: 2, step: 0, wob: { x: 0, y: 0, vx: 0, vy: 0 }, cur: { ...B.REST, ...r.base }, beat: 0, drip: 0, charge: 0, fly: null, chute: 0 };
+    const T = B.T, r = B.build(kind), b = { kind, r, x: 0, y: 0, vx: 0, vy: 0, sq: 0, vsq: 0, yaw: 0, spin: 0, flip: 0, roll: 0, lift: 0, flash: 0, face: 'calm', until: 0, move: null, moves: [], tx: null, path: [], fast: false, next: 2, blink: 2, step: 0, wob: { x: 0, y: 0, vx: 0, vy: 0 }, cur: { ...B.REST, ...r.base }, beat: 0, drip: 0, charge: 0, fly: null, chute: 0, temper: BR.EVEN, heat: 0, fume: 0 };
     b.shade = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: shades, transparent: true, depthWrite: false })); b.shade.renderOrder = -1; scene.add(b.shade, r.root);
-    b.hit = document.createElement('button'); b.hit.type = 'button'; b.hit.className = 'bd-hit'; b.hit.setAttribute('aria-label', `${called(kind)}, your Working Buddy`); el.append(b.hit); hands(b); crew.push(b); b.x = P.w + 70; b.path = [home(b)]; b.fast = true; dress(); if (!quiet) setTimeout(() => wish() || feel(b, 'hi', {}, true), 1100); return b;
+    b.hit = document.createElement('button'); b.hit.type = 'button'; b.hit.className = 'bd-hit'; b.hit.setAttribute('aria-label', `${called(kind)}, your Working Buddy`); el.append(b.hit); hands(b); crew.push(b); b.x = P.w + 70; b.path = [home(b)]; b.fast = true; dress(); if (!quiet) setTimeout(() => wish() || cheers() || feel(b, 'hi', {}, true), 1100); return b;
   }
   function leave(b) { crew = crew.filter(x => x !== b); if (b.food) { scene.remove(b.food.m); b.food = null; } label(); if (caring && caring.b === b) rested(true); scene.remove(b.r.root, b.shade); b.r.free(); b.shade.geometry.dispose(); b.shade.material.dispose(); b.hit.remove(); if (speaker === b) hush(); low(); }
   /* The picture is only as high as the window while somebody is carried or falls, or a snack is in the air. */
@@ -157,13 +159,15 @@ window.Buddy = (function () {
   /* After signing in. id: whose buddies they are. */
   function start(id) { me = id || 'me'; recall(); set = Look.get().buddy; store(); return sync(); }
   /* My view changed, here or on another device. */
-  function look() { const next = Look.get().buddy; serve(); if (same(next, set)) return; set = next; if (me) return sync(); }
+  function look() { const next = Look.get().buddy; serve(); dress(); if (same(next, set)) return; set = next; if (me) return sync(); }
 
   /* ---------- small things in the air ---------- */
   const PAPER = ['#70D4E5', '#F692BE', '#F7D368', '#84DA8E', '#E8674A', '#BCA8E6'];
   function bit(kind, x, y, z, o) { if (bits.length > 160) return; const T = B.T, m = new T.Mesh(GEO[kind], new T.MeshBasicMaterial({ color: o.color, side: T.DoubleSide, transparent: true, opacity: o.a ?? 1 })); m.position.set(x, y, z); scene.add(m); bits.push({ m, vx: 0, vy: 0, g: 0, spin: 0, grow: 0, life: 1, a: 1, t: 0, ...o }); }
-  const paper = (b, n, wide = 1) => { if (Motion.calm()) return; for (let i = 0; i < n; i++) bit('paper', b.x / P.s, b.y + 1.6, 1.4, { color: any(PAPER), vx: between(-3.4, 3.4) * wide, vy: between(4, 8.6), g: 9.5, drag: 1.5, spin: between(4, 12), life: between(1.5, 2.5) }); };
+  const paper = (b, n, wide = 1) => { if (Motion.calm()) return; for (let i = 0; i < n; i++) bit('paper', b.x / P.s, b.y + 1.6, 1.4, { color: any(fest() ? Festival.THEMES[fest().id].c : PAPER), vx: between(-3.4, 3.4) * wide, vy: between(4, 8.6), g: 9.5, drag: 1.5, spin: between(4, 12), life: between(1.5, 2.5) }); };
   const hearts = b => { if (Motion.calm()) return; for (let i = 0; i < 5; i++) setTimeout(() => bit('heart', b.x / P.s + between(-.7, .7), b.y + between(1.5, 2.1), 1.5, { color: any(['#FF6F91', '#FF9BB3']), vy: between(.9, 1.5), vx: between(-.2, .2), sway: 1, life: 1.5 }), i * 130); };
+  /* The sign of anger from the comics: four bent strokes. */
+  const vein = b => { if (!Motion.calm()) bit('vein', b.x / P.s + any([-.72, .72]), b.y + b.r.h * .84, 1.8, { color: '#E5322D', vy: .3, grow: .7, life: .8 }); };
   const tear = b => { if (!Motion.calm()) bit('drop', b.x / P.s + any([-.64, .64]), b.y + 1.24, 1.3, { color: '#7CC7F2', a: .9, vx: between(-.25, .25), g: 5, vy: .4, life: .75 }); };
   const puff = (b, at = 1.9) => { if (!Motion.calm()) [-1, 1].forEach(s => bit('puff', b.x / P.s + s * .98, b.y + at, .6, { color: '#FFFFFF', a: .75, vx: s * 1.5, vy: .9, grow: 1.6, life: .6 })); };
   function drift(dt) {
@@ -176,7 +180,7 @@ window.Buddy = (function () {
   const hush = () => { if (!say) return; if (caring && !caring.till) caring = null; clearInterval(typed); clearTimeout(off); say.classList.remove('show'); speaker = null; };
   function talk(b, e, o = {}) {
     /* What it asks or counts stays until it is answered. */
-    if (caring) return; const W = lines(b.kind), all = e.startsWith('care-') ? W.care[e.slice(5)] : e.startsWith('tip-') ? W.tip[e.slice(4)] : W[e]; if (!all || !crew.includes(b)) return; const key = b.kind + e, me = short(Profile.called()), { line: raw, had } = BR.pick(all, told[key] || [], !!o.t, Math.random, !me ? '' : o.me || !told[key] ? 'first' : 'any'); told[key] = had; hush(); speaker = b;
+    if (caring) return; const W = lines(b.kind), all = e.startsWith('care-') ? W.care[e.slice(5)] : e.startsWith('tip-') ? W.tip[e.slice(4)] : BR.MOODS.includes(e) ? BM.moodLines(tongue(), b.kind, e, (fest() || {}).id || null) : W[e]; if (!all || !all.length || !crew.includes(b)) return; const key = b.kind + e + (e === 'fest' ? fest().id : ''), me = short(Profile.called()), { line: raw, had } = BR.pick(all, told[key] || [], !!o.t, Math.random, !me ? '' : o.me || !told[key] ? 'first' : 'any'); told[key] = had; hush(); speaker = b;
     const text = BR.withName(raw, me).replace('{n}', () => o.t ? short(nameOf(o.t)) : '').replace('{d}', o.d || ''), w = [...text]; heardBy.textContent = called(b.kind) + ': ' + text; say.className = 'bd-say show'; say.innerHTML = (crew.length > 1 ? `<small>${esc(called(b.kind))}</small>` : '') + '<span></span><i></i>' + (o.ask || ''); const [on, rest] = say.querySelectorAll('span,i'); let n = Motion.calm() ? w.length : 1;
     const put = () => { on.textContent = w.slice(0, n).join(''); rest.textContent = w.slice(n).join(''); }; put(); if (n < w.length) typed = setInterval(() => { n++; put(); if (n >= w.length) clearInterval(typed); }, 42);
     /* As wide as its text, not wider. */
@@ -188,14 +192,22 @@ window.Buddy = (function () {
 
   /* ---------- feeling something ---------- */
   function feel(b, e, o = {}, speak) {
-    const [face, moves, more] = (OWN[b.kind] || {})[e] || (e === 'chat' ? [JOKER[b.kind], [any(TOY[b.kind])]] : ACT[e]) || ['calm', []]; b.asleep = false; b.face = face; b.until = clock + (e === 'del' ? 3.4 : e === 'all' ? 9 : 5); b.moves = Motion.calm() ? [] : moves.slice(); b.move = null; b.next = clock + 7; if (!moves.includes('dash')) { b.path = []; b.tx = null; if (b.x > P.w - 60) { b.path = [home(b)]; b.fast = true; } }
+    const [face, moves, more] = (OWN[b.kind] || {})[e] || (e === 'chat' ? [JOKER[b.kind], [any(TOY[b.kind])]] : ACT[e]) || ['calm', []]; b.asleep = false; b.face = face;
+    /* Anything else that happens, and it has forgotten that it was angry. */
+    if (b.temper.mad && !['cross', 'mad', 'sulk'].includes(e)) b.temper = BR.EVEN;
+    b.until = clock + (e === 'del' ? 3.4 : e === 'all' ? 9 : 5); b.moves = Motion.calm() ? [] : moves.slice(); b.move = null; b.next = clock + 7; if (!moves.includes('dash')) { b.path = []; b.tx = null; if (b.x > P.w - 60) { b.path = [home(b)]; b.fast = true; } }
     if (more === 'confetti') paper(b, 26); if (more === 'party') { paper(b, 60, 1.7); [900, 1900, 3000].forEach(ms => setTimeout(() => crew.includes(b) && paper(b, 34, 1.5), ms)); } if (more === 'hearts') hearts(b); if (e === 'del') setTimeout(() => { if (b.face === 'sad' && clock > b.until - .6) { b.face = 'cute'; b.until = clock + 2; b.moves = Motion.calm() ? [] : ['hop']; } }, 3200); if (speak) talk(b, e, o);
   }
   /* Everyone reacts, one of them says something. What came after wins: nobody reacts late to the thing before. */
   let turn = 0; const here = b => !b.held && !b.charge && !b.fly;
-  function on(e, o = {}) { serve(true); if (!crew.length || (caring && caring.till)) return; const nth = ++turn, lead = any(crew.filter(here)) || crew[0]; crew.forEach(b => { if (!here(b)) return; const mine = b === lead; setTimeout(() => nth === turn && crew.includes(b) && feel(b, e, o, mine && (set.talk === 'all' || BR.BIG.includes(e))), mine ? 0 : between(120, 420)); }); }
+  function on(e, o = {}) { serve(true); if (!crew.length || (caring && caring.till)) return; const nth = ++turn, calm = crew.filter(b => here(b) && !b.temper.mad),
+    /* Whoever sulks is left alone, unless nobody else is there to say it. */
+    up = calm.length ? calm : crew.filter(here), lead = any(up) || crew[0]; up.forEach(b => { const mine = b === lead; setTimeout(() => nth === turn && crew.includes(b) && feel(b, e, o, mine && (set.talk === 'all' || BR.BIG.includes(e))), mine ? 0 : between(120, 420)); }); }
   /* The birthday: a paper hat all day, and one party. When nobody was here that day, up to three days later. */
-  const dress = () => { const on = Profile.birthday(); crew.forEach(b => b.r.hat(on)); };
+  const dress = () => { const what = Profile.birthday() ? 'bday' : (fest() || {}).id || null; crew.forEach(b => b.r.wear(what)); };
+  /* Any other day: what the festival brings, if there is one (Look.fest), and on the day itself its greeting, the first time they come that day. */
+  const fest = () => Look.fest(), CHEER = 'sm-buddy-fest';
+  function cheers() { const f = fest(), d = f && f.id + today(); if (!f || !f.hello || !crew.length || caring) return false; try { if (localStorage.getItem(CHEER) === d) return false; localStorage.setItem(CHEER, d); } catch (e) { /* private mode: then every time */ } on('fest'); return true; }
   function wish() { const e = crew.length && !caring && Profile.wish(); if (!e) return false; Profile.wished(); on(e); return true; }
   function saw(before, after) { serve(true); const x = crew.length && BR.eventOf(before, after, { today: today(), cap: capDays() }); if (x) on(x.e, x); }
 
@@ -234,14 +246,14 @@ window.Buddy = (function () {
      care: when it is time, see buddy-rules.js. idle: nothing was touched for five minutes. Said once, then quiet until somebody is back.
      chat: now and then, only to a person who is there and wants to hear everything. None of it while a window or a menu is open, while
      something is typed or dragged, while they look after somebody, on a page nobody looks at, or from one that sleeps. */
-  const WAIT = { idle: 300, chat: [600, 1200], look: 5 }; let touched = Date.now(), still = touched, wrote = 0, elsewhere = false, nudged = false, joke = 0; const awake = () => crew.filter(b => !b.asleep && here(b));
+  const WAIT = { idle: 300, chat: [600, 1200], look: 5 }; let touched = Date.now(), still = touched, wrote = 0, elsewhere = false, nudged = false, joke = 0; const awake = () => crew.filter(b => !b.asleep && !b.temper.mad && here(b));
   ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(n => addEventListener(n, () => { touched = still = Date.now(); nudged = false; if (n === 'keydown' && inField()) wrote = touched; }, { passive: true, capture: true }));
   addEventListener('blur', () => { elsewhere = true; });
   const busy = now => !!(topOv() || menuFor || document.querySelector('#fPanel.show') || speaker || now - wrote < 15000 || document.body.classList.contains('drag'));
   /* This week holds more than fits. */
   const full = () => { const n = nowWeek(); return SR.selfDays(allTasks().filter(t => t.month === n.ym && t.week === n.w)) > capDays(); };
   function idle() { const l = awake(), b = any(l); if (b) l.forEach(x => feel(x, 'idle', {}, x === b)); }
-  function chat() { const b = any(awake()); if (b) feel(b, 'chat', {}, true); }
+  function chat() { const b = any(awake()); if (b) feel(b, (fest() || {}).hello && Math.random() < .3 ? 'fest' : 'chat', {}, true); }
   function watch() {
     if (!me) return; dress(); if (!justNow()) serve(); const now = Date.now(); if (!joke) joke = now + between(...WAIT.chat) * 1000; if (touched > mem.touched) { mem = (elsewhere ? BR.arrive : BR.touch)(mem, touched); elsewhere = !document.hasFocus(); if (now - kept > 30000) store(); }
     if (document.hidden || caring) { still = now; return; } if (busy(now) || !awake().length) return; if (now - touched < 60000 && wish()) return;
@@ -254,30 +266,50 @@ window.Buddy = (function () {
   addEventListener('storage', e => { if (!me || e.key !== DAY) return; const was = away.join(); recall(); if (was !== away.join()) sync(true); });
   document.addEventListener('visibilitychange', () => { if (!me) return; if (document.hidden) store(); else { touched = still = Date.now(); recall(); sync(true); } });
 
+  /* ---------- poked too often ----------
+     One stroke is nice. Many in a row and it has enough; if that does not help it blows up, goes red, and turns its back for a while
+     (poked in buddy-rules.js). It makes up by itself, and at once for a snack. */
+  function prod(b) {
+    const { t, what } = BR.poked(b.temper, Date.now()); b.temper = t; if (['poke', 'cross', 'sulk'].includes(what)) feel(b, what, {}, true);
+    if (what === 'mad') {
+      feel(b, 'mad', {}, true); [0, 350, 700, 1100, 1600].forEach(ms => setTimeout(() => { if (crew.includes(b) && b.temper.mad) { vein(b); puff(b); } }, ms));
+      crew.forEach(x => { if (x !== b && here(x) && !x.asleep && !x.temper.mad) Object.assign(x, { face: 'surprised', until: clock + 2.2, moves: Motion.calm() ? [] : ['fright'], move: null, path: [], tx: null }); });
+    }
+    if (['grr', 'hmph', 'cross'].includes(what)) { vein(b); b.vsq -= 1.6; b.until = Math.max(b.until, clock + 2); }
+  }
+  /* How it stands there meanwhile: its back to the person, arms folded, one foot tapping, and now and then a look over the shoulder. */
+  function sulk(b, g) {
+    b.face = 'angry'; b.until = clock + 1; b.next = clock + 2; if (b.move || b.moves.length || b.tx !== null) return;
+    g.yaw = clock % 4.4 > 3.5 ? 2 : 3.9; g.armL = g.armR = 1.15; g.swL = g.swR = 1.35; g.legR = Math.max(0, Math.sin(clock * 9)) * .5; if (clock > b.fume) { b.fume = clock + 1.5; puff(b); }
+  }
+
   /* ---------- hands: stroke, carry, right-click ---------- */
   function hands(b) {
-    let from = null, far = false, hold = 0, since = 0, tapped = 0; const h = b.hit;
+    let from = null, far = false, hold = 0, since = 0, tapped = 0, opening = 0; const h = b.hit;
     h.addEventListener('pointerdown', e => { if (e.button) return; h.setPointerCapture(e.pointerId); from = { x: e.clientX, y: e.clientY, dx: e.clientX - b.x, dy: innerHeight - e.clientY - P.floor - b.y * P.s }; far = false; since = Date.now(); clearTimeout(hold); hold = setTimeout(() => { if (from && !far) ready(b); }, BR.HOLD); });
     h.addEventListener('pointermove', e => {
-      if (!from) return; if (!far && Math.hypot(e.clientX - from.x, e.clientY - from.y) < (b.charge ? 18 : 6)) return; if (!far) { far = true; clearTimeout(hold); b.charge = 0; b.fly = null; b.held = true; b.asleep = false; b.face = ((OWN[b.kind].pick || [])[0]) || 'surprised'; b.until = 1e9; b.moves = []; b.move = null; b.path = []; b.tx = null; fit(true); talk(b, 'pick'); }
+      if (!from) return; if (!far && Math.hypot(e.clientX - from.x, e.clientY - from.y) < (b.charge ? 18 : 6)) return; if (!far) { far = true; clearTimeout(hold); b.charge = 0; b.fly = null; b.held = true; b.asleep = false; b.temper = BR.EVEN; b.face = ((OWN[b.kind].pick || [])[0]) || 'surprised'; b.until = 1e9; b.moves = []; b.move = null; b.path = []; b.tx = null; fit(true); talk(b, 'pick'); }
       const x = lim(e.clientX - from.dx, 40, P.w - 40), y = Math.max(0, (innerHeight - e.clientY - P.floor - from.dy) / P.s); b.vx = b.vx * .7 + (x - b.x) * 12 * .3; b.x = x; b.y = y; b.vy = 0;
     });
     const end = e => { clearTimeout(hold); if (!from) return; from = null; if (far) { b.held = false; b.fell = b.y > .6; b.vx = lim(b.vx, -900, 900); b.until = clock + 1.2; low(); }
       else if (b.charge) { b.charge = 0; if (e.type === 'pointerup') launch(b, BR.push(Date.now() - since)); else b.until = clock; }
-      /* A finger cannot right-click: twice in a row opens the menu. */
-      else if (e.type === 'pointerup') { const twice = e.pointerType === 'touch' && Date.now() - tapped < 400; tapped = twice ? 0 : Date.now(); if (twice) menu(b, e.clientX, e.clientY); else if (!b.fly) feel(b, 'poke', {}, true); } };
-    h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end); h.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); feel(b, 'poke', {}, true); } });
+      /* A finger cannot right-click: twice in a row opens the menu, a moment later, because somebody who goes on tapping means something else. */
+      else if (e.type === 'pointerup') {
+        const now = Date.now(), twice = e.pointerType === 'touch' && now - tapped < 400 && !opening && b.temper.n < 2, { clientX, clientY } = e; clearTimeout(opening); opening = 0; tapped = now;
+        if (twice) opening = setTimeout(() => { opening = 0; tapped = 0; b.temper = BR.EVEN; menu(b, clientX, clientY); }, 320); if (!b.fly) prod(b);
+      } };
+    h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end); h.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); prod(b); } });
     h.addEventListener('contextmenu', e => { e.preventDefault(); if (e.pointerType !== 'touch') { const r = h.getBoundingClientRect(); menu(b, e.clientX || r.left + 20, e.clientY || r.top + 20); } });
   }
   /* Held down it gets ready, let go it takes off, and a parachute brings it back to its corner. Not while somebody rests their eyes, and not for people who asked for less motion. */
-  function ready(b) { if (Motion.calm() || (caring && caring.till) || b.fly || b.fell || b.y > 1.2) return; b.charge = clock; b.drip = clock + .35; b.asleep = false; b.face = 'strain'; b.until = 1e9; b.moves = []; b.move = null; b.path = []; b.tx = null; b.spin = b.flip = b.roll = 0; }
+  function ready(b) { if (Motion.calm() || (caring && caring.till) || b.fly || b.fell || b.y > 1.2) return; b.charge = clock; b.temper = BR.EVEN; b.drip = clock + .35; b.asleep = false; b.face = 'strain'; b.until = 1e9; b.moves = []; b.move = null; b.path = []; b.tx = null; b.spin = b.flip = b.roll = 0; }
   function launch(b, push) {
     fit(true); b.fly = { s: 0, high: Math.max(2.5, ((P.h - P.floor) / P.s - b.r.h - 2) * push), x: b.x }; b.face = 'excited'; b.until = 1e9; b.vsq += 5; for (let i = 0; i < 3; i++) puff(b, 0); talk(b, 'fly');
     crew.forEach(x => { if (x !== b && here(x) && !x.asleep && !x.move) { x.face = 'surprised'; x.until = clock + 1.6; } });
   }
   function rename(k) { openSettings(null, 'buddy'); setTimeout(() => { const n = document.getElementById('bdn-' + k); if (n) { n.scrollIntoView({ block: 'center' }); n.focus(); n.select(); } }, 450); }
   function menu(b, x, y) { openMenu(b.hit, [{ v: 'name', l: 'Rename' }, { v: 'who', l: 'Choose buddies' }, { v: 'nap', l: b.asleep ? 'Wake up' : 'Take a nap' }, ...(away.some(k => chosen().includes(k)) ? [{ v: 'back', l: 'Call the others back', hint: 'B', cls: 'sep' }, { v: 'home', l: 'Send home' }] : crew.length > 1 ? [{ v: 'home', l: 'Send home', cls: 'sep' }, { v: 'all', l: 'Send everyone home', hint: 'B' }] : [{ v: 'home', l: 'Send home', hint: 'B', cls: 'sep' }])], { at: { x, y }, pick: v => { if (v === 'name') rename(b.kind); if (v === 'who') { openSettings(null, 'buddy'); setTimeout(() => { const n = document.querySelector('.bd-who'); if (n) n.scrollIntoView({ block: 'center' }); }, 450); } if (v === 'nap') { if (b.asleep) feel(b, 'wake', {}, true); else nap(b); } if (v === 'home') send([b.kind]); if (v === 'all') send(chosen()); if (v === 'back') back(); } }); }
-  const nap = b => { b.asleep = true; b.face = 'sleepy'; b.until = 1e9; b.moves = []; b.move = null; b.path = []; b.tx = null; if (speaker === b && !(caring && caring.till)) hush(); };
+  const nap = b => { b.asleep = true; b.temper = BR.EVEN; b.face = 'sleepy'; b.until = 1e9; b.moves = []; b.move = null; b.path = []; b.tx = null; if (speaker === b && !(caring && caring.till)) hush(); };
 
   /* ---------- snacks ----------
      Finished work brings one, see food-rules.js: it flies from the click to a plate beside the buddies. A click on the plate and everybody
@@ -315,7 +347,7 @@ window.Buddy = (function () {
     const from = held ? { x: grab.x, y: grab.y, z: 2, s: FULL } : onto(p), lead = who.find(b => FR.LOVES[b.kind] === p.food) || any(who); served = served.filter(x => x !== p); if (held) grab = null; dish.vsq += 2.2; label();
     who.forEach((b, i) => {
       const m = i ? p.m.clone(true) : p.m, o = { food: p.food, lead: b === lead, alone: !!only && crew.length > 1 }; m.visible = true; if (Motion.calm()) { scene.remove(m); return glad(b, o); }
-      Object.assign(b, { asleep: false, moves: [], move: null, path: [], tx: null, fast: false, face: 'excited', until: clock + 3, next: clock + 7 }); toss({ m, b, from, to: () => mouth(b), d: held ? .22 : .62, up: held ? .1 : 1.5, lag: held ? 0 : i * .13, turn: held ? 0 : TAU, end: () => bite(b, m, o) });
+      Object.assign(b, { asleep: false, moves: [], move: null, path: [], tx: null, fast: false, face: 'excited', until: clock + 3, next: clock + 7, temper: BR.EVEN }); toss({ m, b, from, to: () => mouth(b), d: held ? .22 : .62, up: held ? .1 : 1.5, lag: held ? 0 : i * .13, turn: held ? 0 : TAU, end: () => bite(b, m, o) });
     });
     if (who.length > 1 && !caring) hush(); Look.set({ fed: [...Look.get().fed, p.key] }); return true;
   }
@@ -326,7 +358,7 @@ window.Buddy = (function () {
   /* What it does when it has eaten its favourite. */
   const TREAT = { rat: 'twirl', ox: 'sway', tiger: 'punch', rabbit: 'dance', dragon: 'secret', snake: 'slither', horse: 'gallop', goat: 'sway', monkey: 'swagger', rooster: 'crow', dog: 'wag', pig: 'roll' };
   function glad(b, o) {
-    const love = FR.LOVES[b.kind] === o.food; b.face = love ? 'excited' : 'cute'; b.until = clock + (love ? 5 : 3.5); b.moves = Motion.calm() ? [] : love ? ['hop', TREAT[b.kind], 'hop'] : ['hop', 'giggle']; b.move = null; hearts(b); if (love) paper(b, 22); if (o.lead) talk(b, love ? 'love' : 'eat');
+    const love = FR.LOVES[b.kind] === o.food; b.temper = BR.EVEN; b.face = love ? 'excited' : 'cute'; b.until = clock + (love ? 5 : 3.5); b.moves = Motion.calm() ? [] : love ? ['hop', TREAT[b.kind], 'hop'] : ['hop', 'giggle']; b.move = null; hearts(b); if (love) paper(b, 22); if (o.lead) talk(b, love ? 'love' : 'eat');
     crew.forEach(x => { if (x.envy === b) { x.envy = null; x.face = 'cute'; x.until = clock + 2; } });
   }
   /* What they look at: the snack in somebody's hand, the one that is coming, or the lucky one. */
@@ -382,8 +414,11 @@ window.Buddy = (function () {
     /* one movement after the other */
     if (!b.move && b.moves.length && !b.held) { b.move = b.moves.shift(); b.since = clock; b.shot = false; b.drip = .3; b.beat = -1; b.spin = b.flip = b.roll = 0; const m = MOVE[b.move]; if (m.at) m.at(b); }
     if (b.move) { const m = MOVE[b.move], s = clock - b.since; if (s >= m.d) { b.move = null; b.spin = b.flip = b.roll = 0; } else if (m.run) m.run(b, s, s / m.d, g); }
+    const cooling = !!b.temper.mad && here(b), heat = b.temper.mad ? 1 : b.temper.n >= BR.CROSS && Date.now() - b.temper.at < 4000 ? .45 : 0;
+    if (cooling && Date.now() >= b.temper.mad) feel(b, 'peace', {}, !speaker || speaker === b); else if (cooling) sulk(b, g);
+    if (Math.abs(heat - b.heat) > .004) { b.heat += (heat - b.heat) * (1 - Math.exp(-dt * (heat > b.heat ? 6 : 2))); r.heat(b.heat); }
     /* on its own: a few steps, or something it likes to do */
-    if (!b.move && !b.moves.length && here(b) && !b.asleep && b.tx === null && !b.path.length && clock > b.next && !calm) { b.next = clock + between(4, 9); const c = Math.random(); if (c < .55) b.path = [roam(b)]; else if (c < .8) b.moves = [any(TOY[b.kind])]; else b.moves = [any(['hop', 'look', 'stretch'])]; if (['tiger', 'horse', 'dog'].includes(b.kind) && c < .2) b.fast = true; }
+    if (!cooling && !b.move && !b.moves.length && here(b) && !b.asleep && b.tx === null && !b.path.length && clock > b.next && !calm) { b.next = clock + between(4, 9); const c = Math.random(); if (c < .55) b.path = [roam(b)]; else if (c < .8) b.moves = [any(TOY[b.kind])]; else b.moves = [any(['hop', 'look', 'stretch'])]; if (['tiger', 'horse', 'dog'].includes(b.kind) && c < .2) b.fast = true; }
     /* Whatever kept it, it does not stay out there: back to its corner. */
     if (here(b) && b.y === 0 && b.tx === null && !b.path.length && Math.abs(home(b) - b.x) > 6 && b.x < P.w - 40) b.path = [home(b)];
     if (b.tx === null && b.path.length) { b.tx = b.path.shift(); const d = Math.abs(b.tx - b.x); b.fast = b.fast || d > 100; b.top = BR.pace(d, { walk: PACE[b.kind], run: P.phone ? 330 : 560, back: Math.abs(b.tx - home(b)) < 1, fast: b.fast }); }

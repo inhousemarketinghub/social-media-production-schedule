@@ -2,7 +2,7 @@
    the calendar, when the phone reminds, who keeps them company and what those have eaten, who they are, and whom they
    invite to a shoot.
    Pure functions, so Node can test them. In the page this is window.LookRules (LR). */
-(function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./buddy-rules.js'), require('./profile-rules.js'), require('./food-rules.js'), require('./invite-rules.js')); else root.LookRules = make(root.BuddyRules, root.ProfileRules, root.FoodRules, root.InviteRules); })(globalThis, function (BR, PR, FR, IR) {
+(function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./buddy-rules.js'), require('./profile-rules.js'), require('./food-rules.js'), require('./invite-rules.js'), require('./festival.js')); else root.LookRules = make(root.BuddyRules, root.ProfileRules, root.FoodRules, root.InviteRules, root.Festival); })(globalThis, function (BR, PR, FR, IR, FE) {
   /* No colour at all: the clear white glass of the Assets boxes. */
   const GLASS = 'glass', MAX_WEEKS = 8, MAX_ICON = 60000;
   const STAGES = ['pre', 'shoot', 'edit', 'design', 'post'], ICONS_FOR = [...STAGES, 'asset'];
@@ -10,7 +10,7 @@
     by: 'type', type: { reels: '#70D4E5', post: '#F692BE', general: GLASS },
     stage: { pre: '#F7D368', shoot: '#F39E84', edit: '#B2D26C', design: '#BCA8E6', post: '#76D0BC' },
     icon: { pre: 'list', shoot: 'camera', edit: 'scissors', design: 'picture', post: 'upload', asset: 'folder' },
-    weeks: 0, cover: false, remind: '08:00', bg: { mode: 'waves', c1: '#86D4E0', c2: '#F6AACC', c3: GLASS, speed: 10 }, buddy: BR.DEFAULT, me: PR.DEFAULT, fed: [], cal: IR.DEFAULT,
+    weeks: 0, cover: false, remind: '08:00', bg: { mode: 'waves', c1: '#86D4E0', c2: '#F6AACC', c3: GLASS, speed: 10 }, fest: true, buddy: BR.DEFAULT, me: PR.DEFAULT, fed: [], cal: IR.DEFAULT,
   };
   /* Behind the schedule. waves: it moves, still: the same colours at rest, clean: nothing at all. */
   const BG_MODES = ['waves', 'still', 'clean'], SETS = [['Shoreline', '#86D4E0', '#F6AACC', GLASS], ['Peach', '#FFB08A', '#F9A3BC', GLASS], ['Matcha', '#A9D18E', '#E3E8A0', GLASS], ['Lavender', '#B9A8F2', '#9CCBF5', GLASS], ['Ocean', '#7FB2F0', '#7FDCC8', GLASS], ['Berry', '#EE92C2', '#B69CF0', GLASS], ['Latte', '#D9B08C', '#F0D3B4', GLASS], ['Candy', '#9DB4F5', '#F7A8C4', '#8FDCC0']];
@@ -66,6 +66,20 @@
   }
   function water(bg) { const l = [bg.c1, bg.c2, bg.c3].filter(v => v !== GLASS); if (bg.mode === 'clean' || !l.length) return null; return Object.fromEntries(['light', 'dark'].map(t => { const m = meet(l.map(v => wash(v, t)), t); return [t, WHERE[l.length].map(i => ({ c: m[i][0], a: m[i][1] }))]; })); }
 
+  /* ---------- a festival over it ----------
+     fest: on a festival (festival.js) the background and the buddies dress up by themselves; off, every day is an ordinary one. The style and the speed stay the
+     person's own, and Clean stays clean. FAINT: the water is this much weaker then than it may be, because the drawings on it need the room. */
+  const FAINT = .6;
+  function festWater(bg, id) { const [c1, c2, c3] = FE.THEMES[id].c, w = water({ ...bg, c1, c2, c3 }); return w && Object.fromEntries(['light', 'dark'].map(t => [t, w[t].map(o => ({ c: o.c, a: o.a * FAINT }))])); }
+  /* A colour of the drawings as it is shown: its own hue, so light (at night: so dark) that the smallest words still read on it. What was lighter than the rest stays
+     lighter, so a drawing keeps its parts. */
+  function festTint(v, t) {
+    const k = toHsl(v), at = l => fromHsl(k.h, t === 'dark' ? Math.min(k.s, .7) : k.s, l), ok = l => clear(rgb(at(l)), t); let l = k.l;
+    if (t === 'light') { while (l < 1 && !ok(l)) l += .01; return at(Math.min(1, l + (1 - l) * .22 * k.l)); } while (l > 0 && !ok(l)) l -= .01; return at(l * (.6 + .4 * Math.min(1, k.l / .7)));
+  }
+  /* The two layers of drawings, as the variables the stylesheet uses. */
+  const festArt = (id, t) => ['near', 'far'].map(l => `--fest-${l}:${FE.tileUrl(id, l === 'far', c => festTint(c, t))}`).join(';');
+
   /* The same water at rest, as a CSS picture: every pool where it has its middle. k: how strong. CALM: under the moving water, and without it. */
   const SPOTS = ['44% 46% at 8% 96%', '50% 50% at 56% 80%', '40% 46% at 100% 84%', '42% 46% at 6% 20%', '50% 44% at 56% 6%', '42% 48% at 98% 26%'], PLAIN = { light: '#FBFCFA', dark: '#0E2321' }, CALM = { light: [.64, .92], dark: [.7, .92] };
   const rest = (w, t, k) => (w ? w[t].map((o, i) => `radial-gradient(${SPOTS[i]},rgba(${o.c.map(Math.round)},${(o.a * k).toFixed(3)}),transparent)`) : []).concat(PLAIN[t]).join(',');
@@ -80,12 +94,12 @@
     return {
       by: o.by === 'stage' ? 'stage' : 'type', type: each(DEFAULT.type, o.type, color), stage: each(DEFAULT.stage, o.stage, color),
       icon: each(DEFAULT.icon, o.icon, (v, d) => isPicture(v) || (typeof v === 'string' && Object.hasOwn(icons || {}, v)) ? v : d), weeks: n >= 1 && n <= MAX_WEEKS ? n : 0, cover: o.cover === true, remind: TIMES.includes(o.remind) ? o.remind : DEFAULT.remind,
-      bg: { ...each(DEFAULT.bg, o.bg, color), mode: BG_MODES.includes((o.bg || {}).mode) ? o.bg.mode : DEFAULT.bg.mode, speed: speedOf((o.bg || {}).speed) }, buddy: BR.clean(o.buddy), me: PR.clean(o.me), fed: FR.clean(o.fed), cal: IR.clean(o.cal),
+      bg: { ...each(DEFAULT.bg, o.bg, color), mode: BG_MODES.includes((o.bg || {}).mode) ? o.bg.mode : DEFAULT.bg.mode, speed: speedOf((o.bg || {}).speed) }, fest: o.fest !== false, buddy: BR.clean(o.buddy), me: PR.clean(o.me), fed: FR.clean(o.fed), cal: IR.clean(o.cal),
     };
   }
 
   /* The guests of a shoot may have begun twice, on devices that could not see each other (invite-rules.js, join): then the two
      lists are joined instead of merged, because neither knows what the other took off. */
   const apart = (mine, theirs) => IR.apart(mine.cal, theirs.cal), rejoin = (mine, theirs) => ({ ...theirs, cal: IR.join(mine.cal, theirs.cal) });
-  return { GLASS, MAX_WEEKS, MAX_ICON, STAGES, ICONS_FOR, DEFAULT, SWATCHES, TIMES, BG_MODES, FASTEST, tempo, SETS, CALM, water, rest, clock, hex, rgb, toHsl, fromHsl, contrast, paint, isPicture, withDefaults, apart, rejoin };
+  return { GLASS, MAX_WEEKS, MAX_ICON, STAGES, ICONS_FOR, DEFAULT, SWATCHES, TIMES, BG_MODES, FASTEST, tempo, SETS, CALM, water, festWater, festTint, festArt, rest, clock, hex, rgb, toHsl, fromHsl, contrast, paint, isPicture, withDefaults, apart, rejoin };
 });

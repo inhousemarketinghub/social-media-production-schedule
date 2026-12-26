@@ -5,7 +5,9 @@
   const KINDS = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'goat', 'monkey', 'rooster', 'dog', 'pig'], MAX = 3, NAME = 12, MIN = 60000;
   const EVENTS = ['hi', 'add', 'done', 'all', 'late', 'del', 'undo', 'later', 'sooner', 'edit', 'heavy', 'poke', 'pick', 'fly', 'land', 'wake', 'well', 'idle', 'chat', 'bday', 'bdlate', 'noted', 'eat', 'love', 'envy'];
   /* These are said even to somebody who wants to hear little. */
-  const BIG = ['hi', 'add', 'done', 'all', 'late', 'heavy', 'del', 'poke', 'pick', 'fly', 'land', 'wake', 'well', 'idle', 'bday', 'bdlate', 'noted', 'eat', 'love', 'envy'];
+  /* Said with the words of buddy-moods.js: poked too often (poked, below), and a festival (festival.js). */
+  const MOODS = ['cross', 'mad', 'sulk', 'peace', 'fest'];
+  const BIG = [...MOODS, 'hi', 'add', 'done', 'all', 'late', 'heavy', 'del', 'poke', 'pick', 'fly', 'land', 'wake', 'well', 'idle', 'bday', 'bdlate', 'noted', 'eat', 'love', 'envy'];
   /* What the mouse can rest on that wants attention (data-say in the page): not planned, late, due soon, no days given, assets missing, posting before the work is done,
      another day in the calendar, a week too full, posting soon and not ready, a month to plan. And fine: nothing wrong. */
   const TIPS = ['plan', 'late', 'soon', 'days', 'asset', 'early', 'cal', 'full', 'risk', 'month', 'fine'];
@@ -52,6 +54,18 @@
   /* The person's name in a line: Latin letters keep a gap to the Chinese characters around them. */
   const latin = c => /[A-Za-z0-9]/.test(c || ''), han = c => /[\u4E00-\u9FFF]/.test(c || ''), gap = (a, b) => (latin(a) && han(b)) || (han(a) && latin(b)) ? ' ' : '';
   const withName = (line, name) => { const l = [...name]; return line.replace(/\{me\}/g, (m, at) => gap(line[at - 1], l[0]) + name + gap(l[l.length - 1], line[at + m.length])); };
+
+  /* ---------- poked too often ----------
+     n: pokes in a row, at: the last one, mad: it sulks until then (0 = it does not), from: since when. In a row = no more than ROW apart. So many until it is
+     cross, and until it is mad. SULK: how long it sulks, MORE: how much longer after one more poke, MOST: never longer than this in all. */
+  const EVEN = { n: 0, at: 0, mad: 0, from: 0 }, ROW = 1000, CROSS = 6, MAD = 12, SULK = 10000, MORE = 6000, MOST = 30000;
+  /* One more poke. what: poke (it likes that), cross (enough, said once), grr (a jolt, no words), mad (it blows up, then turns its back),
+     sulk (poked while it sulks), hmph (the same, but it has only just said so). */
+  function poked(t, now) {
+    if (now < t.mad) return { t: { ...t, at: now, mad: Math.max(t.mad, Math.min(now + MORE, t.from + MOST)) }, what: now - t.at > 2500 ? 'sulk' : 'hmph' };
+    const n = now - t.at <= ROW ? t.n + 1 : 1; if (n >= MAD) return { t: { n: 0, at: now, mad: now + SULK, from: now }, what: 'mad' };
+    return { t: { n, at: now, mad: 0, from: 0 }, what: n === CROSS ? 'cross' : n > CROSS ? 'grr' : 'poke' };
+  }
 
   /* ---------- when to look after somebody ----------
      What the device remembers: start: since when it counts at all, since: at work without a real break, back: here again since,
@@ -101,5 +115,5 @@
   }
   /* Is the mouse at one of these boxes, or nearly? off: how far they are out of their place right now; where they belong is what counts. */
   const ROOM = 60, near = (p, boxes, off = { x: 0, y: 0 }) => !!p && boxes.some(r => p.x > r.left - off.x - ROOM && p.x < r.right - off.x + ROOM && p.y > r.top - off.y - ROOM && p.y < r.bottom - off.y + ROOM);
-  return { HOLD, near, stroll, pace, stride, push, flight, KINDS, MAX, NAME, EVENTS, BIG, TIPS, CARES, SPEAK, SPOKEN, DEFAULT, clean, speaks, eventOf, pick, withName, arrive, touch, careDue, cared, later };
+  return { MOODS, EVEN, CROSS, poked, HOLD, near, stroll, pace, stride, push, flight, KINDS, MAX, NAME, EVENTS, BIG, TIPS, CARES, SPEAK, SPOKEN, DEFAULT, clean, speaks, eventOf, pick, withName, arrive, touch, careDue, cared, later };
 });

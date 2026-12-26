@@ -3,9 +3,11 @@ const test = require('node:test'), assert = require('node:assert/strict'), fs = 
 const LR = require('../js/look-rules.js'), SR = require('../js/schedule-rules.js'), code = fs.readFileSync(path.join(__dirname, '../js/look.js'), 'utf8'), plain = v => JSON.parse(JSON.stringify(v));
 const turn = () => new Promise(r => setImmediate(r));
 
+/* An ordinary day, unless a test says otherwise. */
+const FE = require('../js/festival.js'); let DAY = null;
 function page(kept, broken) {
   const box = new Map(kept === undefined ? [] : [['sm-look', typeof kept === 'string' ? kept : JSON.stringify(kept)]]), timers = [], said = [], water = [], root = { dataset: {} }; let drawn = 0;
-  const ctx = { LookRules: LR, ScheduleRules: SR, Sea: { use: (w, moves, tempo) => { water.push([!!w, moves]); ctx.tempo = tempo; }, html: () => '', wake() {} }, Motion: { morph() {}, thumbs() {} }, Settings: { page: () => 'buddy', draw() {} }, toast: t => said.push(t), render: () => { drawn++; }, setTimeout: f => timers.push(f), clearTimeout: n => { timers[n - 1] = null; },
+  const ctx = { Festival: { ...FE, festivalOn: () => DAY }, location: { hostname: 'example.org', search: '' }, setInterval() {}, LookRules: LR, ScheduleRules: SR, Sea: { use: (w, moves, tempo) => { water.push([!!w, moves]); ctx.tempo = tempo; }, html: () => '', wake() {} }, Motion: { morph() {}, thumbs() {} }, Settings: { page: () => 'buddy', draw() {} }, toast: t => said.push(t), render: () => { drawn++; }, setTimeout: f => timers.push(f), clearTimeout: n => { timers[n - 1] = null; },
     document: { documentElement: root, head: { appendChild: n => n }, createElement: () => ({}), querySelector: () => null }, localStorage: { getItem: k => { if (broken) throw new Error('private'); return box.get(k) ?? null; }, setItem: (k, v) => { if (broken) throw new Error('private'); box.set(k, v); } } };
   ctx.window = ctx; vm.runInNewContext(code, ctx); const L = ctx.Look;
   return { L, ctx, said, water, root, drawn: () => drawn, weeks: () => L.get().weeks, kept: () => JSON.parse(box.get('sm-look')), wait: async () => { timers.splice(0).forEach(f => f && f()); await turn(); await turn(); } };
@@ -180,4 +182,25 @@ test('the list of Settings says in short how it looks: light or dark, and the co
 test('the buddies keep their own page, and any other page of Settings leaves My view alone', () => {
   const p = appearance(); p.ctx.window.Buddy = { look() {}, panel: () => '<div>the buddies</div>' }; p.to('buddy'); assert.equal(p.html(), '<div>the buddies</div>'); let drew = 0; p.ctx.Settings.draw = () => { drew++; };
   for (const w of ['profile', 'notion', '', 'cards', 'bg']) { p.to(w); assert.equal(p.html(), '<div>the buddies</div>', w); } assert.equal(drew, 5);
+});
+
+/* ---------- a festival ---------- */
+const on = async (id, f) => { DAY = { id, hello: true, until: new Date(2026, 11, 26) }; try { await f(); } finally { DAY = null; } };
+test('on a festival the background dresses up by itself: its water, its drawings, which way they drift; the day after it is as it was', async () => {
+  await on('christmas', () => { const p = page(); p.L.draw(); assert.equal(p.root.dataset.fest, 'fall'); assert.equal(p.root.dataset.bg, 'waves'); assert.equal(p.L.fest().id, 'christmas'); });
+  const p = page(); p.L.draw(); assert.equal(p.root.dataset.fest, ''); assert.equal(p.L.fest(), null);
+});
+test('switched off, or with a clean background, it stays as it is', async () => {
+  await on('cny', async () => {
+    const p = page(); p.L.set({ fest: false }); assert.equal(p.L.fest(), null); assert.equal(p.root.dataset.fest, '');
+    const q = page(); q.L.set({ bg: { ...LR.DEFAULT.bg, mode: 'clean' } }); assert.equal(q.root.dataset.fest, ''); assert.equal(q.root.dataset.bg, 'clean'); assert.equal(q.L.fest().id, 'cny', 'the buddies still dress up');
+  });
+});
+test('an older page saved the view without the switch: off stays off, and goes back to the account', async () => {
+  const p = page(), c = cloud({ weeks: 4, fest: false }); await p.L.use(c, 'a'); assert.equal(p.L.get().fest, false); const older = { ...plain(p.L.get()), weeks: 5 }; delete older.fest; c.value = older; c.at = new Date(Date.now() + 60000).toISOString();
+  await p.L.pull(); await p.wait(); assert.deepEqual([p.weeks(), p.L.get().fest, c.value.fest], [5, false, false]);
+});
+test('any festival can be tried, but only on this computer', () => {
+  const at = (hostname, search) => { const box = new Map(), p = page(); p.ctx.location = { hostname, search }; p.ctx.URLSearchParams = URLSearchParams; p.ctx.sessionStorage = { getItem: k => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) }; return p.L.fest()?.id; };
+  assert.deepEqual([at('localhost', '?fest=halloween'), at('localhost', '?fest=x'), at('inhousemarketinghub.github.io', '?fest=halloween')], ['halloween', undefined, undefined]);
 });
