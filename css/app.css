@@ -194,6 +194,8 @@ select option,select optgroup{color:#04322F;background:#fff}
 .me:hover{background:rgb(var(--g)/.15)}
 .me:active{transform:scale(.94)}
 .me svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round}
+/* The search, beside the account button and as big. */
+.find-b{width:36px;height:36px;background:rgb(var(--g)/.09)}.find-b svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
 .me::after{content:"";position:absolute;right:0;bottom:0;width:9px;height:9px;border-radius:50%;background:var(--faint);box-shadow:0 0 0 2px var(--bg)}
 .me[data-state=ok]::after{background:#34C759}
 .me[data-state=warn]::after{background:var(--today-line)}

@@ -4,11 +4,11 @@ const D = PR.DEFAULT, JPG = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==', on = (m, 
 
 /* ---------- what is stored ---------- */
 test('a new account knows nothing about the person yet', () => {
-  for (const raw of [null, undefined, 5, 'x', [], {}]) assert.deepEqual(PR.clean(raw), D); assert.deepEqual(D, { name: '', pic: '', day: 0, month: 0, notion: '', only: false, wished: '' });
+  for (const raw of [null, undefined, 5, 'x', [], {}]) assert.deepEqual(PR.clean(raw), D); assert.deepEqual(D, { name: '', pic: '', day: 0, month: 0, year: 0, notion: '', only: false, wished: '' });
 });
 test('what was filled in stays, and only that', () => {
   const v = PR.clean({ name: '  Yiwen ', pic: 'b:rabbit', day: 14, month: '8', notion: 'n-1', how: 'own', only: true, wished: '2025', email: 'a@x.test', more: 1 });
-  assert.deepEqual(v, { name: 'Yiwen', pic: 'b:rabbit', day: 14, month: 8, notion: 'n-1', only: true, wished: '2025' }); assert.deepEqual(PR.clean(v), v);
+  assert.deepEqual(v, { name: 'Yiwen', pic: 'b:rabbit', day: 14, month: 8, year: 0, notion: 'n-1', only: true, wished: '2025' }); assert.deepEqual(PR.clean(v), v);
   assert.equal([...PR.clean({ name: '🐶'.repeat(40) }).name].length, PR.NAME);
 });
 test('a picture is a small photo the page drew itself, or one of the twelve; nothing else gets onto the page', () => {
@@ -48,4 +48,9 @@ test('my work: what carries my name, and for the Specialist everything they do t
   const S = 'spec', B = 'BOON-1', t = (stage, owner, people = []) => ({ stage, owner, people }), mine = (who, x) => PR.mine(x, S, who);
   assert.deepEqual([t('edit', 'personal'), t('edit', 'outsource', [B]), t('post', 'personal'), t('edit', 'outsource')].map(x => [mine(S, x), mine('boon-1', x)]), [[true, false], [false, true], [true, false], [false, false]]);
   assert.ok(mine('boon-1', t('shoot', 'personal', [B])), 'filmed together'); assert.ok(!mine('', t('post', 'personal')));
+});
+
+test('the year of birth is kept when it is a year somebody alive can have, and the birthday works without it', () => {
+  assert.equal(PR.clean({ day: 14, month: 8, year: 1996 }).year, 1996); for (const y of [0, 1899, 3000, '19x6', null, 1996.5]) assert.equal(PR.clean({ year: y }).year, 0, String(y)); assert.equal(PR.DEFAULT.year, 0);
+  assert.ok(PR.isBirthday(PR.clean({ day: 14, month: 8, year: 1996 }), new Date(2027, 7, 14))); assert.deepEqual(PR.years(new Date(2027, 0, 5)).slice(0, 2), [2027, 2026]); assert.equal(PR.years(new Date(2027, 0, 5)).pop(), 1927);
 });

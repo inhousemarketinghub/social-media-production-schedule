@@ -3,14 +3,16 @@
    In the page this is window.ProfileRules (PR). */
 (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./buddy-rules.js'), () => require('./schedule-rules.js')); else root.ProfileRules = make(root.BuddyRules, () => root.ScheduleRules); })(globalThis, function (BR, schedule) {
   /* notion: who they are there, by the address of the sign-in. wished: the year of the birthday they were last congratulated on. */
-  const DEFAULT = { name: '', pic: '', day: 0, month: 0, notion: '', only: false, wished: '' };
+  const DEFAULT = { name: '', pic: '', day: 0, month: 0, year: 0, notion: '', only: false, wished: '' };
+  /* The years somebody can be born in, the latest first. The year is not needed: the birthday is the day and the month. */
+  const OLDEST = 100, years = now => Array.from({ length: OLDEST + 1 }, (_, i) => now.getFullYear() - i), bornIn = v => { const n = Number(v); return Number.isInteger(n) && n >= 1900 && n <= 2100 ? n : 0; };
   const NAME = 24, MAX_PIC = 60000, LAST = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31], LATE = 3, DAY = 864e5;
   const text = (v, max) => typeof v === 'string' ? [...v.trim()].slice(0, max).join('').trim() : '', whole = (v, max) => { const n = Number(v); return Number.isInteger(n) && n >= 1 && n <= max ? n : 0; };
   /* A photo is a small JPEG the page drew itself. */
   const isPhoto = v => typeof v === 'string' && v.length <= MAX_PIC && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(v), buddyOf = v => typeof v === 'string' && v.startsWith('b:') && BR.KINDS.includes(v.slice(2)) ? v.slice(2) : '';
   function clean(raw) {
     const o = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}, month = whole(o.month, 12), day = whole(o.day, 31), notion = typeof o.notion === 'string' && o.notion.length <= 64 ? o.notion : '';
-    return { name: text(o.name, NAME), pic: isPhoto(o.pic) || buddyOf(o.pic) ? o.pic : '', day: month ? Math.min(day, LAST[month - 1]) : day, month, notion, only: o.only === true && !!notion, wished: /^\d{4}$/.test(o.wished) ? String(o.wished) : '' };
+    return { name: text(o.name, NAME), pic: isPhoto(o.pic) || buddyOf(o.pic) ? o.pic : '', day: month ? Math.min(day, LAST[month - 1]) : day, month, year: bornIn(o.year), notion, only: o.only === true && !!notion, wished: /^\d{4}$/.test(o.wished) ? String(o.wished) : '' };
   }
 
   /* ---------- name and letters ---------- */
@@ -34,5 +36,5 @@
   /* ---------- whose work ---------- */
   const mine = (t, specialist, who) => !!who && schedule().whoKeys(t, specialist).some(k => k.toLowerCase() === who.toLowerCase());
 
-  return { DEFAULT, NAME, MAX_PIC, LAST, clean, isPhoto, buddyOf, nameOf, callOf, letters, isBirthday, yearOf, wish, mine };
+  return { DEFAULT, NAME, MAX_PIC, LAST, years, clean, isPhoto, buddyOf, nameOf, callOf, letters, isBirthday, yearOf, wish, mine };
 });

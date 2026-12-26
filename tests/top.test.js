@@ -29,19 +29,18 @@ const names = m => m.items.map(i => i.l), LOOK = { weeks: 0, cover: false };
 
 test('the account menu starts with the person, then the same order as its sister product: Settings, Dark mode, Feedback, Sign out, with what only Schedule has in between', () => {
   const p = page(), m = p.press('#meBtn');
-  assert.deepEqual(names(m), ['Yiwen', 'Search contents', 'Settings', 'Phone reminders', 'Dark mode', 'Feedback', 'Sign out']);
-  assert.match(m.items[0].html, /someone@example\.com/); assert.equal(m.items[6].hint, undefined, 'the address stands at the top, once is enough');
-  const rest = m.items.slice(1); rest.forEach(i => assert.match(i.ic, /^<svg [^>]*aria-hidden="true"/, i.l + ' has its picture')); assert.equal(new Set(rest.map(i => i.ic)).size, 6, 'each its own');
+  assert.deepEqual(names(m), ['Yiwen', 'Settings', 'Dark mode', 'Feedback', 'Sign out']);
+  assert.match(m.items[0].html, /someone@example\.com/); assert.equal(m.items[4].hint, undefined, 'the address stands at the top, once is enough');
+  const rest = m.items.slice(1); rest.forEach(i => assert.match(i.ic, /^<svg [^>]*aria-hidden="true"/, i.l + ' has its picture')); assert.equal(new Set(rest.map(i => i.ic)).size, 4, 'each its own');
   m.items.forEach(i => m.pick(i.v));
-  assert.deepEqual(p.said.map(s => s[0]), ['profile', 'find', 'settings', 'phone', 'theme', 'feedback', 'out']);
+  assert.deepEqual(p.said.map(s => s[0]), ['profile', 'settings', 'theme', 'feedback', 'out']);
 });
 test('the admin has People right above Settings, with the number of those who wait: Profile, People, Settings, Dark mode, Feedback, Sign out', () => {
-  const p = page({ People: { can: () => true, asks: () => 2, open: () => p.said.push(['people']) } }), m = p.press('#meBtn'); assert.deepEqual(names(m), ['Yiwen', 'Search contents', 'People', 'Settings', 'Phone reminders', 'Dark mode', 'Feedback', 'Sign out']);
-  assert.deepEqual(names(m).filter(n => !['Search contents', 'Phone reminders'].includes(n)), ['Yiwen', 'People', 'Settings', 'Dark mode', 'Feedback', 'Sign out'], 'the shared rows, in the shared order'); assert.equal(m.items[2].n, 2); assert.match(m.items[2].ic, /^<svg/); m.pick('people'); assert.deepEqual(p.said, [['people']]);
-  const q = page({ People: { can: () => true, asks: () => 0, open() {} } }).press('#meBtn'); assert.equal(q.items[2].n, 0);
+  const p = page({ People: { can: () => true, asks: () => 2, open: () => p.said.push(['people']) } }), m = p.press('#meBtn'); assert.deepEqual(names(m), ['Yiwen', 'People', 'Settings', 'Dark mode', 'Feedback', 'Sign out'], 'the shared rows, in the shared order'); assert.equal(m.items[1].n, 2); assert.match(m.items[1].ic, /^<svg/); m.pick('people'); assert.deepEqual(p.said, [['people']]);
+  const q = page({ People: { can: () => true, asks: () => 0, open() {} } }).press('#meBtn'); assert.equal(q.items[1].n, 0);
 });
 test('nobody signed in: there is nothing to sign out of, and no profile', () => {
-  assert.deepEqual(names(page({ session: null }).press('#meBtn')), ['Search contents', 'Settings', 'Phone reminders', 'Dark mode', 'Feedback']);
+  assert.deepEqual(names(page({ session: null }).press('#meBtn')), ['Settings', 'Dark mode', 'Feedback']);
 });
 test('Dark mode says whether it is on', () => {
   const of = t => page({ document: { addEventListener() {}, body: {}, documentElement: { getAttribute: () => t } } }).press('#meBtn').items.find(i => i.v === 'theme'); assert.equal(of('light').hint, 'Off'); assert.equal(of('dark').hint, 'On');
@@ -81,3 +80,9 @@ test('Only my work is part of the profile: its label and Clear switch it off the
 });
 
 test('"Late only" taken off goes back to how the page opens, with finished work hidden', () => { const p = page(); p.ctx.ui.status = 'late'; p.nodes['#fToks'].on.click({ target: { closest: () => ({ dataset: { tok: 'status' } }) } }); assert.equal(p.ctx.ui.status, 'open'); });
+
+test('the search has a button of its own beside the account button, with its keys in the tip; the phone reminders are in the profile', () => {
+  const p = page(); p.press('#findBtn'); assert.deepEqual(p.said.map(x => x[0]), ['find']); assert.match(String(p.nodes['#findBtn'].title), /^Search contents/);
+  const h = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8'); assert.match(h, /<button class="round find-b" id="findBtn" type="button" aria-label="Search contents"[^>]*><svg[\s\S]*?<\/button><button class="me" id="meBtn"/);
+  assert.doesNotMatch(code, /v: 'find'|v: 'phone'/);
+});

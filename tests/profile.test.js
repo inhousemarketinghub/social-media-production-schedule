@@ -112,3 +112,12 @@ test('the buddies answer once Settings is gone, not when only the page was left;
 });
 test('Sign out on the page closes Settings and signs out', async () => { const p = page(); p.P.show(); assert.match(p.drawn(), /data-p="out"[\s\S]*Sign out/); await p.press('out'); assert.deepEqual(p.did, ['close #setOv', 'out']); });
 test('the list of Settings shows the name, as text', () => { assert.equal(page().P.glance(), 'Lim Mei Ling'); assert.equal(page({ me: { name: 'A<b>' } }).P.glance(), 'A&lt;b&gt;'); assert.equal(page({ user: { id: 'u1', email: 'x@example.com', user_metadata: {} } }).P.glance(), ''); });
+
+/* ---------- the phone reminders and the year of birth ---------- */
+test('the phone reminders are opened from the profile, where everything of one person is', async () => {
+  const p = page(); p.ctx.Reminders = { open: from => p.did.push('reminders') }; p.P.show(); assert.match(p.drawn(), /<button type="button" class="gr act pr-lk" data-p="phone">[\s\S]*?<span>Phone reminders<\/span><\/button>/); await p.press('phone'); assert.deepEqual(p.did, ['reminders']);
+});
+test('the birthday can have its year: Day, Month, Year, and the year is not needed', () => {
+  const p = page({ me: { day: 14, month: 8, year: 1996 } }); p.P.show(); const h = p.drawn(); assert.match(h, /id="pDay"[\s\S]*id="pMon"[\s\S]*<select id="pYear" aria-label="Year"><option value="0">Year<\/option>/); assert.match(h, /<option value="1996" selected>1996<\/option>/);
+  const q = page({ me: { day: 14, month: 8 } }); q.P.show(); assert.match(q.drawn(), /<option value="0" selected>Year<\/option>/);
+});

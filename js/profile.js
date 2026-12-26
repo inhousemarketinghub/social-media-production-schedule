@@ -55,15 +55,19 @@ window.Profile = (function () {
     const left = Invite.strays().map(e => `<div class="gr"><span class="two"><span>${esc(e.title || 'Shooting')}</span><small>${SR.dayLong(e.day)}</small></span><button type="button" class="addb" data-p="stray" data-v="${esc(e.id)}" aria-label="Delete the event of ${SR.dayLong(e.day)}">Delete</button></div>`).join('');
     return `<div class="grp">${row('Google Calendar', said(esc(c.google)))}${act('uncal', 'Unlink Google Calendar')}</div><p class="gf">Shoot days go into this calendar when you press Add to Calendar.</p>${left ? `<div class="grp">${left}</div><p class="gf">Still in your calendar, but the shoot is not in Schedule any more. Guests who were invited think it goes on.</p>` : ''}`;
   }
+  /* The phone reminders: each on their own phone, so they are here with what else is one person's. */
+  const BELL = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2a4 4 0 00-4 4c0 3.6-1.3 4.7-1.6 5.6h11.2C13.3 10.7 12 9.6 12 6a4 4 0 00-4-4zM6.6 13.7a1.6 1.6 0 002.8 0"/></svg>';
+  const phoneRows = () => !session ? '' : `<div class="grp"><button type="button" class="gr act pr-lk" data-p="phone">${BELL}<span>Phone reminders</span></button></div><p class="gf">A message on your phone in the morning about what is due.</p>`;
   function draw() {
     const m = me();
     Motion.morph($('#proBody'), `<div class="pr-top"><button type="button" class="pr-av" data-p="pic" aria-expanded="${open}" aria-controls="prPick" aria-label="Change picture">${face(m.pic, 'big')}<i>${CAM}</i></button><h4 id="prName">${esc(name() || 'Add your name')}</h4><p>${esc(mail())}</p></div>
       <div class="pr-pick${open ? ' show' : ''}" id="prPick"><div><div class="pr-grid" role="group" aria-label="Pictures">${pictures(m)}</div></div></div>
       <div class="grp">${row('Name', `<input class="plain" id="pName" value="${esc(typed === null ? name() : typed)}" placeholder="What should we call you?" maxlength="${PR.NAME}" autocomplete="off">`, 'pName')}
-      ${row('Birthday', `<select id="pDay" aria-label="Day">${opt(0, 'Day', !m.day)}${Array.from({ length: PR.LAST[(m.month || 1) - 1] }, (_, i) => opt(i + 1, String(i + 1), m.day === i + 1)).join('')}</select><select id="pMon" aria-label="Month">${opt(0, 'Month', !m.month)}${MONTHS.map((l, i) => opt(i + 1, l, m.month === i + 1)).join('')}</select>`)}</div>
+      ${row('Birthday', `<select id="pDay" aria-label="Day">${opt(0, 'Day', !m.day)}${Array.from({ length: PR.LAST[(m.month || 1) - 1] }, (_, i) => opt(i + 1, String(i + 1), m.day === i + 1)).join('')}</select><select id="pMon" aria-label="Month">${opt(0, 'Month', !m.month)}${MONTHS.map((l, i) => opt(i + 1, l, m.month === i + 1)).join('')}</select><select id="pYear" aria-label="Year">${opt(0, 'Year', !m.year)}${PR.years(new Date()).map(y => opt(y, String(y), m.year === y)).join('')}</select>`)}</div>
       <p class="gf">Your buddies call you by your name, and they never forget a birthday.</p>
       ${whoRows(m)}
       ${calRows()}
+      ${phoneRows()}
       ${claudeRows()}
       <div class="grp">${row('Access', `<span class="pr-ro">${People.can() ? 'Admin' : canWrite ? 'Can edit' : 'View only'}</span>`)}</div>
       ${session ? `<div class="grp"><button type="button" class="gr act pr-out" data-p="out">${OUT}<span>Sign out</span></button></div>` : ''}
@@ -99,7 +103,7 @@ window.Profile = (function () {
   };
   body.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return; const { p, pic } = b.dataset;
-    if (p === 'link') toNotion(); if (p === 'unlink') unlink(); if (p === 'cut') cut(); if (p === 'cal') Invite.link(); if (p === 'uncal') Invite.unlink(); if (p === 'stray') Invite.clear(b.dataset.v);
+    if (p === 'link') toNotion(); if (p === 'unlink') unlink(); if (p === 'cut') cut(); if (p === 'phone') Reminders.open(b); if (p === 'cal') Invite.link(); if (p === 'uncal') Invite.unlink(); if (p === 'stray') Invite.clear(b.dataset.v);
     if (p === 'pic') { open = !open; draw(); } else if (p === 'out') { closeOv('#setOv'); signOut(); } else if (pic === 'own') file.click();
     else if (pic !== undefined) { put({ pic }); if (!Motion.calm()) body.querySelector('.av.big').animate([{ transform: 'scale(.8)' }, { transform: 'scale(1)' }], { duration: 480, easing: 'cubic-bezier(.3,1.6,.45,1)' }); }
   });
@@ -107,7 +111,7 @@ window.Profile = (function () {
   body.addEventListener('focusout', e => { if (e.target.id === 'pName' && typed !== null) { typed = null; look(); } });
   body.addEventListener('change', e => {
     const t = e.target, n = Number(t.value), m = me();
-    if (t.id === 'pName') { typed = null; put({ name: t.value }); } if (t.id === 'pDay') put({ day: n, wished: '' }); if (t.id === 'pMon') put({ month: n, day: n ? Math.min(m.day, PR.LAST[n - 1]) : m.day, wished: '' });
+    if (t.id === 'pName') { typed = null; put({ name: t.value }); } if (t.id === 'pYear') put({ year: n }); if (t.id === 'pDay') put({ day: n, wished: '' }); if (t.id === 'pMon') put({ month: n, day: n ? Math.min(m.day, PR.LAST[n - 1]) : m.day, wished: '' });
     if (t.id === 'pMine') setOnly(t.checked);
   });
 
