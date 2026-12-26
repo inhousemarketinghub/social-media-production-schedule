@@ -177,6 +177,7 @@ test('a content without an Owner shows the Specialist, and stays without one unt
   const p = team([{ id: 'e', cid: 'x', stage: 'edit', month: '2026-12', week: 4 }]); p.ctx.specialist = () => BEN; p.edit('e');
   assert.match(p.run('ownerLine()'), /<option value="1a1a1a1a-0000-4000-8000-000000000002" selected>Ben/); assert.equal(p.run('ed.info.lead'), ''); assert.equal(p.dirty(), false);
 });
+test('the words under the people of a step name the Owner of the content, not the Specialist', () => { assert.match(code, /`\$\{esc\(personName\(selfOf\(r\)\)\)\} takes part/); assert.doesNotMatch(code, /specialistName\(\)\)\} takes part/); });
 test('a copy belongs to whoever copies it', () => {
   const p = team([{ id: 'e', cid: 'x', stage: 'edit', month: '2026-12', week: 4, lead: BEN }]); p.run("duplicateTask('e')"); assert.equal(p.run('ed.info.lead'), ANN);
 });

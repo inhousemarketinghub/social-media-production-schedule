@@ -17,6 +17,8 @@ create table if not exists public.sm_who (
 alter table public.sm_who enable row level security;
 revoke all on public.sm_who from anon, authenticated;
 grant select on public.sm_who to authenticated;
+-- The cloud function writes it with its own key: by a right of its own, not by a default of the project.
+grant select, insert, update, delete on public.sm_who to service_role;
 drop policy if exists sm_who_read on public.sm_who;
 create policy sm_who_read on public.sm_who for select to authenticated using (email = lower(coalesce(auth.jwt()->>'email', '')) or public.sm_current_role() = 'admin');
 

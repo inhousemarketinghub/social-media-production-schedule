@@ -114,7 +114,7 @@ test('the profile: a page of Settings and no window of its own, who first in the
   const kept = app.match(/const KEEP_UI = \[([^\]]*)\]/)[1]; assert.doesNotMatch(kept, /who/, 'kept with the account, not on the computer');
 });
 test('People: a window of its own under Settings, for the admin; off is not on the list; it hears what it missed while the laptop slept', () => {
-  assert.match(html, /id="pplOv"[\s\S]*?id="pplBody"/); assert.match(app, /People\.start\(People\.cloud\(sb\), \{ email: email\.toLowerCase\(\), admin: role === 'admin', must: \(\) => state\.settings\.mustLink === true, setMust: v => saveMeta\('settings', SR\.withDefaults\(\{ \.\.\.state\.settings, mustLink: v \}\)\) \}\)/); assert.match(app, /data\.role !== 'off'/);
+  assert.match(html, /id="pplOv"[\s\S]*?id="pplBody"/); assert.match(app, /People\.start\(People\.cloud\(sb\), \{ email: email\.toLowerCase\(\), admin: role === 'admin', must: \(\) => state\.settings\.mustLink === true, setMust: async v => \{ const ok = await saveMeta\('settings', SR\.withDefaults\(\{ \.\.\.state\.settings, mustLink: v \}\)\);[^\n]*if \(ok && !v\) \$\('#needLink'\)\.classList\.remove\('show'\); return ok; \} \}\)/); assert.match(app, /data\.role !== 'off'/);
   assert.match(app, /async function catchUp\(\)[^\n]*People\.load\(\)/); assert.doesNotMatch(read('js/app.js').match(/function openSettings[\s\S]*?\n}/)[0], /People/);
 });
 test('linking: Notion through the sign-in service, Claude through its own page with the address filled in; the way back is read before the sign-in', () => {

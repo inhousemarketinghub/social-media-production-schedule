@@ -119,3 +119,8 @@ test('the rule is switched on only by an admin Notion knows, and switched off by
   await db.exec(`reset role; ${as('b@example.test')}`); await db.exec(on); assert.equal(await must(), true);
   await db.exec(`reset role; ${as('a@example.test')}`); await db.exec(off); assert.equal(await must(), false); await db.exec('rollback');
 });
+
+test('the cloud\'s own key may write who an account is, by a right of its own and not by a default of the project', { skip }, async () => {
+  assert.match(read('migrations/20270102_sm_team.sql'), /grant select, insert, update, delete on public\.sm_who to service_role;/);
+  assert.deepEqual((await db.query("select has_table_privilege('service_role', 'public.sm_who', 'insert') as i, has_table_privilege('service_role', 'public.sm_who', 'delete') as d, has_table_privilege('authenticated', 'public.sm_who', 'insert') as a")).rows, [{ i: true, d: true, a: false }]);
+});

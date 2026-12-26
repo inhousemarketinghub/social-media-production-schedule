@@ -519,3 +519,17 @@ test('a page made in Notion belongs to the name in Owner, else to whoever made t
 test('a field called Owner that holds something else than people is none of our business; one that was ours and changed its type stops the sync', () => {
   const other = { ...schema, Owner: { ...OWN, type: 'select' } }; assert.equal(Y.resolveProps(other).owner, undefined); assert.throws(() => Y.resolveProps(other, Y.resolveProps(schemaO)), /changed to another type/);
 });
+
+/* ---------- found by the review of release 1 ---------- */
+test('a stage that Notion adds to a content belongs to the Owner of that content, and the Owner does not change hands', () => {
+  const before = [row('s1', { stage: 'shoot', days: 1, lead: BOON }), row('e1', { stage: 'edit', days: 2, lead: BOON })];
+  const i = one(syncO({ before, owner: [BOON], link: linkO(before), notion: { 'Posting Date': '2027-01-06' }, meta: { last_edited_time: LATER } })), post = i.writes.find(t => t.stage === 'post');
+  assert.ok(post, 'the posting card is made'); assert.equal(post.lead, BOON); assert.equal(i.notion.owner, undefined); assert.deepEqual(i.link.base.owner, [BOON]);
+  const done = [row('s1', { stage: 'shoot', days: 1, lead: BOON, shot: true, shot_at: EARLY, done: true, done_at: EARLY }), row('p1', { week: 4, lead: BOON })];
+  const e = one(syncO({ before: done, owner: [BOON], link: linkO(done), notion: { 'Edit by': [BOON], 'Edit Date': '2026-12-23' }, meta: { last_edited_time: LATER } })).writes.find(t => t.stage === 'edit'); assert.deepEqual([e.lead, e.owner, e.people], [BOON, 'personal', []]);
+});
+test('the first time the sync sees the field Owner, a name somebody put there counts, whichever side was touched last', () => {
+  const before = reel({ lead: YIWEN }), i = one(syncO({ before, owner: [BOON], link: linkOf(before) })); assert.deepEqual([...new Set(i.writes.map(t => t.lead))], [BOON]); assert.equal(i.notion.owner, undefined);
+  const done = { done: true, done_at: EARLY, lead: YIWEN }, old = [row('e1', { stage: 'edit', days: 2, ...done }), row('p1', { week: 4, ...done })];
+  assert.deepEqual(one(syncO({ before: old, owner: [BOON], link: linkOf(old) })).notion, { owner: [YIWEN] }, 'a content that is all done keeps the name it was done under');
+});

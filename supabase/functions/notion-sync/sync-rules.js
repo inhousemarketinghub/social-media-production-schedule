@@ -139,6 +139,8 @@ function takeOver({ s, n, base, fresh, template, newer, settings, has, type }) {
     if (says(k, n[k], s[k], settings) || says(k, n[k], b[k], settings) || !usable(k, n[k], settings)) return;
     if (k === 'format' && !s.format) return;
     if ((fresh || !base) && blank(k)) return;
+    /* The first time the field Owner is seen, the memory says nothing about it: a name somebody put there was put there on purpose. */
+    if (k === 'owner' && base && !('owner' in base)) { change[k] = n[k]; return; }
     /* Without a memory nobody knows which side changed it: the later one counts. */
     if ((!base || !deep(s[k], b[k])) && !newer) return;
     change[k] = k === 'project' ? known(n[k], settings) : DATES.includes(k) ? n[k] && meaning(n[k]) : n[k];
@@ -195,7 +197,8 @@ export function applyToSchedule(change, tasks, all, { settings, now, uid, auto =
   /* A new stage starts in the week of the stage before it, like in the editor. */
   const add = (stage, v) => {
     const before = [...map.values()].filter(t => SR.STAGE_ORDER.indexOf(t.stage) < SR.STAGE_ORDER.indexOf(stage)).pop() || [...map.values()][0], { item, brand, title, cycle, date, phase, plannedAt, format } = before;
-    const t = SR.newRow(stage, { id: uid(), cid: before.cid, item, brand, title, cycle, date, phase, plannedAt, format, month: before.month, week: before.week, ...(v ? at(v) : {}) }); map.set(t.id, t);
+    /* It belongs to the Owner of the content, like a stage added in the editor. */
+    const t = SR.newRow(stage, { id: uid(), cid: before.cid, item, brand, title, cycle, date, phase, plannedAt, format, lead: SR.ownerOf([...map.values()]), month: before.month, week: before.week, ...(v ? at(v) : {}) }); map.set(t.id, t);
   };
   if (change.post) { if (!of('post').length) add('post', change.post); of('post').forEach(t => set(t, at(change.post))); }
   STAGES.forEach(([stage, date, by]) => {

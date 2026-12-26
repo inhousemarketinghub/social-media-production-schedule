@@ -387,7 +387,7 @@ async function loadAll(again) {
   if (again) { gateMsg(''); $('#gAgain').hidden = true; showGate(false); }
   setRole(role); mode = 'live'; setSync();
   if (window.Feedback) { try { Feedback.start({ role, email, uid: session.user.id }); } catch (e) { /* the schedule works without it */ } }
-  People.start(People.cloud(sb), { email: email.toLowerCase(), admin: role === 'admin', must: () => state.settings.mustLink === true, setMust: v => saveMeta('settings', SR.withDefaults({ ...state.settings, mustLink: v })) }); render(); const notion = Notion.use(Notion.cloud(sb)); Reminders.start(Reminders.cloud(sb)); Invite.use(Invite.cloud(sb), session.user.id);
+  People.start(People.cloud(sb), { email: email.toLowerCase(), admin: role === 'admin', must: () => state.settings.mustLink === true, setMust: async v => { const ok = await saveMeta('settings', SR.withDefaults({ ...state.settings, mustLink: v })); /* Switched off from the screen that asks for Notion: that screen goes. */ if (ok && !v) $('#needLink').classList.remove('show'); return ok; } }); render(); const notion = Notion.use(Notion.cloud(sb)); Reminders.start(Reminders.cloud(sb)); Invite.use(Invite.cloud(sb), session.user.id);
   /* Only once it is known what the account has, nobody looks up something the person already chose. */
   view.then(async there => { buddy('start', session.user.id); await notion; if (there) Profile.find(); });
   sb.channel('sm-live')

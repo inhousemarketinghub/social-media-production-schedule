@@ -114,6 +114,12 @@ test('who somebody is in Notion is kept for the database: written when found, ta
   const x = world(), u = (n, email) => ({ object: 'user', id: `1a1a1a1a-0000-4000-8000-${String(n).padStart(12, '0')}`, name: 'N' + n, type: 'person', person: { email } }), who = () => (x.s.tables.sm_who || []).map(r => [r.email, r.person, r.linked]);
   x.n.users = [u(1, 'editor@x.test')]; await x.n.sleep(1000); await x.ask('editor', { action: 'me' }); assert.deepEqual(who(), [['editor@x.test', u(1).id, false]]);
   await x.ask('viewer', { action: 'me' }); assert.deepEqual(who(), [['editor@x.test', u(1).id, false]], 'somebody Notion does not know gets no line');
-  x.n.users = []; await x.n.sleep(100000); x.n.fault({ status: 500, times: 99, path: /users/ }); const r = await x.ask('editor', { action: 'me' }); assert.notEqual(r.data && r.data.person, ''); assert.deepEqual(who(), [['editor@x.test', u(1).id, false]], 'no answer from Notion throws nobody out');
+  x.n.users = [u(2, 'someone@x.test')]; await x.n.sleep(100000); x.n.fault({ status: 500, times: 99, path: /users/ }); const r = await x.ask('editor', { action: 'me' }); assert.notEqual(r.data && r.data.person, ''); assert.deepEqual(who(), [['editor@x.test', u(1).id, false]], 'no answer from Notion throws nobody out');
   x.n.faults.length = 0; await x.n.sleep(100000); await x.ask('editor', { action: 'me' }); assert.deepEqual(who(), [], 'Notion says they are gone');
+});
+
+test('Notion refuses to list its people: nobody is taken off, because that is no answer', async () => {
+  const x = world(), u = (n, email) => ({ object: 'user', id: `1a1a1a1a-0000-4000-8000-${String(n).padStart(12, '0')}`, name: 'N' + n, type: 'person', person: { email } }), who = () => (x.s.tables.sm_who || []).map(r => r.email);
+  x.n.users = [u(1, 'editor@x.test')]; await x.n.sleep(1000); await x.ask('editor', { action: 'me' }); assert.deepEqual(who(), ['editor@x.test']);
+  await x.n.sleep(100000); x.n.fault({ status: 403, times: 99, path: /users$/ }); const r = await x.ask('editor', { action: 'me' }); assert.deepEqual(who(), ['editor@x.test'], JSON.stringify(r.data));
 });
