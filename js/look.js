@@ -41,10 +41,10 @@ window.Look = (function () {
      that (IR.touch). So a copy that lacks the part, or has it untouched, leaves it as it is here, and it goes back to the account.
      LATER: the parts that came after the first release. Nothing set here, nothing to keep. */
   const LATER = ['cal', 'fest'], untouched = (v, k) => !(k in v) || same(LR.withDefaults({ [k]: v[k] }, ICONS)[k], LR.DEFAULT[k]);
-  /* The same for one choice inside a part that was always there: the language of the buddies. A page from before it saves them without
+  /* The same for one choice inside a part that was always there: the language of the buddies, and whether they lend a hand. A page from before it saves them without
      it; a page that knows it always writes it, also when it was set back. So only a copy without it leaves the choice as it is here. */
-  const mute = v => look.buddy.speak !== LR.DEFAULT.buddy.speak && !Object.hasOwn(Object(v.buddy), 'speak');
-  const lacks = v => v && typeof v === 'object' ? [...LATER.filter(k => !same(look[k], LR.DEFAULT[k]) && untouched(v, k)), ...(mute(v) ? ['buddy'] : [])] : [], whole = v => { const l = lacks(v); return l.length ? { ...v, ...Object.fromEntries(l.map(k => [k, k === 'buddy' ? { ...v.buddy, speak: look.buddy.speak } : look[k]])) } : v; };
+  const NEW = ['speak', 'help'], news = v => NEW.filter(k => look.buddy[k] !== LR.DEFAULT.buddy[k] && !Object.hasOwn(Object(v.buddy), k));
+  const lacks = v => v && typeof v === 'object' ? [...LATER.filter(k => !same(look[k], LR.DEFAULT[k]) && untouched(v, k)), ...(news(v).length ? ['buddy'] : [])] : [], whole = v => { const l = lacks(v); return l.length ? { ...v, ...Object.fromEntries(l.map(k => [k, k === 'buddy' ? { ...v.buddy, ...Object.fromEntries(news(v).map(n => [n, look.buddy[n]])) } : look[k]])) } : v; };
   /* One after the other, so an older choice never arrives last. got: what the account has, when that was just read. */
   async function push(got) {
     if (busy || !cloud) return; busy = true;
@@ -79,9 +79,11 @@ window.Look = (function () {
   let shown = ''; const midnight = () => { const f = fest(); if ((f ? f.id : '') !== shown) { draw(); Sea.wake(); } };
   /* The background: the water in the chosen colours, the same at rest below it, and the glow behind the title. */
   function ground() {
-    const f = fest(), w = f ? LR.festWater(look.bg, f.id) : LR.water(look.bg), mode = w ? look.bg.mode : 'clean', at = ':is(.mx-box,.cal,.agl,.wk,.lk-bg)', k = mode === 'still' ? 1 : 0; Sea.use(w, mode === 'waves', LR.tempo(look.bg.speed)); document.documentElement.dataset.bg = mode; shown = f ? f.id : ''; document.documentElement.dataset.fest = w && f ? Festival.THEMES[f.id].go : '';
-    const own = mode !== 'clean' && !f && look.bg.c1 === LR.DEFAULT.bg.c1 && look.bg.c2 === LR.DEFAULT.bg.c2, glow = t => mode === 'clean' ? 'none' : `radial-gradient(60% 50% at 0% 0%,rgba(${w[t][2].c.map(Math.round)},.2),transparent),radial-gradient(50% 50% at 100% 0%,rgba(${w[t][0].c.map(Math.round)},.22),transparent)`;
-    return (w && f ? `:root{${LR.festArt(f.id, 'light')}}:root[data-theme=dark]{${LR.festArt(f.id, 'dark')}}` : '') + (own ? '' : `:root .scene{background:${glow('light')}}:root[data-theme=dark] .scene{background:${glow('dark')}}`) + `:root ${at}{--scene:${LR.rest(w, 'light', LR.CALM.light[k])}}:root[data-theme=dark] ${at}{--scene:${LR.rest(w, 'dark', LR.CALM.dark[k])}}`;
+    const f = fest(), w = f ? LR.festWater(look.bg, f.id) : LR.water(look.bg), mode = w ? look.bg.mode : 'clean', at = ':is(.mx-box,.cal,.agl,.wk,.lk-bg)', k = mode === 'still' ? 1 : 0; Sea.use(w, mode === 'waves', LR.tempo(look.bg.speed), f && w ? f.id : '', f ? { light: LR.ground(f.id, 'light'), dark: LR.ground(f.id, 'dark') } : null); document.documentElement.dataset.bg = mode; shown = f ? f.id : ''; document.documentElement.dataset.fest = w && f ? f.id : '';
+    const own = mode !== 'clean' && look.bg.c1 === LR.DEFAULT.bg.c1 && look.bg.c2 === LR.DEFAULT.bg.c2, glow = t => mode === 'clean' ? 'none' : `radial-gradient(60% 50% at 0% 0%,rgba(${w[t][2].c.map(Math.round)},.2),transparent),radial-gradient(50% 50% at 100% 0%,rgba(${w[t][0].c.map(Math.round)},.22),transparent)`;
+    /* On a festival the whole page stands in its light, not only the panels. */
+    if (f && w) return `:root .scene{background:${LR.rest(w, 'light', 1, f.id)}}:root[data-theme=dark] .scene{opacity:1;background:${LR.rest(w, 'dark', 1, f.id)}}:root ${at}{--scene:${LR.rest(w, 'light', LR.CALM.light[k], f.id)}}:root[data-theme=dark] ${at}{--scene:${LR.rest(w, 'dark', LR.CALM.dark[k], f.id)}}`;
+    return (own ? '' : `:root .scene{background:${glow('light')}}:root[data-theme=dark] .scene{background:${glow('dark')}}`) + `:root ${at}{--scene:${LR.rest(w, 'light', LR.CALM.light[k])}}:root[data-theme=dark] ${at}{--scene:${LR.rest(w, 'dark', LR.CALM.dark[k])}}`;
   }
   /* The buddies are company: a mistake of theirs changes nothing here. */
   const buddy = f => { try { return (window.Buddy && Buddy[f]()) || ''; } catch (e) { return ''; } };

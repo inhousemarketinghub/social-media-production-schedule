@@ -4,12 +4,12 @@ const D = BR.DEFAULT, MIN = 60000, at = (h, m = 0, d = 23) => new Date(2026, 11,
 
 /* ---------- what is stored ---------- */
 test('a new account starts with the tiger, talking after everything, caring about every hour', () => {
-  for (const raw of [null, undefined, 5, 'x', [], {}]) assert.deepEqual(BR.clean(raw), D); assert.deepEqual(D, { on: true, who: ['tiger'], talk: 'all', speak: 'app', care: 'hour', skip: [], names: {} });
+  for (const raw of [null, undefined, 5, 'x', [], {}]) assert.deepEqual(BR.clean(raw), D); assert.deepEqual(D, { on: true, who: ['tiger'], talk: 'all', speak: 'app', help: true, care: 'hour', skip: [], names: {} });
 });
 test('what was chosen stays: up to three, each once, only ones that exist', () => {
   assert.deepEqual(BR.clean({ who: ['pig', 'pig', 'shrek', 'dog', 'rat', 'ox'] }).who, ['pig', 'dog', 'rat']); assert.deepEqual(BR.clean({ who: [] }).who, []); assert.deepEqual(BR.clean({ who: ['constructor'] }).who, ['tiger']); assert.deepEqual(BR.clean({ who: 'dog' }).who, ['tiger']);
   const v = BR.clean({ on: false, talk: 'big', care: 'half', skip: ['eyes', 'x', 'eyes'], names: { dog: '  Milo  ', cat: 'No', ox: '', pig: 7, tiger: 'A very long name indeed' }, more: 1 });
-  assert.deepEqual(v, { on: false, who: ['tiger'], talk: 'big', speak: 'app', care: 'half', skip: ['eyes'], names: { dog: 'Milo', tiger: 'A very long' } }); assert.deepEqual(BR.clean(v), v);
+  assert.deepEqual(v, { on: false, who: ['tiger'], talk: 'big', speak: 'app', help: true, care: 'half', skip: ['eyes'], names: { dog: 'Milo', tiger: 'A very long' } }); assert.deepEqual(BR.clean(v), v);
 });
 test('a name is cut at twelve signs without breaking one in half', () => { assert.equal([...BR.clean({ names: { dog: '🐶'.repeat(20) } }).names.dog].length, 12); });
 test('it is part of My view, so it goes with the account', () => {

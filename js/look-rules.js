@@ -68,21 +68,17 @@
 
   /* ---------- a festival over it ----------
      fest: on a festival (festival.js) the background and the buddies dress up by themselves; off, every day is an ordinary one. The style and the speed stay the
-     person's own, and Clean stays clean. FAINT: the water is this much weaker then than it may be, because the drawings on it need the room. */
-  const FAINT = .6;
-  function festWater(bg, id) { const [c1, c2, c3] = FE.THEMES[id].c, w = water({ ...bg, c1, c2, c3 }); return w && Object.fromEntries(['light', 'dark'].map(t => [t, w[t].map(o => ({ c: o.c, a: o.a * FAINT }))])); }
-  /* A colour of the drawings as it is shown: its own hue, so light (at night: so dark) that the smallest words still read on it. What was lighter than the rest stays
-     lighter, so a drawing keeps its parts. */
-  function festTint(v, t) {
-    const k = toHsl(v), at = l => fromHsl(k.h, t === 'dark' ? Math.min(k.s, .7) : k.s, l), ok = l => clear(rgb(at(l)), t); let l = k.l;
-    if (t === 'light') { while (l < 1 && !ok(l)) l += .01; return at(Math.min(1, l + (1 - l) * .22 * k.l)); } while (l > 0 && !ok(l)) l -= .01; return at(l * (.6 + .4 * Math.min(1, k.l / .7)));
+     person's own, and Clean stays clean. GROUND: what lies under the water, by day the festival's own light, at night near the usual one, which the cards are made for. */
+  const ground = (id, t) => !id ? PAPER[t] : t === 'dark' ? over(FE.THEMES[id].night, PAPER.dark, .6) : FE.THEMES[id].day;
+  function festWater(bg, id) {
+    if (bg.mode === 'clean') return null; const of = t => WHERE[3].map(i => {
+      const v = FE.THEMES[id].c[i], k = toHsl(v), c = t === 'dark' ? rgb(fromHsl(k.h, Math.min(k.s, .42), .26)) : rgb(v); let a = t === 'dark' ? .5 : .95; while (a > .08 && !clear(over(c, ground(id, t), a), t)) a -= .02; return { c, a };
+    }); return { light: of('light'), dark: of('dark') };
   }
-  /* The two layers of drawings, as the variables the stylesheet uses. */
-  const festArt = (id, t) => ['near', 'far'].map(l => `--fest-${l}:${FE.tileUrl(id, l === 'far', c => festTint(c, t))}`).join(';');
 
   /* The same water at rest, as a CSS picture: every pool where it has its middle. k: how strong. CALM: under the moving water, and without it. */
   const SPOTS = ['44% 46% at 8% 96%', '50% 50% at 56% 80%', '40% 46% at 100% 84%', '42% 46% at 6% 20%', '50% 44% at 56% 6%', '42% 48% at 98% 26%'], PLAIN = { light: '#FBFCFA', dark: '#0E2321' }, CALM = { light: [.64, .92], dark: [.7, .92] };
-  const rest = (w, t, k) => (w ? w[t].map((o, i) => `radial-gradient(${SPOTS[i]},rgba(${o.c.map(Math.round)},${(o.a * k).toFixed(3)}),transparent)`) : []).concat(PLAIN[t]).join(',');
+  const rest = (w, t, k, id) => (w ? w[t].map((o, i) => `radial-gradient(${SPOTS[i]},rgba(${o.c.map(Math.round)},${(o.a * k).toFixed(3)}),transparent)`) : []).concat(id ? `rgb(${ground(id, t).map(Math.round)})` : PLAIN[t]).join(',');
 
   /* ---------- what is stored ---------- */
   /* An uploaded icon is a small PNG the page drew itself. Anything else is not put on the page. */
@@ -101,5 +97,5 @@
   /* The guests of a shoot may have begun twice, on devices that could not see each other (invite-rules.js, join): then the two
      lists are joined instead of merged, because neither knows what the other took off. */
   const apart = (mine, theirs) => IR.apart(mine.cal, theirs.cal), rejoin = (mine, theirs) => ({ ...theirs, cal: IR.join(mine.cal, theirs.cal) });
-  return { GLASS, MAX_WEEKS, MAX_ICON, STAGES, ICONS_FOR, DEFAULT, SWATCHES, TIMES, BG_MODES, FASTEST, tempo, SETS, CALM, water, festWater, festTint, festArt, rest, clock, hex, rgb, toHsl, fromHsl, contrast, paint, isPicture, withDefaults, apart, rejoin };
+  return { GLASS, MAX_WEEKS, MAX_ICON, STAGES, ICONS_FOR, DEFAULT, SWATCHES, TIMES, BG_MODES, FASTEST, tempo, SETS, CALM, water, festWater, ground, rest, clock, hex, rgb, toHsl, fromHsl, contrast, paint, isPicture, withDefaults, apart, rejoin };
 });

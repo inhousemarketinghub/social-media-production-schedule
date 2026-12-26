@@ -132,7 +132,11 @@ const siblings = t => allTasks().filter(x => x.id !== t.id && x.cid === t.cid);
 
 /* Something just ticked stays where it is for a moment, so the tick can be seen before the line folds away. */
 const linger = new Map();
-function stay(id, ms = 650) { clearTimeout(linger.get(id)); linger.set(id, setTimeout(() => { linger.delete(id); render(true); }, ms)); }
+function stay(id, ms = 650) { clearTimeout(linger.get(id)); linger.set(id, setTimeout(() => {
+  linger.delete(id); let after = null; buddy('part', f => { after = f; }); render(true); if (after) try { after(n => !n.isConnected || leaving(n), linger.size > 0); } catch (e) { /* they are company, nothing more */ }
+}, ms)); }
+/* Ticked, and about to leave the page: a buddy comes and throws it away. Not with everything shown, where it stays. */
+const bin = (card, on) => { if (on && card && (ui.status !== 'all' || card.closest('#dash'))) buddy('bin', card); };
 
 /* Late, and still wanted: what a content left open before it went out is forgotten, not late. */
 const isOver = t => !OUT.has(t.cid) && window.CalendarRules.isLate(t, today());
@@ -776,11 +780,11 @@ function onTick(e) {
   const i = e.target.closest('[data-tick]'); if (!i) return;
   if (i.dataset.tick === 'day') {
     const box = i.closest('.day'), on = i.checked, all = dayTasks(i.closest('[data-day]').dataset.day), ids = all.filter(t => SR.isShot(t) !== on).map(t => t.id);
-    Moves.whole(ids, on ? 'Tick' : 'Untick', l => { box.classList.add('cas'); setTimeout(() => box.classList.remove('cas'), 900); setTick(l.map(id => state.tasks[id]).filter(Boolean), 'stage', on); }); return;
+    Moves.whole(ids, on ? 'Tick' : 'Untick', l => { box.classList.add('cas'); setTimeout(() => box.classList.remove('cas'), 900); bin(box, on); setTick(l.map(id => state.tasks[id]).filter(Boolean), 'stage', on); }); return;
   }
   const t = state.tasks[i.closest('[data-id]').dataset.id], keys = !still && root.contains(i), at = keys ? openTicks().indexOf(i) : -1; if (!t) return;
   if (i.dataset.tick === 'plan') { setPlan(t, i.checked); return; }
-  setTick([t], i.dataset.tick, i.checked); if (keys) landTick(at);
+  bin(i.closest('[data-id]'), i.checked); setTick([t], i.dataset.tick, i.checked); if (keys) landTick(at);
 }
 /* Ticked with the keyboard: it goes on at the next one, not at the top of the page. still: the last thing used was a pointer. */
 let still = false; addEventListener('pointerdown', () => { still = true; }, true); addEventListener('keydown', () => { still = false; }, true);

@@ -20,12 +20,13 @@
      SPEAK is what may be stored, the same three as in the sister product. SPOKEN is what this page offers: "Same as the app" says nothing
      where the app has no language to choose, so the row shows the two they have, and speaks() tells which one is on. */
   const SPEAK = ['app', 'en', 'zh'], SPOKEN = ['en', 'zh'], APP = 'zh', speaks = set => SPOKEN.includes(set.speak) ? set.speak : APP;
-  const DEFAULT = { on: true, who: ['tiger'], talk: 'all', speak: 'app', care: 'hour', skip: [], names: {} };
+  /* help: they leap up and lend a hand (buddy-chores.js). */
+  const DEFAULT = { on: true, who: ['tiger'], talk: 'all', speak: 'app', help: true, care: 'hour', skip: [], names: {} };
   const some = (l, of) => Array.isArray(l) ? [...new Set(l)].filter(k => of.includes(k)) : null;
   const nameOf = v => typeof v === 'string' ? [...v.trim()].slice(0, NAME).join('').trim() : '';
   function clean(raw) {
     const o = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}, who = some(o.who, KINDS), names = o.names && typeof o.names === 'object' ? o.names : {};
-    return { on: o.on !== false, who: who && (who.length || !o.who.length) ? who.slice(0, MAX) : [...DEFAULT.who], talk: o.talk === 'big' ? 'big' : 'all', speak: SPEAK.includes(o.speak) ? o.speak : 'app', care: ['half', 'off'].includes(o.care) ? o.care : 'hour', skip: some(o.skip, CARES) || [],
+    return { on: o.on !== false, who: who && (who.length || !o.who.length) ? who.slice(0, MAX) : [...DEFAULT.who], talk: o.talk === 'big' ? 'big' : 'all', speak: SPEAK.includes(o.speak) ? o.speak : 'app', help: o.help !== false, care: ['half', 'off'].includes(o.care) ? o.care : 'hour', skip: some(o.skip, CARES) || [],
       names: Object.fromEntries(KINDS.map(k => [k, Object.hasOwn(names, k) ? nameOf(names[k]) : '']).filter(([, n]) => n)) };
   }
 

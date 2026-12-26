@@ -187,7 +187,7 @@ test('the buddies keep their own page, and any other page of Settings leaves My 
 /* ---------- a festival ---------- */
 const on = async (id, f) => { DAY = { id, hello: true, until: new Date(2026, 11, 26) }; try { await f(); } finally { DAY = null; } };
 test('on a festival the background dresses up by itself: its water, its drawings, which way they drift; the day after it is as it was', async () => {
-  await on('christmas', () => { const p = page(); p.L.draw(); assert.equal(p.root.dataset.fest, 'fall'); assert.equal(p.root.dataset.bg, 'waves'); assert.equal(p.L.fest().id, 'christmas'); });
+  await on('christmas', () => { const p = page(); p.L.draw(); assert.equal(p.root.dataset.fest, 'christmas'); assert.equal(p.root.dataset.bg, 'waves'); assert.equal(p.L.fest().id, 'christmas'); });
   const p = page(); p.L.draw(); assert.equal(p.root.dataset.fest, ''); assert.equal(p.L.fest(), null);
 });
 test('switched off, or with a clean background, it stays as it is', async () => {

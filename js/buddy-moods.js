@@ -72,9 +72,24 @@
       monkey: ["圣诞帽？我戴最好看。", "Santa hat? Best on me."], rooster: ["叮叮当！听我唱！", "Jingle bells! I sing lead!"], dog: ["最好的礼物是你！", "You are the best present!"], pig: ["火鸡留给我一只腿！", "Save me a big dinner!"],
     },
   };
+  /** What was switched off or on, with its help. Only the switch is meant: on Ads Performance that is a draft until it is published. */
+  const SWITCH_LINES = {
+    rat: { off: ["嘘，关灯好办事。", "Lights off. I see nothing."], on: ["开灯！谁偷吃？", "Lights on! Who ate it?"] },
+    ox: { off: ["休息一下……晚安。", "Take a rest... good night."], on: ["起床……慢慢走。", "Rise... no hurry."] },
+    tiger: { off: ["给我睡！马上睡！", "Sleep! Right now!"], on: ["起来！开工！", "Get up! To work!"] },
+    rabbit: { off: ["咦，天黑了？", "Oh, is it dark already?"], on: ["是我按亮的吗？", "Did I just press that?"] },
+    dragon: { off: ["本节目，暂停播出。", "This show is on a break."], on: ["灯光，请。", "Lights, if you please."] },
+    snake: { off: ["省电。我喜欢。", "Saving power. I approve."], on: ["醒了就别偷懒。", "Awake? Then no slacking."] },
+    horse: { off: ["刹车！停好了！", "Brakes on! Parked!"], on: ["出发！！油门！！", "And we are off!!"] },
+    goat: { off: ["终于……一起睡。", "At last... we both sleep."], on: ["嗯？要起来了吗……", "Mm? Up already..."] },
+    monkey: { off: ["收工！片场关灯。", "That is a wrap. Lights out."], on: ["聚光灯，打这里。", "Spotlight, right here."] },
+    rooster: { off: ["熄灯！全体就寝！", "Lights out, everybody!"], on: ["天亮了！喔喔！", "Morning! Doodle-doo!"] },
+    dog: { off: ["乖，我守着它。", "Shh. I will guard it."], on: ["它醒了！一起玩！", "It woke up! Play time!"] },
+    pig: { off: ["关火，留着余温。", "Heat off, keep it warm."], on: ["开火！要热腾腾的！", "Fire up the stove!"] },
+  };
   /** What this buddy says for one of these (`e`), in that language. `fest`: the festival that is on. */
   function moodLines(lang, kind, e, fest) {
-    const l = e === "fest" ? (fest ? [FEST_LINES[fest][kind]] : []) : TEMPER_LINES[kind][e];
+    const l = e === "fest" ? (fest ? [FEST_LINES[fest][kind]] : []) : e === "off" || e === "on" ? [SWITCH_LINES[kind][e]] : TEMPER_LINES[kind][e];
     return l.map((p) => p[lang === "zh" ? 0 : 1]);
   }
 
