@@ -46,8 +46,9 @@ export function resolveProps(schema, saved) {
   const all = Object.values(schema || {}), out = {};
   for (const [key, [name, type]] of Object.entries(FIELDS)) {
     const known = saved && saved[key], p = known ? all.find(x => x.id === known.id) : schema && schema[name];
-    /* Not needed, so a field that only has the name, and was never ours, is left alone. */
-    if (OPTIONAL.includes(key) && (!p || (!known && p.type !== type))) continue;
+    if (!p && OPTIONAL.includes(key)) continue;
+    /* Owner is a word a calendar may well use for something else: a field that only has the name, and was never ours, is left alone. */
+    if (key === 'owner' && !known && p.type !== type) continue;
     if (!p) throw new SyncStop(`The Content Calendar has no field "${known ? known.name : name}" any more`);
     if (p.type !== type) throw new SyncStop(`The field "${p.name}" in Notion was changed to another type`);
     if (key === 'status') { const has = ((p.status && p.status.options) || []).map(o => o.name), no = STATUS.find(s => !has.includes(s)); if (no) throw new SyncStop(`The field "${p.name}" in Notion has no option "${no}" any more`); }
