@@ -14,7 +14,7 @@ test('the database files run in order on top of the live tables, and the open on
   db = await PGlite.create(); await db.exec(read('tests/base.sql'));
   const tasks = async () => (await db.query('select id, content_id, month, week, stage, brand, item, title, owner, days, post_date, updated_at from public.sm_tasks order by id')).rows, before = await tasks();
   await db.exec(read('migrations/20261221_sm_feedback.sql'));
-  for (const f of ['20261222_sm_tasks_foundation.sql', '20261223_sm_notion.sql', '20261224_sm_reminders.sql', '20261225_sm_user_settings.sql', '20261226_sm_people.sql', '20261227_sm_notion_look.sql', '20261228_sm_settings_admin.sql', '20261229_sm_calendar.sql', '20261230_sm_asset_date.sql', '20261231_sm_plan_log.sql', '20270101_sm_status_format.sql']) { await db.exec(read('migrations/' + f)); await db.exec(read('migrations/' + f)); }
+  for (const f of ['20261222_sm_tasks_foundation.sql', '20261223_sm_notion.sql', '20261224_sm_reminders.sql', '20261225_sm_user_settings.sql', '20261226_sm_people.sql', '20261227_sm_notion_look.sql', '20261228_sm_settings_admin.sql', '20261229_sm_calendar.sql', '20261230_sm_asset_date.sql', '20261231_sm_plan_log.sql', '20270101_sm_status_format.sql', '20270102_sm_team.sql']) { await db.exec(read('migrations/' + f)); await db.exec(read('migrations/' + f)); }
   assert.equal(before.length, 2); assert.deepEqual(await tasks(), before);
   assert.deepEqual((await db.query('select id, enabled, running_since from public.sm_notion_state')).rows, [{ id: 1, enabled: false, running_since: null }]);
 });
@@ -78,4 +78,44 @@ test('Status and Format: an editor writes them, a page that does not know them s
     insert into public.sm_tasks(id, month, week, stage, item, phase, planned_at, format) values ('st-1', '2026-12', 3, 'edit', 'Post', 'planned', '2026-12-24T01:00:00Z', 'Static Post - Single Image'); insert into public.sm_tasks(id, month, week, stage, item) values ('st-2', '2026-12', 3, 'edit', 'Post')`);
   assert.deepEqual((await db.query("select id, phase, planned_at is not null as at, format from public.sm_tasks where id like 'st-%' order by id")).rows, [{ id: 'st-1', phase: 'planned', at: true, format: 'Static Post - Single Image' }, { id: 'st-2', phase: '', at: false, format: '' }]); await db.exec('rollback');
   const since = async () => (await db.query('select pages_since::text as s from public.sm_notion_state')).rows[0].s, was = await since(); assert.ok(was); await db.exec(read('migrations/20270101_sm_status_format.sql')); assert.equal(await since(), was, 'running it again does not move it');
+});
+
+/* ---------- the Owner of a content, and who an account is in Notion ---------- */
+const as = (email) => `select set_config('request.jwt.claims', '{"email":"${email}","role":"authenticated"}', true); set local role authenticated;`;
+test('a card has an Owner; a page that does not know the column still saves, and the cards that were there get the Specialist once', { skip }, async () => {
+  await db.exec(`rollback; begin; insert into public.sm_allowed_users(email, role) values ('lead@example.test', 'editor'); ${as('lead@example.test')}
+    insert into public.sm_tasks(id, month, week, stage, item) values ('lead-1', '2026-12', 3, 'edit', 'Reels 1'); insert into public.sm_tasks(id, month, week, stage, item, lead) values ('lead-2', '2026-12', 3, 'edit', 'Reels 2', 'p-2')`);
+  const leads = async () => (await db.query("select id, lead from public.sm_tasks where id like 'lead-%' order by id")).rows; assert.deepEqual(await leads(), [{ id: 'lead-1', lead: '' }, { id: 'lead-2', lead: 'p-2' }]);
+  await db.exec("reset role; insert into public.sm_notion_people(id, name, uses) values ('p-9', 'Yiwen', 3) on conflict (id) do nothing"); await db.exec(read('migrations/20270102_sm_team.sql'));
+  assert.deepEqual(await leads(), [{ id: 'lead-1', lead: 'p-9' }, { id: 'lead-2', lead: 'p-2' }], 'by name, when Settings has nobody chosen');
+  await db.exec(`update public.sm_tasks set lead = '' where id = 'lead-1'; insert into public.sm_meta(key, value) values ('settings', '{"specialistId":"p-7"}') on conflict (key) do update set value = public.sm_meta.value || excluded.value`); await db.exec(read('migrations/20270102_sm_team.sql'));
+  assert.deepEqual(await leads(), [{ id: 'lead-1', lead: 'p-7' }, { id: 'lead-2', lead: 'p-2' }], 'the one chosen in Settings first'); await db.exec('rollback');
+});
+test('who an account is in Notion: everyone reads their own line, an admin all, and nobody writes it from the page', { skip }, async () => {
+  await db.exec(`rollback; begin; insert into public.sm_allowed_users(email, role) values ('a@example.test', 'admin'), ('e@example.test', 'editor'), ('f@example.test', 'editor'); insert into public.sm_who(email, person, linked) values ('e@example.test', 'p-1', true), ('a@example.test', 'p-0', false); ${as('e@example.test')}`);
+  const mine = async () => (await db.query('select email from public.sm_who order by email')).rows.map(r => r.email); assert.deepEqual(await mine(), ['e@example.test']); assert.equal((await db.query('select public.sm_me() as p')).rows[0].p, 'p-1');
+  for (const q of ["insert into public.sm_who(email, person) values ('f@example.test', 'p-3')", "update public.sm_who set person = 'p-9'", 'delete from public.sm_who']) { await db.exec('savepoint s'); await assert.rejects(db.query(q), /permission denied/); await db.exec('rollback to s'); }
+  await db.exec(`reset role; ${as('f@example.test')}`); assert.deepEqual(await mine(), []); assert.equal((await db.query('select public.sm_me() as p')).rows[0].p, '');
+  await db.exec(`reset role; ${as('a@example.test')}`); assert.deepEqual(await mine(), ['a@example.test', 'e@example.test']);
+  assert.deepEqual((await db.query("select email, notion from public.sm_people() where email like '%@example.test' order by email")).rows, [{ email: 'a@example.test', notion: true }, { email: 'e@example.test', notion: true }, { email: 'f@example.test', notion: false }]); await db.exec('rollback');
+});
+test('with the rule on, somebody Notion does not know gets nothing; an admin always gets in, and the page is told why', { skip }, async () => {
+  await db.exec(`rollback; begin; insert into public.sm_allowed_users(email, role) values ('a@example.test', 'admin'), ('e@example.test', 'editor'), ('f@example.test', 'viewer'); insert into public.sm_who(email, person) values ('e@example.test', 'p-1');
+    insert into public.sm_meta(key, value) values ('settings', '{"brands":[]}') on conflict (key) do nothing`);
+  const role = async who => { await db.exec(`reset role; ${as(who)}`); const r = (await db.query('select public.sm_current_role() as r, public.sm_gate() as g, (select count(*)::int from public.sm_tasks) as n')).rows[0]; await db.exec('reset role'); return r; };
+  assert.deepEqual((await role('f@example.test')).g, { role: 'viewer', must: false, known: false }); assert.equal((await role('f@example.test')).r, 'viewer');
+  await db.exec(`update public.sm_meta set value = value || '{"mustLink":true}' where key = 'settings'`);
+  const f = await role('f@example.test'); assert.deepEqual([f.r, f.g, f.n], [null, { role: 'viewer', must: true, known: false }, 0]);
+  const e = await role('e@example.test'); assert.deepEqual([e.r, e.g], ['editor', { role: 'editor', must: true, known: true }]); assert.ok(e.n > 0);
+  const a = await role('a@example.test'); assert.deepEqual([a.r, a.g], ['admin', { role: 'admin', must: true, known: false }]); assert.ok(a.n > 0);
+  assert.deepEqual((await role('nobody@example.test')).g, { role: '', must: true, known: false }); await db.exec('rollback');
+});
+test('the rule is switched on only by an admin Notion knows, and switched off by any admin', { skip }, async () => {
+  await db.exec(`rollback; begin; insert into public.sm_allowed_users(email, role) values ('a@example.test', 'admin'), ('b@example.test', 'admin'), ('e@example.test', 'editor'); insert into public.sm_who(email, person) values ('b@example.test', 'p-1'), ('e@example.test', 'p-2');
+    insert into public.sm_meta(key, value) values ('settings', '{"brands":[]}') on conflict (key) do nothing`);
+  const on = `update public.sm_meta set value = value || '{"mustLink":true}' where key = 'settings'`, off = `update public.sm_meta set value = value - 'mustLink' where key = 'settings'`, must = async () => (await db.query('select public.sm_must_link() as m')).rows[0].m;
+  await db.exec(as('a@example.test')); await db.exec('savepoint s'); await assert.rejects(db.query(on), /Link Notion yourself first/); await db.exec('rollback to s');
+  await db.exec(`reset role; ${as('e@example.test')}`); await db.exec(on); assert.equal(await must(), false, 'an editor changes nothing but the ticks');
+  await db.exec(`reset role; ${as('b@example.test')}`); await db.exec(on); assert.equal(await must(), true);
+  await db.exec(`reset role; ${as('a@example.test')}`); await db.exec(off); assert.equal(await must(), false); await db.exec('rollback');
 });
