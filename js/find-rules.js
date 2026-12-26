@@ -32,5 +32,7 @@
     const s = plain(name), on = Array(name.length).fill(0), out = []; wordsOf(q).forEach(w => { for (let i = s.indexOf(w); i >= 0; i = s.indexOf(w, i + w.length)) on.fill(1, i, i + w.length); });
     for (let i = 0; i < name.length; i++) { const last = out[out.length - 1]; if (last && last[1] === on[i]) last[0] += name[i]; else out.push([name[i], on[i]]); } return out;
   }
-  return { search, marks, FEW, MOST };
+  /* A name in a short list, as in the people of a step: which of them have every word that was typed, anywhere in the name. Nothing typed: all. */
+  const names = (list, q) => { const w = wordsOf(q); return (list || []).map((n, i) => [plain(n), i]).filter(([n]) => w.every(x => n.includes(x))).map(([, i]) => i); };
+  return { search, marks, names, FEW, MOST };
 });

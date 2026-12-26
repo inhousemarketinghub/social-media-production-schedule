@@ -1035,16 +1035,26 @@ $('#copyBtn').onclick = async () => {
 
 /* ================= menu ================= */
 /* A small list that grows from its button. items: [{v, l, hint, cls}], html in place of the words when a line shows more than those.
-   opt: {pick(v), none, tall: a long list, at: {x, y} to grow from that point instead}. */
+   opt: {pick(v), none, tall: a long list, at: {x, y} to grow from that point instead, find: the words in a field at the top that finds a line by typing}.
+   A line with keep stays whatever is typed. */
 const menu = $('#menu'); let menuFor = null, menuOpt = null;
 function openMenu(btn, items, opt) {
   if (menuFor === btn && !opt.at) { closeMenu(); return; }
   menuFor = btn; menuOpt = opt; menu.classList.toggle('tall', !!opt.tall); menu.scrollTop = 0;
-  menu.innerHTML = items.length ? items.map(i => `<button type="button" role="option"${i.cls ? ` class="${i.cls}"` : ''} data-pick="${esc(i.v)}">${i.html || `${i.ic || ''}<span>${esc(i.l)}</span>`}${i.hint ? `<small>${esc(i.hint)}</small>` : ''}${i.n ? `<b class="fbn">${i.n}</b>` : ''}</button>`).join('') : `<div class="none">${esc(opt.none || 'Nothing to add')}</div>`;
+  menu.innerHTML = (opt.find ? `<label class="menu-q"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.3"/><path d="M10.3 10.3L14 14"/></svg><input type="text" id="menuQ" placeholder="${esc(opt.find)}" aria-label="${esc(opt.find)}" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></label><div class="none" id="menuNone" hidden>Nobody by that name</div>` : '')
+    + (items.length ? items.map(i => `<button type="button" role="option"${i.cls ? ` class="${i.cls}"` : ''}${i.keep ? ' data-keep' : ''} data-pick="${esc(i.v)}">${i.html || `${i.ic || ''}<span>${esc(i.l)}</span>`}${i.hint ? `<small>${esc(i.hint)}</small>` : ''}${i.n ? `<b class="fbn">${i.n}</b>` : ''}</button>`).join('') : `<div class="none">${esc(opt.none || 'Nothing to add')}</div>`);
   const at = opt.at, r = at ? { left: at.x, right: at.x + menu.offsetWidth, top: at.y, bottom: at.y, width: 0 } : btn.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight, up = r.bottom + 6 + h > innerHeight - 10 && r.top - 6 - h > 10, x = Math.max(12, Math.min(r.right - w, innerWidth - w - 12));
   Object.assign(menu.style, { left: x + 'px', top: (up ? r.top - 6 - h : Math.min(r.bottom + 6, Math.max(10, innerHeight - h - 10))) + 'px', transformOrigin: `${r.left + r.width / 2 - x}px ${up ? '100%' : '0'}` });
-  menu.classList.add('show'); setTimeout(() => { const f = menu.querySelector('button'); if (f && menuFor === btn) f.focus({ preventScroll: true }); }, 30);
+  /* With a mouse the field is ready to type in. A phone would open its keyboard over the list, so there it waits for a tap. */
+  menu.classList.add('show'); setTimeout(() => { const f = opt.find && matchMedia('(pointer:fine)').matches ? menu.querySelector('#menuQ') : menu.querySelector('button'); if (f && menuFor === btn) f.focus({ preventScroll: true }); }, 30);
 }
+/* What was typed in the field of a list: the lines that have it stay. */
+const menuLines = () => [...menu.querySelectorAll('button[data-pick]')].filter(b => !b.hidden);
+function sieveMenu() {
+  const q = menu.querySelector('#menuQ'), l = [...menu.querySelectorAll('button[data-pick]')], hit = new Set(window.FindRules.names(l.map(b => (b.querySelector('span') || b).textContent), q.value));
+  l.forEach((b, i) => { b.hidden = !b.hasAttribute('data-keep') && !hit.has(i); }); menu.querySelector('#menuNone').hidden = !q.value.trim() || l.some(b => !b.hidden && !b.hasAttribute('data-keep'));
+}
+menu.addEventListener('input', e => { if (e.target.id === 'menuQ') sieveMenu(); });
 function closeMenu(back) { if (!menuFor) return; const b = menuFor; menuFor = null; menu.classList.remove('show'); if (back && b.isConnected) b.focus({ preventScroll: true }); }
 const pickMenu = v => { const p = menuOpt.pick; closeMenu(); p(v); };
 menu.addEventListener('click', e => { const b = e.target.closest('[data-pick]'); if (b) pickMenu(b.dataset.pick); });
@@ -1053,8 +1063,11 @@ const composing = e => e.isComposing || e.keyCode === 229;
 menu.addEventListener('keydown', e => {
   if (composing(e)) return;
   if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); closeMenu(true); return; }
-  if (e.key === 'Enter') e.stopPropagation();
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const l = [...menu.querySelectorAll('button')], i = l.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1); (l[i] || l[i < 0 ? l.length - 1 : 0]).focus(); }
+  const q = menu.querySelector('#menuQ');
+  if (e.key === 'Enter') { e.stopPropagation(); /* In the field: the first one found, or the only line left. */ if (e.target === q) { e.preventDefault(); const l = menuLines(), b = l.find(x => !x.hasAttribute('data-keep')) || (q.value.trim() ? null : l[0]); if (b) pickMenu(b.dataset.pick); } }
+  /* Typing with a line in focus goes on in the field. */
+  if (q && e.target !== q && !e.metaKey && !e.ctrlKey && !e.altKey && (e.key === 'Backspace' || (e.key.length === 1 && e.key !== ' '))) q.focus({ preventScroll: true });
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const l = [...(q ? [q] : []), ...menuLines()], i = l.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1); (l[i] || l[i < 0 ? l.length - 1 : 0]).focus(); }
 });
 /* A press beside a right-click menu only closes it. */
 document.addEventListener('pointerdown', e => {
@@ -1063,7 +1076,8 @@ document.addEventListener('pointerdown', e => {
   const eat = c => { c.stopPropagation(); c.preventDefault(); }; addEventListener('click', eat, true); addEventListener('pointerup', () => setTimeout(() => removeEventListener('click', eat, true), 30), { once: true, capture: true });
 }, true);
 document.addEventListener('pointerdown', e => { if (menuFor && !e.target.closest('#menu') && !menuFor.contains(e.target)) closeMenu(); });
-addEventListener('scroll', e => { if (menuFor && !menu.contains(e.target)) closeMenu(); }, { passive: true, capture: true });
+/* Not while somebody types in its field: a phone moves the page to make room for its keyboard. */
+addEventListener('scroll', e => { if (menuFor && !menu.contains(e.target) && document.activeElement !== menu.querySelector('#menuQ')) closeMenu(); }, { passive: true, capture: true });
 
 /* ================= keyboard ================= */
 document.addEventListener('keydown', e => {

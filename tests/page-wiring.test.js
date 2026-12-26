@@ -415,3 +415,9 @@ test('somebody Notion does not know, while everyone has to be: a screen of its o
   assert.match(app, /const gate = await gateNow\(\); if \(gate && gate\.must && !gate\.known && !\(await knownNow\(\)\)\) \{ needLink\(role === 'admin'\); if \(role !== 'admin'\) return; \}/);
   assert.match(read('js/profile.js'), /link: toNotion/);
 });
+test('the people of a step are found by typing: the list has a field at the top, Others always stays, and a phone does not open its keyboard unasked', () => {
+  const app = read('js/app.js'), ed = read('js/editor.js'), css = read('css/app.css');
+  assert.match(ed, /\{ v: SR\.OTHER, l: 'Others', hint: 'Not in Notion', keep: true,/); assert.match(ed, /\{ tall: true, find: 'Search a name', pick: k =>/);
+  assert.match(app, /opt\.find \? `<label class="menu-q">[\s\S]*?<input type="text" id="menuQ"/); assert.match(app, /FindRules\.names\(/); assert.match(app, /opt\.find && matchMedia\('\(pointer:fine\)'\)\.matches \? menu\.querySelector\('#menuQ'\)/);
+  assert.match(css, /\.menu button\[hidden\]\{display:none\}/); assert.match(css, /@media \(pointer:coarse\)\{\.menu-q input\{font-size:16px\}\}/);
+});

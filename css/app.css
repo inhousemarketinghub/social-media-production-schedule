@@ -623,6 +623,12 @@ body.drag,body.drag *{cursor:grabbing!important;user-select:none;-webkit-user-se
 .menu .ic{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}.menu .ic+span{margin-right:auto}
 .menu .none{padding:9px 12px;color:var(--muted);font-size:13px}
 .menu.tall{max-height:min(470px,calc(100vh - 24px))}
+/* A field at the top of a list, to find a line by typing. It stays in sight when the list is long. */
+.menu-q{position:sticky;top:-6px;z-index:1;display:flex;align-items:center;gap:9px;margin:-6px -6px 5px;padding:11px 14px 9px 18px;border-bottom:1px solid rgb(var(--g)/.12);border-radius:18px 18px 0 0;background:var(--pop1);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+.menu-q svg{flex:none;width:15px;height:15px;fill:none;stroke:var(--muted);stroke-width:1.6;stroke-linecap:round}
+.menu-q input{flex:1;min-width:0;border:0;border-radius:0;background:none;box-shadow:none;padding:1px 0;font:inherit;font-weight:550;color:inherit;outline:0}
+.menu button[hidden]{display:none}
+@media (pointer:coarse){.menu-q input{font-size:16px}}
 
 /* ---------- editor ---------- */
 .ed-h{align-items:flex-start;padding-bottom:4px}

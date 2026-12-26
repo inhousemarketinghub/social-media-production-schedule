@@ -27,3 +27,11 @@ test('a result opens where the work is: the next step, or the posting once it is
   const id = q => FR.search(l, q, OPT)[0].id; assert.equal(id('care'), 'Dec - Reels - Sofa care tips-shoot'); assert.equal(id('sofa posted'), 'Sofa-post'); const r = FR.search(l, 'bed', OPT)[0]; assert.deepEqual([r.format, r.state, r.brand], [SR.SINGLE, 'none', '2990']); assert.equal(FR.search(l, 'content plan', OPT)[0].state, '', 'no Status: it is no Reels or Post');
 });
 test('the words that were found, for showing them', () => { assert.deepEqual(FR.marks('Sofa care for a sofa', 'sof ca'), [['Sof', 1], ['a ', 0], ['ca', 1], ['re for a ', 0], ['sof', 1], ['a', 0]]); assert.deepEqual(FR.marks('Sofa', ''), [['Sofa', 0]]); assert.deepEqual(FR.marks('a.b*c', '.b*'), [['a', 0], ['.b*', 1], ['c', 0]]); });
+
+/* ---------- finding a name in a short list, as in the people of a step ---------- */
+test('typing finds a name: any part of it, capitals or not, words in any order; nothing typed keeps everybody', () => {
+  const l = ['Yiwen', 'Boon', 'IZZUL ISMAIL', 'Chin Cholee', 'Kho Wei Jie', 'Wei En'];
+  assert.deepEqual(FR.names(l, 'wei'), [4, 5]); assert.deepEqual(FR.names(l, 'WEI j'), [4]); assert.deepEqual(FR.names(l, 'jie kho'), [4]); assert.deepEqual(FR.names(l, 'izz'), [2]);
+  assert.deepEqual(FR.names(l, '  '), [0, 1, 2, 3, 4, 5]); assert.deepEqual(FR.names(l, ''), [0, 1, 2, 3, 4, 5]); assert.deepEqual(FR.names(l, 'zzz'), []); assert.deepEqual(FR.names([], 'a'), []);
+  assert.deepEqual(FR.names(['陈美玲', 'Ｋｈｏ'], '美'), [0]); assert.deepEqual(FR.names(['陈美玲', 'Ｋｈｏ'], 'kho'), [1], 'wide letters count as plain ones');
+});
