@@ -31,12 +31,12 @@ window.People = (function () {
   function show() { $('#meBtn').classList.toggle('ask', can() && !!waiting().length); if ($('#pplOv').classList.contains('show')) draw(); Profile.look(); }
 
   /* ---------- the window ---------- */
-  const face = p => `<span class="av" aria-hidden="true"><b>${esc(name(p).split(/[\s@]+/).filter(Boolean).slice(0, p.name ? 2 : 1).map(w => [...w][0]).join('').toUpperCase())}</b></span>`, who = (p, sub) => `<div class="who">${face(p)}<span><b>${esc(name(p))}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></div>`;
+  const face = p => `<span class="av" aria-hidden="true"><b>${esc(name(p).split(/[\s@]+/).filter(Boolean).slice(0, p.name ? 2 : 1).map(w => [...w][0]).join('').toUpperCase())}</b></span>`, who = (p, sub, note) => `<div class="who">${face(p)}<span><b>${esc(name(p))}</b>${sub ? `<small>${esc(sub)}</small>` : ''}${note ? `<small class="pp-n">${esc(note)}</small>` : ''}</span></div>`;
   const pick = (what, p, now, l) => `<select data-pp="${what}" data-m="${esc(p.email)}" aria-label="${what === 'role' ? 'Schedule' : 'Claude'}, ${esc(name(p))}">${l.map(([v, t]) => `<option value="${v}"${v === now ? ' selected' : ''}>${t}</option>`).join('')}</select>`, cell = (l, x) => `<div class="c"><i>${l}</i>${x}</div>`;
   const claudeOf = p => p.claude === 'ask' ? '<em>Waiting</em>' : !LINKED.includes(p.claude) ? '<em>Not linked</em>' : pick('claude', p, p.role === 'viewer' ? 'view' : p.claude, [...(p.role === 'viewer' ? [] : [['edit', 'Can edit']]), ['view', 'View only'], ['no', 'Turn off']]);
   /* notion: false when Notion does not know them; a database that does not say it claims nothing. */
-  const unknown = p => p.notion === false, under = (p, first) => [first, unknown(p) ? 'Not known in Notion yet' : ''].filter(Boolean).join(' · ');
-  const line = p => `<div class="gr pp" data-key="${esc(p.email)}">${who(p, under(p, p.name ? p.email : p.signed_in ? '' : 'Has not signed in yet'))}${cell('Schedule', pick('role', p, p.role, SCHEDULE))}${cell('Claude', claudeOf(p))}</div>`;
+  const unknown = p => p.notion === false, note = p => unknown(p) ? 'Not known in Notion yet' : '';
+  const line = p => `<div class="gr pp" data-key="${esc(p.email)}">${who(p, p.name ? p.email : p.signed_in ? '' : 'Has not signed in yet', note(p))}${cell('Schedule', pick('role', p, p.role, SCHEDULE))}${cell('Claude', claudeOf(p))}</div>`;
   /* Everyone has to be known in Notion. Who would be kept out is said before it is switched on; admins always get in. */
   const names = l => { const n = l.map(name); return n.length < 2 ? n.join('') : n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1]; };
   function mustHtml(own) {
@@ -51,7 +51,7 @@ window.People = (function () {
     const asks = waiting(), own = find(me.email) || {}, btn = (v, l, p, cls) => `<button type="button" class="btn pp-s${cls}" data-pa="${v}" data-m="${esc(p.email)}">${l}</button>`;
     Motion.morph(body, `${asks.length ? `<h4 class="gh">Waiting for you</h4><div class="grp">${asks.map(p => `<div class="gr pp-w" data-key="ask ${esc(p.email)}">${who(p, 'Wants to link Claude')}<span class="pp-b">${btn('no', 'Decline', p, '')}${btn('yes', p.role === 'viewer' ? 'Approve, view only' : 'Approve, can edit', p, ' ink')}</span></div>`).join('')}</div>` : ''}
       <div class="gh pp-h"><span>${asks.length ? 'Everyone' : ''}</span><span>Schedule</span><span>Claude</span></div>
-      <div class="grp"><div class="gr pp" data-key="me">${who({ name: 'You', email: me.email }, under(own, me.email))}${cell('Schedule', '<em class="r">Admin</em>')}${cell('Claude', `<em>${LINKED.includes(own.claude) ? 'Linked' : 'Not linked'}</em>`)}</div>${list.filter(p => p.email !== me.email).map(line).join('')}</div>
+      <div class="grp"><div class="gr pp" data-key="me">${who({ name: 'You', email: me.email }, me.email, note(own))}${cell('Schedule', '<em class="r">Admin</em>')}${cell('Claude', `<em>${LINKED.includes(own.claude) ? 'Linked' : 'Not linked'}</em>`)}</div>${list.filter(p => p.email !== me.email).map(line).join('')}</div>
       <p class="gf">Changes here count right away. Claude can never do more than the person can, and it can never delete.</p>
       ${mustHtml(own)}
       <h4 class="gh">Add a person</h4><form class="grp" id="ppAdd" novalidate><div class="gr pp-a"><input type="email" id="ppMail" placeholder="Email" aria-label="Email" autocomplete="off" value="${esc(typed)}"><select id="ppRole" aria-label="Access">${SCHEDULE.slice(1, 3).map(([v, t]) => `<option value="${v}"${v === role ? ' selected' : ''}>${t}</option>`).join('')}</select><button class="btn ink pp-s">Add</button></div></form>

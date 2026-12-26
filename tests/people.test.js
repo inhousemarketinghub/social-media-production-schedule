@@ -82,7 +82,7 @@ test('the next person starts with View only again, also after one who may edit',
 /* ---------- everyone has to be known in Notion ---------- */
 const known = (l, ...not) => l.map(p => ({ ...p, notion: !not.includes(p.email) }));
 test('People says under a name when Notion does not know that person yet, also under your own', async () => {
-  const p = page({ list: known(LIST(), 'ana@x.test', 'new@x.test') }); await p.start(); p.P.open(); assert.match(p.line('ana@x.test'), /ana@x\.test · Not known in Notion yet/); assert.match(p.line('new@x.test'), /Has not signed in yet · Not known in Notion yet/); assert.doesNotMatch(p.line('cat@x.test'), /Not known/); assert.doesNotMatch(p.line('boss@x.test'), /Not known/);
+  const p = page({ list: known(LIST(), 'ana@x.test', 'new@x.test') }); await p.start(); p.P.open(); assert.match(p.line('ana@x.test'), /ana@x\.test<\/small><small class="pp-n">Not known in Notion yet</); assert.match(p.line('new@x.test'), /Has not signed in yet<\/small><small class="pp-n">Not known in Notion yet</); assert.doesNotMatch(p.line('cat@x.test'), /Not known/); assert.doesNotMatch(p.line('boss@x.test'), /Not known/);
   const q = page({ list: known(LIST(), 'boss@x.test') }); await q.start(); q.P.open(); assert.match(q.line('boss@x.test'), /Not known in Notion yet/);
   const old = page(); await old.start(); old.P.open(); assert.doesNotMatch(old.html(), /Not known in Notion/, 'a database that does not say it: nothing is claimed');
 });

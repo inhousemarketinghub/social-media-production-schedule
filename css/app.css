@@ -1112,6 +1112,7 @@ body.has-bd{padding-bottom:128px}
 .gr.pp{display:grid;grid-template-columns:minmax(0,1fr) 122px 122px;gap:0;min-height:62px}#pplBody .who{display:flex;align-items:center;gap:11px;min-width:0}#pplBody .who span{min-width:0}#pplBody .who b,#pplBody .who small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#pplBody .who span:not(.av)>b{font-weight:600}
 .pp .c{display:flex;justify-content:flex-end;align-items:center;min-width:0}.pp .c i{display:none;font-style:normal;color:var(--muted);font-size:13px}.pp .c em{font-style:normal;color:var(--muted);padding-right:20px}.pp .c em.r{color:var(--text)}
 .gr.pp-w{flex-wrap:wrap}#pplBody .pp-w .who{flex:1 1 190px}.pp-b{display:flex;gap:8px;margin-left:auto}.btn.pp-s{min-height:34px;height:34px;padding:0 14px;font-size:13px}
+#pplBody .who .pp-n{font-weight:600}.gr.pp-m{justify-content:space-between;cursor:pointer}
 .gr.pp-a{gap:8px}.pp-a input{flex:1;min-width:0;border:0;background:none;padding:6px 0}.pp-err{color:var(--red)}
 @media (max-width:600px){.pp-h span+span{display:none}.pp-h{grid-template-columns:1fr}.gr.pp{grid-template-columns:1fr;padding-top:11px}.pp .c{justify-content:space-between;min-height:44px;margin-left:47px}.pp .c+.c{border-top:.5px solid rgb(var(--g)/.12)}.pp .c i{display:inline;font-size:14px}.btn.pp-s{min-height:44px;height:44px}}
 
