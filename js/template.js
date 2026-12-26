@@ -3,7 +3,7 @@
    menus, sheets and saving come from js/app.js. Loaded after it. */
 window.Template = (function () {
   const TR = window.TemplateRules, DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], body = $('#tplBody'), ov = $('#tplOv');
-  const list = () => state.template.tasks || [], brandIds = () => state.settings.brands.map(b => b.id), newIds = { uid, cid: cidOf }, outside = c => c < 1 || c > 4, nameOfBrand = b => brandOf(b).short || brandOf(b).name;
+  const list = () => state.template.tasks || [], brandIds = () => state.settings.brands.map(b => b.id), newIds = { uid, cid: cidOf }, madeBy = () => ({ ...newIds, lead: (window.Profile && Profile.person && Profile.person()) || '' }), outside = c => c < 1 || c > 4, nameOfBrand = b => brandOf(b).short || brandOf(b).name;
   /* A filter hides lines by brand and type. By who does it, it hides steps, but the line stays whole when it is opened. */
   const fits = t => visible({ ...t, month: '', stage: 'post' }, true), byWho = s => s.tasks.some(t => visible({ ...t, month: '' }, true));
   const lines = () => TR.lines(list().filter(fits), brandIds()), find = key => lines().find(l => l.key === key);
@@ -142,17 +142,17 @@ window.Template = (function () {
   async function build() { const out = TR.fromMonth(allTasks(), ui.month, newIds); if (!out.length) { toast(`No contents in ${monthLabel(ui.month)} to build from`); return; } if (await saveTemplate(out, 'Build template')) toast('Template built from ' + monthLabel(ui.month)); }
   /* on: the brands to make it for. A template line for all brands is split between all of them first, so that leaving one out changes nothing for the others. */
   let had = 0, on = new Set();
-  const forMonth = to => TR.missing(TR.make(list(), to, brandIds(), newIds), allTasks()).filter(t => on.has(t.brand));
+  const forMonth = to => TR.missing(TR.make(list(), to, brandIds(), madeBy()), allTasks()).filter(t => on.has(t.brand));
   /* What the template is for: the brands of Settings, and whatever else has lines in it, like General or a brand that was taken out. */
   const inTpl = made => [...new Set([...brandIds(), ...made.map(t => t.brand)])];
   function preview() {
-    const to = $('#aMonth').value, s = TR.summary(forMonth(to)), full = TR.make(list(), to, brandIds(), newIds), made = TR.missing(full, allTasks()), left = [...new Set(full.filter(t => !made.includes(t) && on.has(t.brand)).map(t => `${brandOf(t.brand).name} ${t.item}`))], all = TR.byBrand(made, allTasks(), to, inTpl(full)), has = all.filter(b => on.has(b.brand)).reduce((n, b) => n + b.there, 0), total = all.filter(b => on.has(b.brand)).reduce((n, b) => n + b.adds, 0); had = TR.already(allTasks(), to); const day = ds => SR.dayShort(ds), week = ds => { const w = SR.weekOf(ds); return weekName(w.ym, w.w); };
+    const to = $('#aMonth').value, s = TR.summary(forMonth(to)), full = TR.make(list(), to, brandIds(), madeBy()), made = TR.missing(full, allTasks()), left = [...new Set(full.filter(t => !made.includes(t) && on.has(t.brand)).map(t => `${brandOf(t.brand).name} ${t.item}`))], all = TR.byBrand(made, allTasks(), to, inTpl(full)), has = all.filter(b => on.has(b.brand)).reduce((n, b) => n + b.there, 0), total = all.filter(b => on.has(b.brand)).reduce((n, b) => n + b.adds, 0); had = TR.already(allTasks(), to); const day = ds => SR.dayShort(ds), week = ds => { const w = SR.weekOf(ds); return weekName(w.ym, w.w); };
     $('#aGo').textContent = `Generate ${total} content${total === 1 ? '' : 's'}`; $('#aGo').disabled = !s || !canWrite;
     const rows = `<div class="grp abr" role="group" aria-label="Projects">${all.map(b => `<label class="gr"><input type="checkbox" class="tick lg" data-gb="${esc(b.brand)}" ${on.has(b.brand) ? 'checked' : ''} ${b.adds ? '' : 'disabled'}>${logoHtml(brandOf(b.brand))}<span class="ab"><b>${esc(brandOf(b.brand).name)}</b><small>${b.adds ? `Adds ${b.adds}` : full.some(t => t.brand === b.brand) ? 'Nothing new' : 'Nothing in the template'}${b.there ? ` · ${b.there} already there` : ''}${b.twice ? ` · <span class="late">${b.twice} by the same name</span>` : ''}</small></span></label>`).join('')}</div>`;
     $('#aSay').innerHTML = rows + (s ? `<div class="grp">${line('n', 'Contents', [[s.reels, 'Reels'], [s.post, 'Post'], [s.general, 'other']].filter(x => x[0]).map(x => x.join(' ')).join(', '))}${line('from', 'First work', `${week(s.from)}, from ${day(s.from)}`)}${line('to', 'Last week', `${week(s.to)}, until ${day(s.to)}`)}${s.posts ? line('dated', 'Posting day filled in', `${s.dated} of ${s.posts}`) : ''}</div>${has ? `<p class="gf warn">${monthLabel(to)} already has ${has} content${has > 1 ? 's' : ''}. The new ones come on top.</p>` : ''}${left.length ? `<p class="gf">There already, so not made again: ${esc(left.join(', '))}.</p>` : ''}` : `<p class="gf">${all.some(b => b.adds) ? 'Tick at least one brand.' : 'The template has nothing for your brands yet.'}</p>`);
   }
   /* month: the one to fill, else the next that is still free. */
-  function askMonth(from, month) { if (!list().length) { toast('The template is empty'); return; } fillMonths($('#aMonth'), month || TR.nextFree(allTasks(), nowWeek().ym)); on = new Set(ui.brand !== 'all' && brandIds().includes(ui.brand) ? [ui.brand] : inTpl(TR.make(list(), $('#aMonth').value, brandIds(), newIds))); preview(); openOv('#applyOv', from); }
+  function askMonth(from, month) { if (!list().length) { toast('The template is empty'); return; } fillMonths($('#aMonth'), month || TR.nextFree(allTasks(), nowWeek().ym)); on = new Set(ui.brand !== 'all' && brandIds().includes(ui.brand) ? [ui.brand] : inTpl(TR.make(list(), $('#aMonth').value, brandIds(), madeBy()))); preview(); openOv('#applyOv', from); }
   async function generate() {
     const to = $('#aMonth').value, out = forMonth(to), n = new Set(out.map(t => t.cid)).size; if (!n || !canWrite) return;
     /* Someone else filled this month while the window was open: say so first. */

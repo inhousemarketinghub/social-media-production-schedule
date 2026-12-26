@@ -14,6 +14,10 @@ const FIRST_STAGE = { reels: 'shoot', post: 'design', plan: 'pre', draft: 'pre',
 const curRow = () => ed.rows.find(r => r.id === ed.cur) || ed.rows[0];
 const byStage = (a, b) => stageIdx(a.stage) - stageIdx(b.stage) || a.id.localeCompare(b.id);
 const isSaved = r => !!state.tasks[r.id];
+/* The Owner of the content: whoever makes it, until somebody picks another. A card that is done keeps the name it was done under.
+   selfOf: who "does it myself" means on a card while it is being edited. */
+const meNow = () => (window.Profile && Profile.person && Profile.person()) || '';
+const selfOf = r => (isSaved(r) && SR.stageDone(r) ? r.lead : ed.info.lead) || specialist(), asSelf = r => ({ ...r, lead: selfOf(r) });
 const isDirty = () => JSON.stringify([ed.info, ed.rows, ed.picked]) !== JSON.stringify([ed.first.info, ed.first.rows, null]);
 const draftOf = () => ({ info: ed.info, rows: ed.rows, picked: ed.picked, out: ed.out, type: ed.type, flow: !!ed.flow, own: ed.own || [] }), lookOf = () => ({ cur: ed.cur, asset: ed.asset, infoOpen: ed.infoOpen, shootId: ed.shootId, crew: ed.crew, crew0: ed.crew0 });
 const startSteps = () => { ed.steps = SR.draftSteps(draftOf(), lookOf()); };
@@ -23,8 +27,8 @@ const timed = r => r.owner === 'personal' && r.stage !== 'post';
 
 /* ---------- open and close ---------- */
 /* phase: planned or not, format: which kind of Post. They are about the whole content, so one card that knows is enough. */
-const infoOf = t => { const l = [t, ...siblings(t)]; return { item: t.item, brand: t.brand, title: t.title, cycle: t.cycle, date: t.date, phase: SR.phaseOf(l), plannedAt: (l.find(x => x.plannedAt) || {}).plannedAt || '', format: l.some(x => x.format === SR.SINGLE) ? SR.SINGLE : '' }; };
-const newInfo = (type, p, month, date) => ({ item: itemFor(type), brand: firstBrand(p), title: '', cycle: p.cycle || month, date, phase: '', plannedAt: '', format: p.type === 'single' && type === 'post' ? SR.SINGLE : '' });
+const infoOf = t => { const l = [t, ...siblings(t)]; return { item: t.item, brand: t.brand, title: t.title, cycle: t.cycle, date: t.date, phase: SR.phaseOf(l), plannedAt: (l.find(x => x.plannedAt) || {}).plannedAt || '', format: l.some(x => x.format === SR.SINGLE) ? SR.SINGLE : '', lead: SR.ownerOf(l) }; };
+const newInfo = (type, p, month, date) => ({ item: itemFor(type), brand: firstBrand(p), title: '', cycle: p.cycle || month, date, phase: '', plannedAt: '', format: p.type === 'single' && type === 'post' ? SR.SINGLE : '', lead: meNow() });
 function openTask(id, o = {}) {
   const t = id && state.tasks[id]; if (id && !t) return;
   if (t) { startEditor({ cid: t.cid, cur: t.id, info: infoOf(t), rows: [t, ...siblings(t)], asset: !!o.asset }, o.from); return; }
@@ -92,7 +96,7 @@ function setDay(r, ds) { r.workDate = ds; if (ds) { const w = SR.weekOf(ds); r.m
 /* The days wait here while a stage is outsourced, so putting the Specialist back brings them back too. */
 function setWho(r, keys) {
   const was = r.owner, kept = ed.kept = ed.kept || {}; if (was === 'personal') kept[r.id] = r.days;
-  Object.assign(r, SR.applyWho({ ...r, days: was === 'personal' ? r.days : kept[r.id] }, keys, specialist(), { mates: crewOf({ ...r, owner: 'personal' }) }));
+  Object.assign(r, { ...SR.applyWho({ ...asSelf(r), days: was === 'personal' ? r.days : kept[r.id] }, keys, specialist(), { mates: crewOf({ ...r, owner: 'personal' }) }), lead: r.lead });
   if (r.owner !== was && r.stage === 'shoot') { asSaved(); recount(r); }
 }
 function joinShoot(r, id) {
@@ -143,6 +147,12 @@ const oneLine = v => v.replace(/\s*[\r\n]+\s*/g, ' ');
 function topicNote() {
   const l = sameTopic(); return l.length ? `<p class="gf late ed-same" data-key="i:same" role="status">Topic already used: ${esc(metaLine(l[0]))}${l.length > 1 ? ` and ${l.length - 1} more` : ''}</p>` : '';
 }
+/* Everyone Notion knows can be the Owner. Without one the Specialist is shown, and nothing is written until somebody picks. */
+function ownerLine() {
+  const now = ed.info.lead || specialist(), fixed = !canWrite || (!ed.isNew && ed.rows.length > 0 && ed.rows.every(r => isSaved(r) && SR.stageDone(r)));
+  const list = SR.teamOptions(state.people.filter(p => p.name), [], now);
+  return line('i:lead', 'Owner', `<select id="eLead" data-i="lead" data-say="The Owner looks after this content and posts it. It starts as whoever made it."${fixed ? ' disabled title="Every step is done, so the name stays"' : ''}>${list.map(p => opt(p.id, p.name, now)).join('')}</select>`, 'eLead');
+}
 function infoHtml() {
   const i = ed.info, brands = [...state.settings.brands, GENERAL, ALLB]; if (!brands.some(b => b.id === i.brand)) brands.push(brandOf(i.brand));
   return `<div data-key="info" data-leave><div class="grp">${line('i:brand', 'Project', `<select id="eBrand" data-i="brand">${brands.map(b => opt(b.id, b.name, i.brand)).join('')}</select>`, 'eBrand')}`
@@ -150,7 +160,7 @@ function infoHtml() {
     + line('i:type', !isContent() ? 'Task' : 'Format', `<select id="eType" data-i="type">${TYPES.filter(x => isFormat(x[0]) === isContent()).map(([v, l]) => opt(v, l, typeKey())).join('')}</select>`, 'eType')
     + (ed.isNew && !ed.copy && !ed.fixed && isContent() ? line('i:flow', 'Make', seg('flow', [[1, 'All stages'], [0, 'One stage']], ed.flow ? 1 : 0, 'How much to make')) : '')
     + (ed.type === 'other' && named() !== 'item' ? line('i:item', 'Name', `<input class="plain" id="eItem" data-i="item" value="${esc(i.item)}" placeholder="Name of the task" maxlength="200">`, 'eItem') : '')
-    + line('i:cycle', 'Batch', `<select id="eCycle" data-i="cycle">${monthOpts(addMonths(NOW.ym, -8), addMonths(NOW.ym, 14), i.cycle)}</select>`, 'eCycle') + line('i:date', 'Posting Date', dateField('eDate', 'Posting Date', i.date), 'eDate')
+    + line('i:cycle', 'Batch', `<select id="eCycle" data-i="cycle">${monthOpts(addMonths(NOW.ym, -8), addMonths(NOW.ym, 14), i.cycle)}</select>`, 'eCycle') + line('i:date', 'Posting Date', dateField('eDate', 'Posting Date', i.date), 'eDate') + ownerLine()
     + '</div><p class="gf">Shared by every stage of this content.</p></div>';
 }
 /* The Status follows from the steps. Only that a content is planned has to be said, with the first circle; a step that is done says it too. */
@@ -174,14 +184,14 @@ function tabsHtml() {
   }).join('')}</div>`;
 }
 function whoHtml(r) {
-  const keys = SR.whoKeys(r, specialist());
-  return (keys.map(k => `<span class="chip${k === specialist() ? ' self' : ''}"><span>${esc(personName(k))}</span><button type="button" data-e="unwho" data-v="${esc(k)}" aria-label="Remove ${esc(personName(k))}">×</button></span>`).join('') || `<span class="chip tbd"><span>${SR.UNASSIGNED}</span></span>`) + '<button type="button" class="addb" data-e="who">+ Add</button>';
+  const keys = SR.whoKeys(asSelf(r), specialist());
+  return (keys.map(k => `<span class="chip${k === selfOf(r) ? ' self' : ''}"><span>${esc(personName(k))}</span><button type="button" data-e="unwho" data-v="${esc(k)}" aria-label="Remove ${esc(personName(k))}">×</button></span>`).join('') || `<span class="chip tbd"><span>${SR.UNASSIGNED}</span></span>`) + '<button type="button" class="addb" data-e="who">+ Add</button>';
 }
 /* Someone without a Notion account: a line for the name, which may stay empty. */
 const othersHtml = r => r.people.map((k, n) => k.startsWith(SR.OTHER) ? line('r:oth' + n, 'Others', `<input class="plain" id="eOth${n}" data-r="oth" data-n="${n}" value="${esc(k.slice(SR.OTHER.length))}" placeholder="Name (optional)" maxlength="${SR.MAX_NAME}" autocomplete="off">`, 'eOth' + n) : '').join('');
 function openWho(b, r) {
-  const now = SR.whoKeys(r, specialist()), inNotion = new Set(state.people.map(p => p.id)), hint = id => id === specialist() ? 'Specialist' : inNotion.has(id) ? '' : 'Not in Notion';
-  const list = SR.teamOptions(state.people, allTasks(), specialist()).filter(p => !now.includes(p.id)).map(p => ({ v: p.id, l: p.name, hint: hint(p.id) }));
+  const now = SR.whoKeys(asSelf(r), specialist()), inNotion = new Set(state.people.map(p => p.id)), hint = id => id === selfOf(r) ? 'Owner' : inNotion.has(id) ? '' : 'Not in Notion';
+  const list = SR.teamOptions(state.people, allTasks(), selfOf(r)).filter(p => !now.includes(p.id)).map(p => ({ v: p.id, l: p.name, hint: hint(p.id) }));
   openMenu(b, [...list, ...(now.includes(SR.OTHER) ? [] : [{ v: SR.OTHER, l: 'Others', hint: 'Not in Notion', cls: list.length ? 'sep' : '' }])], { tall: true, pick: k => {
     setWho(r, [...now, k]); drawEditor(); const f = k === SR.OTHER && matchMedia('(pointer:fine)').matches && sheet.querySelector('#eOth' + r.people.indexOf(k)); if (f) setTimeout(() => f.focus(), 40);
   } });
@@ -331,7 +341,7 @@ sheet.addEventListener('click', e => {
   if (what === 'nodate') { if (v === 'eDay') setDay(r, ''); else setPostDate(''); drawEditor(); const f = $('#' + v); if (f) f.focus(); }
   if (what === 'pickday') pickDate(v, b);
   if (what === 'stamp') pickStamp(b);
-  if (what === 'unwho') { setWho(r, SR.whoKeys(r, specialist()).filter(k => k !== v)); drawEditor(); }
+  if (what === 'unwho') { setWho(r, SR.whoKeys(asSelf(r), specialist()).filter(k => k !== v)); drawEditor(); }
   if (what === 'who') openWho(b, r);
   if (what === 'uncrew') { ed.picked = (ed.picked || []).filter(id => id !== v); ed.out = [...ed.out, v]; recount(r); drawEditor(); }
   if (what === 'crew') {
@@ -441,7 +451,7 @@ function duplicateTask(id, one, from) {
 }
 /* A copy is a draft: nothing is written before Save. It has no dates and nothing ticked. */
 function startCopy(of, list, cur, from) {
-  const info = { ...clone(of), date: '', phase: '', plannedAt: '' }, rows = clone(list).map(r => ({ ...r, was: r.id, id: uid(), workDate: '', assetDate: '', done: false, shot: false, doneAt: '', shotAt: '', phase: '', plannedAt: '' }));
+  const info = { ...clone(of), date: '', phase: '', plannedAt: '', lead: meNow() || of.lead || '' }, rows = clone(list).map(r => ({ ...r, was: r.id, id: uid(), workDate: '', assetDate: '', done: false, shot: false, doneAt: '', shotAt: '', phase: '', plannedAt: '' }));
   const at = (rows.find(r => r.was === cur) || rows[0]).id; rows.forEach(r => { delete r.was; });
   startEditor({ isNew: true, copy: true, fixed: true, cur: at, info, rows }, from);
 }

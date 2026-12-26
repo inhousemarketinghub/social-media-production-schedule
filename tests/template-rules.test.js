@@ -137,3 +137,7 @@ test('two lines of the same kind in one project, for Reels and for Posts: having
   const t = (id, item) => ({ id, item, brand: 'dc', stage: 'pre', cycle: '2027-01', month: '2027-01' }), made = [t('a', 'Content Planning Reels'), t('b', 'Content Planning Posts')], left = there => TR.missing(made, there).map(x => x.id);
   assert.deepEqual(left([]), ['a', 'b']); assert.deepEqual(left([t('x', 'content planning reels')]), ['b']); assert.deepEqual(TR.missing([made[0]], [t('x', 'Content Planning')]), []);
 });
+
+test('the cards of a generated month belong to whoever generates it; without a name they have no Owner', () => {
+  const who = '1a1a1a1a-0000-4000-8000-000000000001'; assert.deepEqual([...new Set(TR.make(REEL, '2027-02', BRANDS, { ...ids(), lead: who }).map(x => x.lead))], [who]); assert.deepEqual([...new Set(TR.make(REEL, '2027-02', BRANDS, ids()).map(x => x.lead))], ['']);
+});

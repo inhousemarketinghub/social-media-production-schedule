@@ -73,7 +73,7 @@
     return lines(tasks, brands).flatMap(l => l.brands.flatMap(b => (b === 'all' ? brands : [b]).flatMap(brand => {
       const share = b === 'all' ? brands.length : 1, mine = l.steps.flatMap(s => s.tasks.filter(t => t.brand === b).map(t => ({ t, stage: s.stage, week: place(s.col).week, month: addMonths(to, -place(s.col).cycleRel) })));
       const p = mine.find(s => s.stage === 'post' && dayOf(s.t) !== null), date = p ? SR.addDays(SR.weekStart(p.month, p.week), dayOf(p.t)) : '', cid = o.cid();
-      return mine.map(({ t, stage, week, month }) => SR.normTask(SR.newRow(stage, { id: o.uid(), cid, item: l.item, title: '', brand, owner: t.owner, days: share > 1 ? SR.halfRound((Number(t.days) || 0) / share) : Number(t.days) || 0, note: t.note || '', month, week, cycle: to, date, format: t.format || '' })));
+      return mine.map(({ t, stage, week, month }) => SR.normTask(SR.newRow(stage, { id: o.uid(), cid, item: l.item, title: '', brand, owner: t.owner, days: share > 1 ? SR.halfRound((Number(t.days) || 0) / share) : Number(t.days) || 0, note: t.note || '', month, week, cycle: to, date, format: t.format || '', lead: o.lead || '' })));
     })));
   }
   /* Without Content Planning and Drafting where the batch has them already: one of each is enough, and people make them by hand as well.

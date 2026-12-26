@@ -112,7 +112,8 @@ window.Profile = (function () {
   });
 
   /* ---------- only my work ---------- */
-  const known = () => !!me().notion, only = () => me().only, hides = t => only() && !PR.mine(t, specialist(), me().notion);
+  /* person: who this account is in Notion, '' as long as Notion does not know. */
+  const person = () => me().notion || '', known = () => !!me().notion, only = () => me().only, hides = t => only() && !PR.mine(t, specialist(), me().notion);
   function setOnly(on) { if (only() !== !!on) put({ only: !!on }); }
   /* ---------- linking: each to their own, on the page of Notion or Claude ---------- */
   function cloud(sb) {
@@ -151,5 +152,5 @@ window.Profile = (function () {
   const called = () => PR.callOf(me(), google()), birthday = () => PR.isBirthday(me(), new Date()), wish = () => PR.wish(me(), new Date()), wished = () => put({ wished: PR.yearOf(me(), new Date()) });
   /* In the list of Settings: the name. */
   const glance = () => esc(name());
-  return { cloud, use, back, show, page, glance, look, item, face, known, only, setOnly, hides, find, called, birthday, wish, wished };
+  return { cloud, use, back, show, page, glance, look, item, face, person, known, only, setOnly, hides, find, called, birthday, wish, wished };
 })();
