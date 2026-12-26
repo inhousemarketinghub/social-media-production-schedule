@@ -25,6 +25,8 @@ export function makeDb({ url, key, fetch }) {
     savePeople: list => upsert('sm_notion_people', 'id', list.map(p => ({ ...p, updated_at: new Date().toISOString() }))),
     saveState: patch => ask('PATCH', 'sm_notion_state', { id: 'eq.1' }, patch, 'return=minimal'),
     addLog: list => ask('POST', 'sm_notion_log', null, list, 'return=minimal'),
+    /* Who an account is in Notion, for the rules of the database. Nobody: no line. */
+    saveWho: (email, person, linked) => person ? upsert('sm_who', 'email', [{ email, person, linked: !!linked, seen_at: new Date().toISOString() }]) : ask('DELETE', 'sm_who', { email: eq(email) }, undefined, 'return=minimal'),
     /* Who is asking: their address and their place on the access list, '' when they are not on it. null when this is no sign-in. */
     who,
   };

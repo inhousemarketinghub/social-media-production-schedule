@@ -15,7 +15,11 @@ export function makeDoor({ env, fetch, later = () => {}, sleep = ms => new Promi
   const db = makeDb({ url: env.SUPABASE_URL, key: databaseKey(env), fetch }), key = String(env.NOTION_KEY || '').trim();
   /* Who in Notion is this? The Notion account they linked says it for sure; its number first, then its address, in case another workspace gives another number. */
   async function whoLinked(notion, linked) {
-    const plain = v => String(v).replace(/-/g, '').toLowerCase(), one = linked.id && (await db.people()).find(p => plain(p.id) === plain(linked.id)); return one ? one.id : whoIs(notion, linked.email);
+    const plain = v => String(v).replace(/-/g, '').toLowerCase(), one = linked.id && (await db.people()).find(p => plain(p.id) === plain(linked.id)); if (one) return one.id;
+    const found = await whoIs(notion, linked.email); if (found || !/^[0-9a-f]{32}$/.test(plain(linked.id))) return found;
+    /* Linked, and no page has named them yet: Notion says whether this is a person of the workspace. Then the link is enough, and they are on the list from now on. */
+    const p = await notion.person(linked.id), id = p && p.type !== 'bot' ? plain(p.id).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5') : ''; if (!id) return '';
+    await db.savePeople([{ id, name: String(p.name || '').trim(), uses: 0 }]); return id;
   }
   /* Who in Notion signs in with this address? First the members; guests are not on that list, so each one the calendar names is asked for. */
   async function whoIs(notion, email) {
@@ -43,7 +47,8 @@ export function makeDoor({ env, fetch, later = () => {}, sleep = ms => new Promi
     /* What goes wrong in a sync is kept by the sync itself; a look that goes wrong is simply done again by the next one. */
     if (action === 'watch') { later(watch({ db, notion, sleep, now }).catch(() => {})); return [200, { ok: true, watching: true }]; }
     /* Somebody who signs in with the address Notion knows does not have to link anything. The addresses stay here. */
-    if (action === 'me') return [200, { ok: true, person: linked ? await whoLinked(notion, linked) : await whoIs(notion, email), linked: !!linked }];
+    /* The answer is kept too: with it the database knows who may come in when everyone has to be known in Notion. */
+    if (action === 'me') { const person = linked ? await whoLinked(notion, linked) : await whoIs(notion, email); await db.saveWho(email, person, !!linked); return [200, { ok: true, person, linked: !!linked }]; }
     return [200, await runSync({ db, notion, sleep, now, action, contentIds: CHOOSES.includes(action) ? ids : [] })];
   }
   return doorway(ask);

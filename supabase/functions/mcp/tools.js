@@ -93,7 +93,7 @@ export function makeTools({ rest, now, uid }) {
     const seen = new Set(); l.forEach(s => {
       const id = w.stage(s.stage); if (seen.has(id)) no(`${STAGES[id]} is in the steps twice.`); seen.add(id); const there = draft.rows.filter(r => r.stage === id); if (there.length > 1) no(`This content has ${there.length} cards for ${STAGES[id]}. Change it in Schedule itself.`);
       if (!there.length && !SR.stagesFor(type).includes(id)) no(`A Reels has no ${STAGES[id]} step.`); if (!there.length && id === 'post') no('For Posting use post_date: that makes its card.');
-      const row = there[0] || SR.newRow(id, { id: uid(), cid: draft.cid, month: '', week: 0 }), r = step(w, row, s, !there.length); draft.rows = there.length ? draft.rows.map(x => x.id === row.id ? r : x) : [...draft.rows, r]; if (id === 'shoot') draft.shootId = s.days !== undefined ? r.id : '';
+      const row = there[0] || SR.newRow(id, { id: uid(), cid: draft.cid, month: '', week: 0, lead: draft.info.lead || '' }), r = step(w, row, s, !there.length); draft.rows = there.length ? draft.rows.map(x => x.id === row.id ? r : x) : [...draft.rows, r]; if (id === 'shoot') draft.shootId = s.days !== undefined ? r.id : '';
     });
   }
 
@@ -117,12 +117,13 @@ export function makeTools({ rest, now, uid }) {
     async schedule_choices() { const w = await world(), k = SR.weekOf(today), names = t => SR.stagesFor(t).map(s => STAGES[s]); return { say: { today, week: span(k.ym, k.w), projects: w.brands.map(w.label), stages: { Reels: names('reels'), Post: names('post') }, people: w.team.map(p => p.name), specialist: w.nameOf(w.specialist), days_in_a_week: w.cap } }; },
     async add_content(a) {
       const w = await world(), type = { reels: 'Reels', post: 'Post' }[low(str(a.type, 'type') || '')] || no('type has to be Reels or Post.'), title = str(a.name, 'name') || no('Give the content a name.'), brand = w.project(a.project) ?? no(`Say which project: ${w.brands.map(w.label).join(', ')}.`), date = day(a.post_date, 'post_date') || '', l = list(a.steps), batch = month(a.batch, 'batch');
-      if (!l.length && !date) no('Give it at least one step, or a post_date.'); const draft = { cid: 'c_' + uid(), info: {}, rows: [], picked: null, out: [], shootId: '', base: { info: {}, rows: [] } }; steps(w, l, draft, type.toLowerCase()); const first = [...draft.rows].sort((x, y) => SR.weekStart(x.month, x.week).localeCompare(SR.weekStart(y.month, y.week)))[0];
-      draft.info = { item: type, brand, title, cycle: batch || (first ? first.month : SR.weekOf(date).ym), date }; return save(w, SR.planSave(draft, w.tasks, { uid, brands: [] }).writes, draft.cid, a);
+      if (!l.length && !date) no('Give it at least one step, or a post_date.'); /* It belongs to the person whose Claude this is, when Notion knows them. */
+      const lead = String(await rest.rpc('sm_me').catch(() => '') || ''), draft = { cid: 'c_' + uid(), info: { lead }, rows: [], picked: null, out: [], shootId: '', base: { info: {}, rows: [] } }; steps(w, l, draft, type.toLowerCase()); const first = [...draft.rows].sort((x, y) => SR.weekStart(x.month, x.week).localeCompare(SR.weekStart(y.month, y.week)))[0];
+      draft.info = { item: type, brand, title, cycle: batch || (first ? first.month : SR.weekOf(date).ym), date, lead }; return save(w, SR.planSave(draft, w.tasks, { uid, brands: [] }).writes, draft.cid, a);
     },
     async change_content(a) {
       const w = await world(), cid = w.need(a.content_id), v = str(a.version, 'version') || no('version is missing. Read the content with get_content first.'), old = w.full(cid); if (v !== old.version) no('Somebody changed this content since you read it, so nothing was saved. This is how it is now: ' + JSON.stringify(old));
-      const rows = w.of(cid), t = rows[0], info = { item: t.item, brand: t.brand, title: t.title, cycle: t.cycle, date: t.date, phase: t.phase, plannedAt: t.plannedAt, format: t.format }, draft = { cid, info: { ...info }, rows: rows.map(r => ({ ...r })), picked: null, out: [], shootId: '', base: { info: { ...info }, rows } };
+      const rows = w.of(cid), t = rows[0], info = { item: t.item, brand: t.brand, title: t.title, cycle: t.cycle, date: t.date, phase: t.phase, plannedAt: t.plannedAt, format: t.format, lead: SR.ownerOf(rows) }, draft = { cid, info: { ...info }, rows: rows.map(r => ({ ...r })), picked: null, out: [], shootId: '', base: { info: { ...info }, rows } };
       if (rows.some(r => r.brand === 'all')) no('This is for all projects. Change it in Schedule itself.');
       if (a.name !== undefined) draft.info.title = str(a.name, 'name') || no('The name cannot be empty.'); if (a.project !== undefined) draft.info.brand = w.project(a.project); if (a.batch !== undefined) draft.info.cycle = month(a.batch, 'batch'); if (a.post_date !== undefined) draft.info.date = day(a.post_date, 'post_date');
       /* What was asked for is compared with every card, not only the first: if only half of it was saved last time, the rest follows now. */

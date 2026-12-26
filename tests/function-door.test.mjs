@@ -27,7 +27,7 @@ test('a guest is not on the list of members: found by asking for each person the
   x.n.users = [u(1, 'boss@x.test'), u(2, 'someone@x.test', true), u(3, 'Editor@x.test', true), u(4, 'admin@x.test', true), u(5, 'viewer@x.test')]; x.s.tables.sm_notion_people = [{ id: id(1), name: 'N1', uses: 9 }, { id: id(2), name: 'N2', uses: 1 }, { id: id(3), name: 'N3', uses: 7 }, { id: id(9), name: 'Left', uses: 8 }];
   assert.deepEqual(await who('editor'), [200, { ok: true, person: id(3), linked: false }]); assert.deepEqual(asked(), ['/users', '/users/' + id(9), '/users/' + id(3)], 'the most used first, members not again, somebody who left is no reason to stop');
   assert.deepEqual(await who('viewer'), [200, { ok: true, person: id(5), linked: false }]); assert.deepEqual(asked(), ['/users'], 'a member: nobody else is asked for');
-  assert.deepEqual(await who('admin'), [200, { ok: true, person: '', linked: false }], 'a guest no page names cannot be found'); assert.ok(x.s.calls.every(c => c.method === 'GET' || c.name.startsWith('rpc/')), 'nothing is written');
+  assert.deepEqual(await who('admin'), [200, { ok: true, person: '', linked: false }], 'a guest no page names cannot be found'); assert.ok(x.s.calls.every(c => c.method === 'GET' || c.name.startsWith('rpc/') || c.name === 'sm_who'), 'nothing is written but who they are');
 });
 test('a linked Notion account says who somebody is, whatever address they sign in with; only the calendar decides who is found', async () => {
   const x = world(), id = n => `1a1a1a1a-0000-4000-8000-${String(n).padStart(12, '0')}`, u = (n, email) => ({ object: 'user', id: id(n), name: 'N' + n, type: 'person', person: { email } }), me = async () => { await x.n.sleep(1000); return (await x.ask('viewer', { action: 'me' })).data; }, asked = () => x.n.calls.splice(0).map(c => c.path.replace(/^\/v1/, ''));
@@ -37,6 +37,9 @@ test('a linked Notion account says who somebody is, whatever address they sign i
   link(id(3).replace(/-/g, '').toUpperCase(), 'other@else.test'); assert.deepEqual(await me(), { ok: true, person: id(3), linked: true }); assert.deepEqual(asked(), [], 'already on a page: Notion is not asked');
   link(id(8), 'BOSS@x.test'); assert.deepEqual(await me(), { ok: true, person: id(1), linked: true }, 'another number for the same person: found by the address Notion gave');
   link(id(8), 'nobody@x.test'); assert.deepEqual(await me(), { ok: true, person: '', linked: true }, 'linked, but on no page: not somebody else who shares the sign-in address');
+  assert.deepEqual(asked().slice(-1), ['/users/' + id(8)], 'Notion is asked whether the linked account is a person of this workspace');
+  link(id(2), 'else@else.test'); assert.deepEqual(await me(), { ok: true, person: id(2), linked: true }, 'a person of the workspace no page has named yet: the link is enough'); assert.deepEqual(x.s.tables.sm_notion_people.find(p => p.id === id(2)), { id: id(2), name: 'N2', uses: 0, updated_at: x.s.tables.sm_notion_people.find(p => p.id === id(2)).updated_at });
+  x.n.users.push({ object: 'user', id: id(6), name: 'Robot', type: 'bot', bot: {} }); link(id(6), 'bot@else.test'); assert.equal((await me()).person, '', 'a robot is nobody');
 });
 test('a sign-in that Claude holds opens nothing here, not even for the admin; nor does one that was taken off the list', async () => {
   const x = world(), t = claudeToken('admin'); x.s.users[t] = 'admin@x.test'; for (const action of ['run', 'dry', 'me']) assert.equal((await x.ask(t, { action })).status, 403, action);
@@ -72,7 +75,7 @@ test('who am I in Notion: found by the address of the sign-in, for everyone on t
   x.n.users = [me('1a1a1a1a-0000-4000-8000-000000000001', 'EDITOR@x.test'), me('1A1A1A1A000040008000000000000002', 'viewer@x.test'), me('1a1a1a1a-0000-4000-8000-000000000003', '')];
   assert.deepEqual(await who('editor'), [200, { ok: true, person: '1a1a1a1a-0000-4000-8000-000000000001', linked: false }]); assert.deepEqual(await who('viewer'), [200, { ok: true, person: '1a1a1a1a-0000-4000-8000-000000000002', linked: false }]); assert.deepEqual(await who('admin'), [200, { ok: true, person: '', linked: false }]);
   assert.equal((await x.ask('other', { action: 'me' })).status, 403); assert.equal((await x.ask(null, { action: 'me' })).status, 401); assert.equal((await x.ask(null, { action: 'me' }, { headers: { 'x-cron-key': 'word' } })).status, 403);
-  assert.ok(x.s.calls.every(c => c.method === 'GET' || c.name.startsWith('rpc/')), 'nothing is written'); assert.ok(x.n.calls.every(c => /\/users/.test(c.path)), 'only the list of members is read');
+  assert.ok(x.s.calls.every(c => c.method === 'GET' || c.name.startsWith('rpc/') || c.name === 'sm_who'), 'nothing is written but who they are'); assert.ok(x.n.calls.every(c => /\/users/.test(c.path)), 'only the list of members is read');
 });
 test('who am I, when Notion does not say addresses, or the sync is off', async () => {
   const x = world(); assert.deepEqual((await x.ask('editor', { action: 'me' })).data, { ok: true, person: '', linked: false }); x.n.fault({ path: /users/, status: 403 }); assert.deepEqual((await x.ask('editor', { action: 'me' })).data, { ok: true, person: '', linked: false });
@@ -105,4 +108,12 @@ test('it runs in Deno', { skip: !deno && 'Deno is not installed', timeout: 40000
   t.after(() => { p.kill(); db.close(); nt.close(); });
   const ask = (who, action) => fetch('http://127.0.0.1:' + port, { method: 'POST', headers: { Authorization: 'Bearer ' + who, 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) }); let r; for (let i = 0; i < 100 && !r; i++) r = await ask('nobody', 'run').catch(() => new Promise(z => setTimeout(z, 100)));
   assert.equal(r && r.status, 401, out); const d = await (await ask('admin', 'dry')).json(); assert.deepEqual([d.ok, d.plan && d.plan.map(i => [i.kind, i.notion.title])], [true, [['create', 'Hello']]], JSON.stringify(d) + out); assert.ok(!out.includes(KEY));
+});
+
+test('who somebody is in Notion is kept for the database: written when found, taken away when not, left alone when Notion gives no answer', async () => {
+  const x = world(), u = (n, email) => ({ object: 'user', id: `1a1a1a1a-0000-4000-8000-${String(n).padStart(12, '0')}`, name: 'N' + n, type: 'person', person: { email } }), who = () => (x.s.tables.sm_who || []).map(r => [r.email, r.person, r.linked]);
+  x.n.users = [u(1, 'editor@x.test')]; await x.n.sleep(1000); await x.ask('editor', { action: 'me' }); assert.deepEqual(who(), [['editor@x.test', u(1).id, false]]);
+  await x.ask('viewer', { action: 'me' }); assert.deepEqual(who(), [['editor@x.test', u(1).id, false]], 'somebody Notion does not know gets no line');
+  x.n.users = []; await x.n.sleep(100000); x.n.fault({ status: 500, times: 99, path: /users/ }); const r = await x.ask('editor', { action: 'me' }); assert.notEqual(r.data && r.data.person, ''); assert.deepEqual(who(), [['editor@x.test', u(1).id, false]], 'no answer from Notion throws nobody out');
+  x.n.faults.length = 0; await x.n.sleep(100000); await x.ask('editor', { action: 'me' }); assert.deepEqual(who(), [], 'Notion says they are gone');
 });
