@@ -533,3 +533,10 @@ test('the first time the sync sees the field PIC, a name somebody put there coun
   const done = { done: true, done_at: EARLY, lead: YIWEN }, old = [row('e1', { stage: 'edit', days: 2, ...done }), row('p1', { week: 4, ...done })];
   assert.deepEqual(one(syncO({ before: old, owner: [BOON], link: linkOf(old) })).notion, { owner: [YIWEN] }, 'a content that is all done keeps the name it was done under');
 });
+
+test('the first time the names go into the field PIC, Notion tells nobody; a PIC changed later is told as usual', () => {
+  const first = one(syncO({ before: reel({ lead: BOON }), owner: [], link: linkOf(reel({ lead: BOON })) })); assert.deepEqual([first.notion.owner, first.silent], [[BOON], true]);
+  const before = reel({ lead: YIWEN }), later = one(syncO({ before, rows: reel({ lead: BOON, updated_at: LATER }), owner: [YIWEN], link: linkO(before) })); assert.deepEqual([later.notion.owner, !!later.silent], [[BOON], false]);
+  assert.equal(!!one(sync({ notion: { Topic: 'Another name' }, meta: { last_edited_time: LATER } })).silent, false);
+  assert.match(read('../supabase/functions/notion-sync/run.js'), /notion\.updatePage\(i\.pageId, fields, i\.silent\)/);
+});

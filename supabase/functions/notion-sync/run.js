@@ -73,7 +73,7 @@ export async function runSync({ db, notion, now = Date.now, sleep = ms => new Pr
            shows from before is not taken for a change. The next run decides. */
         if ((fields || i.took.length) && !unchanged(await notion.getPage(i.pageId), i.seen, { ...i.notion, ...Object.fromEntries(i.took.map(k => [k, 1])) }, props)) return;
         if (!(await save(i.writes, cid))) return;
-        if (fields) await notion.updatePage(i.pageId, fields);
+        if (fields) await notion.updatePage(i.pageId, fields, i.silent);
         await log(i); await keep(); if (fields) sum.updated++; if (i.writes.length) sum.pulled++; return;
       }
       /* Asked once more, right before: a content that is being saved again may have been away for a moment. */

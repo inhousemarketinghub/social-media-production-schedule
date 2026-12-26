@@ -79,7 +79,8 @@ export function makeNotion({ key, dataSource, quiet = false, fetch, sleep = ms =
       return p.in_trash ? { gone: 'trash' } : at ? { page: p } : MOVED;
     },
     createPage: ({ properties, template }) => call('POST', '/pages', { parent: { type: 'data_source_id', data_source_id: dataSource }, properties, ...hush, ...(template ? { template: { type: 'template_id', template_id: template, timezone: 'Asia/Kuala_Lumpur' } } : {}) }, { again: false }),
-    updatePage: (id, properties) => call('PATCH', '/pages/' + id, { properties, ...hush }),
+    /* silent: this one change is told to nobody, whatever the run is. */
+    updatePage: (id, properties, silent) => call('PATCH', '/pages/' + id, { properties, ...(silent ? { notifications: { mode: 'silent' } } : hush) }),
     trashPage: id => call('PATCH', '/pages/' + id, { in_trash: true }),
     restorePage: id => call('PATCH', '/pages/' + id, { in_trash: false }),
   };

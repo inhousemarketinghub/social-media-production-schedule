@@ -54,3 +54,8 @@ test('templates are found by their names, with what they fill in', async () => {
 test('no time left: it says so at once and does not wait', async () => {
   const w = fakeNotion(), n = makeNotion({ key: KEY, dataSource: DATA, fetch: w.fetch, sleep: w.sleep, now: w.now, until: w.now() + 5000 }); w.fault({ status: 429, headers: { 'Retry-After': '30' } }); const t = w.now(); await assert.rejects(n.schema(), OutOfTime); assert.ok(w.now() - t < 5000);
 });
+
+test('a change can be made without Notion telling anybody, also when the run itself is not a quiet one', async () => {
+  const sent = [], n = makeNotion({ key: 'k', dataSource: 'd', fetch: async (u, i) => { sent.push(JSON.parse(i.body)); return Response.json({ id: 'p' }); } });
+  await n.updatePage('p', { A: 1 }, true); await n.updatePage('p', { A: 2 }); assert.deepEqual(sent.map(b => b.notifications), [{ mode: 'silent' }, undefined]);
+});

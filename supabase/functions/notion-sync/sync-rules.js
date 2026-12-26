@@ -365,7 +365,9 @@ export function planRun({ rows, deleted = [], pages, links: allLinks, settings, 
     /* A new page is settled once nothing is left to fill in and the template has had time to arrive. */
     const quiet = !Object.keys(notion).length && !writes.length, state = fresh && !(quiet && Date.parse(now) - Date.parse(n.created) > 2 * MINUTE) ? 'new' : 'ok';
     const patch = { state, base: next, error: null }; if (link.isNew) Object.assign(patch, { page_id: page.id, url: n.url }); if (link.state === 'trashed' || saved_rows) Object.assign(patch, ALIVE, { state });
-    if (!quiet || link.isNew || state !== link.state || !deep(next, link.base) || link.error || saved_rows) add(item(quiet ? 'note' : 'sync', cid, { pageId: page.id, notion, seen: n, took: Object.keys(change), writes, link: patch, log }));
+    if (!quiet || link.isNew || state !== link.state || !deep(next, link.base) || link.error || saved_rows) add(item(quiet ? 'note' : 'sync', cid, { pageId: page.id, notion, seen: n, took: Object.keys(change), writes, link: patch, log,
+      /* The first time the field PIC is filled, every page gets a name at once: Notion tells nobody about that. */
+      silent: 'owner' in notion && !(link.base && 'owner' in link.base) }));
   }
   /* Pages somebody made in Notion. They come in once Project, Format and Posting Date are filled in and nobody has touched them for a moment,
      longer when the topic is still empty or the page is a copy, which is full from the start and about to be changed. */
