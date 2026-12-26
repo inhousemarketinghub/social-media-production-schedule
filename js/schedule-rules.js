@@ -67,7 +67,7 @@
       item: r.item, title: r.title || '', owner: r.owner, people: cleanPeople(namesIn(r.people)), days: Number(r.days) || 0, cycle: r.cycle || r.month,
       date: r.post_date || '', note: r.note || '', done: !!r.done, shot: r.stage === 'shoot' && (!!r.shot || !!r.done),
       doneAt: r.done_at || '', shotAt: r.shot_at || '', workDate: r.work_date || '', assetDate: r.stage === 'shoot' ? r.asset_date || '' : '',
-      phase: r.phase || '', plannedAt: r.planned_at || '', format: r.format || '',
+      phase: r.phase || '', plannedAt: r.planned_at || '', format: r.format || '', lead: r.lead || '',
     };
     /* The week was moved by a page that does not know days: the week wins. */
     if (t.workDate && !inWeek(t.workDate, t.month, t.week)) t.workDate = '';
@@ -79,7 +79,7 @@
       id: t.id, content_id: t.cid || ('c_' + t.id), month: t.month, week: Number(t.week), stage: t.stage, brand: t.brand || '',
       item: t.item, title: t.title || '', owner: t.owner, days: Number(t.days) || 0, cycle: t.cycle || t.month,
       post_date: t.date || null, note: t.note || '', done: !!t.done, done_at: t.doneAt || null,
-      shot: !!t.shot, shot_at: t.shotAt || null, work_date: t.workDate || null, asset_date: t.assetDate || null, people: t.people || [], phase: t.phase || '', planned_at: t.plannedAt || null, format: t.format || '', updated_at: now || new Date().toISOString(),
+      shot: !!t.shot, shot_at: t.shotAt || null, work_date: t.workDate || null, asset_date: t.assetDate || null, people: t.people || [], phase: t.phase || '', planned_at: t.plannedAt || null, format: t.format || '', lead: t.lead || '', updated_at: now || new Date().toISOString(),
     };
   }
   /* Only the columns that changed, so saving never writes over what someone else changed on the same card. */
@@ -110,14 +110,16 @@
     const id = settings && settings.specialistId; if (id) return id;
     const p = (people || []).find(x => alikeKey(personName(people, x.id), DEFAULT_SPECIALIST)); return p ? p.id : DEFAULT_SPECIALIST;
   }
+  /* lead: the Owner of the content, on each of its cards. It is who "does it myself" means there; a card without one means the Specialist.
+     A card that is done keeps its lead, so what was done stays under the name it was done under. */
   function whoKeys(t, specialist) {
-    if (t.stage === 'post') return [specialist];
-    const p = t.people || []; return t.owner === 'personal' ? [specialist, ...p.filter(k => !alikeKey(k, specialist))] : p.slice();
+    const me = t.lead || specialist; if (t.stage === 'post') return [me];
+    const p = t.people || []; return t.owner === 'personal' ? [me, ...p.filter(k => !alikeKey(k, me))] : p.slice();
   }
   /* The task with these people on it. mates: the others filmed that day. A shoot that joins them has no days of its own
      until someone says the new total. */
   function applyWho(row, keys, specialist, { mates = [] } = {}) {
-    const list = cleanPeople(keys), self = list.some(k => alikeKey(k, specialist)), o = { ...row, owner: self ? 'personal' : 'outsource', people: list.filter(k => !alikeKey(k, specialist)) };
+    const me = row.lead || specialist, list = cleanPeople(keys), self = list.some(k => alikeKey(k, me)), o = { ...row, owner: self ? 'personal' : 'outsource', people: list.filter(k => !alikeKey(k, me)) };
     if (!self) o.days = 0; else if (row.owner !== 'personal') o.days = mates.length ? 0 : Number(row.days) || DEFAULT_DAYS[row.stage] || 0;
     return o;
   }
@@ -151,6 +153,13 @@
 
   const isShot = t => !!(t.shot || t.done);
   const stageDone = t => t.stage === 'shoot' ? isShot(t) : !!t.done;
+  /* The Owner of a content: the lead of its open cards, the last one in the order of the stages. All done: of the last card. list: one content. */
+  function ownerOf(list) {
+    const l = [...(list || [])].sort((a, b) => STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage)), open = l.filter(t => !stageDone(t));
+    return ((open.length ? open : l).pop() || {}).lead || '';
+  }
+  /* Another Owner: the open cards go along, and only those are returned. */
+  const setOwner = (list, id) => (list || []).filter(t => !stageDone(t) && (t.lead || '') !== id).map(t => ({ ...t, lead: id }));
   /* ---------- Status and Format ----------
      Both are about the whole content, so they stand on all of its cards. One that knows it is enough: an older page may have added a card without. */
   const phaseOf = l => PHASES[Math.max(0, ...l.map(t => PHASES.indexOf(t.phase || '')))];
@@ -319,13 +328,15 @@
       back: () => go(past, next), forward: () => go(next, past),
     };
   }
-  const newRow = (stage, o) => ({ id: '', cid: '', stage, owner: 'personal', people: [], workDate: '', assetDate: '', days: DEFAULT_DAYS[stage] || 0, note: '', done: false, shot: false, doneAt: '', shotAt: '', ...o });
+  const newRow = (stage, o) => ({ id: '', cid: '', stage, owner: 'personal', people: [], workDate: '', assetDate: '', days: DEFAULT_DAYS[stage] || 0, note: '', done: false, shot: false, doneAt: '', shotAt: '', lead: '', ...o });
   function planSave(draft, tasks, o) {
     const live = new Map((tasks || []).map(t => [t.id, t])), base = new Map(draft.base.rows.map(t => [t.id, t]));
     const all = [...live.values()], infoPatch = diff(draft.base.info, draft.info), others = all.filter(t => t.cid === draft.cid && !base.has(t.id));
     const gone = base.size > 0 && !others.length && ![...base.keys()].some(id => live.has(id));
     /* What all steps share, as the schedule has it by now, with what was changed here on top. */
-    const here = [...base.keys()].map(id => live.get(id)).find(Boolean) || others[0], info = { ...draft.info, ...(here ? Object.fromEntries(Object.keys(draft.base.info).map(k => [k, here[k]])) : {}), ...infoPatch };
+    const here = [...base.keys()].map(id => live.get(id)).find(Boolean) || others[0], info = { ...draft.info, ...(here ? Object.fromEntries(Object.keys(draft.base.info).map(k => [k, k === 'lead' ? ownerOf(all.filter(t => t.cid === here.cid)) : here[k]])) : {}), ...infoPatch };
+    /* Another Owner is for the open cards: a done one keeps the name it was done under. */
+    const restPatch = Object.fromEntries(Object.entries(infoPatch).filter(([k]) => k !== 'lead')), patchFor = t => 'lead' in infoPatch && !stageDone(t) ? infoPatch : restPatch;
     /* same: what the new cards were called the last time, so that saving once more after a break makes no second set. */
     if (info.brand === 'all') {
       const patchOf = r => base.has(r.id) ? diff(base.get(r.id), r) : null, rows = [...draft.rows.filter(r => gone || !base.has(r.id) || live.has(r.id) || Object.keys(patchOf(r)).length).map(r => live.has(r.id) ? { ...live.get(r.id), ...patchOf(r) } : r), ...others];
@@ -334,7 +345,7 @@
       return { writes: settleDays(writes, old, tasks), dels: old };
     }
     if (gone && !Object.keys(infoPatch).length && !draft.picked && draft.rows.every(r => base.has(r.id) && !changed(base.get(r.id), r))) return { writes: [], dels: [], gone };
-    const writes = new Map(), put = (now, patch) => { const next = normTask({ ...now, ...patch, ...infoPatch }); if (changed(now, next)) writes.set(now.id, next); };
+    const writes = new Map(), put = (now, patch) => { const next = normTask({ ...now, ...patch, ...patchFor({ ...now, ...patch }) }); if (changed(now, next)) writes.set(now.id, next); };
     draft.rows.forEach(r => {
       const b = base.get(r.id), now = live.get(r.id), patch = b ? diff(b, r) : {};
       if (b && now) put(now, patch);
@@ -464,7 +475,7 @@
 
   return {
     STAGE_ORDER, stagesFor, draftSteps, WORK_DAY_STAGES, ASSET_STAGES, DEFAULT_DAYS, DEFAULT_SPECIALIST, DEFAULT_NOTION, UNASSIGNED, OTHER, MAX_NAME, MAX_PEOPLE,
-    rowToTask, taskToRow, normTask, newRow, cleanPeople, personName, specialistKey, whoKeys, applyWho, whoLabel, teamOptions, postTooEarly, readAll,
+    rowToTask, taskToRow, normTask, newRow, cleanPeople, personName, specialistKey, whoKeys, applyWho, whoLabel, teamOptions, ownerOf, setOwner, postTooEarly, readAll,
     STATES, STATUS, FORMATS, SINGLE, stateOf, phaseOf, setPhase, formatOf, hasStatus, shortTitle, isShot, stageDone, tick, addDays, weekStart, weekOf, inWeek, dayShort, dayLong, moveWeek,
     dayKey, dayMates, dayBoxes, dayTotal, dayUnsure, selfDays, flow, settleDays, planMove, planDelete, shotWithOptions,
     outOf, merge, equal, assetPlan, assetDue, assetBoxes, planSave, postWeek, rowPatch, revert, replay, touched, takenOver, revertFields, revertList, overtime, halfRound, notionId, withDefaults,
