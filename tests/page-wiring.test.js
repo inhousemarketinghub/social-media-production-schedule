@@ -71,7 +71,7 @@ test('how much of a week is done counts the hidden ones too', () => {
 
 test('people are picked from Notion, never typed into a list of our own', () => {
   assert.match(html, /<select id="sSpec">/); assert.doesNotMatch(html + app + editor, /sTeam|addName|input: 'Someone else'/);
-  assert.match(editor, /SR\.applyWho\(/); assert.match(editor, /placeholder="Name \(optional\)"/); assert.match(editor, /SR\.teamOptions\(state\.people, allTasks\(\), specialist\(\)\)/);
+  assert.match(editor, /SR\.applyWho\(/); assert.match(editor, /placeholder="Name \(optional\)"/); assert.match(editor, /SR\.teamOptions\(state\.people, allTasks\(\), selfOf\(r\)\)/);
 });
 test('the page uses the new kind of public key: the old kind is switched off at the end of 2026', () => {
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../js/app.js'), 'utf8');
