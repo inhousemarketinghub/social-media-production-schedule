@@ -401,7 +401,7 @@ test('Theme in Appearance and Dark mode in the account menu are one setting: lig
   const p = run(); assert.deepEqual(p.now(), ['light', undefined, '#F0F5F2'], 'never chosen: light'); p.setTheme('dark'); assert.deepEqual(p.now(), ['dark', 'dark', '#0B1D1B']); p.flipTheme(); assert.deepEqual(p.now(), ['light', 'light', '#F0F5F2'], 'the menu switches what the page of Settings set'); p.flipTheme(); p.setTheme('dark'); assert.deepEqual(p.now().slice(0, 2), ['dark', 'dark']);
   assert.deepEqual(run('dark').now().slice(0, 2), ['dark', 'dark'], 'it is there again on the next visit');
 });
-test('Generate and the editor ask Profile who is signed in, for the Owner of what they make', () => {
+test('Generate and the editor ask Profile who is signed in, for the PIC of what they make', () => {
   assert.match(read('js/template.js'), /madeBy = \(\) => \(\{ \.\.\.newIds, lead: \(window\.Profile && Profile\.person && Profile\.person\(\)\) \|\| '' \}\)/); assert.doesNotMatch(read('js/template.js'), /TR\.make\([^)]*newIds\)/);
   assert.match(read('js/profile.js'), /const person = \(\) => me\(\)\.notion \|\| ''/); assert.match(read('js/editor.js'), /const meNow = \(\) => \(window\.Profile && Profile\.person && Profile\.person\(\)\) \|\| ''/);
 });

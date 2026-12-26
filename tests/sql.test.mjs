@@ -80,9 +80,9 @@ test('Status and Format: an editor writes them, a page that does not know them s
   const since = async () => (await db.query('select pages_since::text as s from public.sm_notion_state')).rows[0].s, was = await since(); assert.ok(was); await db.exec(read('migrations/20270101_sm_status_format.sql')); assert.equal(await since(), was, 'running it again does not move it');
 });
 
-/* ---------- the Owner of a content, and who an account is in Notion ---------- */
+/* ---------- the PIC of a content, and who an account is in Notion ---------- */
 const as = (email) => `select set_config('request.jwt.claims', '{"email":"${email}","role":"authenticated"}', true); set local role authenticated;`;
-test('a card has an Owner; a page that does not know the column still saves, and the cards that were there get the Specialist once', { skip }, async () => {
+test('a card has a PIC; a page that does not know the column still saves, and the cards that were there get the Specialist once', { skip }, async () => {
   await db.exec(`rollback; begin; insert into public.sm_allowed_users(email, role) values ('lead@example.test', 'editor'); ${as('lead@example.test')}
     insert into public.sm_tasks(id, month, week, stage, item) values ('lead-1', '2026-12', 3, 'edit', 'Reels 1'); insert into public.sm_tasks(id, month, week, stage, item, lead) values ('lead-2', '2026-12', 3, 'edit', 'Reels 2', 'p-2')`);
   const leads = async () => (await db.query("select id, lead from public.sm_tasks where id like 'lead-%' order by id")).rows; assert.deepEqual(await leads(), [{ id: 'lead-1', lead: '' }, { id: 'lead-2', lead: 'p-2' }]);

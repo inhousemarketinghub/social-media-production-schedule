@@ -12,11 +12,11 @@ const FIELDS = {
   title: ['Topic', 'title'], post: ['Posting Date', 'date'], project: ['Project', 'relation'], status: ['Status', 'status'], format: ['Format', 'select'], batch: ['Batch', 'select'],
   shootDate: ['Shoot Date', 'date'], editDate: ['Edit Date', 'date'], designDate: ['Design Date', 'date'], shootBy: ['Shoot by', 'people'], editBy: ['Edit by', 'people'], designBy: ['Design by', 'people'],
   others: ['Others', 'rich_text'], scheduleId: ['Schedule ID', 'rich_text'],
-  assetsDate: ['Assets Date', 'date'], owner: ['Owner', 'people'],
+  assetsDate: ['Assets Date', 'date'], owner: ['PIC', 'people'],
 };
 /* Until when the footage has to be handed over. A calendar without this field is synced all the same. */
 const EXTRA = ['assetsDate'];
-/* Owner: who looks after the content, one person. That field is not needed either: the Schedule knows the Owner without it. */
+/* PIC: who looks after the content, one person. That field is not needed either: the Schedule knows the PIC without it. */
 const OPTIONAL = [...EXTRA, 'owner'];
 const STATUS = SR.STATES.map(k => SR.STATUS[k]);
 const STAGES = [['shoot', 'shootDate', 'shootBy', 'Shoot'], ['edit', 'editDate', 'editBy', 'Edit'], ['design', 'designDate', 'designBy', 'Design']];
@@ -47,7 +47,7 @@ export function resolveProps(schema, saved) {
   for (const [key, [name, type]] of Object.entries(FIELDS)) {
     const known = saved && saved[key], p = known ? all.find(x => x.id === known.id) : schema && schema[name];
     if (!p && OPTIONAL.includes(key)) continue;
-    /* Owner is a word a calendar may well use for something else: a field that only has the name, and was never ours, is left alone. */
+    /* PIC is a word a calendar may well use for something else: a field that only has the name, and was never ours, is left alone. */
     if (key === 'owner' && !known && p.type !== type) continue;
     if (!p) throw new SyncStop(`The Content Calendar has no field "${known ? known.name : name}" any more`);
     if (p.type !== type) throw new SyncStop(`The field "${p.name}" in Notion was changed to another type`);
@@ -70,7 +70,7 @@ export function notionSide(page, props) {
   out.project = (at('project') || []).map(x => compact(x.id));
   DATES.filter(k => props[k]).forEach(k => { const d = at(k); out[k] = rawDate(d); if (d && d.start && d.start.length > 10) out.hour[k] = local(d.start).slice(11, 19); });
   BYS.forEach(k => { out[k] = uniq((at(k) || []).map(x => uuid(x.id)).filter(Boolean)); });
-  /* Of several names the first is the Owner. createdBy: who made the page, a person or a robot. */
+  /* Of several names the first is the PIC. createdBy: who made the page, a person or a robot. */
   if (props.owner) out.owner = (at('owner') || []).filter(x => x.type !== 'bot').map(x => uuid(x.id)).filter(Boolean).slice(0, 1);
   out.createdBy = uuid((page.created_by || {}).id);
   return out;
@@ -139,7 +139,7 @@ function takeOver({ s, n, base, fresh, template, newer, settings, has, type }) {
     if (says(k, n[k], s[k], settings) || says(k, n[k], b[k], settings) || !usable(k, n[k], settings)) return;
     if (k === 'format' && !s.format) return;
     if ((fresh || !base) && blank(k)) return;
-    /* The first time the field Owner is seen, the memory says nothing about it: a name somebody put there was put there on purpose. */
+    /* The first time the field PIC is seen, the memory says nothing about it: a name somebody put there was put there on purpose. */
     if (k === 'owner' && base && !('owner' in base)) { change[k] = n[k]; return; }
     /* Without a memory nobody knows which side changed it: the later one counts. */
     if ((!base || !deep(s[k], b[k])) && !newer) return;
@@ -192,12 +192,12 @@ export function applyToSchedule(change, tasks, all, { settings, now, uid, auto =
   if ('format' in change) { const kind = kindOf(change.format); info.format = change.format === SR.SINGLE ? SR.SINGLE : ''; if (typeOf(tasks[0].item) !== kind) info.item = kind; }
   if ('post' in change) info.date = isDay(change.post) ? change.post : '';
   if (Object.keys(info).length) tasks.forEach(t => set(t, info));
-  /* Another Owner takes the open cards; what is done keeps its name. */
+  /* Another PIC takes the open cards; what is done keeps its name. */
   if ('owner' in change) SR.setOwner([...map.values()], change.owner[0]).forEach(t => set(t, { lead: t.lead }));
   /* A new stage starts in the week of the stage before it, like in the editor. */
   const add = (stage, v) => {
     const before = [...map.values()].filter(t => SR.STAGE_ORDER.indexOf(t.stage) < SR.STAGE_ORDER.indexOf(stage)).pop() || [...map.values()][0], { item, brand, title, cycle, date, phase, plannedAt, format } = before;
-    /* It belongs to the Owner of the content, like a stage added in the editor. */
+    /* It belongs to the PIC of the content, like a stage added in the editor. */
     const t = SR.newRow(stage, { id: uid(), cid: before.cid, item, brand, title, cycle, date, phase, plannedAt, format, lead: SR.ownerOf([...map.values()]), month: before.month, week: before.week, ...(v ? at(v) : {}) }); map.set(t.id, t);
   };
   if (change.post) { if (!of('post').length) add('post', change.post); of('post').forEach(t => set(t, at(change.post))); }
@@ -379,7 +379,7 @@ export function planRun({ rows, deleted = [], pages, links: allLinks, settings, 
     const week = SR.weekOf(start(local(now))), from = SR.weekStart(week.ym, week.w), late = SR.weekStart(at.ym, at.w) < from, fit = f => late || SR.weekStart(f.month, f.week) >= from ? f : { ...f, month: week.ym, week: week.w };
     const bare = SR.flow(kind.toLowerCase(), first.ym, first.w).map(fit).map(f => SR.newRow(f.stage, { id: uid(), cid, item: kind, brand: '', title: '', cycle: at.ym, date: '', month: f.month, week: f.week, ...(f.stage === 'post' ? {} : { owner: 'outsource', days: 0 }) }));
     const change = { title: n.title, project, format: n.format, post: day, status: !n.status || strange(n.status) ? STATUS[0] : n.status, ...(usable('batch', n.batch, set) ? { batch: n.batch } : {}), ...(n.assetsDate ? { assetsDate: n.assetsDate } : {}) }, auto = {};
-    /* Whose it is: the name in Owner, else whoever made the page, when that is somebody the sync knows. */
+    /* Whose it is: the name in PIC, else whoever made the page, when that is somebody the sync knows. */
     const maker = n.owner && n.owner.length ? n.owner[0] : (people || []).some(p => p.id === n.createdBy) ? n.createdBy : ''; if (maker) change.owner = [maker];
     STAGES.forEach(([stage, date, by]) => { if (stage === 'design' && kind === 'Reels') return; if (n[date]) change[date] = meaning(n[date]); if (n[by].length) change[by] = n[by]; });
     const made = new Map(bare.map(t => [t.id, t])); applyToSchedule(change, bare, [...all(), ...bare], { settings: set, now, uid, auto }).forEach(t => made.set(t.id, t));

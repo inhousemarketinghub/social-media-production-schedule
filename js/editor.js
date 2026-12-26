@@ -14,7 +14,7 @@ const FIRST_STAGE = { reels: 'shoot', post: 'design', plan: 'pre', draft: 'pre',
 const curRow = () => ed.rows.find(r => r.id === ed.cur) || ed.rows[0];
 const byStage = (a, b) => stageIdx(a.stage) - stageIdx(b.stage) || a.id.localeCompare(b.id);
 const isSaved = r => !!state.tasks[r.id];
-/* The Owner of the content: whoever makes it, until somebody picks another. A card that is done keeps the name it was done under.
+/* The PIC of the content: whoever makes it, until somebody picks another. A card that is done keeps the name it was done under.
    selfOf: who "does it myself" means on a card while it is being edited. */
 const meNow = () => (window.Profile && Profile.person && Profile.person()) || '';
 const selfOf = r => (isSaved(r) && SR.stageDone(r) ? r.lead : ed.info.lead) || specialist(), asSelf = r => ({ ...r, lead: selfOf(r) });
@@ -147,11 +147,11 @@ const oneLine = v => v.replace(/\s*[\r\n]+\s*/g, ' ');
 function topicNote() {
   const l = sameTopic(); return l.length ? `<p class="gf late ed-same" data-key="i:same" role="status">Topic already used: ${esc(metaLine(l[0]))}${l.length > 1 ? ` and ${l.length - 1} more` : ''}</p>` : '';
 }
-/* Everyone Notion knows can be the Owner. Without one the Specialist is shown, and nothing is written until somebody picks. */
+/* Everyone Notion knows can be the PIC. Without one the Specialist is shown, and nothing is written until somebody picks. */
 function ownerLine() {
   const now = ed.info.lead || specialist(), fixed = !canWrite || (!ed.isNew && ed.rows.length > 0 && ed.rows.every(r => isSaved(r) && SR.stageDone(r)));
   const list = SR.teamOptions(state.people.filter(p => p.name), [], now);
-  return line('i:lead', 'Owner', `<select id="eLead" data-i="lead" data-say="The Owner looks after this content and posts it. It starts as whoever made it."${fixed ? ' disabled title="Every step is done, so the name stays"' : ''}>${list.map(p => opt(p.id, p.name, now)).join('')}</select>`, 'eLead');
+  return line('i:lead', 'PIC', `<select id="eLead" data-i="lead" data-say="The PIC looks after this content and posts it. It starts as whoever made it."${fixed ? ' disabled title="Every step is done, so the name stays"' : ''}>${list.map(p => opt(p.id, p.name, now)).join('')}</select>`, 'eLead');
 }
 function infoHtml() {
   const i = ed.info, brands = [...state.settings.brands, GENERAL, ALLB]; if (!brands.some(b => b.id === i.brand)) brands.push(brandOf(i.brand));
@@ -190,7 +190,7 @@ function whoHtml(r) {
 /* Someone without a Notion account: a line for the name, which may stay empty. */
 const othersHtml = r => r.people.map((k, n) => k.startsWith(SR.OTHER) ? line('r:oth' + n, 'Others', `<input class="plain" id="eOth${n}" data-r="oth" data-n="${n}" value="${esc(k.slice(SR.OTHER.length))}" placeholder="Name (optional)" maxlength="${SR.MAX_NAME}" autocomplete="off">`, 'eOth' + n) : '').join('');
 function openWho(b, r) {
-  const now = SR.whoKeys(asSelf(r), specialist()), inNotion = new Set(state.people.map(p => p.id)), hint = id => id === selfOf(r) ? 'Owner' : inNotion.has(id) ? '' : 'Not in Notion';
+  const now = SR.whoKeys(asSelf(r), specialist()), inNotion = new Set(state.people.map(p => p.id)), hint = id => id === selfOf(r) ? 'PIC' : inNotion.has(id) ? '' : 'Not in Notion';
   const list = SR.teamOptions(state.people, allTasks(), selfOf(r)).filter(p => !now.includes(p.id)).map(p => ({ v: p.id, l: p.name, hint: hint(p.id) }));
   openMenu(b, [...list, ...(now.includes(SR.OTHER) ? [] : [{ v: SR.OTHER, l: 'Others', hint: 'Not in Notion', cls: list.length ? 'sep' : '' }])], { tall: true, pick: k => {
     setWho(r, [...now, k]); drawEditor(); const f = k === SR.OTHER && matchMedia('(pointer:fine)').matches && sheet.querySelector('#eOth' + r.people.indexOf(k)); if (f) setTimeout(() => f.focus(), 40);

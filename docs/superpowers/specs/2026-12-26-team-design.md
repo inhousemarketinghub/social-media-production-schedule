@@ -56,7 +56,7 @@
 | Project 的负责人（一位或几位） | 这个 Project | 这个 Project |
 | Project 的成员：可以改 | 这个 Project | 这个 Project |
 | Project 的成员：只能看 | 这个 Project | 不能改 |
-| 一条 content 的负责人（Owner） | 这条 content | 这条 content |
+| 一条 content 的负责人（PIC） | 这条 content | 这条 content |
 | 帮忙的人（见第 4 点） | 写着自己名字的卡片 | 只能勾自己那一步 |
 | 其他人 | 看不到 | 不能改 |
 
@@ -151,11 +151,11 @@ Senior 和 Junior：Senior 是 Project 的负责人，把 Junior 加进 Senior �
 
 ## Notion
 
-- 要在 Notion 加一个人名栏位，名字我建议叫 `Owner`（Schedule 里也叫 Owner）。用户在 Notion 是 guest，这一步要发一段话给 Notion 的 owner 去做。
-- 在 Notion 建的页面：Owner 是空的，就用「谁建的」填上；已经填了，就照填的。
-- 由 Schedule 建进 Notion 的页面，Notion 显示的「谁建的」是同步程序，所以 Owner 由 Schedule 填。
+- 要在 Notion 加一个人名栏位，名字我建议叫 `PIC`（Schedule 里也叫 PIC）。用户在 Notion 是 guest，这一步要发一段话给 Notion 的 owner 去做。
+- 在 Notion 建的页面：PIC 是空的，就用「谁建的」填上；已经填了，就照填的。
+- 由 Schedule 建进 Notion 的页面，Notion 显示的「谁建的」是同步程序，所以 PIC 由 Schedule 填。
 - **Schedule 的锁管不到 Notion。** 能打开 Notion 数据库的人，在 Notion 里看得到全部 Project，也能改，改动会照常同步进 Schedule。
-- Notion 自己可以按人名栏位上锁（一个人只看到 Owner 是自己的页面），但只有 Business 和 Enterprise 方案有。来源：<https://www.notion.com/help/sharing-and-permissions>。用户 2026-12-26 说他们两个方案都不是，所以 Notion 那边不能按人上锁。用户知道这一点，照样做。
+- Notion 自己可以按人名栏位上锁（一个人只看到 PIC 是自己的页面），但只有 Business 和 Enterprise 方案有。来源：<https://www.notion.com/help/sharing-and-permissions>。用户 2026-12-26 说他们两个方案都不是，所以 Notion 那边不能按人上锁。用户知道这一点，照样做。
 
 ## 比较过的做法
 
@@ -169,7 +169,7 @@ Senior 和 Junior：Senior 是 Project 的负责人，把 Junior 加进 Senior �
 
 ## 分四次做，每次各自发布
 
-1. **地基**：必须认得 Notion 身份（开关）、Owner 和自动填、Notion 的新栏位、旧记录补名字。
+1. **地基**：必须认得 Notion 身份（开关）、PIC 和自动填、Notion 的新栏位、旧记录补名字。
 2. **上锁**：Project 的成员、数据库的锁（开关），所有地方跟着只显示权限内的。
 3. **按人分**：提醒、Workload、Dashboard。
 4. **撞期提醒和交接**。

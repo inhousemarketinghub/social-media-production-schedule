@@ -1,10 +1,10 @@
-# Team, release 1: the Owner of a content, and "known in Notion" Implementation Plan
+# Team, release 1: the PIC of a content, and "known in Notion" Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Every content carries the name of one Owner, filled in by itself on both sides, and an Admin can switch on "nobody uses Schedule unless Notion knows them".
+**Goal:** Every content carries the name of one PIC, filled in by itself on both sides, and an Admin can switch on "nobody uses Schedule unless Notion knows them".
 
-**Architecture:** One new column `lead` on every card (`sm_tasks`): the Notion person that "does it myself" means on that card. The shared rules read it before the Specialist of Settings, so every place that asks "who does this" follows without being touched. The Owner of a content is the `lead` of its open cards. A new table `sm_who`, written only by the sync's cloud function, says who each account is in Notion; `sm_current_role()` reads it when the switch is on.
+**Architecture:** One new column `lead` on every card (`sm_tasks`): the Notion person that "does it myself" means on that card. The shared rules read it before the Specialist of Settings, so every place that asks "who does this" follows without being touched. The PIC of a content is the `lead` of its open cards. A new table `sm_who`, written only by the sync's cloud function, says who each account is in Notion; `sm_current_role()` reads it when the switch is on.
 
 **Tech Stack:** vanilla JS (`js/`), Supabase SQL (`supabase/migrations/`), Deno cloud functions (`supabase/functions/`), `node --test`.
 
@@ -12,8 +12,8 @@
 
 ## Global Constraints
 
-- Label in the page and name of the Notion field: `Owner`. A calendar without that field is synced all the same.
-- A card that is done keeps its `lead` for ever. Changing the Owner changes open cards only.
+- Label in the page and name of the Notion field: `PIC`. A calendar without that field is synced all the same.
+- A card that is done keeps its `lead` for ever. Changing the PIC changes open cards only.
 - An empty `lead` means the Specialist of Settings, as today. Settings keeps its Specialist until release 3.
 - `js/schedule-rules.js` and its three copies (`notion-sync`, `mcp`, `reminders`) stay identical.
 - Nothing is published: no migration applied, no function deployed, no push to main. Version in `index.html` and `claude.html` goes to `v=12`.
@@ -23,8 +23,8 @@
 ## Review Focus
 
 - A page that is still open with the old code saves a card: `lead` must survive (the old code never sends the column).
-- The Owner is changed in Notion on a content that is Posted: nothing changes here and Notion gets the old name back.
-- The Owner field in Notion is empty (just created, or cleared by a slip): the Owner here stays and is written back.
+- The PIC is changed in Notion on a content that is Posted: nothing changes here and Notion gets the old name back.
+- The PIC field in Notion is empty (just created, or cleared by a slip): the PIC here stays and is written back.
 - The switch is on and Notion cannot be reached: people known before stay in; nobody is thrown out by a failed lookup.
 - The only Admin is not known in Notion: they still reach People and can switch the rule off.
 
@@ -41,25 +41,25 @@
 - `setOwner(list, id) -> task[]`: the open cards with `lead: id` (only those that change).
 - `planSave`: `info.lead` goes on new cards; a changed `info.lead` goes on open cards only; what new cards inherit is `ownerOf` of the content as it is by now, not the `lead` of whichever card was read.
 
-- [ ] Tests first (fail): row round trip keeps `lead`; `whoKeys` of a personal card with `lead` names the lead, not the specialist; `applyWho` calls a card personal when its lead is among the keys; `ownerOf` (open cards win, all done → last); `setOwner` leaves done cards; `planSave` with a changed Owner writes open cards only, and a new stage gets the Owner.
+- [ ] Tests first (fail): row round trip keeps `lead`; `whoKeys` of a personal card with `lead` names the lead, not the specialist; `applyWho` calls a card personal when its lead is among the keys; `ownerOf` (open cards win, all done → last); `setOwner` leaves done cards; `planSave` with a changed PIC writes open cards only, and a new stage gets the PIC.
 - [ ] Implement, run `node --test tests/schedule-rules.test.js`, copy the file three times, commit.
 
-### Task 2: the Owner in the editor, in Generate and on copies
+### Task 2: the PIC in the editor, in Generate and on copies
 
 **Files:** Modify `js/editor.js`, `js/profile.js` (a getter for the signed-in person's Notion id), `js/template-rules.js`, `js/template.js`, `css/app.css` only if the row needs it. Tests `tests/editor.test.js`, `tests/template-rules.test.js`, `tests/page-wiring.test.js`.
 
 **Interfaces — Consumes:** Task 1. **Produces:** `Profile.person() -> string`; `ed.info.lead`; `TemplateRules` generate option `lead`.
 
-- [ ] Tests first: `infoOf` gives `ownerOf`; a new content and a copy start with the signed-in person; the info form has a row `Owner` (`#eLead`, `data-i="lead"`) after Posting Date listing the Notion people, off when every card is done; generated cards carry `o.lead`.
+- [ ] Tests first: `infoOf` gives `ownerOf`; a new content and a copy start with the signed-in person; the info form has a row `PIC` (`#eLead`, `data-i="lead"`) after Posting Date listing the Notion people, off when every card is done; generated cards carry `o.lead`.
 - [ ] Implement. An empty `lead` shows the Specialist's name but stays empty until somebody picks. Commit.
 
-### Task 3: the Owner both ways in the Notion sync
+### Task 3: the PIC both ways in the Notion sync
 
 **Files:** Modify `supabase/functions/notion-sync/sync-rules.js`. Tests `tests/sync-rules.test.mjs`, `tests/sync-run.test.mjs`.
 
-**Interfaces — Produces:** `FIELDS.owner = ['Owner', 'people']`, optional like `assetsDate`; `notionSide(...).owner` (at most one id), `.createdBy`; `scheduleSide(...).owner` (`[ownerOf || specialist]`).
+**Interfaces — Produces:** `FIELDS.owner = ['PIC', 'people']`, optional like `assetsDate`; `notionSide(...).owner` (at most one id), `.createdBy`; `scheduleSide(...).owner` (`[ownerOf || specialist]`).
 
-- [ ] Tests first: no Owner field → synced as before; Owner here → written to an empty field; changed in Notion → open cards get it, done cards keep theirs; empty in Notion → stays here, written back; all cards done → Notion gets the old name back; a page made in Notion → Owner from the field, else from who made the page when the sync knows that person, else empty; "Shoot by" naming the content's Owner makes the shoot personal.
+- [ ] Tests first: no PIC field → synced as before; PIC here → written to an empty field; changed in Notion → open cards get it, done cards keep theirs; empty in Notion → stays here, written back; all cards done → Notion gets the old name back; a page made in Notion → PIC from the field, else from who made the page when the sync knows that person, else empty; "Shoot by" naming the content's PIC makes the shoot personal.
 - [ ] Implement, commit.
 
 ### Task 4: who an account is in Notion, kept by the cloud

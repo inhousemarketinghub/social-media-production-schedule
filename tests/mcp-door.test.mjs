@@ -159,12 +159,12 @@ test('Content Drafting ticked by Claude plans its whole batch, and says so witho
   const b = await x.call('tick', { content_id: 'cd', stage: 'Pre-production', done: false }); assert.equal(x.get('k1').phase, ''); assert.match(b.v.also, /back to Planning/);
 });
 
-test('a content Claude adds belongs to the person whose Claude it is; without a name in Notion it has no Owner', async () => {
+test('a content Claude adds belongs to the person whose Claude it is; without a name in Notion it has no PIC', async () => {
   const x = world(); x.me = MO; const r = await x.call('add_content', { type: 'Reels', name: 'Owned', project: 'DC', post_date: '2027-01-08', steps: [{ stage: 'Shooting', day: '2026-12-29', done_by: ['Mo Tan'] }, { stage: 'Editing', month: '2026-12', week: 4, done_by: ['yiwen'] }] }); assert.equal(r.bad, false, r.t);
   const l = x.s.tables.sm_tasks.filter(t => t.title === 'Owned'), of = st => l.find(t => t.stage === st); assert.deepEqual([...new Set(l.map(t => t.lead))], [MO]); assert.deepEqual([of('shoot').owner, of('shoot').people, of('edit').owner, of('edit').people], ['personal', [], 'outsource', [YI]]);
   const y = world(); await y.call('add_content', { type: 'Reels', name: 'Plain', project: 'DC', post_date: '2027-01-08' }); assert.deepEqual(y.s.tables.sm_tasks.filter(t => t.title === 'Plain').map(t => t.lead || ''), ['']);
 });
-test('a step Claude adds to a content belongs to the Owner of that content', async () => {
+test('a step Claude adds to a content belongs to the PIC of that content', async () => {
   const x = world({ rows: sofa().map(t => ({ ...t, lead: MO })) }); x.me = YI; const r = await x.call('change_content', { content_id: 'c1', version: await x.version('c1'), steps: [{ stage: 'Shooting', day: '2026-12-16' }] }); assert.equal(r.bad, false, r.t); assert.deepEqual([...new Set(x.s.tables.sm_tasks.filter(t => t.content_id === 'c1').map(t => t.lead))], [MO]);
   const y = world({ rows: [row('q1', 'c7', 'post', { lead: MO })] }); y.me = YI; const q = await y.call('change_content', { content_id: 'c7', version: await y.version('c7'), steps: [{ stage: 'Editing', day: '2026-12-22', done_by: ['Mo Tan'] }] }); assert.equal(q.bad, false, q.t);
   const e = y.s.tables.sm_tasks.find(t => t.content_id === 'c7' && t.stage === 'edit'); assert.deepEqual([e.lead, e.owner, e.people], [MO, 'personal', []]);

@@ -1,8 +1,8 @@
--- More than one Specialist, step 1. lead: the Owner of a content, on each of its cards: the Notion person "does it myself" means there.
+-- More than one Specialist, step 1. lead: the PIC of a content, on each of its cards: the Notion person "does it myself" means there.
 -- sm_who: who each account is in Notion, written by the sync's cloud function only. With "mustLink" in the settings, somebody Notion does not know
 -- gets nothing from the database; an admin always does, so that the rule can be switched off again. Safe to run again.
 alter table public.sm_tasks add column if not exists lead text not null default '';
--- Once: a card without an Owner gets the Specialist, the one chosen in Settings or else the one the page would find by name.
+-- Once: a card without a PIC gets the Specialist, the one chosen in Settings or else the one the page would find by name.
 do $$ declare who text; begin
   who := coalesce(nullif((select m.value->>'specialistId' from public.sm_meta m where m.key = 'settings'), ''), (select p.id from public.sm_notion_people p where lower(btrim(p.name)) = 'yiwen' order by p.id limit 1), '');
   if coalesce(who, '') <> '' then update public.sm_tasks set lead = who where lead = ''; end if;

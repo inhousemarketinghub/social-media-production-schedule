@@ -154,30 +154,30 @@ test('Content Drafting saved as done plans its batch, and the message offers to 
   p.edit('d'); p.did.length = 0; p.run("pressStep(curRow(), '1'), 1"); await p.save(); assert.equal(phase(), 'planned'); assert.deepEqual(p.did, ['undo 1 of 2027-01 planned check d']); p.edit('d'); p.did.length = 0; p.run("pressStep(curRow(), '0'), 1"); await p.save(); assert.equal(phase(), ''); assert.deepEqual(p.did, ['undo 1 of 2027-01 back']);
 });
 
-/* ---------- the Owner of a content ---------- */
+/* ---------- the PIC of a content ---------- */
 const ANN = '1a1a1a1a-0000-4000-8000-000000000001', BEN = '1a1a1a1a-0000-4000-8000-000000000002';
 const team = (tasks, who = ANN) => { const p = page(tasks); p.ctx.Profile = { person: () => who }; p.ctx.state.people = [{ id: ANN, name: 'Ann', uses: 2 }, { id: BEN, name: 'Ben', uses: 1 }]; p.ctx.personName = k => SR.personName(p.ctx.state.people, k); p.ctx.esc = String; return p; };
 test('a new content belongs to whoever makes it; somebody Notion does not know leaves it to the Specialist', () => {
   const p = team(); p.fresh(); assert.equal(p.run('ed.info.lead'), ANN); assert.equal(p.run('selfOf(curRow())'), ANN);
   const q = team([], ''); q.fresh(); assert.equal(q.run('ed.info.lead'), ''); assert.equal(q.run('selfOf(curRow())'), 'me');
 });
-test('an open content shows the Owner of its open cards, and a done card keeps its own name', () => {
+test('an open content shows the PIC of its open cards, and a done card keeps its own name', () => {
   const p = team([on('a', { cid: 'x', lead: BEN, shot: true, shotAt: '2026-12-25T08:00:00Z' }), { id: 'e', cid: 'x', stage: 'edit', month: '2026-12', week: 4, lead: ANN }], BEN); p.edit('e');
   assert.equal(p.run('ed.info.lead'), ANN); assert.deepEqual(p.run('ed.rows.map(selfOf)'), [BEN, ANN]);
-  p.run("ed.info.lead = '" + BEN + "'"); assert.deepEqual(p.run('ed.rows.map(selfOf)'), [BEN, BEN], 'the open card follows the Owner chosen in the editor');
+  p.run("ed.info.lead = '" + BEN + "'"); assert.deepEqual(p.run('ed.rows.map(selfOf)'), [BEN, BEN], 'the open card follows the PIC chosen in the editor');
 });
-test('the form of the content has a row Owner after Posting Date with the people of Notion', () => {
+test('the form of the content has a row PIC after Posting Date with the people of Notion', () => {
   const p = team([{ id: 'e', cid: 'x', stage: 'edit', month: '2026-12', week: 4, lead: BEN }]); p.edit('e'); const h = p.run('ownerLine()'); assert.match(code, /'Posting Date', i\.date\), 'eDate'\) \+ ownerLine\(\)/);
   assert.match(h, /<select id="eLead" data-i="lead"[^>]*>[\s\S]*<option value="1a1a1a1a-0000-4000-8000-000000000002" selected>Ben<\/option>[\s\S]*Ann/); assert.doesNotMatch(h, /id="eLead"[^>]*disabled/);
 });
-test('the Owner cannot be changed once every card is done: it is the name it was done under', () => {
+test('the PIC cannot be changed once every card is done: it is the name it was done under', () => {
   const p = team([{ id: 'e', cid: 'x', stage: 'edit', month: '2026-12', week: 4, lead: BEN, done: true, doneAt: '2026-12-25T08:00:00Z' }]); p.edit('e'); assert.match(p.run('ownerLine()'), /id="eLead"[^>]*disabled/);
 });
-test('a content without an Owner shows the Specialist, and stays without one until somebody picks', () => {
+test('a content without a PIC shows the Specialist, and stays without one until somebody picks', () => {
   const p = team([{ id: 'e', cid: 'x', stage: 'edit', month: '2026-12', week: 4 }]); p.ctx.specialist = () => BEN; p.edit('e');
   assert.match(p.run('ownerLine()'), /<option value="1a1a1a1a-0000-4000-8000-000000000002" selected>Ben/); assert.equal(p.run('ed.info.lead'), ''); assert.equal(p.dirty(), false);
 });
-test('the words under the people of a step name the Owner of the content, not the Specialist', () => { assert.match(code, /`\$\{esc\(personName\(selfOf\(r\)\)\)\} takes part/); assert.doesNotMatch(code, /specialistName\(\)\)\} takes part/); });
+test('the words under the people of a step name the PIC of the content, not the Specialist', () => { assert.match(code, /`\$\{esc\(personName\(selfOf\(r\)\)\)\} takes part/); assert.doesNotMatch(code, /specialistName\(\)\)\} takes part/); });
 test('a copy belongs to whoever copies it', () => {
   const p = team([{ id: 'e', cid: 'x', stage: 'edit', month: '2026-12', week: 4, lead: BEN }]); p.run("duplicateTask('e')"); assert.equal(p.run('ed.info.lead'), ANN);
 });

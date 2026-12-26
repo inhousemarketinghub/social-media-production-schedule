@@ -532,7 +532,7 @@ test('undo puts "planned" and its moment back together, or not at all', () => {
   assert.equal(R.revert({ was, now }, { ...now, phase: 'producing' }), undefined, 'somebody went on with it');
 });
 
-/* ---------- the Owner of a content: lead, on each of its cards ---------- */
+/* ---------- the PIC of a content: lead, on each of its cards ---------- */
 const ANN = '1a1a1a1a-0000-4000-8000-000000000001', BEN = '1a1a1a1a-0000-4000-8000-000000000002', SPEC = '1a1a1a1a-0000-4000-8000-000000000009';
 test('a card keeps its lead through the database, and one from before the column has none', () => {
   assert.equal(R.rowToTask({ ...row, lead: ANN }).lead, ANN); assert.equal(R.rowToTask(row).lead, '');
@@ -544,36 +544,36 @@ test('"does it myself" means the lead of the card; only a card without one means
   assert.deepEqual(R.whoKeys(T('P', { stage: 'post', lead: ANN }), SPEC), [ANN]);
   assert.deepEqual(R.whoKeys(T('A', { lead: ANN, owner: 'outsource', people: [BEN] }), SPEC), [BEN]);
 });
-test('a card is done by its Owner when the lead is among the people chosen, whoever the Specialist is', () => {
+test('a card is done by its PIC when the lead is among the people chosen, whoever the Specialist is', () => {
   const a = R.applyWho(T('A', { lead: ANN, owner: 'outsource', people: [BEN], days: 0 }), [ANN, BEN], SPEC); assert.deepEqual([a.owner, a.people], ['personal', [BEN]]);
   const b = R.applyWho(T('A', { lead: ANN }), [SPEC], SPEC); assert.deepEqual([b.owner, b.people, b.days], ['outsource', [SPEC], 0]);
 });
-test('the Owner of a content is the lead of its open cards; when all are done, of the last one', () => {
+test('the PIC of a content is the lead of its open cards; when all are done, of the last one', () => {
   const S = T('S', { cid: 'x', lead: ANN, shot: true }), E = T('E', { cid: 'x', stage: 'edit', lead: BEN }), P = T('P', { cid: 'x', stage: 'post', lead: BEN });
   assert.equal(R.ownerOf([P, S, E]), BEN); assert.equal(R.ownerOf([S, { ...E, done: true }, { ...P, done: true }]), BEN); assert.equal(R.ownerOf([S]), ANN); assert.equal(R.ownerOf([]), '');
   assert.equal(R.ownerOf([{ ...S, lead: BEN }, { ...E, lead: ANN }, { ...P, lead: ANN, done: true }]), ANN, 'the open card, not the done posting');
 });
-test('a new Owner takes the open cards; what is done keeps the name it was done under', () => {
+test('a new PIC takes the open cards; what is done keeps the name it was done under', () => {
   const S = T('S', { cid: 'x', lead: ANN, shot: true }), E = T('E', { cid: 'x', stage: 'edit', lead: ANN }), P = T('P', { cid: 'x', stage: 'post', lead: ANN });
   assert.deepEqual(R.setOwner([S, E, P], BEN).map(t => [t.id, t.lead]), [['E', BEN], ['P', BEN]]);
   assert.deepEqual(R.setOwner([S, E, P], ANN), []); assert.deepEqual(R.setOwner([S, { ...E, done: true }, { ...P, done: true }], BEN), []);
 });
-test('saving another Owner in the editor writes the open cards only', () => {
+test('saving another PIC in the editor writes the open cards only', () => {
   const c = [T('S', { cid: 'x', title: 'Ep', lead: ANN, shot: true }), T('E', { cid: 'x', title: 'Ep', stage: 'edit', week: 4, days: 1, lead: ANN })];
   const r = by(R.planSave(draft(c, { info: info({ lead: BEN }), base: { info: info({ lead: ANN }), rows: c } }), c, { uid }).writes);
   assert.deepEqual(Object.keys(r), ['E']); assert.equal(r.E.lead, BEN);
 });
-test('saving something else leaves every lead as it is, also on a done card of an earlier Owner', () => {
+test('saving something else leaves every lead as it is, also on a done card of an earlier PIC', () => {
   const c = [T('S', { cid: 'x', title: 'Ep', lead: ANN, shot: true }), T('E', { cid: 'x', title: 'Ep', stage: 'edit', week: 4, days: 1, lead: BEN })];
   const r = by(R.planSave(draft(c, { info: info({ lead: BEN, title: 'New' }), base: { info: info({ lead: BEN }), rows: c } }), c, { uid }).writes);
   assert.deepEqual([r.S.lead, r.S.title, r.E.lead], [ANN, 'New', BEN]);
 });
-test('a stage added in the editor belongs to the Owner of the content, and a new content to whoever makes it', () => {
+test('a stage added in the editor belongs to the PIC of the content, and a new content to whoever makes it', () => {
   const c = [T('S', { cid: 'x', title: 'Ep', lead: ANN, shot: true }), T('E', { cid: 'x', title: 'Ep', stage: 'edit', week: 4, days: 1, lead: BEN })], D = T('D', { cid: 'x', title: 'Ep', stage: 'design', week: 4 });
   const r = by(R.planSave(draft(c, { info: info({ lead: BEN }), base: { info: info({ lead: BEN }), rows: c }, rows: [...c, D] }), c, { uid }).writes); assert.equal(r.D.lead, BEN);
   const fresh = [T('N', { cid: 'y', title: '' })], w = R.planSave({ cid: 'y', info: info({ lead: ANN }), base: { info: info({ lead: ANN }), rows: [] }, rows: fresh, picked: null }, [], { uid }).writes; assert.equal(w[0].lead, ANN);
 });
-test('the Owner somebody else gave the content meanwhile is the one a new stage gets', () => {
+test('the PIC somebody else gave the content meanwhile is the one a new stage gets', () => {
   const c = [T('E', { cid: 'x', title: 'Ep', stage: 'edit', week: 4, days: 1, lead: ANN })], live = [{ ...c[0], lead: BEN }], D = T('D', { cid: 'x', title: 'Ep', stage: 'design', week: 4 });
   const r = by(R.planSave(draft(c, { info: info({ lead: ANN }), base: { info: info({ lead: ANN }), rows: c }, rows: [...c, D] }), live, { uid }).writes); assert.equal(r.D.lead, BEN);
 });

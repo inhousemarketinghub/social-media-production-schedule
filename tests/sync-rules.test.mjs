@@ -477,58 +477,58 @@ test('a new page gets it, and after a sync nothing is left to do', () => {
   assert.deepEqual(Y.toNotion({ assetsDate: FRI }, Y.resolveProps(withDue)), { 'Assets Date': { date: { start: FRI } } });
 });
 
-/* ---------- the Owner of a content, in a people field "Owner" that a calendar may or may not have ---------- */
-const OWN = { id: 'f%3Aown', name: 'Owner', type: 'people' }, schemaO = { ...schema, Owner: OWN };
-const pageO = (rows, owner, o = {}, meta = {}) => { const p = pageOf(rows, o, meta); p.properties.Owner = { id: OWN.id, type: 'people', people: (owner || []).map(person) }; return p; };
+/* ---------- the PIC of a content, in a people field "PIC" that a calendar may or may not have ---------- */
+const OWN = { id: 'f%3Aown', name: 'PIC', type: 'people' }, schemaO = { ...schema, PIC: OWN };
+const pageO = (rows, owner, o = {}, meta = {}) => { const p = pageOf(rows, o, meta); p.properties.PIC = { id: OWN.id, type: 'people', people: (owner || []).map(person) }; return p; };
 const linkO = (rows, o = {}) => { const st = Y.scheduleSide(tasks(rows), settings); delete st.assetsDate; return { ...linkOf(rows), base: Y.baseOf(st, { status: st.status, ticks: st.status }, tasks(rows)), ...o }; };
 const syncO = ({ before = reel(), rows = before, owner, notion = {}, meta = {}, link, ...o }) => run({ rows, pages: [pageO(before, owner, notion, meta)], links: [link || linkO(before)], schema: schemaO, ...o });
-test('a calendar without the field Owner is synced as before, and says nothing about one', () => {
+test('a calendar without the field PIC is synced as before, and says nothing about one', () => {
   assert.equal(Y.resolveProps(schema).owner, undefined); assert.deepEqual(Y.resolveProps(schemaO).owner, OWN); quiet(sync({ before: reel({ lead: BOON }) }));
 });
-test('the Owner here is written into an empty field; a content without one is the Specialist\'s', () => {
+test('the PIC here is written into an empty field; a content without one is the Specialist\'s', () => {
   assert.deepEqual(one(syncO({ before: reel({ lead: BOON }), owner: [], link: linkOf(reel({ lead: BOON })) })).notion, { owner: [BOON] });
   assert.deepEqual(one(syncO({ owner: [], link: linkOf(reel()) })).notion, { owner: [YIWEN] });
 });
-test('both sides say the same Owner: nothing to do', () => { quiet(syncO({ before: reel({ lead: BOON }), owner: [BOON] })); });
-test('another Owner chosen in Notion takes the open cards; a card that is done keeps the name it was done under', () => {
+test('both sides say the same PIC: nothing to do', () => { quiet(syncO({ before: reel({ lead: BOON }), owner: [BOON] })); });
+test('another PIC chosen in Notion takes the open cards; a card that is done keeps the name it was done under', () => {
   const before = [row('s1', { stage: 'shoot', days: 1, lead: YIWEN, shot: true, shot_at: EARLY }), row('e1', { stage: 'edit', days: 2, lead: YIWEN }), row('p1', { week: 4, lead: YIWEN })];
   const i = one(syncO({ before, owner: [BOON], link: linkO(before), notion: {}, meta: { last_edited_time: LATER } }));
   assert.deepEqual(i.writes.map(t => [t.id, t.lead]).sort(), [['e1', BOON], ['p1', BOON]]); assert.deepEqual(i.took, ['owner']); assert.equal(i.notion.owner, undefined); assert.deepEqual(i.link.base.owner, [BOON]);
 });
-test('the field emptied in Notion does not take the Owner away: the name goes back', () => {
+test('the field emptied in Notion does not take the PIC away: the name goes back', () => {
   const i = one(syncO({ before: reel({ lead: BOON }), owner: [], link: linkO(reel({ lead: BOON })), meta: { last_edited_time: LATER } })); assert.deepEqual(i.writes, []); assert.deepEqual(i.notion, { owner: [BOON] });
 });
-test('a content that is all done keeps its Owner, and Notion gets the name back', () => {
+test('a content that is all done keeps its PIC, and Notion gets the name back', () => {
   const done = { done: true, done_at: EARLY, lead: YIWEN }, before = [row('e1', { stage: 'edit', days: 2, ...done }), row('p1', { week: 4, ...done })];
   const i = one(syncO({ before, owner: [BOON], link: linkO(before), meta: { last_edited_time: LATER } })); assert.deepEqual(i.writes, []); assert.deepEqual(i.notion, { owner: [YIWEN] });
 });
-test('of two names in the field the first one is the Owner', () => {
+test('of two names in the field the first one is the PIC', () => {
   const i = one(syncO({ before: reel({ lead: YIWEN }), owner: [IZZUL, BOON], link: linkO(reel({ lead: YIWEN })), meta: { last_edited_time: LATER } })); assert.deepEqual([...new Set(i.writes.map(t => t.lead))], [IZZUL]);
 });
-test('"Shoot by" naming the Owner of the content means the Owner does it, whoever the Specialist is', () => {
+test('"Shoot by" naming the PIC of the content means the PIC does it, whoever the Specialist is', () => {
   const before = [row('s1', { stage: 'shoot', days: 0, lead: BOON, owner: 'outsource', people: [IZZUL] }), row('p1', { week: 4, lead: BOON })];
   const t = put(syncO({ before, owner: [BOON], link: linkO(before), notion: { 'Shoot by': [BOON] }, meta: { last_edited_time: LATER } }), 's1'); assert.deepEqual([t.owner, t.people, SR.whoKeys(t, YIWEN)], ['personal', [], [BOON]]);
 });
-test('a page made in Notion belongs to the name in Owner, else to whoever made the page if the sync knows them, else to nobody yet', () => {
-  const withOwner = (owner, o = {}) => { const p = page(5, { Topic: 'Sofa tour', 'Posting Date': '2027-01-06', Project: [DC], Format: 'Meta Reels' }, { ...FRESH, ...o }); p.properties.Owner = { id: OWN.id, type: 'people', people: (owner || []).map(person) }; return run({ rows: [row('z', { content_id: 'c9', stage: 'pre' })], since: SINCE, pages: [p], schema: schemaO, people: [{ id: YIWEN, name: 'yiwen', uses: 3 }, { id: BOON, name: 'boon', uses: 1 }] }); };
+test('a page made in Notion belongs to the name in PIC, else to whoever made the page if the sync knows them, else to nobody yet', () => {
+  const withOwner = (owner, o = {}) => { const p = page(5, { Topic: 'Sofa tour', 'Posting Date': '2027-01-06', Project: [DC], Format: 'Meta Reels' }, { ...FRESH, ...o }); p.properties.PIC = { id: OWN.id, type: 'people', people: (owner || []).map(person) }; return run({ rows: [row('z', { content_id: 'c9', stage: 'pre' })], since: SINCE, pages: [p], schema: schemaO, people: [{ id: YIWEN, name: 'yiwen', uses: 3 }, { id: BOON, name: 'boon', uses: 1 }] }); };
   const leads = r => [...new Set(one(r).writes.map(t => t.lead))];
   assert.deepEqual(leads(withOwner([IZZUL], { created_by: { object: 'user', id: BOON } })), [IZZUL]); const a = one(withOwner([], { created_by: { object: 'user', id: BOON } })); assert.deepEqual([...new Set(a.writes.map(t => t.lead))], [BOON]); assert.deepEqual(a.notion.owner, [BOON]);
   assert.deepEqual(leads(withOwner([], { created_by: { object: 'user', id: GUEST } })), ['']); assert.deepEqual(leads(withOwner([])), ['']);
-  const plain = one(made({}, { created_by: { object: 'user', id: YIWEN } })); assert.deepEqual([...new Set(plain.writes.map(t => t.lead))], [YIWEN], 'also in a calendar that has no field Owner'); assert.equal(plain.notion.owner, undefined);
+  const plain = one(made({}, { created_by: { object: 'user', id: YIWEN } })); assert.deepEqual([...new Set(plain.writes.map(t => t.lead))], [YIWEN], 'also in a calendar that has no field PIC'); assert.equal(plain.notion.owner, undefined);
 });
-test('a field called Owner that holds something else than people is none of our business; one that was ours and changed its type stops the sync', () => {
-  const other = { ...schema, Owner: { ...OWN, type: 'select' } }; assert.equal(Y.resolveProps(other).owner, undefined); assert.throws(() => Y.resolveProps(other, Y.resolveProps(schemaO)), /changed to another type/);
+test('a field called PIC that holds something else than people is none of our business; one that was ours and changed its type stops the sync', () => {
+  const other = { ...schema, PIC: { ...OWN, type: 'select' } }; assert.equal(Y.resolveProps(other).owner, undefined); assert.throws(() => Y.resolveProps(other, Y.resolveProps(schemaO)), /changed to another type/);
 });
 
 /* ---------- found by the review of release 1 ---------- */
-test('a stage that Notion adds to a content belongs to the Owner of that content, and the Owner does not change hands', () => {
+test('a stage that Notion adds to a content belongs to the PIC of that content, and the PIC does not change hands', () => {
   const before = [row('s1', { stage: 'shoot', days: 1, lead: BOON }), row('e1', { stage: 'edit', days: 2, lead: BOON })];
   const i = one(syncO({ before, owner: [BOON], link: linkO(before), notion: { 'Posting Date': '2027-01-06' }, meta: { last_edited_time: LATER } })), post = i.writes.find(t => t.stage === 'post');
   assert.ok(post, 'the posting card is made'); assert.equal(post.lead, BOON); assert.equal(i.notion.owner, undefined); assert.deepEqual(i.link.base.owner, [BOON]);
   const done = [row('s1', { stage: 'shoot', days: 1, lead: BOON, shot: true, shot_at: EARLY, done: true, done_at: EARLY }), row('p1', { week: 4, lead: BOON })];
   const e = one(syncO({ before: done, owner: [BOON], link: linkO(done), notion: { 'Edit by': [BOON], 'Edit Date': '2026-12-23' }, meta: { last_edited_time: LATER } })).writes.find(t => t.stage === 'edit'); assert.deepEqual([e.lead, e.owner, e.people], [BOON, 'personal', []]);
 });
-test('the first time the sync sees the field Owner, a name somebody put there counts, whichever side was touched last', () => {
+test('the first time the sync sees the field PIC, a name somebody put there counts, whichever side was touched last', () => {
   const before = reel({ lead: YIWEN }), i = one(syncO({ before, owner: [BOON], link: linkOf(before) })); assert.deepEqual([...new Set(i.writes.map(t => t.lead))], [BOON]); assert.equal(i.notion.owner, undefined);
   const done = { done: true, done_at: EARLY, lead: YIWEN }, old = [row('e1', { stage: 'edit', days: 2, ...done }), row('p1', { week: 4, ...done })];
   assert.deepEqual(one(syncO({ before: old, owner: [BOON], link: linkOf(old) })).notion, { owner: [YIWEN] }, 'a content that is all done keeps the name it was done under');

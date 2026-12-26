@@ -110,7 +110,7 @@
     const id = settings && settings.specialistId; if (id) return id;
     const p = (people || []).find(x => alikeKey(personName(people, x.id), DEFAULT_SPECIALIST)); return p ? p.id : DEFAULT_SPECIALIST;
   }
-  /* lead: the Owner of the content, on each of its cards. It is who "does it myself" means there; a card without one means the Specialist.
+  /* lead: the PIC of the content, on each of its cards. It is who "does it myself" means there; a card without one means the Specialist.
      A card that is done keeps its lead, so what was done stays under the name it was done under. */
   function whoKeys(t, specialist) {
     const me = t.lead || specialist; if (t.stage === 'post') return [me];
@@ -153,12 +153,12 @@
 
   const isShot = t => !!(t.shot || t.done);
   const stageDone = t => t.stage === 'shoot' ? isShot(t) : !!t.done;
-  /* The Owner of a content: the lead of its open cards, the last one in the order of the stages. All done: of the last card. list: one content. */
+  /* The PIC of a content: the lead of its open cards, the last one in the order of the stages. All done: of the last card. list: one content. */
   function ownerOf(list) {
     const l = [...(list || [])].sort((a, b) => STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage)), open = l.filter(t => !stageDone(t));
     return ((open.length ? open : l).pop() || {}).lead || '';
   }
-  /* Another Owner: the open cards go along, and only those are returned. */
+  /* Another PIC: the open cards go along, and only those are returned. */
   const setOwner = (list, id) => (list || []).filter(t => !stageDone(t) && (t.lead || '') !== id).map(t => ({ ...t, lead: id }));
   /* ---------- Status and Format ----------
      Both are about the whole content, so they stand on all of its cards. One that knows it is enough: an older page may have added a card without. */
@@ -335,7 +335,7 @@
     const gone = base.size > 0 && !others.length && ![...base.keys()].some(id => live.has(id));
     /* What all steps share, as the schedule has it by now, with what was changed here on top. */
     const here = [...base.keys()].map(id => live.get(id)).find(Boolean) || others[0], info = { ...draft.info, ...(here ? Object.fromEntries(Object.keys(draft.base.info).map(k => [k, k === 'lead' ? ownerOf(all.filter(t => t.cid === here.cid)) : here[k]])) : {}), ...infoPatch };
-    /* Another Owner is for the open cards: a done one keeps the name it was done under. */
+    /* Another PIC is for the open cards: a done one keeps the name it was done under. */
     const restPatch = Object.fromEntries(Object.entries(infoPatch).filter(([k]) => k !== 'lead')), patchFor = t => 'lead' in infoPatch && !stageDone(t) ? infoPatch : restPatch;
     /* same: what the new cards were called the last time, so that saving once more after a break makes no second set. */
     if (info.brand === 'all') {
