@@ -136,7 +136,12 @@ function stay(id, ms = 650) { clearTimeout(linger.get(id)); linger.set(id, setTi
   linger.delete(id); let after = null; buddy('part', f => { after = f; }); render(true); if (after) try { after(n => !n.isConnected || leaving(n), linger.size > 0); } catch (e) { /* they are company, nothing more */ }
 }, ms)); }
 /* Ticked, and about to leave the page: a buddy comes and throws it away. Not with everything shown, where it stays. */
-const bin = (card, on) => { if (on && card && (ui.status !== 'all' || card.closest('#dash'))) buddy('bin', card); };
+const bin = (card, on, ready) => { if (on && card && (ui.status !== 'all' || card.closest('#dash'))) buddy('bin', card, ready); };
+/* The mouse goes down on a tick: the buddy sets out now and lands with the click. A finger may only be scrolling, so there it waits for the tick itself. */
+document.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'touch' || e.button) return; const l = e.target.closest && e.target.closest('label'), i = l ? l.control : e.target;
+  if (i && i.matches && i.matches('[data-tick]') && !['day', 'plan'].includes(i.dataset.tick) && !i.checked && !i.disabled) bin(i.closest('[data-id]'), true, true);
+});
 
 /* Late, and still wanted: what a content left open before it went out is forgotten, not late. */
 const isOver = t => !OUT.has(t.cid) && window.CalendarRules.isLate(t, today());

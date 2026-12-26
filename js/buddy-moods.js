@@ -72,24 +72,23 @@
       monkey: ["圣诞帽？我戴最好看。", "Santa hat? Best on me."], rooster: ["叮叮当！听我唱！", "Jingle bells! I sing lead!"], dog: ["最好的礼物是你！", "You are the best present!"], pig: ["火鸡留给我一只腿！", "Save me a big dinner!"],
     },
   };
-  /** What was switched off or on, with its help. Only the switch is meant: on Ads Performance that is a draft until it is published. */
-  const SWITCH_LINES = {
-    rat: { off: ["嘘，关灯好办事。", "Lights off. I see nothing."], on: ["开灯！谁偷吃？", "Lights on! Who ate it?"] },
-    ox: { off: ["休息一下……晚安。", "Take a rest... good night."], on: ["起床……慢慢走。", "Rise... no hurry."] },
-    tiger: { off: ["给我睡！马上睡！", "Sleep! Right now!"], on: ["起来！开工！", "Get up! To work!"] },
-    rabbit: { off: ["咦，天黑了？", "Oh, is it dark already?"], on: ["是我按亮的吗？", "Did I just press that?"] },
-    dragon: { off: ["本节目，暂停播出。", "This show is on a break."], on: ["灯光，请。", "Lights, if you please."] },
-    snake: { off: ["省电。我喜欢。", "Saving power. I approve."], on: ["醒了就别偷懒。", "Awake? Then no slacking."] },
-    horse: { off: ["刹车！停好了！", "Brakes on! Parked!"], on: ["出发！！油门！！", "And we are off!!"] },
-    goat: { off: ["终于……一起睡。", "At last... we both sleep."], on: ["嗯？要起来了吗……", "Mm? Up already..."] },
-    monkey: { off: ["收工！片场关灯。", "That is a wrap. Lights out."], on: ["聚光灯，打这里。", "Spotlight, right here."] },
-    rooster: { off: ["熄灯！全体就寝！", "Lights out, everybody!"], on: ["天亮了！喔喔！", "Morning! Doodle-doo!"] },
-    dog: { off: ["乖，我守着它。", "Shh. I will guard it."], on: ["它醒了！一起玩！", "It woke up! Play time!"] },
-    pig: { off: ["关火，留着余温。", "Heat off, keep it warm."], on: ["开火！要热腾腾的！", "Fire up the stove!"] },
+  const HAND_LINES = {
+    rat: { off: [["关了，芝士先收好。", "Off. The cheese is locked up."], ["啪，这条不花钱了。", "Click. This one stops nibbling."]], on: [["打开了，盯紧它花钱。", "It is on. Watch the spend."], ["开了！去找客人！", "On! Go find customers!"]], bin: [["做完的，我叼走啦。", "Done one? I will carry it off."], ["悄悄搬走，没人看见。", "Sneaking this card away."]] },
+    ox: { off: [["关掉了……让它歇歇。", "Switched off... let it rest."], ["这条……先停一下。", "This one... takes a break."]], on: [["打开了……慢慢来。", "Switched on... steady now."], ["开工……我陪它。", "Back to work... with me."]], bin: [["做完了……丢出去。", "Finished... out it goes."], ["嘿……这张扔远一点。", "Heave... a good long throw."]] },
+    tiger: { off: [["关！这条不准动！", "Off! This one stays put!"], ["按掉了！停！", "Pressed it! Full stop!"]], on: [["开！给我冲！", "On! Now charge!"], ["打开了！别丢我的脸！", "It is on! Make me proud!"]], bin: [["做完了？揉掉！", "Done? Crumple it!"], ["揉成一团，投篮！", "Scrunch it up and shoot!"]] },
+    rabbit: { off: [["关掉了，对吧？", "That is off now, right?"], ["啪，灯灭了。", "Click. Lights out."]], on: [["亮了亮了！打开了！", "It lit up! It is on!"], ["我按对了吗？开了耶。", "Did I press right? It is on."]], bin: [["变！卡片不见了。", "Poof! The card is gone."], ["咦，卡片变去哪了？", "Huh, where did the card go?"]] },
+    dragon: { off: [["此条，暂时退场。", "This one leaves the stage."], ["关。留一点悬念。", "Off. Keep them waiting."]], on: [["开。该它上场了。", "On. Its turn to shine."], ["灯亮，请开始表演。", "Lights on. Do perform."]], bin: [["这张完成了，烧掉。", "Completed. Let it burn."], ["一口火，清干净。", "One breath and it is gone."]] },
+    snake: { off: [["关了，不多花一分。", "Off. Not a cent more."], ["停了。安静多了。", "Stopped. Much quieter."]], on: [["开了，数字见真章。", "On. Let the numbers talk."], ["打开了，我会盯着。", "On. I am watching it."]], bin: [["做完，卷起来丢。", "Done. Rolled up and binned."], ["清掉一张，下一张。", "One card cleared. Next."]] },
+    horse: { off: [["刹车！这条停了！", "Brakes! This one stopped!"], ["关掉了！进站休息！", "Off! Pit stop!"]], on: [["开了！出发出发！", "On! Go go go!"], ["油门踩下去！", "Foot down! Off we go!"]], bin: [["做完了！一脚踢飞！", "Done! Kicked it away!"], ["看我后腿！射门！", "Back leg... and goal!"]] },
+    goat: { off: [["关了……它可以睡了。", "Off... it can sleep now."], ["好安静……这条停了。", "So quiet... this one is off."]], on: [["开了……醒醒啦。", "On... time to wake up."], ["它醒了，我还困。", "It is awake. I am not."]], bin: [["做完的卡片……好吃。", "A finished card... tasty."], ["嚼嚼……这张没了。", "Munch... that one is gone."]] },
+    monkey: { off: [["卡！这条先收工。", "Cut! This one takes five."], ["关灯，演员休息。", "Lights off, actors rest."]], on: [["开机！这条上场！", "Action! This one is on!"], ["打开了，看它表演。", "Switched on. Show time."]], bin: [["完成！踩着它冲浪！", "Done! I am surfing it out!"], ["卡片滑走，我也走。", "Off slides the card, and me."]] },
+    rooster: { off: [["这条，熄灯就寝！", "This one, lights out!"], ["关好了！检查完毕！", "Off! Checked and confirmed!"]], on: [["起床！这条上班了！", "Rise! This one is on duty!"], ["打开了！准时开工！", "On! Right on time!"]], bin: [["做完的，吹走！", "Done ones, blow away!"], ["呼！桌面要干净！", "Whoosh! Keep it tidy!"]] },
+    dog: { off: [["关好啦，我守着它。", "It is off. I will guard it."], ["按好了！它睡着了。", "Pressed it! It is asleep."]], on: [["打开了！它醒啦！", "It is on! It woke up!"], ["开啦开啦！去玩！", "On, on! Off to play!"]], bin: [["做完啦！我叼去丢！", "Done! I will take it out!"], ["这张交给我，汪！", "Leave this card to me, woof!"]] },
+    pig: { off: [["关火，这条先盖着。", "Heat off, lid on this one."], ["关了，留着等下。", "Off. Saving it for later."]], on: [["开火！这条下锅！", "Heat on! In it goes!"], ["打开了，闻起来不错。", "On. Smells good already."]], bin: [["做完的卡片，我吃掉。", "Finished card? I will eat it."], ["嗝，这张清掉了。", "Burp. That one is cleared."]] },
   };
   /** What this buddy says for one of these (`e`), in that language. `fest`: the festival that is on. */
   function moodLines(lang, kind, e, fest) {
-    const l = e === "fest" ? (fest ? [FEST_LINES[fest][kind]] : []) : e === "off" || e === "on" ? [SWITCH_LINES[kind][e]] : TEMPER_LINES[kind][e];
+    const l = e === "fest" ? (fest ? [FEST_LINES[fest][kind]] : []) : e === "off" || e === "on" || e === "bin" ? HAND_LINES[kind][e] : TEMPER_LINES[kind][e];
     return l.map((p) => p[lang === "zh" ? 0 : 1]);
   }
 

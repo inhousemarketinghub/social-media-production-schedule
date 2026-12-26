@@ -5,22 +5,26 @@
 (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(); else root.BuddyChores = make(); })(globalThis, function () {
   const WAY = { rat: "sneak", ox: "toss", tiger: "crumple", rabbit: "vanish", dragon: "burn", snake: "crumple", horse: "kick", goat: "eat", monkey: "surf", rooster: "blow", dog: "sneak", pig: "eat" };
   /** Seconds the work itself takes. */
-  const LONG = { toss: 1, crumple: 1.15, kick: .95, eat: 1.5, burn: 1.25, sneak: .4, vanish: 1.05, surf: 1.15, blow: 1.2, off: 1.7, on: 1.45 };
+  const LONG = { toss: 1, crumple: 1.15, kick: .95, eat: 1.5, burn: 1.25, sneak: .4, vanish: 1.05, surf: 1.15, blow: 1.2, off: 1, on: .9 };
+  /** The light on a row now: pressed again, the new one takes its place. */
+  const VEILS = new WeakMap();
   const lim = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
   const ease = (u) => (u < .5 ? 2 * u * u : 1 - (2 - 2 * u) ** 2 / 2);
   /** From one spot to another in a leap. */
   const leap = (a, b, u) => ({ x: a.x + (b.x - a.x) * ease(u), y: a.y + (b.y - a.y) * u + Math.max(1.1, Math.abs(b.y - a.y) * .16) * 4 * u * (1 - u) });
-  /** Longer for a longer way, but never so long that somebody would wait for it. */
-  const leapTime = (a, b, px) => lim(.36 + Math.hypot(b.x - a.x, (b.y - a.y) * px) / 3200, .36, .66);
+  /** Longer for a longer way, but it is there with the click: a hand needs about a tenth of a second from down to up. */
+  const leapTime = (a, b, px, back = false) => { const d = Math.hypot(b.x - a.x, (b.y - a.y) * px); return back ? lim(.34 + d / 3600, .34, .6) : lim(.1 + d / 7000, .13, .26); };
+  /** How long it stands ready for a press that does not come. */
+  const READY = .8;
   function makeChore(env, o) {
     const way = WAY[o.kind], what = o.what;
-    let phase = "go", t = 0, from = o.from, ghost = null, extra = null, beat = 0, gone = false;
+    let phase = "go", t = 0, from = o.from, ghost = null, extra = null, beat = 0, gone = false, sure = false, told = false, off = false;
     let r = o.target.getBoundingClientRect();
     /* On top of the card, or beside the switch; never with its head outside the window. */
     const perch = () => ({ x: lim(what === "bin" ? r.left + r.width / 2 : r.left + r.width + 34, 52, env.wide() - 52), y: Math.max(0, Math.min(env.up(what === "bin" ? r.top + 3 : r.bottom + 4), env.top() - env.tall - .15)) });
     let here = perch(), long = leapTime(from, here, env.px());
     const next = (p) => { phase = p; t = 0; beat = 0; };
-    const home = (x = here) => { from = x; long = leapTime(from, { x: env.home(), y: 0 }, env.px()); next("back"); };
+    const home = (x = here) => { from = x; long = leapTime(from, { x: env.home(), y: 0 }, env.px(), true); next("back"); };
     /* Once at u. */
     const once = (u, at, f) => { const k = Math.round(at * 1000); if (u >= at && beat < k) {
       beat = k;
@@ -37,6 +41,9 @@
         e.borderRadius = more.round + "px";
     };
     const drop = () => { ghost?.remove(); ghost = null; };
+    /** Without the buddy: up and away. */
+    const fling = () => { const e = ghost; ghost = null; if (!e)
+      return; e.style.setProperty("--fx", (r.left + r.width / 2 > env.wide() / 2 ? 1 : -1) * 420 + "px"); e.classList.add("bd-fling"); setTimeout(() => e.remove(), 420); };
     /* ---------- getting rid of a card ---------- */
     function bin(u, s, g, at) {
       const side = here.x > env.wide() / 2 ? 1 : -1, out = (side > 0 ? env.wide() - r.left : r.right) + 80, high = r.height / 2 + 62;
@@ -166,7 +173,9 @@
           w = Math.min(w, q.right);
           break;
         }
+      VEILS.get(row)?.remove();
       const e = document.createElement("div");
+      VEILS.set(row, e);
       e.className = `bd-veil ${what}`;
       e.setAttribute("aria-hidden", "true");
       e.style.cssText = `left:${l}px;top:${b.top}px;width:${Math.max(0, w - l)}px;height:${b.height}px;--at:${Math.round(r.left + r.width / 2 - l)}px`;
@@ -175,7 +184,7 @@
       return e;
     }
     function light(u, s, g) {
-      once(u, .06, () => { env.puff(); extra = veil(); });
+      once(u, .02, env.puff);
       if (what === "off") {
         /* It presses the switch, yawns, and is nearly asleep itself. */
         if (u < .16) {
@@ -214,10 +223,18 @@
       g.lift = .3 * k;
       return { face: "excited" };
     }
+    const press = () => { if (sure)
+      return; sure = true; if (what !== "bin")
+      extra = veil(); };
+    if (o.sure !== false)
+      press();
     return {
-      what, way,
+      what, way, target: o.target, sure: press, isSure: () => sure,
+      free: () => phase === "back" || (phase === "work" && t > .18),
+      release() { gone = off = true; fling(); const e = extra; extra = null; if (e)
+        setTimeout(() => e.remove(), 1200); },
       take(copy, rect) {
-        if (gone) {
+        if (gone && !off) {
           copy.remove();
           return;
         }
@@ -227,10 +244,12 @@
         copy.setAttribute("aria-hidden", "true");
         Object.assign(copy.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
         document.body.append(copy);
-        if (phase === "wait")
+        if (off)
+          fling();
+        else if (phase === "wait")
           next("work");
       },
-      leave() { if (phase === "go" || phase === "wait")
+      leave() { drop(); if (phase !== "back")
         home(); },
       stop() { gone = true; drop(); extra?.remove(); extra = null; },
       step(dt, g) {
@@ -250,7 +269,7 @@
           g.lean += .2 * Math.cos(u * 3.14);
           if (u >= 1) {
             env.land();
-            next(what === "bin" && !ghost ? "wait" : "work");
+            next("wait");
           }
         }
         else if (phase === "wait") {
@@ -261,8 +280,16 @@
           }
           g.armL = g.armR = 1.4 + Math.sin(t * 22) * .2;
           g.lean += .1;
-          face = "proud";
-          if (t > 1.6)
+          face = what === "off" ? "calm" : "proud";
+          if (sure && !told) {
+            told = true;
+            o.there?.();
+          }
+          if (sure && (ghost || what !== "bin")) {
+            if (phase === "wait")
+              next("work");
+          }
+          else if (t > (sure ? 1.6 : READY))
             home();
         }
         else if (phase === "work") {

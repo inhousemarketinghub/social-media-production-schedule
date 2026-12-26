@@ -997,6 +997,7 @@ select.fbst{padding-right:22px;background-position:right 8px center}
 body.drag .bd-hit{pointer-events:none}
 /* The card a buddy throws away (js/buddy-chores.js). It has left the page already, and nothing on it can be pressed. */
 .bd-card{position:fixed!important;z-index:46;margin:0!important;pointer-events:none!important;transform-origin:50% 50%;will-change:transform;overflow:hidden;transition:none!important;animation:none!important}
+.bd-card.bd-fling{animation:bd-fling .4s cubic-bezier(.4,0,.9,.6) both!important}@keyframes bd-fling{to{transform:translate(var(--fx),-150px) rotate(50deg) scale(.35);opacity:0}}
 .bd-card>*{pointer-events:none!important}.bd-card.solid{background:var(--thumb)!important;box-shadow:var(--float)!important}
 .bd-say{position:absolute;left:0;bottom:0;max-width:min(250px,calc(100vw - 28px));padding:7px 13px 8px;border-radius:17px;background:var(--thumb);box-shadow:var(--float);color:var(--text);font-size:14px;line-height:1.45;font-weight:600;text-wrap:balance;opacity:0;visibility:hidden;transform-origin:var(--tx,50%) calc(100% + 8px);transition:opacity .16s ease-out,visibility 0s .16s}
 .bd-say::after{content:"";position:absolute;left:calc(var(--tx,50%) - 8px);bottom:-6px;width:16px;height:16px;border-radius:3px 0 6px;background:var(--thumb);transform:rotate(45deg);clip-path:polygon(100% 0,100% 100%,0 100%)}

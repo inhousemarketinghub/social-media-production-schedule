@@ -10,7 +10,7 @@
     by: 'type', type: { reels: '#70D4E5', post: '#F692BE', general: GLASS },
     stage: { pre: '#F7D368', shoot: '#F39E84', edit: '#B2D26C', design: '#BCA8E6', post: '#76D0BC' },
     icon: { pre: 'list', shoot: 'camera', edit: 'scissors', design: 'picture', post: 'upload', asset: 'folder' },
-    weeks: 0, cover: false, remind: '08:00', bg: { mode: 'waves', c1: '#86D4E0', c2: '#F6AACC', c3: GLASS, speed: 10 }, fest: true, buddy: BR.DEFAULT, me: PR.DEFAULT, fed: [], cal: IR.DEFAULT,
+    weeks: 0, cover: false, remind: '08:00', bg: { mode: 'waves', c1: '#86D4E0', c2: '#F6AACC', c3: GLASS, speed: 10, own: false }, fest: true, buddy: BR.DEFAULT, me: PR.DEFAULT, fed: [], cal: IR.DEFAULT,
   };
   /* Behind the schedule. waves: it moves, still: the same colours at rest, clean: nothing at all. */
   const BG_MODES = ['waves', 'still', 'clean'], SETS = [['Shoreline', '#86D4E0', '#F6AACC', GLASS], ['Peach', '#FFB08A', '#F9A3BC', GLASS], ['Matcha', '#A9D18E', '#E3E8A0', GLASS], ['Lavender', '#B9A8F2', '#9CCBF5', GLASS], ['Ocean', '#7FB2F0', '#7FDCC8', GLASS], ['Berry', '#EE92C2', '#B69CF0', GLASS], ['Latte', '#D9B08C', '#F0D3B4', GLASS], ['Candy', '#9DB4F5', '#F7A8C4', '#8FDCC0']];
@@ -70,6 +70,8 @@
      fest: on a festival (festival.js) the background and the buddies dress up by themselves; off, every day is an ordinary one. The style and the speed stay the
      person's own, and Clean stays clean. GROUND: what lies under the water, by day the festival's own light, at night near the usual one, which the cards are made for. */
   const ground = (id, t) => !id ? PAPER[t] : t === 'dark' ? over(FE.THEMES[id].night, PAPER.dark, .6) : FE.THEMES[id].day;
+  /* Whose light it is: the festival's, or null = the person's own colours, which they chose while it was on (bg.own). What moves in it (scenery.js) is there either way. */
+  const tintOf = (bg, id) => bg.own ? null : id || null;
   function festWater(bg, id) {
     if (bg.mode === 'clean') return null; const of = t => WHERE[3].map(i => {
       const v = FE.THEMES[id].c[i], k = toHsl(v), c = t === 'dark' ? rgb(fromHsl(k.h, Math.min(k.s, .42), .26)) : rgb(v); let a = t === 'dark' ? .5 : .95; while (a > .08 && !clear(over(c, ground(id, t), a), t)) a -= .02; return { c, a };
@@ -90,12 +92,12 @@
     return {
       by: o.by === 'stage' ? 'stage' : 'type', type: each(DEFAULT.type, o.type, color), stage: each(DEFAULT.stage, o.stage, color),
       icon: each(DEFAULT.icon, o.icon, (v, d) => isPicture(v) || (typeof v === 'string' && Object.hasOwn(icons || {}, v)) ? v : d), weeks: n >= 1 && n <= MAX_WEEKS ? n : 0, cover: o.cover === true, remind: TIMES.includes(o.remind) ? o.remind : DEFAULT.remind,
-      bg: { ...each(DEFAULT.bg, o.bg, color), mode: BG_MODES.includes((o.bg || {}).mode) ? o.bg.mode : DEFAULT.bg.mode, speed: speedOf((o.bg || {}).speed) }, fest: o.fest !== false, buddy: BR.clean(o.buddy), me: PR.clean(o.me), fed: FR.clean(o.fed), cal: IR.clean(o.cal),
+      bg: { ...each(DEFAULT.bg, o.bg, color), mode: BG_MODES.includes((o.bg || {}).mode) ? o.bg.mode : DEFAULT.bg.mode, speed: speedOf((o.bg || {}).speed), own: (o.bg || {}).own === true }, fest: o.fest !== false, buddy: BR.clean(o.buddy), me: PR.clean(o.me), fed: FR.clean(o.fed), cal: IR.clean(o.cal),
     };
   }
 
   /* The guests of a shoot may have begun twice, on devices that could not see each other (invite-rules.js, join): then the two
      lists are joined instead of merged, because neither knows what the other took off. */
   const apart = (mine, theirs) => IR.apart(mine.cal, theirs.cal), rejoin = (mine, theirs) => ({ ...theirs, cal: IR.join(mine.cal, theirs.cal) });
-  return { GLASS, MAX_WEEKS, MAX_ICON, STAGES, ICONS_FOR, DEFAULT, SWATCHES, TIMES, BG_MODES, FASTEST, tempo, SETS, CALM, water, festWater, ground, rest, clock, hex, rgb, toHsl, fromHsl, contrast, paint, isPicture, withDefaults, apart, rejoin };
+  return { GLASS, MAX_WEEKS, MAX_ICON, STAGES, ICONS_FOR, DEFAULT, SWATCHES, TIMES, BG_MODES, FASTEST, tempo, SETS, CALM, water, festWater, tintOf, ground, rest, clock, hex, rgb, toHsl, fromHsl, contrast, paint, isPicture, withDefaults, apart, rejoin };
 });

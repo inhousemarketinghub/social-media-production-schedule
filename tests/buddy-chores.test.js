@@ -17,3 +17,8 @@ test('a card that stays after all: it just goes home', () => { const r = run('ox
 test('off and on leave nothing on the page; neither does one who is taken away in the middle', () => { for (const w of ['off', 'on']) { const r = run('tiger', w); assert.ok(r.m.done && r.t < 3.6); assert.equal(r.left, 0); } assert.equal(run('ox', 'bin', { stop: 1 }).left, 0); assert.equal(run('tiger', 'off', { stop: 1 }).left, 0); });
 test('a leap starts and ends where it should, and a far one is never slow', () => { const a = { x: 0, y: 0 }, b = { x: 900, y: 12 }; assert.deepEqual(C.leap(a, b, 0), a); assert.deepEqual(C.leap(a, b, 1), b); assert.ok(C.leapTime(a, { x: 9000, y: 0 }, 40) <= .66); });
 test('helping can be switched off, and nothing chosen means they help', () => { assert.equal(BR.clean({}).help, true); assert.equal(BR.clean({ help: false }).help, false); });
+test('it is there with the click: a leap to work takes about a quarter of a second at most', () => { for (const x of [0, 400, 1400, 9000]) assert.ok(C.leapTime({ x: 0, y: 0 }, { x, y: 15 }, 40) <= .26); assert.ok(C.leapTime({ x: 0, y: 0 }, { x: 300, y: 1 }, 40) < .17); });
+test('what it says is about what it does: two lines each, in both languages, never the same twice', () => {
+  const M = require('../js/buddy-moods.js'), seen = new Set();
+  for (const k of BR.KINDS) for (const e of ['off', 'on', 'bin']) for (const l of ['zh', 'en']) { const w = M.moodLines(l, k, e, null); assert.equal(w.length, 2, k + e); for (const x of w) { assert.ok(!seen.has(x), x); seen.add(x); assert.ok(x.length <= (l === 'zh' ? 13 : 32), x); assert.doesNotMatch(x, /meta|发布|published/i); } }
+});
