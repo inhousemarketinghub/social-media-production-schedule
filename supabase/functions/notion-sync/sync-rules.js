@@ -12,13 +12,15 @@ const FIELDS = {
   title: ['Topic', 'title'], post: ['Posting Date', 'date'], project: ['Project', 'relation'], status: ['Status', 'status'], format: ['Format', 'select'], batch: ['Batch', 'select'],
   shootDate: ['Shoot Date', 'date'], editDate: ['Edit Date', 'date'], designDate: ['Design Date', 'date'], shootBy: ['Shoot by', 'people'], editBy: ['Edit by', 'people'], designBy: ['Design by', 'people'],
   others: ['Others', 'rich_text'], scheduleId: ['Schedule ID', 'rich_text'],
-  assetsDate: ['Assets Date', 'date'],
+  assetsDate: ['Assets Date', 'date'], owner: ['Owner', 'people'],
 };
 /* Until when the footage has to be handed over. A calendar without this field is synced all the same. */
 const EXTRA = ['assetsDate'];
+/* Owner: who looks after the content, one person. That field is not needed either: the Schedule knows the Owner without it. */
+const OPTIONAL = [...EXTRA, 'owner'];
 const STATUS = SR.STATES.map(k => SR.STATUS[k]);
 const STAGES = [['shoot', 'shootDate', 'shootBy', 'Shoot'], ['edit', 'editDate', 'editBy', 'Edit'], ['design', 'designDate', 'designBy', 'Design']];
-const DATES = ['post', 'shootDate', 'editDate', 'designDate', ...EXTRA], BYS = ['shootBy', 'editBy', 'designBy'], WORDS = ['title', 'batch', 'project', 'format'];
+const DATES = ['post', 'shootDate', 'editDate', 'designDate', ...EXTRA], BYS = ['shootBy', 'editBy', 'designBy'], WORDS = ['title', 'batch', 'project', 'format'], ALL = [...WORDS, ...DATES, ...BYS, 'owner'];
 const MANY = 5, MINUTE = 60e3, LATELY = 10 * MINUTE, REST = 90e3, PAUSE = 8e3;
 
 /* ---------- small things ---------- */
@@ -44,7 +46,8 @@ export function resolveProps(schema, saved) {
   const all = Object.values(schema || {}), out = {};
   for (const [key, [name, type]] of Object.entries(FIELDS)) {
     const known = saved && saved[key], p = known ? all.find(x => x.id === known.id) : schema && schema[name];
-    if (!p && EXTRA.includes(key)) continue;
+    /* Not needed, so a field that only has the name, and was never ours, is left alone. */
+    if (OPTIONAL.includes(key) && (!p || (!known && p.type !== type))) continue;
     if (!p) throw new SyncStop(`The Content Calendar has no field "${known ? known.name : name}" any more`);
     if (p.type !== type) throw new SyncStop(`The field "${p.name}" in Notion was changed to another type`);
     if (key === 'status') { const has = ((p.status && p.status.options) || []).map(o => o.name), no = STATUS.find(s => !has.includes(s)); if (no) throw new SyncStop(`The field "${p.name}" in Notion has no option "${no}" any more`); }
@@ -66,6 +69,9 @@ export function notionSide(page, props) {
   out.project = (at('project') || []).map(x => compact(x.id));
   DATES.filter(k => props[k]).forEach(k => { const d = at(k); out[k] = rawDate(d); if (d && d.start && d.start.length > 10) out.hour[k] = local(d.start).slice(11, 19); });
   BYS.forEach(k => { out[k] = uniq((at(k) || []).map(x => uuid(x.id)).filter(Boolean)); });
+  /* Of several names the first is the Owner. createdBy: who made the page, a person or a robot. */
+  if (props.owner) out.owner = (at('owner') || []).filter(x => x.type !== 'bot').map(x => uuid(x.id)).filter(Boolean).slice(0, 1);
+  out.createdBy = uuid((page.created_by || {}).id);
   return out;
 }
 
@@ -87,7 +93,7 @@ export function scheduleSide(tasks, settings) {
     out[date] = span(l, t => t.workDate); out[by] = l.length ? uniq(keys.map(uuid).filter(Boolean)) : null;
     if (rest.length) others.push(label + ': ' + rest.map(k => SR.personName([], k)).join(', '));
   });
-  out.others = others.join('; ');
+  out.others = others.join('; '); out.owner = [uuid(SR.ownerOf(tasks) || settings.specialistId)].filter(Boolean);
   /* Several shoots: the last one counts. */
   const shoots = tasks.filter(t => t.stage === 'shoot'), last = l => l.sort().pop() || '';
   out.assetsDate = last(shoots.map(t => (SR.assetDue(t, tasks.filter(x => x.id !== t.id), { lead: settings.assetLead, workDays: settings.workDays, today: '' }) || {}).due || t.assetDate || ''));
@@ -101,7 +107,7 @@ const instant = v => v && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString
 const keep = t => { const r = SR.taskToRow(t, '-'); delete r.updated_at; r.done_at = instant(r.done_at); r.shot_at = instant(r.shot_at); return r; };
 export function baseOf(s, st, tasks) {
   const out = { status: st.status, ticks: st.ticks, ...(st.auto && Object.keys(st.auto).length ? { auto: st.auto } : {}), rows: tasks.map(keep).sort((a, b) => SR.STAGE_ORDER.indexOf(a.stage) - SR.STAGE_ORDER.indexOf(b.stage) || (a.id < b.id ? -1 : 1)) };
-  [...WORDS, ...DATES, ...BYS].filter(k => k in s).forEach(k => { out[k] = s[k]; }); return out;
+  ALL.filter(k => k in s).forEach(k => { out[k] = s[k]; }); return out;
 }
 
 /* ---------- comparing ---------- */
@@ -109,11 +115,11 @@ const known = (l, settings) => l.find(x => (settings.brands || []).some(b => b.n
 /* Does Notion's value say the same as a Schedule value? */
 function says(k, n, v, settings) {
   if (DATES.includes(k)) return n === (v || '') || meaning(n) === (v || '');
-  if (BYS.includes(k)) return deep(n, v || []);
+  if (BYS.includes(k) || k === 'owner') return deep(n, v || []);
   if (k === 'project') return v ? n.includes(v) : !known(n, settings);
   return n === (v || '');
 }
-const usable = (k, n, settings) => k === 'title' ? !!n : k === 'batch' ? /^\d{4}-(0[1-9]|1[0-2])$/.test(n) : k === 'project' ? !!known(n, settings) : k === 'format' ? !!kindOf(n) : true;
+const usable = (k, n, settings) => k === 'title' ? !!n : k === 'batch' ? /^\d{4}-(0[1-9]|1[0-2])$/.test(n) : k === 'project' ? !!known(n, settings) : k === 'format' ? !!kindOf(n) : k === 'owner' ? n.length > 0 : true;
 
 /* Somebody may be in the middle of it: a name, batch or project is empty that was not, a date was taken away, or a stage would be made that the
    content does not have. Answered at once, the old value would come back under their fingers, or a slip would leave a stage behind. So the
@@ -128,7 +134,7 @@ function halfway({ n, base, has, type, now, settings, moved }) {
 function takeOver({ s, n, base, fresh, template, newer, settings, has, type }) {
   const b = base || s, change = {};
   const blank = k => !n[k].length || (template && deep(template[k], n[k]));
-  [...WORDS, ...DATES, ...BYS].filter(k => k in n).forEach(k => {
+  ALL.filter(k => k in n).forEach(k => {
     if (says(k, n[k], s[k], settings) || says(k, n[k], b[k], settings) || !usable(k, n[k], settings)) return;
     if (k === 'format' && !s.format) return;
     if ((fresh || !base) && blank(k)) return;
@@ -183,6 +189,8 @@ export function applyToSchedule(change, tasks, all, { settings, now, uid, auto =
   if ('format' in change) { const kind = kindOf(change.format); info.format = change.format === SR.SINGLE ? SR.SINGLE : ''; if (typeOf(tasks[0].item) !== kind) info.item = kind; }
   if ('post' in change) info.date = isDay(change.post) ? change.post : '';
   if (Object.keys(info).length) tasks.forEach(t => set(t, info));
+  /* Another Owner takes the open cards; what is done keeps its name. */
+  if ('owner' in change) SR.setOwner([...map.values()], change.owner[0]).forEach(t => set(t, { lead: t.lead }));
   /* A new stage starts in the week of the stage before it, like in the editor. */
   const add = (stage, v) => {
     const before = [...map.values()].filter(t => SR.STAGE_ORDER.indexOf(t.stage) < SR.STAGE_ORDER.indexOf(stage)).pop() || [...map.values()][0], { item, brand, title, cycle, date, phase, plannedAt, format } = before;
@@ -194,7 +202,7 @@ export function applyToSchedule(change, tasks, all, { settings, now, uid, auto =
     if (!of(stage).length) add(stage, change[date]);
     if (date in change) of(stage).forEach(t => set(t, isDay(change[date]) ? { workDate: change[date] } : { workDate: '', ...(change[date] ? at(change[date]) : {}) }));
     if (by in change) of(stage).forEach(t => {
-      const keys = [...change[by], ...t.people.filter(k => !uuid(k))], self = change[by].includes(uuid(settings.specialistId));
+      const keys = [...change[by], ...t.people.filter(k => !uuid(k))], self = change[by].includes(uuid(t.lead || settings.specialistId));
       set(t, SR.applyWho(t, keys, settings.specialistId, { mates: SR.dayMates({ ...t, owner: self ? 'personal' : 'outsource' }, all.filter(x => x.id !== t.id)) }));
     });
   });
@@ -227,6 +235,7 @@ function toWrite({ s, n, base, change, cid }) {
     out[k] = isDay(s[k]) && n.hour[k] ? `${s[k]}T${n.hour[k]}+08:00` : s[k];
   });
   BYS.forEach(k => { if (s[k] ? !deep(n[k], s[k]) : n[k].length && base && base[k]) out[k] = s[k] || []; });
+  if ('owner' in n && s.owner && s.owner.length && !deep(n.owner, s.owner)) out.owner = s.owner;
   if (n.others !== s.others) out.others = s.others;
   if (n.scheduleId !== cid) out.scheduleId = cid;
   return out;
@@ -274,7 +283,7 @@ export function planRun({ rows, deleted = [], pages, links: allLinks, settings, 
   const pageById = new Map(pages.filter(p => !p.in_trash).map(p => [p.id, p])), linkOf = new Map(links.map(l => [l.content_id, l])), taken = new Set(links.map(l => l.page_id)); let resting = 0;
   const model = {}; Object.entries(templates || {}).forEach(([k, t]) => { if (t && t.page) model[k] = notionSide(t.page, props); });
   /* Only what this calendar has a field for. */
-  const sideOf = l => { const s = scheduleSide(l, set); EXTRA.forEach(k => { if (!props[k]) delete s[k]; }); return s; };
+  const sideOf = l => { const s = scheduleSide(l, set); OPTIONAL.forEach(k => { if (!props[k]) delete s[k]; }); return s; };
   const items = [], held = [], add = i => { i.writes.forEach(t => live.set(t.id, t)); i.dels.forEach(id => live.delete(id)); items.push(i); };
   const item = (kind, cid, o) => ({ kind, content_id: cid, pageId: '', template: '', notion: {}, writes: [], dels: [], link: {}, log: [], ...o });
   const ALIVE = { state: 'ok', saved_rows: null, trashed_by: null, trashed_at: null, error: null };
@@ -366,6 +375,8 @@ export function planRun({ rows, deleted = [], pages, links: allLinks, settings, 
     const week = SR.weekOf(start(local(now))), from = SR.weekStart(week.ym, week.w), late = SR.weekStart(at.ym, at.w) < from, fit = f => late || SR.weekStart(f.month, f.week) >= from ? f : { ...f, month: week.ym, week: week.w };
     const bare = SR.flow(kind.toLowerCase(), first.ym, first.w).map(fit).map(f => SR.newRow(f.stage, { id: uid(), cid, item: kind, brand: '', title: '', cycle: at.ym, date: '', month: f.month, week: f.week, ...(f.stage === 'post' ? {} : { owner: 'outsource', days: 0 }) }));
     const change = { title: n.title, project, format: n.format, post: day, status: !n.status || strange(n.status) ? STATUS[0] : n.status, ...(usable('batch', n.batch, set) ? { batch: n.batch } : {}), ...(n.assetsDate ? { assetsDate: n.assetsDate } : {}) }, auto = {};
+    /* Whose it is: the name in Owner, else whoever made the page, when that is somebody the sync knows. */
+    const maker = n.owner && n.owner.length ? n.owner[0] : (people || []).some(p => p.id === n.createdBy) ? n.createdBy : ''; if (maker) change.owner = [maker];
     STAGES.forEach(([stage, date, by]) => { if (stage === 'design' && kind === 'Reels') return; if (n[date]) change[date] = meaning(n[date]); if (n[by].length) change[by] = n[by]; });
     const made = new Map(bare.map(t => [t.id, t])); applyToSchedule(change, bare, [...all(), ...bare], { settings: set, now, uid, auto }).forEach(t => made.set(t.id, t));
     const writes = [...made.values()], own = writes.filter(t => t.cid === cid).sort((a, b) => order(a) - order(b)), s = sideOf(own), notion = toWrite({ s, n, base: s, change, cid }); if (s.status !== n.status && !strange(n.status)) notion.status = s.status;
