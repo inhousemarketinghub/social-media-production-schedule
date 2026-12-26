@@ -38,3 +38,22 @@ test('taken off the list, or made to only look, while the page was open: it show
   const q = page([YES, { data: { role: 'viewer' }, error: null }]); await q.run(); assert.equal(q.ctx.canWrite, true); assert.equal(q.ctx.isAdmin, true); await q.wake(); assert.equal(q.ctx.canWrite, false); assert.equal(q.ctx.isAdmin, false); assert.ok(!q.seen.includes('page again'));
   const r = page([YES, DOWN], { loads: [true, false] }); await r.run(); await r.wake(); assert.ok(!r.seen.includes('page again'), 'no answer is not a no'); assert.equal(r.ctx.canWrite, true);
 });
+
+/* ---------- everyone has to be known in Notion ---------- */
+function gated(gate, me, role = 'editor') {
+  const p = page([{ data: { role }, error: null }]), calls = []; p.ctx.sb.rpc = async name => { calls.push(name); return gate === 'down' ? { data: null, error: { message: 'x' } } : { data: gate, error: null }; };
+  p.ctx.sb.functions = { invoke: async (f, o) => { calls.push(f + ':' + o.body.action); return me === 'throws' ? Promise.reject(new Error('away')) : { data: me, error: null }; } }; p.ctx.needLink = admin => p.seen.push('link:' + admin); return Object.assign(p, { calls });
+}
+const MUST = { role: 'editor', must: true, known: false }, FOUND = { ok: true, person: 'p-1', linked: false }, NOBODY = { ok: true, person: '', linked: false };
+test('the rule is off, or Notion knows this account: straight in, and the sync is not asked', async () => {
+  for (const g of [{ role: 'editor', must: false, known: false }, { role: 'editor', must: true, known: true }, 'down']) { const p = gated(g, NOBODY); await p.run(); assert.deepEqual(p.seen, ['drawn'], JSON.stringify(g)); assert.deepEqual(p.calls, ['sm_gate']); }
+});
+test('the rule is on and the database does not know them yet: the sync is asked, and whoever Notion knows goes straight in', async () => {
+  const p = gated(MUST, FOUND); await p.run(); assert.deepEqual(p.seen, ['drawn']); assert.deepEqual(p.calls, ['sm_gate', 'notion-sync:me']);
+});
+test('Notion does not know them: the schedule is not loaded, and the screen to link Notion comes', async () => {
+  for (const me of [NOBODY, { ok: true, off: true }, 'throws']) { const p = gated(MUST, me); await p.run(); assert.deepEqual(p.seen, ['link:false']); assert.ok(!p.asked.includes('live') && !p.asked.includes('people'), 'nothing of the schedule is started'); assert.ok(!p.seen.some(s => /^out/.test(s)), 'and nobody is signed out'); }
+});
+test('an admin Notion does not know gets the same screen, with the schedule loaded behind it so that People can be opened', async () => {
+  const p = gated({ role: 'admin', must: true, known: false }, NOBODY, 'admin'); await p.run(); assert.deepEqual(p.seen, ['link:true', 'drawn']); assert.ok(p.asked.includes('people'));
+});

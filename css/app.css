@@ -159,6 +159,9 @@ select option,select optgroup{color:#04322F;background:#fff}
 /* ---------- login ---------- */
 .gate{position:fixed;inset:0;z-index:70;display:none;align-items:center;justify-content:center;padding:20px;background:var(--scene)}
 .gate.show{display:flex}
+/* Under the windows: an admin Notion does not know still opens People from it. */
+.gate.under{z-index:49}
+#needLink .btn+.btn,#needLink .msg+.btn{margin-top:8px}
 .gate.wait .gate-box>:not(img,h1,.msg,#gAgain){display:none}
 .gate-box{width:100%;max-width:380px;padding:30px 28px 24px;border-radius:30px;text-align:center;background:linear-gradient(168deg,var(--pop1),var(--pop2));box-shadow:var(--float)}
 .gate-box img{border-radius:15px;box-shadow:0 6px 16px -6px rgb(4 50 47/.4)}

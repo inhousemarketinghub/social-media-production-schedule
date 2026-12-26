@@ -577,3 +577,6 @@ test('the Owner somebody else gave the content meanwhile is the one a new stage 
   const c = [T('E', { cid: 'x', title: 'Ep', stage: 'edit', week: 4, days: 1, lead: ANN })], live = [{ ...c[0], lead: BEN }], D = T('D', { cid: 'x', title: 'Ep', stage: 'design', week: 4 });
   const r = by(R.planSave(draft(c, { info: info({ lead: ANN }), base: { info: info({ lead: ANN }), rows: c }, rows: [...c, D] }), live, { uid }).writes); assert.equal(r.D.lead, BEN);
 });
+test('"everyone has to be known in Notion" is in the settings only when it is on', () => {
+  assert.equal(R.withDefaults({ mustLink: true }).mustLink, true); assert.equal('mustLink' in R.withDefaults({ mustLink: false }), false); assert.equal('mustLink' in R.withDefaults({ mustLink: 'yes' }), false); assert.equal('mustLink' in R.withDefaults({}), false);
+});

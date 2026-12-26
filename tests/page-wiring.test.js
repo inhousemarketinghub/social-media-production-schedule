@@ -114,7 +114,7 @@ test('the profile: a page of Settings and no window of its own, who first in the
   const kept = app.match(/const KEEP_UI = \[([^\]]*)\]/)[1]; assert.doesNotMatch(kept, /who/, 'kept with the account, not on the computer');
 });
 test('People: a window of its own under Settings, for the admin; off is not on the list; it hears what it missed while the laptop slept', () => {
-  assert.match(html, /id="pplOv"[\s\S]*?id="pplBody"/); assert.match(app, /People\.start\(People\.cloud\(sb\), \{ email: email\.toLowerCase\(\), admin: role === 'admin' \}\)/); assert.match(app, /data\.role !== 'off'/);
+  assert.match(html, /id="pplOv"[\s\S]*?id="pplBody"/); assert.match(app, /People\.start\(People\.cloud\(sb\), \{ email: email\.toLowerCase\(\), admin: role === 'admin', must: \(\) => state\.settings\.mustLink === true, setMust: v => saveMeta\('settings', SR\.withDefaults\(\{ \.\.\.state\.settings, mustLink: v \}\)\) \}\)/); assert.match(app, /data\.role !== 'off'/);
   assert.match(app, /async function catchUp\(\)[^\n]*People\.load\(\)/); assert.doesNotMatch(read('js/app.js').match(/function openSettings[\s\S]*?\n}/)[0], /People/);
 });
 test('linking: Notion through the sign-in service, Claude through its own page with the address filled in; the way back is read before the sign-in', () => {
@@ -404,4 +404,11 @@ test('Theme in Appearance and Dark mode in the account menu are one setting: lig
 test('Generate and the editor ask Profile who is signed in, for the Owner of what they make', () => {
   assert.match(read('js/template.js'), /madeBy = \(\) => \(\{ \.\.\.newIds, lead: \(window\.Profile && Profile\.person && Profile\.person\(\)\) \|\| '' \}\)/); assert.doesNotMatch(read('js/template.js'), /TR\.make\([^)]*newIds\)/);
   assert.match(read('js/profile.js'), /const person = \(\) => me\(\)\.notion \|\| ''/); assert.match(read('js/editor.js'), /const meNow = \(\) => \(window\.Profile && Profile\.person && Profile\.person\(\)\) \|\| ''/);
+});
+test('somebody Notion does not know, while everyone has to be: a screen of its own, under the windows for an admin', () => {
+  const html = read('index.html'), css = read('css/app.css'), app = read('js/app.js');
+  assert.match(html, /<div class="gate" id="needLink" role="dialog" aria-modal="true" aria-labelledby="nlTitle">[\s\S]*id="nlGo">Link Notion<[\s\S]*id="nlAgain">Look again<[\s\S]*id="nlPeople" hidden>People<[\s\S]*id="nlOut">Sign out</);
+  assert.match(css, /\.gate\.under\{z-index:49\}/); assert.match(css, /\.ov\{position:fixed;inset:0;z-index:50/);
+  assert.match(app, /const gate = await gateNow\(\); if \(gate && gate\.must && !gate\.known && !\(await knownNow\(\)\)\) \{ needLink\(role === 'admin'\); if \(role !== 'admin'\) return; \}/);
+  assert.match(read('js/profile.js'), /link: toNotion/);
 });

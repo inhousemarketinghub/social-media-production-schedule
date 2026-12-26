@@ -16,11 +16,11 @@ function page({ admin = true, list = LIST(), mine = 'no', email = admin ? 'boss@
   };
   const ctx = { $: s => nodes[s] = nodes[s] || node(), esc: s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), Motion: { morph: (el, h) => { el.innerHTML = h; } }, toast: (t, ms, act) => said.push([t, act]), openOv: id => ctx.$(id).classList.toggle('show', true), Profile: { look: () => { looked.n++; } }, structuredClone, console };
   ctx.window = ctx; vm.runInNewContext(code, ctx); const P = ctx.People, body = () => ctx.$('#pplBody'), html = () => body().innerHTML;
-  const start = () => P.start(cloud, { email, admin }), choose = async (pp, m, value) => { body().on.change({ target: { dataset: { pp, m }, value } }); await rest(); await rest(); }, press = async (pa, m) => { body().on.click({ target: { closest: () => ({ dataset: { pa, m } }) } }); await rest(); await rest(); };
+  const rule = { on: false, set: [], refuse: false }, start = () => P.start(cloud, { email, admin, must: () => rule.on, setMust: async v => { rule.set.push(v); if (rule.refuse) return false; rule.on = v; return true; } }), flip = async v => { body().on.change({ target: { id: 'ppMust', dataset: {}, checked: v } }); await rest(); await rest(); }, choose = async (pp, m, value) => { body().on.change({ target: { dataset: { pp, m }, value } }); await rest(); await rest(); }, press = async (pa, m) => { body().on.click({ target: { closest: () => ({ dataset: { pa, m } }) } }); await rest(); await rest(); };
   const role = v => body().on.change({ target: { id: 'ppRole', dataset: {}, value: v } });
   const type = v => body().on.input({ target: { id: 'ppMail', value: v } }), add = async () => { body().on.submit({ preventDefault() {} }); await rest(); await rest(); }, writes = () => asked.filter(a => !['list', 'mine'].includes(a[0])).splice(0), clear = () => { asked.length = 0; said.length = 0; };
   const line = m => html().split('<div class="gr pp"').slice(1).find(l => l.startsWith(` data-key="${m}"`) || l.startsWith(' data-key="me"') && l.includes(m)) || '', chosen = m => [...line(m).matchAll(/<option value="[^"]*" selected>([^<]*)/g)].map(x => x[1]);
-  return { P, ctx, cloud, start, choose, press, role, type, add, html, line, chosen, writes, clear, said, asked, looked, dot: () => ctx.$('#meBtn').classList.contains('ask') };
+  return { rule, flip, P, ctx, cloud, start, choose, press, role, type, add, html, line, chosen, writes, clear, said, asked, looked, dot: () => ctx.$('#meBtn').classList.contains('ask') };
 }
 
 test('only the admin has People: nobody else asks for the list', async () => {
@@ -33,7 +33,7 @@ test('the window: who waits on top, the own line fixed, every other with both ki
   assert.deepEqual(p.chosen('ana@x.test'), ['Can edit', 'Can edit']); assert.deepEqual(p.chosen('ben@x.test'), ['Can edit']); assert.match(p.line('ben@x.test'), /Waiting/); assert.match(p.line('new@x.test'), /Has not signed in yet[\s\S]*Not linked/);
   assert.deepEqual(p.chosen('cat@x.test'), ['View only', 'View only'], 'never more than the person'); assert.equal((p.line('cat@x.test').match(/value="edit"/g) || []).length, 0);
 });
-test('nobody waits: no headline for it, and no dot', async () => { const p = page({ list: LIST().filter(x => x.claude !== 'ask') }); await p.start(); p.P.open(); assert.doesNotMatch(p.html(), /Waiting for you|Everyone/); assert.equal(p.dot(), false); });
+test('nobody waits: no headline for it, and no dot', async () => { const p = page({ list: LIST().filter(x => x.claude !== 'ask') }); await p.start(); p.P.open(); assert.doesNotMatch(p.html(), /Waiting for you|<span>Everyone<\/span>/); assert.equal(p.dot(), false); });
 test('Approve gives what the person has themself; Decline gives nothing', async () => {
   const p = page(); await p.start(); p.P.open(); p.clear(); await p.press('yes', 'ben@x.test'); assert.deepEqual(plain(p.writes()), [['answer', 'ben@x.test', 'edit']]); assert.equal(p.said[0][0], 'Ben <b>Ong</b> can use Schedule in Claude now.'); assert.equal(p.dot(), false); assert.deepEqual(p.chosen('ben@x.test'), ['Can edit', 'Can edit']);
   const q = page({ list: [row('boss@x.test', 'admin'), row('cat@x.test', 'viewer', 'ask', 'Cat')] }); await q.start(); q.P.open(); q.clear(); await q.press('yes', 'cat@x.test'); assert.deepEqual(plain(q.writes()), [['answer', 'cat@x.test', 'view']]);
@@ -77,4 +77,26 @@ test('two changes right after each other are written in that order', async () =>
 test('the next person starts with View only again, also after one who may edit', async () => {
   const p = page(); await p.start(); p.P.open(); p.clear(); p.role('editor'); p.type('dee@x.test'); await p.add(); p.type('eve@x.test'); await p.add(); assert.deepEqual(plain(p.writes()), [['add', 'dee@x.test', 'editor'], ['add', 'eve@x.test', 'viewer']]);
   p.role('editor'); p.P.open(); p.clear(); p.type('fay@x.test'); await p.add(); assert.deepEqual(plain(p.writes()), [['add', 'fay@x.test', 'viewer']]);
+});
+
+/* ---------- everyone has to be known in Notion ---------- */
+const known = (l, ...not) => l.map(p => ({ ...p, notion: !not.includes(p.email) }));
+test('People says under a name when Notion does not know that person yet, also under your own', async () => {
+  const p = page({ list: known(LIST(), 'ana@x.test', 'new@x.test') }); await p.start(); p.P.open(); assert.match(p.line('ana@x.test'), /ana@x\.test · Not known in Notion yet/); assert.match(p.line('new@x.test'), /Has not signed in yet · Not known in Notion yet/); assert.doesNotMatch(p.line('cat@x.test'), /Not known/); assert.doesNotMatch(p.line('boss@x.test'), /Not known/);
+  const q = page({ list: known(LIST(), 'boss@x.test') }); await q.start(); q.P.open(); assert.match(q.line('boss@x.test'), /Not known in Notion yet/);
+  const old = page(); await old.start(); old.P.open(); assert.doesNotMatch(old.html(), /Not known in Notion/, 'a database that does not say it: nothing is claimed');
+});
+test('the switch says who would be kept out before it is turned on, and turning it on asks the page to save it', async () => {
+  const p = page({ list: known(LIST(), 'ana@x.test', 'new@x.test') }); await p.start(); p.P.open(); const h = p.html();
+  assert.match(h, /<input type="checkbox" id="ppMust" ?>/); assert.match(h, /Everyone must be known in Notion/); assert.match(h, /2 people would not get in: Ana Lee and new@x\.test/); assert.match(h, /data-say="[^"]+"/);
+  await p.flip(true); assert.deepEqual(p.rule.set, [true]); assert.match(p.html(), /id="ppMust" checked/); assert.match(p.html(), /2 people cannot open Schedule until Notion knows them: Ana Lee and new@x\.test/);
+  await p.flip(false); assert.deepEqual(p.rule.set, [true, false]); assert.match(p.html(), /would not get in/);
+  const all = page({ list: known(LIST()) }); await all.start(); all.P.open(); assert.match(all.html(), /Notion knows everyone here/);
+});
+test('an admin Notion does not know cannot turn the rule on, but can turn it off', async () => {
+  const p = page({ list: known(LIST(), 'boss@x.test') }); await p.start(); p.P.open(); assert.match(p.html(), /id="ppMust" disabled/); assert.match(p.html(), /Link Notion in your Profile first/);
+  p.rule.on = true; p.P.open(); assert.match(p.html(), /id="ppMust" checked ?>/); await p.flip(false); assert.deepEqual(p.rule.set, [false]);
+});
+test('a switch that could not be saved goes back', async () => {
+  const p = page({ list: known(LIST()) }); await p.start(); p.P.open(); p.rule.refuse = true; await p.flip(true); assert.doesNotMatch(p.html(), /id="ppMust" checked/);
 });

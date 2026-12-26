@@ -465,6 +465,8 @@
     const s = { ...(settings || {}) };
     delete s.specialist; delete s.team;
     s.specialistId = String(s.specialistId || '');
+    /* Everyone has to be known in Notion: there only when it is on. */
+    if (s.mustLink !== true) delete s.mustLink;
     s.assetLead = [0, 1, 2].includes(s.assetLead) ? s.assetLead : 1;
     /* Which projects have a month planned, from the dashboard: { '2027-01': ['dc'] }. */
     const planned = s.planned && typeof s.planned === 'object' ? Object.entries(s.planned).filter(([m, l]) => /^\d{4}-\d\d$/.test(m) && Array.isArray(l)) : [];

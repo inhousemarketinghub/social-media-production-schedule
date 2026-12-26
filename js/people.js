@@ -4,7 +4,7 @@
 window.People = (function () {
   const LINKED = ['view', 'edit'], SCHEDULE = [['admin', 'Admin'], ['editor', 'Can edit'], ['viewer', 'View only'], ['off', 'Remove']];
   /* list: everybody, null while it could not be read. mine: my own Claude: no, ask, view or edit. seen: who asked before, told once. */
-  let src = null, me = null, list = null, mine = 'no', seen = new Set(), turn = 0, saving = 0, before = Promise.resolve(), err = '', typed = '', role = 'viewer';
+  let src = null, me = null, list = null, mine = 'no', seen = new Set(), turn = 0, saving = 0, before = Promise.resolve(), err = '', typed = '', role = 'viewer', pending = null;
   let asking = false;
   const can = () => !!me && me.admin, waiting = () => (list || []).filter(p => p.claude === 'ask'), name = p => p.name || p.email, find = m => list.find(p => p.email === m);
 
@@ -34,14 +34,26 @@ window.People = (function () {
   const face = p => `<span class="av" aria-hidden="true"><b>${esc(name(p).split(/[\s@]+/).filter(Boolean).slice(0, p.name ? 2 : 1).map(w => [...w][0]).join('').toUpperCase())}</b></span>`, who = (p, sub) => `<div class="who">${face(p)}<span><b>${esc(name(p))}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></div>`;
   const pick = (what, p, now, l) => `<select data-pp="${what}" data-m="${esc(p.email)}" aria-label="${what === 'role' ? 'Schedule' : 'Claude'}, ${esc(name(p))}">${l.map(([v, t]) => `<option value="${v}"${v === now ? ' selected' : ''}>${t}</option>`).join('')}</select>`, cell = (l, x) => `<div class="c"><i>${l}</i>${x}</div>`;
   const claudeOf = p => p.claude === 'ask' ? '<em>Waiting</em>' : !LINKED.includes(p.claude) ? '<em>Not linked</em>' : pick('claude', p, p.role === 'viewer' ? 'view' : p.claude, [...(p.role === 'viewer' ? [] : [['edit', 'Can edit']]), ['view', 'View only'], ['no', 'Turn off']]);
-  const line = p => `<div class="gr pp" data-key="${esc(p.email)}">${who(p, p.name ? p.email : p.signed_in ? '' : 'Has not signed in yet')}${cell('Schedule', pick('role', p, p.role, SCHEDULE))}${cell('Claude', claudeOf(p))}</div>`;
+  /* notion: false when Notion does not know them; a database that does not say it claims nothing. */
+  const unknown = p => p.notion === false, under = (p, first) => [first, unknown(p) ? 'Not known in Notion yet' : ''].filter(Boolean).join(' · ');
+  const line = p => `<div class="gr pp" data-key="${esc(p.email)}">${who(p, under(p, p.name ? p.email : p.signed_in ? '' : 'Has not signed in yet'))}${cell('Schedule', pick('role', p, p.role, SCHEDULE))}${cell('Claude', claudeOf(p))}</div>`;
+  /* Everyone has to be known in Notion. Who would be kept out is said before it is switched on; admins always get in. */
+  const names = l => { const n = l.map(name); return n.length < 2 ? n.join('') : n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1]; };
+  function mustHtml(own) {
+    if (!me.must) return ''; const on = pending === null ? !!me.must() : pending, out = list.filter(p => unknown(p) && p.role !== 'admin'), n = out.length === 1 ? '1 person' : out.length + ' people', stuck = !on && unknown(own);
+    const foot = stuck ? 'Link Notion in your Profile first: Notion does not know you yet, and you would be the first one kept out.' : !out.length ? 'Notion knows everyone here. Admins always get in.'
+      : on ? `${n} cannot open Schedule until Notion knows them: ${esc(names(out))}. They only see a screen to link Notion.` : `Switched on now, ${n} would not get in: ${esc(names(out))}. They link Notion in their Profile, or sign in with the email Notion has.`;
+    return `<h4 class="gh">Notion</h4><div class="grp"><label class="gr pp-m" data-say="With this on, nobody uses Schedule unless Notion knows who they are. Admins always get in."><span><b>Everyone must be known in Notion</b></span><span class="sw"><input type="checkbox" id="ppMust"${on ? ' checked' : ''}${stuck ? ' disabled' : ''}><i></i></span></label></div><p class="gf">${foot}</p>`;
+  }
+  async function setMust(v) { pending = !!v; show(); const ok = await me.setMust(!!v); pending = null; if (!ok) toast('Not saved. Check the internet and try again.', 4500); show(); }
   function draw() {
     const body = $('#pplBody'); if (!list) { Motion.morph(body, asking ? '<p class="gf first" role="status">Loading the list…</p>' : '<p class="gf first" role="alert">Could not read the list. Check the internet.</p><button type="button" class="btn" data-pa="reload">Try again</button>'); return; }
     const asks = waiting(), own = find(me.email) || {}, btn = (v, l, p, cls) => `<button type="button" class="btn pp-s${cls}" data-pa="${v}" data-m="${esc(p.email)}">${l}</button>`;
     Motion.morph(body, `${asks.length ? `<h4 class="gh">Waiting for you</h4><div class="grp">${asks.map(p => `<div class="gr pp-w" data-key="ask ${esc(p.email)}">${who(p, 'Wants to link Claude')}<span class="pp-b">${btn('no', 'Decline', p, '')}${btn('yes', p.role === 'viewer' ? 'Approve, view only' : 'Approve, can edit', p, ' ink')}</span></div>`).join('')}</div>` : ''}
       <div class="gh pp-h"><span>${asks.length ? 'Everyone' : ''}</span><span>Schedule</span><span>Claude</span></div>
-      <div class="grp"><div class="gr pp" data-key="me">${who({ name: 'You', email: me.email }, me.email)}${cell('Schedule', '<em class="r">Admin</em>')}${cell('Claude', `<em>${LINKED.includes(own.claude) ? 'Linked' : 'Not linked'}</em>`)}</div>${list.filter(p => p.email !== me.email).map(line).join('')}</div>
+      <div class="grp"><div class="gr pp" data-key="me">${who({ name: 'You', email: me.email }, under(own, me.email))}${cell('Schedule', '<em class="r">Admin</em>')}${cell('Claude', `<em>${LINKED.includes(own.claude) ? 'Linked' : 'Not linked'}</em>`)}</div>${list.filter(p => p.email !== me.email).map(line).join('')}</div>
       <p class="gf">Changes here count right away. Claude can never do more than the person can, and it can never delete.</p>
+      ${mustHtml(own)}
       <h4 class="gh">Add a person</h4><form class="grp" id="ppAdd" novalidate><div class="gr pp-a"><input type="email" id="ppMail" placeholder="Email" aria-label="Email" autocomplete="off" value="${esc(typed)}"><select id="ppRole" aria-label="Access">${SCHEDULE.slice(1, 3).map(([v, t]) => `<option value="${v}"${v === role ? ' selected' : ''}>${t}</option>`).join('')}</select><button class="btn ink pp-s">Add</button></div></form>
       <p class="gf${err ? ' pp-err' : ''}" role="status">${err || 'They sign in with Google, using this email. No email is sent, so tell them yourself.'}</p>`, true);
   }
@@ -69,7 +81,7 @@ window.People = (function () {
   async function leave() { try { await src.leave(); } catch (e) { return false; } mine = 'no'; show(); await load(); return true; }
 
   const body = $('#pplBody');
-  body.addEventListener('change', e => { const s = e.target, { pp, m } = s.dataset; if (s.id === 'ppRole') role = s.value; if (pp === 'role') setRole(m, s.value); if (pp === 'claude') setClaude(m, s.value); });
+  body.addEventListener('change', e => { const s = e.target, { pp, m } = s.dataset; if (s.id === 'ppMust') { setMust(s.checked); return; } if (s.id === 'ppRole') role = s.value; if (pp === 'role') setRole(m, s.value); if (pp === 'claude') setClaude(m, s.value); });
   body.addEventListener('input', e => { if (e.target.id === 'ppMail') typed = e.target.value; });
   body.addEventListener('click', e => { const b = e.target.closest('[data-pa]'); if (!b) return; if (b.dataset.pa === 'reload') { load(); draw(); } else answer(b.dataset.m, b.dataset.pa === 'yes'); });
   body.addEventListener('submit', e => { e.preventDefault(); add(); });

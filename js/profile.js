@@ -152,5 +152,5 @@ window.Profile = (function () {
   const called = () => PR.callOf(me(), google()), birthday = () => PR.isBirthday(me(), new Date()), wish = () => PR.wish(me(), new Date()), wished = () => put({ wished: PR.yearOf(me(), new Date()) });
   /* In the list of Settings: the name. */
   const glance = () => esc(name());
-  return { cloud, use, back, show, page, glance, look, item, face, person, known, only, setOnly, hides, find, called, birthday, wish, wished };
+  return { cloud, use, back, link: toNotion, show, page, glance, look, item, face, person, known, only, setOnly, hides, find, called, birthday, wish, wished };
 })();

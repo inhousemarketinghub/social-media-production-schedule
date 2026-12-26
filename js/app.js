@@ -349,7 +349,7 @@ async function reload() {
   loadedAt = Date.now(); loading = false; return true;
 }
 /* The live channel sleeps when the laptop does, or the network is gone: catch up as soon as it is back. */
-async function catchUp() { if (mode === 'live' && session) { const [ok, role] = await Promise.all([reload(), roleNow()]); if (role === '' && !ok) { await leaveIfOff(); return; } if (role) { setRole(role); setSync(); Settings.draw(); } if (ok) { renderSoon(); Notion.load(); Look.pull(); People.load(); Invite.load(); } } }
+async function catchUp() { if (mode === 'live' && session) { const [ok, role] = await Promise.all([reload(), roleNow()]); if (role === '' && !ok) { await leaveIfOff(); return; } /* The rule was switched on meanwhile and Notion does not know this account: loading again leads to the screen that says so. */ if (!ok && role && role !== 'admin') { const g = await gateNow(); if (g && g.must && !g.known) { location.reload(); return; } } if (role) { setRole(role); setSync(); Settings.draw(); } if (ok) { renderSoon(); Notion.load(); Look.pull(); People.load(); Invite.load(); } } }
 function setRole(role) { canWrite = role !== 'viewer'; isAdmin = role === 'admin'; }
 /* What the signed-in person may do: admin, editor or viewer, '' when they are not on the list, null when there was no answer. */
 async function roleNow() {
@@ -364,17 +364,30 @@ function tryLater() {
   showGate(true, true); gateMsg('Could not reach the schedule. Check the internet. It tries again by itself.'); $('#gAgain').hidden = false; $('#gAgain').onclick = () => go();
   const go = () => { clearTimeout(t); removeEventListener('online', go); loadAll(true); }, t = setTimeout(go, 5000); addEventListener('online', go);
 }
+/* Does everyone have to be known in Notion, and is this account? null: no answer, or a database that does not have the rule yet. */
+async function gateNow() { try { const { data, error } = await sb.rpc('sm_gate'); return error || !data ? null : data; } catch (e) { return null; } }
+/* The sync looks this account up in Notion and keeps the answer for the database. True when Notion knows them. */
+async function knownNow() { try { const { data, error } = await sb.functions.invoke('notion-sync', { body: { action: 'me' } }); return !error && !!(data && data.ok && data.person); } catch (e) { return false; } }
+/* Somebody Notion does not know, while everyone has to be: only this screen. An admin has the schedule behind it and can open People, to switch the rule off. */
+function needLink(admin) {
+  const box = $('#needLink'), say = (t, cls) => { const m = $('#nlMsg'); m.textContent = t; m.className = 'msg ' + (cls || ''); };
+  box.classList.toggle('under', admin); box.classList.add('show'); showGate(false); $('#nlPeople').hidden = !admin;
+  $('#nlGo').onclick = () => Profile.link(); $('#nlOut').onclick = signOut; $('#nlPeople').onclick = e => People.open(e.currentTarget);
+  $('#nlAgain').onclick = async () => { say('Looking in Notion…'); if (await knownNow()) location.reload(); else say('Notion does not know this account yet. Link Notion, or ask to be invited to the team\'s Notion first.', 'err'); };
+}
 async function loadAll(again) {
   const email = (session && session.user && session.user.email) || '';
   const role = await roleNow(); if (role === null) { tryLater(); return; }
   if (!role) { $('#gAgain').hidden = true; showGate(true); gateMsg('This email is not on the access list. Ask Josiah to add you.', 'err'); await sb.auth.signOut({ scope: 'local' }); return; }
-  Profile.use(Profile.cloud(sb)); const view = Look.use(Look.cloud(sb, email), session.user.id); Profile.look();
+  Profile.use(Profile.cloud(sb));
+  const gate = await gateNow(); if (gate && gate.must && !gate.known && !(await knownNow())) { needLink(role === 'admin'); if (role !== 'admin') return; }
+  const view = Look.use(Look.cloud(sb, email), session.user.id); Profile.look();
   /* Everything below starts once, and only when the schedule is here: a page that shows it without hearing of changes would grow old unseen. */
   if (!await reload()) { tryLater(); return; }
   if (again) { gateMsg(''); $('#gAgain').hidden = true; showGate(false); }
   setRole(role); mode = 'live'; setSync();
   if (window.Feedback) { try { Feedback.start({ role, email, uid: session.user.id }); } catch (e) { /* the schedule works without it */ } }
-  People.start(People.cloud(sb), { email: email.toLowerCase(), admin: role === 'admin' }); render(); const notion = Notion.use(Notion.cloud(sb)); Reminders.start(Reminders.cloud(sb)); Invite.use(Invite.cloud(sb), session.user.id);
+  People.start(People.cloud(sb), { email: email.toLowerCase(), admin: role === 'admin', must: () => state.settings.mustLink === true, setMust: v => saveMeta('settings', SR.withDefaults({ ...state.settings, mustLink: v })) }); render(); const notion = Notion.use(Notion.cloud(sb)); Reminders.start(Reminders.cloud(sb)); Invite.use(Invite.cloud(sb), session.user.id);
   /* Only once it is known what the account has, nobody looks up something the person already chose. */
   view.then(async there => { buddy('start', session.user.id); await notion; if (there) Profile.find(); });
   sb.channel('sm-live')
