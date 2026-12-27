@@ -194,6 +194,10 @@ select option,select optgroup{color:#04322F;background:#fff}
 .me:hover{background:rgb(var(--g)/.15)}
 .me:active{transform:scale(.94)}
 .me svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round}
+/* The search, beside the account button and as big. */
+.find-b{width:36px;height:36px;background:rgb(var(--g)/.09)}.find-b svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+/* Day, month and year of the birthday stay side by side; where they do not fit beside the word, they go under it. */
+#proBody .gr:has(#pYear){flex-wrap:wrap;row-gap:0}#proBody .gr:has(#pYear)>.gv{flex:1 0 auto;flex-wrap:nowrap}
 .me::after{content:"";position:absolute;right:0;bottom:0;width:9px;height:9px;border-radius:50%;background:var(--faint);box-shadow:0 0 0 2px var(--bg)}
 .me[data-state=ok]::after{background:#34C759}
 .me[data-state=warn]::after{background:var(--today-line)}
@@ -617,6 +621,12 @@ body.drag,body.drag *{cursor:grabbing!important;user-select:none;-webkit-user-se
 .menu .ic{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}.menu .ic+span{margin-right:auto}
 .menu .none{padding:9px 12px;color:var(--muted);font-size:13px}
 .menu.tall{max-height:min(470px,calc(100vh - 24px))}
+/* A field at the top of a list, to find a line by typing. It stays in sight when the list is long. */
+.menu-q{position:sticky;top:-6px;z-index:1;display:flex;align-items:center;gap:9px;margin:-6px -6px 5px;padding:11px 14px 9px 18px;border-bottom:1px solid rgb(var(--g)/.12);border-radius:18px 18px 0 0;background:var(--pop1);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+.menu-q svg{flex:none;width:15px;height:15px;fill:none;stroke:var(--muted);stroke-width:1.6;stroke-linecap:round}
+.menu-q input{flex:1;min-width:0;border:0;border-radius:0;background:none;box-shadow:none;padding:1px 0;font:inherit;font-weight:550;color:inherit;outline:0}
+.menu button[hidden]{display:none}
+@media (pointer:coarse){.menu-q input{font-size:16px}}
 
 /* ---------- editor ---------- */
 .ed-h{align-items:flex-start;padding-bottom:4px}
@@ -867,6 +877,8 @@ select.fbst{padding-right:22px;background-position:right 8px center}
   .bar{border-radius:22px;top:calc(4px + env(safe-area-inset-top,0px))}
   .top{grid-template-columns:minmax(0,1fr) auto;align-items:start;margin-bottom:12px}
   .top .acct{grid-row:1;grid-column:2}
+  /* Two buttons now: the words about saving go under them, so the title keeps its room. */
+  .top .acct{display:grid;grid-template-columns:auto auto;gap:5px 10px;justify-content:end}.top .acct .sync{grid-column:1/-1;grid-row:2;justify-self:end}
   .top #viewSeg{grid-column:1/-1;display:flex}
   .top #viewSeg>button{flex:1}
   .bar .mid{justify-content:space-between}

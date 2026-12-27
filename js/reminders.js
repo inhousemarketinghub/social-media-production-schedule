@@ -1,4 +1,4 @@
-/* Phone reminders: the sheet behind "Phone reminders" in the account menu, the switch on a phone, and signing in there with a code.
+/* Phone reminders: the sheet behind "Phone reminders" in the profile, the switch on a phone, and signing in there with a code.
    A phone that is switched on gets one message in the morning, at the time its owner chose in that window, on the days there is something to say; what it says is worked out in the cloud
    (supabase/functions/reminders). Loaded after js/app.js. */
 window.Reminders = (function () {
@@ -39,12 +39,12 @@ window.Reminders = (function () {
     const codeBox = `<div class="grp rcode"><div class="gr"><span class="gl">Email</span><div class="gv">${mail}</div></div>${code ? `<div class="gr"><span class="gl">Code</span><div class="gv"><output>${esc(code)}</output></div></div>` : `<button class="gr act" data-r="code"${busy === 'code' ? ' disabled' : ''}>${busy === 'code' ? 'Making a code…' : 'Show my code'}</button>`}</div>${code ? '<p class="gf">It works once. Keep it to yourself: it signs in as you.</p>' : ''}`;
     const list = iphone
       ? [step(1, 'Scan this with the camera and open it in Safari', '<img class="rqr" src="qr.svg" alt="QR code of this page">'), ...addSteps(2), step(4, 'Sign in there with your email and a code', codeBox), step(5, 'Tap Turn on reminders, then Allow')]
-      : [step(1, 'Scan this with the camera and open it in Chrome', '<img class="rqr" src="qr.svg" alt="QR code of this page">'), step(2, 'Sign in with Google'), step(3, 'Tap Turn on reminders, then Allow', small('It is behind the round button at the top right, under Phone reminders.'))];
+      : [step(1, 'Scan this with the camera and open it in Chrome', '<img class="rqr" src="qr.svg" alt="QR code of this page">'), step(2, 'Sign in with Google'), step(3, 'Tap Turn on reminders, then Allow', small('It is behind the round button at the top right: your profile, then Phone reminders.'))];
     return `${about()}<span class="seg full" role="group" aria-label="Kind of phone"><i class="thumb" data-live></i>${[['iphone', 'iPhone'], ['android', 'Android']].map(([v, l]) => `<button type="button" data-r="kind" data-v="${v}" class="${show === v ? 'on' : ''}" aria-pressed="${show === v}">${l}</button>`).join('')}</span><ol class="rsteps">${list.join('')}</ol>`;
   }
   const VIEW = {
     computer,
-    add: () => `${about()}<h4 class="gh">On an iPhone this needs the Home Screen</h4><ol class="rsteps">${addSteps(1).join('')}${step(3, 'Sign in there with a code', small('Your computer shows it: the round button at the top right, then Phone reminders.'))}${step(4, 'Tap Turn on reminders, then Allow')}</ol>`,
+    add: () => `${about()}<h4 class="gh">On an iPhone this needs the Home Screen</h4><ol class="rsteps">${addSteps(1).join('')}${step(3, 'Sign in there with a code', small('Your computer shows it: the round button at the top right, then your profile, then Phone reminders.'))}${step(4, 'Tap Turn on reminders, then Allow')}</ol>`,
     none: () => `${about()}<p class="gf">This browser cannot show reminders. Open Schedule in Chrome.</p>`,
     blocked: () => `${about()}<div class="grp"><div class="gr"><span class="gl">Reminder at ${time()}</span><div class="gv">Not allowed</div></div></div><p class="gf">${device.kind === 'iphone' ? 'Open Settings on the iPhone, then Notifications, Schedule, and switch on Allow Notifications.' : 'Tap the sign in front of the address, then Permissions, and allow Notifications.'} Then come back here.</p>`,
     switch: () => here

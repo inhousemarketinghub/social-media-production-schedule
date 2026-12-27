@@ -192,7 +192,7 @@ const othersHtml = r => r.people.map((k, n) => k.startsWith(SR.OTHER) ? line('r:
 function openWho(b, r) {
   const now = SR.whoKeys(asSelf(r), specialist()), inNotion = new Set(state.people.map(p => p.id)), hint = id => id === selfOf(r) ? 'PIC' : inNotion.has(id) ? '' : 'Not in Notion';
   const list = SR.teamOptions(state.people, allTasks(), selfOf(r)).filter(p => !now.includes(p.id)).map(p => ({ v: p.id, l: p.name, hint: hint(p.id) }));
-  openMenu(b, [...list, ...(now.includes(SR.OTHER) ? [] : [{ v: SR.OTHER, l: 'Others', hint: 'Not in Notion', cls: list.length ? 'sep' : '' }])], { tall: true, pick: k => {
+  openMenu(b, [...list, ...(now.includes(SR.OTHER) ? [] : [{ v: SR.OTHER, l: 'Others', hint: 'Not in Notion', keep: true, cls: list.length ? 'sep' : '' }])], { tall: true, find: 'Search a name', pick: k => {
     setWho(r, [...now, k]); drawEditor(); const f = k === SR.OTHER && matchMedia('(pointer:fine)').matches && sheet.querySelector('#eOth' + r.people.indexOf(k)); if (f) setTimeout(() => f.focus(), 40);
   } });
 }

@@ -32,5 +32,7 @@ window.Find = (function () {
     if (String(e.key).toLowerCase() !== 'k' || e.shiftKey || e.altKey || !(mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) || composing(e)) return;
     e.preventDefault(); if (e.repeat) return undefined; if (isOpen()) { close(); return undefined; } return open();
   });
+  /* The button beside the account button says its keys. */
+  const btn = $('#findBtn'); if (btn) btn.title = 'Search contents' + (KEY ? ' (' + KEY + ')' : '');
   return { open, KEY };
 })();
