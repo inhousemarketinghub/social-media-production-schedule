@@ -10,10 +10,10 @@
     by: 'type', type: { reels: '#70D4E5', post: '#F692BE', general: GLASS },
     stage: { pre: '#F7D368', shoot: '#F39E84', edit: '#B2D26C', design: '#BCA8E6', post: '#76D0BC' },
     icon: { pre: 'list', shoot: 'camera', edit: 'scissors', design: 'picture', post: 'upload', asset: 'folder' },
-    weeks: 0, cover: false, remind: '08:00', bg: { mode: 'waves', c1: '#86D4E0', c2: '#F6AACC', c3: GLASS, speed: 10, solid: false }, fest: true, buddy: BR.DEFAULT, me: PR.DEFAULT, fed: [], cal: IR.DEFAULT,
+    weeks: 0, cover: false, remind: '08:00', bg: { mode: 'waves', c1: '#86D4E0', c2: '#F6AACC', c3: GLASS, speed: 10, solid: false }, buddy: BR.DEFAULT, me: PR.DEFAULT, fed: [], cal: IR.DEFAULT,
   };
   /* Behind the schedule. waves: it moves, still: the same colours at rest, clean: nothing at all. solid: the calendar and the other panels let nothing through; false: what is behind them, a festival's snow included, shows through.
-     fest: on a festival (festival.js) one thing moves behind the schedule (scenery.js) and the buddies dress up. The colours never change. */
+     On a festival (festival.js) one thing moves behind the schedule (scenery.js) and the buddies dress up, for everybody: it is no choice, and the colours never change. */
   const BG_MODES = ['waves', 'still', 'clean'], SETS = [['Shoreline', '#86D4E0', '#F6AACC', GLASS], ['Peach', '#FFB08A', '#F9A3BC', GLASS], ['Matcha', '#A9D18E', '#E3E8A0', GLASS], ['Lavender', '#B9A8F2', '#9CCBF5', GLASS], ['Ocean', '#7FB2F0', '#7FDCC8', GLASS], ['Berry', '#EE92C2', '#B69CF0', GLASS], ['Latte', '#D9B08C', '#F0D3B4', GLASS], ['Candy', '#9DB4F5', '#F7A8C4', '#8FDCC0']];
   /* How fast the waves run, as a slider from 0 to FASTEST: 10 is the speed they always had, the ends are about three times slower and faster. */
   const FASTEST = 20, tempo = v => 3.5 ** ((v - 10) / 10), speedOf = v => { const n = v === '' || v === null || typeof v === 'object' ? NaN : Math.round(Number(v)); return n >= 0 && n <= FASTEST ? n : DEFAULT.bg.speed; };
@@ -82,7 +82,7 @@
     return {
       by: o.by === 'stage' ? 'stage' : 'type', type: each(DEFAULT.type, o.type, color), stage: each(DEFAULT.stage, o.stage, color),
       icon: each(DEFAULT.icon, o.icon, (v, d) => isPicture(v) || (typeof v === 'string' && Object.hasOwn(icons || {}, v)) ? v : d), weeks: n >= 1 && n <= MAX_WEEKS ? n : 0, cover: o.cover === true, remind: TIMES.includes(o.remind) ? o.remind : DEFAULT.remind,
-      bg: { ...each(DEFAULT.bg, o.bg, color), mode: BG_MODES.includes((o.bg || {}).mode) ? o.bg.mode : DEFAULT.bg.mode, speed: speedOf((o.bg || {}).speed), solid: (o.bg || {}).solid === true }, fest: o.fest !== false, buddy: BR.clean(o.buddy), me: PR.clean(o.me), fed: FR.clean(o.fed), cal: IR.clean(o.cal),
+      bg: { ...each(DEFAULT.bg, o.bg, color), mode: BG_MODES.includes((o.bg || {}).mode) ? o.bg.mode : DEFAULT.bg.mode, speed: speedOf((o.bg || {}).speed), solid: (o.bg || {}).solid === true }, buddy: BR.clean(o.buddy), me: PR.clean(o.me), fed: FR.clean(o.fed), cal: IR.clean(o.cal),
     };
   }
 

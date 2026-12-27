@@ -40,7 +40,7 @@ window.Look = (function () {
      nothing and saves the part as nobody ever touched it. Neither means it was emptied: what was set by hand carries the time of
      that (IR.touch). So a copy that lacks the part, or has it untouched, leaves it as it is here, and it goes back to the account.
      LATER: the parts that came after the first release. Nothing set here, nothing to keep. */
-  const LATER = ['cal', 'fest'], untouched = (v, k) => !(k in v) || same(LR.withDefaults({ [k]: v[k] }, ICONS)[k], LR.DEFAULT[k]);
+  const LATER = ['cal'], untouched = (v, k) => !(k in v) || same(LR.withDefaults({ [k]: v[k] }, ICONS)[k], LR.DEFAULT[k]);
   /* The same for one choice inside a part that was always there: the language of the buddies, and whether they lend a hand (and, in the background, whether the panels are solid). A page from before it saves them without
      it; a page that knows it always writes it, also when it was set back. So only a copy without it leaves the choice as it is here. */
   const NEW = ['speak', 'help'], news = v => NEW.filter(k => look.buddy[k] !== LR.DEFAULT.buddy[k] && !Object.hasOwn(Object(v.buddy), k));
@@ -71,10 +71,10 @@ window.Look = (function () {
 
   /* ---------- what the rest of the page asks for ---------- */
   const three = c => c.join(' '), group = () => look[look.by];
-  /* The festival that is on, or null: none today, or the person does not want them. On this computer's own preview (localhost) any of them can be looked at:
+  /* The festival that is on, or null: none today. Everybody gets it, there is no switch. On this computer's own preview (localhost) any of them can be looked at:
      ?fest=cny, kept until the tab is closed; ?fest= ends it. */
   const TRY = 'sm-fest', tried = () => { if (!['localhost', '127.0.0.1'].includes(location.hostname)) return ''; try { const q = new URLSearchParams(location.search).get('fest'); if (q !== null) sessionStorage.setItem(TRY, q); return sessionStorage.getItem(TRY) || ''; } catch (e) { return ''; } };
-  const fest = () => { if (!look.fest) return null; const t = tried(); return Festival.isFest(t) ? { id: t, hello: true, until: new Date() } : Festival.festivalOn(new Date()); };
+  const fest = () => { const t = tried(); return Festival.isFest(t) ? { id: t, hello: true, until: new Date() } : Festival.festivalOn(new Date()); };
   /* Midnight passes while the page is open. */
   let shown = ''; const midnight = () => { const f = fest(); if ((f ? f.id : '') !== shown) { draw(); Sea.wake(); } };
   /* The background: the water in the chosen colours, the same at rest below it, and the glow behind the title. */
@@ -117,16 +117,15 @@ window.Look = (function () {
       + `<div class="pad" data-pad tabindex="0" role="slider" aria-label="Any colour" aria-valuetext="${c}"><i style="left:${h.h / 3.6}%;top:${(1 - h.l) * 100}%;background:${c}"></i></div>`
       + `<div class="lk-code"><label for="lkHex">Colour code</label><input class="field" id="lkHex" data-hex value="${v === LR.GLASS ? '' : v}" placeholder="#70D4E5" maxlength="7" spellcheck="false" autocomplete="off">${window.EyeDropper ? '<button type="button" class="btn sm" data-drop>Pick from screen</button>' : ''}${v === LR.DEFAULT[g][k] ? '' : '<button type="button" class="link" data-back>Reset</button>'}</div></div>`;
   }
-  const MODE = { waves: 'Waves', still: 'Still', clean: 'Clean' }, SPOT = { c1: 'Main colour', c2: 'Second colour', c3: 'Third colour' };
-  const festNote = () => { const f = fest(); return f ? `${Festival.THEMES[f.id].name[0]}, until ${f.until.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}. Your colours stay as they are.` : 'On a festival your buddies dress up and one thing moves behind the schedule, such as snow at Christmas. Your colours stay as they are.'; };
+  const MODE = { waves: 'Waves', still: 'Still', clean: 'Clean' }, SPOT = { c1: 'Primary colour', c2: 'Secondary colour', c3: 'Tertiary colour' };
   function backdrop() {
     const b = look.bg, on = s => ['c1', 'c2', 'c3'].every((k, i) => s[i + 1] === b[k]), card = (g, k, n) => `<div class="tk ${cls(g, k)}"><div class="tk-top"><span class="tk-name">${n}</span></div></div>`, chip = s => LR.water({ mode: 'still', c1: s[1], c2: s[2], c3: s[3] });
     return `<div class="lk-bg" data-key="bgv" aria-hidden="true">${Sea.html(40, 20)}<b>W3<small>21 to 27 Dec</small></b>${look.by === 'stage' ? card('stage', 'shoot', 'Shoot') + card('stage', 'design', 'Design') : card('type', 'reels', 'Reels') + card('type', 'post', 'Post')}</div>
       <div class="grp" data-key="bgg">${row('Style', `<div class="seg" role="group" aria-label="Background style"><i class="thumb" data-live></i>${LR.BG_MODES.map(m => `<button type="button" data-bgm="${m}" class="${b.mode === m ? 'on' : ''}" aria-pressed="${b.mode === m}">${MODE[m]}</button>`).join('')}</div>`)}${b.mode === 'waves' ? row('Speed', `<span class="sld"><small>Slow</small><input type="range" id="lkSpeed" min="0" max="${LR.FASTEST}" step="1" value="${b.speed}" style="--v:${b.speed / LR.FASTEST}"><small>Fast</small></span>`, 'lkSpeed') : ''}`
       + (b.mode === 'clean' ? '' : `<div class="bgs" role="group" aria-label="Ready-made colours">${LR.SETS.map((s, i) => `<button type="button" data-bgs="${i}" class="${on(s) ? 'on' : ''}" aria-pressed="${on(s)}"><i style="background:${LR.rest(chip(s), document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light', 1.5)}"></i><small>${s[0]}</small></button>`).join('')}</div>`
       + Object.keys(SPOT).map(k => { const id = 'bg.' + k, v = b[k]; return `<button type="button" class="gr act lk-c" data-key="r:${id}" data-row="${id}" aria-expanded="${open === id}"><span class="gl">${SPOT[k]}</span><span class="gv"><small>${v === LR.GLASS ? 'None' : v}</small>${dot(v)}</span></button>` + (open === id ? picker('bg', k).replaceAll('Clear glass', 'None') : ''); }).join(''))
-      + row('Calendar', `<div class="seg" role="group" aria-label="Calendar"><i class="thumb" data-live></i>${[['1', 'Solid'], ['', 'See-through']].map(([v, n]) => `<button type="button" data-solid="${v}" class="${b.solid === !!v ? 'on' : ''}" aria-pressed="${b.solid === !!v}">${n}</button>`).join('')}</div>`)
-      + `</div><p class="gf" data-key="bgf">The colours are for the calendar, and for the board, to-do and workload. Any colour is softened by itself so the words stay easy to read. See-through lets what is behind the calendar show through.</p><div class="grp" data-key="bgx">${row('Dress up for festivals', `<span class="sw"><input type="checkbox" id="lkFest" ${look.fest ? 'checked' : ''}><i></i></span>`, 'lkFest')}</div><p class="gf" data-key="bgx2">${festNote()}</p>`;
+      + '</div><p class="gf" data-key="bgf">Applies to the calendar, board, to-do and workload. Colours are adjusted automatically to keep text readable.</p>'
+      + `<div class="grp" data-key="bgt">${row('Calendar transparency', `<div class="seg" role="group" aria-label="Calendar transparency"><i class="thumb" data-live></i>${[['1', 'Opaque'], ['', 'Translucent']].map(([v, n]) => `<button type="button" data-solid="${v}" class="${b.solid === !!v ? 'on' : ''}" aria-pressed="${b.solid === !!v}">${n}</button>`).join('')}</div>`)}</div><p class="gf" data-key="bgtf">Translucent lets the page background show through the calendar.</p>`;
   }
   const icons = k => `<div class="lk-pick" data-key="i:${k}" data-leave><div class="ics" role="group" aria-label="Icon of ${STAGE[k]}">${Object.entries(ICONS).map(([n, [l]]) => `<button type="button" class="ic1${look.icon[k] === n ? ' on' : ''}" data-ic="${n}" aria-label="${l}" title="${l}">${draws(n)}</button>`).join('')}</div><div class="lk-code">${LR.isPicture(look.icon[k]) ? `<span class="ic1 on">${draws(look.icon[k])}</span>` : ''}<button type="button" class="btn sm" data-up>Upload a picture</button><span class="hint">Square works best</span>${look.icon[k] === LR.DEFAULT.icon[k] ? '' : '<button type="button" class="link" data-iback>Reset</button>'}</div></div>`;
   const WEEKS = [[0, 'Whole month'], ...Array.from({ length: LR.MAX_WEEKS }, (_, i) => [i + 1, i ? i + 1 + ' weeks' : '1 week'])], weeksText = () => WEEKS.find(w => w[0] === look.weeks)[1];
@@ -170,7 +169,7 @@ window.Look = (function () {
       else if ('drop' in d) { try { put(g, k, LR.hex((await new EyeDropper().open()).sRGBHex)); } catch (x) { /* Escape */ } }
     });
     box.addEventListener('input', e => { const t = e.target; if (t.id === 'lkSpeed') { t.style.setProperty('--v', t.value / LR.FASTEST); set({ ...look, bg: { ...look.bg, speed: t.value } }, true); return; } if (!t.matches('[data-hex]')) return; const v = LR.hex(e.target.value); e.target.classList.toggle('need', !v && e.target.value.length > 3); if (v && e.target.value.replace('#', '').length === 6) put(...at(), v); });
-    box.addEventListener('change', e => { const t = e.target; if (t.id === 'lkFest') { set({ ...look, fest: t.checked }); return; } if (t.matches('[data-hex]')) { const v = LR.hex(t.value); if (v) put(...at(), v); t.classList.remove('need'); t.value = look[at()[0]][at()[1]].replace(LR.GLASS, ''); } });
+    box.addEventListener('change', e => { const t = e.target; if (t.matches('[data-hex]')) { const v = LR.hex(t.value); if (v) put(...at(), v); t.classList.remove('need'); t.value = look[at()[0]][at()[1]].replace(LR.GLASS, ''); } });
     box.addEventListener('pointerdown', e => { const p = e.target.closest('[data-pad]'); if (!p) return; e.preventDefault(); p.setPointerCapture(e.pointerId); pad(p, e); p.onpointermove = m => pad(p, m); p.onpointerup = p.onpointercancel = () => { p.onpointermove = null; }; });
     box.addEventListener('keydown', e => { const m = e.target.matches('[data-pad]') && { ArrowLeft: [-4, 0], ArrowRight: [4, 0], ArrowUp: [0, .03], ArrowDown: [0, -.03] }[e.key]; if (!m) return; e.preventDefault(); const v = look[at()[0]][at()[1]], h = LR.toHsl(v === LR.GLASS ? '#FFFFFF' : v); put(...at(), LR.fromHsl((h.h + m[0] + 360) % 360, 1, Math.max(.02, Math.min(.98, h.l + m[1])))); });
   }
