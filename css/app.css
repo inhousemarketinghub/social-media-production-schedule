@@ -349,8 +349,9 @@ select option,select optgroup{color:#04322F;background:#fff}
 
 /* The moving water, js/sea.js: behind everything in its panel. */
 .sea{position:absolute;inset:0;z-index:-1;width:100%;height:100%;border-radius:inherit;pointer-events:none}
-/* A see-through panel: the page behind it shows. Settings > Appearance > Background > Calendar. */
-:root[data-panels=sheer] .sea{opacity:.5}
+/* A see-through panel: the page behind it shows. Settings > Appearance > Background > Calendar opacity (js/look.js sets both). */
+.sea{opacity:var(--sea,1)}
+:is(.mx-box,.cal,.agl,.wk,.lk-bg) .fest{opacity:var(--fest,1)}
 /* On a festival: the one thing that moves then, in front of the water and behind the cards (js/scenery.js, drawn by js/sea.js). Behind the panels the page has one of its own. */
 .fest{position:absolute;left:0;top:0;z-index:-1;display:none;border-radius:inherit;pointer-events:none}
 .scene+.fest{position:fixed}
@@ -697,6 +698,8 @@ body.drag,body.drag *{cursor:grabbing!important;user-select:none;-webkit-user-se
 .lk-bg b{font-size:14px}.lk-bg b small{display:block;font-size:11.5px;font-weight:500;color:var(--muted)}.lk-bg .tk{pointer-events:none;justify-content:center;padding-inline:10px}
 /* A slider like on the phone: a thin line, filled up to a white knob. The dot marks the speed everybody starts with. */
 .sld{display:flex;align-items:center;justify-content:flex-end;gap:10px;width:min(290px,100%)}.sld small{font-size:12.5px;color:var(--muted)}
+#lkOpacity::-webkit-slider-runnable-track{background:linear-gradient(90deg,#0F766E var(--at),rgb(var(--g)/.2) var(--at))}
+.sld .pct{flex:none;width:4ch;text-align:right;font-variant-numeric:tabular-nums}
 .sld input{-webkit-appearance:none;appearance:none;flex:1;min-width:0;height:28px;margin:0;background:none;cursor:pointer;--at:calc(14px + var(--v)*(100% - 28px))}
 .sld input::-webkit-slider-runnable-track{height:5px;border-radius:9px;background:radial-gradient(circle at 50% 50%,rgb(var(--g)/.5) 2px,transparent 2.6px),linear-gradient(90deg,#0F766E var(--at),rgb(var(--g)/.2) var(--at))}
 .sld input::-moz-range-track{height:5px;border-radius:9px;background:linear-gradient(90deg,#0F766E var(--at),rgb(var(--g)/.2) var(--at))}

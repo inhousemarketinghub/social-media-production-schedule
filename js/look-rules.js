@@ -10,13 +10,16 @@
     by: 'type', type: { reels: '#70D4E5', post: '#F692BE', general: GLASS },
     stage: { pre: '#F7D368', shoot: '#F39E84', edit: '#B2D26C', design: '#BCA8E6', post: '#76D0BC' },
     icon: { pre: 'list', shoot: 'camera', edit: 'scissors', design: 'picture', post: 'upload', asset: 'folder' },
-    weeks: 0, cover: false, remind: '08:00', bg: { mode: 'waves', c1: '#86D4E0', c2: '#F6AACC', c3: GLASS, speed: 10, solid: false }, buddy: BR.DEFAULT, me: PR.DEFAULT, fed: [], cal: IR.DEFAULT,
+    weeks: 0, cover: false, remind: '08:00', bg: { mode: 'waves', c1: '#86D4E0', c2: '#F6AACC', c3: GLASS, speed: 10, opacity: 40 }, buddy: BR.DEFAULT, me: PR.DEFAULT, fed: [], cal: IR.DEFAULT,
   };
-  /* Behind the schedule. waves: it moves, still: the same colours at rest, clean: nothing at all. solid: the calendar and the other panels let nothing through; false: what is behind them, a festival's snow included, shows through.
+  /* Behind the schedule. waves: it moves, still: the same colours at rest, clean: nothing at all. opacity: 0 to 100, how much the calendar and the other panels hide of what is behind them, a festival's snow included; at 100 nothing shows through.
      On a festival (festival.js) one thing moves behind the schedule (scenery.js) and the buddies dress up, for everybody: it is no choice, and the colours never change. */
   const BG_MODES = ['waves', 'still', 'clean'], SETS = [['Shoreline', '#86D4E0', '#F6AACC', GLASS], ['Peach', '#FFB08A', '#F9A3BC', GLASS], ['Matcha', '#A9D18E', '#E3E8A0', GLASS], ['Lavender', '#B9A8F2', '#9CCBF5', GLASS], ['Ocean', '#7FB2F0', '#7FDCC8', GLASS], ['Berry', '#EE92C2', '#B69CF0', GLASS], ['Latte', '#D9B08C', '#F0D3B4', GLASS], ['Candy', '#9DB4F5', '#F7A8C4', '#8FDCC0']];
   /* How fast the waves run, as a slider from 0 to FASTEST: 10 is the speed they always had, the ends are about three times slower and faster. */
   const FASTEST = 20, tempo = v => 3.5 ** ((v - 10) / 10), speedOf = v => { const n = v === '' || v === null || typeof v === 'object' ? NaN : Math.round(Number(v)); return n >= 0 && n <= FASTEST ? n : DEFAULT.bg.speed; };
+  /* What one opacity makes of the parts of a panel. paper: its plain ground, pools: the colours at rest on it, sea: the moving water, fest: what moves inside the panel on a festival. At 40 it is as it always was. */
+  const share = v => Math.max(0, Math.min(1, v)), opacityOf = v => { const n = v === '' || v === null || typeof v === 'object' || typeof v === 'boolean' ? NaN : Math.round(Number(v)); return n >= 0 && n <= 100 ? n : DEFAULT.bg.opacity; };
+  const sheer = o => { const v = o / 100; return { paper: v, pools: share(v / .4), sea: share(1.25 * v), fest: +share((1 - v) / .6).toFixed(3) }; };
   /* The message says what is planned for today, so it can only come in the morning: every half hour from 6:00 to 12:00. */
   const TIMES = Array.from({ length: 13 }, (_, i) => `${String(6 + (i >> 1)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`), clock = t => t.replace(/^0/, '');
   /* The colours the cards were designed with keep the ink that was picked by eye. */
@@ -82,12 +85,12 @@
     return {
       by: o.by === 'stage' ? 'stage' : 'type', type: each(DEFAULT.type, o.type, color), stage: each(DEFAULT.stage, o.stage, color),
       icon: each(DEFAULT.icon, o.icon, (v, d) => isPicture(v) || (typeof v === 'string' && Object.hasOwn(icons || {}, v)) ? v : d), weeks: n >= 1 && n <= MAX_WEEKS ? n : 0, cover: o.cover === true, remind: TIMES.includes(o.remind) ? o.remind : DEFAULT.remind,
-      bg: { ...each(DEFAULT.bg, o.bg, color), mode: BG_MODES.includes((o.bg || {}).mode) ? o.bg.mode : DEFAULT.bg.mode, speed: speedOf((o.bg || {}).speed), solid: (o.bg || {}).solid === true }, buddy: BR.clean(o.buddy), me: PR.clean(o.me), fed: FR.clean(o.fed), cal: IR.clean(o.cal),
+      bg: { ...each(DEFAULT.bg, o.bg, color), mode: BG_MODES.includes((o.bg || {}).mode) ? o.bg.mode : DEFAULT.bg.mode, speed: speedOf((o.bg || {}).speed), opacity: opacityOf((o.bg || {}).opacity) }, buddy: BR.clean(o.buddy), me: PR.clean(o.me), fed: FR.clean(o.fed), cal: IR.clean(o.cal),
     };
   }
 
   /* The guests of a shoot may have begun twice, on devices that could not see each other (invite-rules.js, join): then the two
      lists are joined instead of merged, because neither knows what the other took off. */
   const apart = (mine, theirs) => IR.apart(mine.cal, theirs.cal), rejoin = (mine, theirs) => ({ ...theirs, cal: IR.join(mine.cal, theirs.cal) });
-  return { GLASS, MAX_WEEKS, MAX_ICON, STAGES, ICONS_FOR, DEFAULT, SWATCHES, TIMES, BG_MODES, FASTEST, tempo, SETS, CALM, water, rest, clock, hex, rgb, toHsl, fromHsl, contrast, paint, isPicture, withDefaults, apart, rejoin };
+  return { GLASS, MAX_WEEKS, MAX_ICON, STAGES, ICONS_FOR, DEFAULT, SWATCHES, TIMES, BG_MODES, FASTEST, tempo, sheer, SETS, CALM, water, rest, clock, hex, rgb, toHsl, fromHsl, contrast, paint, isPicture, withDefaults, apart, rejoin };
 });

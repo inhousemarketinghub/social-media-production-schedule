@@ -45,8 +45,8 @@ const over = (c, o, a) => c.map((x, i) => x * (1 - a) + o[i] * a), PANEL = { lig
 const MANY = ['#FFFFFF', '#000000', '#FF0000', '#00FF00', '#0000FF', '#FFFF00', '#FFD21F', '#7F7F7F', ...LR.SWATCHES.filter(v => v !== 'glass')]; for (let h = 0; h < 360; h += 24) for (const s of [.35, 1]) for (const l of [.15, .5, .85]) MANY.push(LR.fromHsl(h, s, l));
 
 test('the background: waves in blue and pink until somebody picks something else', () => {
-  assert.deepEqual(D.bg, { mode: 'waves', c1: '#86D4E0', c2: '#F6AACC', c3: 'glass', speed: 10, solid: false });
-  assert.deepEqual(get({ bg: { mode: 'still', c1: '#abcdef', c3: '#123' } }).bg, { mode: 'still', c1: '#ABCDEF', c2: '#F6AACC', c3: '#112233', speed: 10, solid: false });
+  assert.deepEqual(D.bg, { mode: 'waves', c1: '#86D4E0', c2: '#F6AACC', c3: 'glass', speed: 10, opacity: 40 });
+  assert.deepEqual(get({ bg: { mode: 'still', c1: '#abcdef', c3: '#123' } }).bg, { mode: 'still', c1: '#ABCDEF', c2: '#F6AACC', c3: '#112233', speed: 10, opacity: 40 });
   for (const bg of [null, 4, 'x', { mode: 'storm', c1: 'url(x)', c2: 9 }]) assert.deepEqual(get({ bg }).bg, D.bg); assert.deepEqual(get({ bg: { mode: 'clean' } }).bg.mode, 'clean');
 });
 test('six pools of water in the chosen colours: one, two or three of them, or none at all', () => {
@@ -56,7 +56,7 @@ test('six pools of water in the chosen colours: one, two or three of them, or no
 });
 test('the ready-made sets are all different, the first one is what everyone starts with', () => {
   assert.equal(LR.SETS.length, 8); assert.deepEqual(LR.SETS[0].slice(1), [D.bg.c1, D.bg.c2, D.bg.c3]); assert.equal(new Set(LR.SETS.map(s => s.slice(1).join())).size, 8);
-  LR.SETS.forEach(([n, c1, c2, c3]) => assert.deepEqual(get({ bg: { mode: 'waves', c1, c2, c3 } }).bg, { mode: 'waves', c1, c2, c3, speed: 10, solid: false }, n));
+  LR.SETS.forEach(([n, c1, c2, c3]) => assert.deepEqual(get({ bg: { mode: 'waves', c1, c2, c3 } }).bg, { mode: 'waves', c1, c2, c3, speed: 10, opacity: 40 }, n));
 });
 test('at rest: the same pools as a picture that stands still, over a plain panel', () => {
   const css = LR.rest(LR.water(D.bg), 'light', 1); assert.equal((css.match(/radial-gradient\(/g) || []).length, 6); assert.match(css, /rgba\(134,212,224,0\.500\)/); assert.match(css, /,rgb\(251 252 250\/1\)$/);
@@ -83,4 +83,9 @@ test('the usual guests are part of My view, and are cleaned like the rest', () =
   const v = LR.withDefaults({ cal: { guests: [{ id: 'Mei@Example.com' }, { id: 'nobody' }], from: '09:00', to: '12:00', extra: 1 } });
   assert.deepEqual(v.cal, { guests: [{ id: 'mei@example.com' }], from: '09:00', to: '12:00', whole: false, place: {}, at: '', since: '' }); assert.deepEqual(LR.withDefaults({}).cal, LR.DEFAULT.cal);
 });
-test('the panels are see-through until somebody wants them solid', () => { assert.equal(D.bg.solid, false); assert.equal(get({ bg: { solid: true } }).bg.solid, true); assert.equal(get({ bg: { solid: 'x' } }).bg.solid, false); assert.match(LR.rest(null, 'light', 1, .4), /\/0?\.4\)$/); });
+test('how opaque the panels are is a number from 0 to 100; at the default they look as they always did, and more is always more', () => {
+  const op = v => get({ bg: { opacity: v } }).bg.opacity; assert.deepEqual([0, 1, '40', 62.4, 100].map(op), [0, 1, 40, 62, 100]); for (const v of [undefined, null, '', 'x', -1, 101, NaN, true, {}]) assert.equal(op(v), D.bg.opacity, String(v));
+  assert.deepEqual(LR.sheer(40), { paper: .4, pools: 1, sea: .5, fest: 1 }); assert.deepEqual(LR.sheer(100), { paper: 1, pools: 1, sea: 1, fest: 0 }); assert.deepEqual(LR.sheer(0), { paper: 0, pools: 0, sea: 0, fest: 1 });
+  for (let o = 1; o <= 100; o++) { const a = LR.sheer(o - 1), b = LR.sheer(o); for (const k of ['paper', 'pools', 'sea']) assert.ok(b[k] >= a[k] && b[k] - a[k] < .03, k + o); assert.ok(b.fest <= a.fest && a.fest - b.fest < .03, 'fest' + o); }
+  assert.match(LR.rest(null, 'light', 1, .4), /\/0?\.4\)$/);
+});

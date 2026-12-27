@@ -6,7 +6,7 @@
   const EVENTS = ['hi', 'add', 'done', 'all', 'late', 'del', 'undo', 'later', 'sooner', 'edit', 'heavy', 'poke', 'pick', 'fly', 'land', 'wake', 'well', 'idle', 'chat', 'bday', 'bdlate', 'noted', 'eat', 'love', 'envy'];
   /* These are said even to somebody who wants to hear little. */
   /* Said with the words of buddy-moods.js: poked too often (poked, below), and a festival (festival.js). */
-  const MOODS = ['cross', 'mad', 'sulk', 'peace', 'fest'];
+  const MOODS = ['cross', 'mad', 'dance', 'sulk', 'peace', 'fest'];
   const BIG = [...MOODS, 'hi', 'add', 'done', 'all', 'late', 'heavy', 'del', 'poke', 'pick', 'fly', 'land', 'wake', 'well', 'idle', 'bday', 'bdlate', 'noted', 'eat', 'love', 'envy'];
   /* What the mouse can rest on that wants attention (data-say in the page): not planned, late, due soon, no days given, assets missing, posting before the work is done,
      another day in the calendar, a week too full, posting soon and not ready, a month to plan. And fine: nothing wrong. */
@@ -58,9 +58,9 @@
 
   /* ---------- poked too often ----------
      n: pokes in a row, at: the last one, mad: it sulks until then (0 = it does not), from: since when. In a row = no more than ROW apart. So many until it is
-     cross, and until it is mad. SULK: how long it sulks, MORE: how much longer after one more poke, MOST: never longer than this in all. */
-  const EVEN = { n: 0, at: 0, mad: 0, from: 0 }, ROW = 1000, CROSS = 6, MAD = 12, SULK = 10000, MORE = 6000, MOST = 30000;
-  /* One more poke. what: poke (it likes that), cross (enough, said once), grr (a jolt, no words), mad (it blows up, then turns its back),
+     cross, and until it is mad. SULK: how long it is angry (it blows up and dances for the first nine or ten seconds, then turns its back), MORE: how much longer after one more poke, MOST: never longer than this in all. */
+  const EVEN = { n: 0, at: 0, mad: 0, from: 0 }, ROW = 1000, CROSS = 6, MAD = 12, SULK = 17000, MORE = 6000, MOST = 30000;
+  /* One more poke. what: poke (it likes that), cross (enough, said once), grr (a jolt, no words), mad (it blows up, dances, then turns its back),
      sulk (poked while it sulks), hmph (the same, but it has only just said so). */
   function poked(t, now) {
     if (now < t.mad) return { t: { ...t, at: now, mad: Math.max(t.mad, Math.min(now + MORE, t.from + MOST)) }, what: now - t.at > 2500 ? 'sulk' : 'hmph' };

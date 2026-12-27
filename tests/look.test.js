@@ -81,6 +81,13 @@ test('the speed of the waves is a choice like the colours, and a ready-made set 
   const p = page(); p.L.draw(); assert.equal(p.ctx.tempo, 1); p.L.set({ bg: { ...LR.DEFAULT.bg, speed: 20 } }); assert.equal(p.ctx.tempo, LR.tempo(20)); assert.match(code, /data-bgs|d\.bgs/); assert.match(code, /bg: \{ \.\.\.look\.bg, c1: s\[1\]/);
 });
 
+test('how opaque the calendar is, is moved with a slider: the page follows at once, and an older page that saves without it does not undo it', async () => {
+  const p = appearance(), seen = {}, label = {}, slider = { id: 'lkOpacity', value: '70', style: { setProperty: (k, v) => { seen[k] = v; } }, setAttribute: (k, v) => { seen[k] = v; }, nextElementSibling: label };
+  p.slide(slider); assert.equal(p.L.get().bg.opacity, 70); assert.deepEqual(seen, { '--v': .7, 'aria-valuetext': '70%' }); assert.equal(label.textContent, '70%'); assert.equal(p.root.dataset.panels, 'sheer');
+  slider.value = '100'; p.slide(slider); assert.equal(p.root.dataset.panels, 'solid'); p.L.panel(); assert.match(p.html(), /id="lkOpacity"[^>]*value="100"/);
+  const q = page(), c = cloud({ bg: { opacity: 70 } }); await q.L.use(c, 'a'); assert.equal(q.L.get().bg.opacity, 70); const bg = plain(LR.DEFAULT.bg); delete bg.opacity; c.value = { bg: { ...bg, speed: 3 } }; c.at = '2026-12-28T01:00:00+00:00'; await q.L.pull(); await q.wait(); assert.equal(q.L.get().bg.opacity, 70); assert.equal(q.L.get().bg.speed, 3);
+});
+
 /* A page from before the guests of a shoot existed saves the view without them. What such a copy lacks is not gone. */
 const GUESTS = { guests: [{ id: 'mei@example.com' }], at: '2026-12-23T10:00:00.000Z', since: '2026-12-20T10:00:00.000Z' }, old = v => { const o = plain(LR.withDefaults(v)); delete o.cal; return o; }, who = c => c.guests.map(g => g.id).sort();
 test('an older page saved the view without the guests: they stay here, and go back to the account', async () => {
@@ -148,12 +155,12 @@ function appearance(kept, theme = 'light') {
   const p = page(kept), heard = {}, themes = [], box = { addEventListener: (t, f) => { heard[t] = f; } }; let html = '', where = 'appearance';
   p.root.dataset.theme = theme; p.ctx.Settings.page = () => where; p.ctx.Motion.morph = (el, h) => { html = h; }; p.ctx.document.querySelector = k => k === '#setMine' ? box : null; p.ctx.document.body = { append() {} };
   p.ctx.setTheme = t => { themes.push(t); p.root.dataset.theme = t; }; p.L.start(); p.L.panel();
-  return { ...p, themes, html: () => html, to: w => { where = w; p.L.panel(); }, press: dataset => heard.click({ target: { closest: () => ({ dataset }) } }), change: target => heard.change({ target: { matches: () => false, ...target } }) };
+  return { ...p, themes, html: () => html, to: w => { where = w; p.L.panel(); }, press: dataset => heard.click({ target: { closest: () => ({ dataset }) } }), slide: target => heard.input({ target: Object.assign(target, { matches: () => false }) }), change: target => heard.change({ target: { matches: () => false, ...target } }) };
 }
 const heads = h => [...h.matchAll(/<h4 class="gh"([^>]*)>([^<]+)<\/h4>/g)].map(m => m[2]), order = (h, ...l) => l.map(x => { const i = h.indexOf(x); assert.ok(i >= 0, x); return i; }).every((n, i, a) => !i || a[i - 1] < n);
 test('Appearance is one page: Theme, Background and Cards under headings of the usual kind, in that order', () => {
   const h = appearance().html(); assert.deepEqual(heads(h), ['Theme', 'Background', 'Cards'], 'three sections, and no heading that looks like a fourth');
-  assert.ok(order(h, '>Theme</h4>', 'data-thm="light"', '>Background</h4>', 'data-key="bgv"', 'data-bgm="waves"', 'id="lkSpeed"', 'data-bgs="0"', 'data-row="bg.c1"', 'Applies to the calendar, board, to-do and workload.', '>Calendar transparency</span>', 'data-solid="1"', '>Cards</h4>', 'class="lk-now"', 'data-by="type"', 'data-row="type.reels"', '>Stage icons</span>', 'data-irow="pre"'), 'each section holds what its page held');
+  assert.ok(order(h, '>Theme</h4>', 'data-thm="light"', '>Background</h4>', 'data-key="bgv"', 'data-bgm="waves"', 'id="lkSpeed"', 'data-bgs="0"', 'data-row="bg.c1"', 'Applies to the calendar, board, to-do and workload.', '>Calendar opacity</label>', 'id="lkOpacity"', '>Cards</h4>', 'class="lk-now"', 'data-by="type"', 'data-row="type.reels"', '>Stage icons</span>', 'data-irow="pre"'), 'each section holds what its page held');
   /* The stage icons belong to Cards: named by a row at the top of their own group, the way every other row is named. */
   assert.match(h, /<div class="grp" data-key="ig"><div class="gr"><span class="gl">Stage icons<\/span><div class="gv"><\/div><\/div><div class="ict" role="group" aria-label="Stages">/); assert.doesNotMatch(h, /<h4[^>]*>Stage icons/);
   /* Where the old names of the two pages land (settings.js). */

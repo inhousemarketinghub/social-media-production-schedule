@@ -65,7 +65,38 @@ window.Buddy = (function () {
     breathe: { d: 24, run: (b, s, u, g) => { const k = .5 - .5 * Math.cos(s / 8 * TAU); g.arc = 0; g.lid = 1; g.sq += .1 * k - .03; g.armL = g.armR = .2 + 1.5 * k; g.lean -= .07 * k; g.mw = .3; g.mo = k > .5 ? .05 : .32; } },
     eat: { d: 1.85, run: (b, s, u, g) => { const k = Math.sin(s * 17); g.arc = 1; g.armL = g.armR = 1.95; g.mo = .2 + .34 * Math.abs(k); g.mw = .52; g.blush = 1; g.lean += .04 + k * .03; g.sq += k * .022; g.yaw = .001; } },
     look: { d: 1.8, run: (b, s, u, g) => { g.yaw = Math.sin(u * TAU) * .7; } },
+    /* angry, and dancing it off. Each is its own dance, in the manner of one that goes around: pop = flung to both sides, then a hand on the hip and the chest thrown out on every beat;
+       flick = small steps from side to side with quick hands, then both hands at the cheeks and the head from side to side; swing = one hand shaken beside the face, the other swatting low, and a wide sweep across.
+       A beat is .4 s. No music: they dance in somebody's office. */
+    pop: { d: 6.4, run: (b, s, u, g) => {
+      const n = Math.floor(s / .4), f = s / .4 - n, side = n < 9 ? 1 : -1, hit = n === 8 || n === 14 ? f % .5 < .2 : f < .36, now = n !== b.beat;
+      if (now) { b.beat = n; if (n === 3 || n === 9 || n === 15) { b.vsq -= 2.6; puff(b); vein(b); } else if (n > 3) b.vsq += 1.5; }
+      if (n < 2) { const k = n ? -1 : 1; g.tip += k * .34; b.side = -k * .22; g.armL = k > 0 ? 1.1 : 2.6; g.armR = k > 0 ? 2.6 : 1.1; if (k > 0) g.legR = .7; else g.legL = .7; }
+      else if (n === 2) { g.armL = g.armR = 2.8; g.sq += .1; g.lean -= .12; }
+      else if (n === 3 || n === 9) { g.armL = g.armR = 1.15; g.lean += .22; g.sq -= .08; }
+      else if (n === 15) { g.armL = g.armR = 2.5; g.lean -= .1; }
+      else { g.yaw = side * 1.05; g.armL = g.armR = .95; g.swL = g.swR = -.35; g.lean += hit ? -.36 : .14; g.sq += hit ? .09 : -.03; g.tip -= side * .06; b.side = side * (hit ? .1 : -.04); }
+    } },
+    flick: { d: 6.4, run: (b, s, u, g) => {
+      const n = Math.floor(s / .4), k = Math.sin(s * Math.PI / .4), bounce = Math.abs(Math.sin(s * Math.PI / .2));
+      if (n !== b.beat) { b.beat = n; b.vsq -= 1.1; if (n % 4 === 3) { puff(b); vein(b); } }
+      if (n % 8 < 4) { b.side = k * .34; g.tip -= k * .16; g.yaw = k * .3; g.legL = Math.max(0, -k) * 1.15; g.legR = Math.max(0, k) * 1.15; g.armL = 1.35 + .5 * Math.sin(s * 26); g.armR = 1.35 - .5 * Math.sin(s * 26); g.swL = g.swR = .7; b.lift = bounce * .1; }
+      else { const t = n % 2 ? 1 : -1; g.armL = g.armR = 1.95; g.tip += t * .28; g.yaw = t * .28; b.side = t * .08; b.lift = Math.abs(k) * .24; g.legL = g.legR = Math.abs(k) * .35; }
+    } },
+    swing: { d: 6.4, run: (b, s, u, g) => {
+      const n = Math.floor(s / .4), side = n % 16 < 8 ? 1 : -1, step = Math.sin(s * Math.PI / .4), k = Math.sin(s * 23), wide = n % 8 === 6, turn = n % 8 === 7;
+      if (n !== b.beat) { b.beat = n; b.vsq -= 1.4; if (wide || n === 15) { b.vsq -= 1.4; puff(b); vein(b); } }
+      b.spin = turn ? side * ease((s - n * .4) / .4) * TAU : 0;
+      const near = wide || turn ? 1.2 : 2.45 + k * .35, far = wide || turn ? 2.7 : 1.05 + k * .5; g.armL = side > 0 ? near : far; g.armR = side > 0 ? far : near;
+      g.lean += wide ? -.2 : .14; g.tip += wide ? -side * .42 : turn ? 0 : side * .1 + step * .27; g.yaw = wide ? -side * .4 : side * .25 - step * .3;
+      g.legL = Math.max(0, step) * 1.1; g.legR = Math.max(0, -step) * 1.1; b.side = wide || turn ? side * .2 : -step * .34; b.lift = Math.abs(step) * .2;
+    } },
   };
+  /* Which dance comes next: all three before one comes again, and never the same twice in a row. */
+  const DANCES = ['pop', 'flick', 'swing'], dances = b => DANCES.includes(b.move) || b.moves.some(m => DANCES.includes(m)); let bag = [], danced = '';
+  const nextDance = () => { if (!bag.length) { bag = DANCES.filter(d => d !== danced); bag.sort(() => Math.random() - .5); if (danced) bag.splice(1 + Math.floor(Math.random() * bag.length), 0, danced); } return danced = bag.shift(); };
+  /* It blows up in its own way, for a good two seconds, and then it dances. */
+  const tantrum = l => { const out = []; let s = 0; for (const m of l) if (s < 2.2) { out.push(m); s += MOVE[m].d; } return [...out, nextDance()]; };
   /* What each event does to everyone, and what each does in its own way. [face, movements, extra] */
   const PARTY = ['excited', ['cheer', 'twirl', 'dance'], 'party'], ACT = { bday: PARTY, bdlate: PARTY, noted: ['happy', ['nod', 'hop'], 'hearts'], hi: ['happy', ['wave']], add: ['excited', ['hop', 'nod']], done: ['happy', ['cheer'], 'confetti'], all: ['excited', ['flip', 'dash', 'dance'], 'party'], late: ['proud', ['spin', 'nod'], 'confetti'], del: ['sad', ['slump']], undo: ['surprised', ['spin']], later: ['proud', ['nod', 'stretch']], sooner: ['surprised', ['hop']], edit: ['wink', ['nod']], heavy: ['angry', ['stomp']], poke: ['cute', ['giggle'], 'hearts'], land: ['happy', []], idle: ['surprised', ['hop', 'wave']], rest: ['cute', ['stretch']], wake: ['surprised', ['hop', 'shake']], well: ['cute', ['hop', 'giggle'], 'hearts'],
     cross: ['angry', ['shake', 'stomp']], mad: ['angry', ['rage', 'stomp']], sulk: ['angry', ['shake']], peace: ['cute', ['hop', 'giggle'], 'hearts'], fest: ['excited', ['cheer', 'twirl'], 'confetti'],
@@ -108,7 +139,7 @@ window.Buddy = (function () {
   }
   let GEO = null;
   function join(kind, quiet) {
-    const T = B.T, r = B.build(kind), b = { kind, r, x: 0, y: 0, vx: 0, vy: 0, sq: 0, vsq: 0, yaw: 0, spin: 0, flip: 0, roll: 0, lift: 0, flash: 0, face: 'calm', until: 0, move: null, moves: [], tx: null, path: [], fast: false, next: 2, blink: 2, step: 0, wob: { x: 0, y: 0, vx: 0, vy: 0 }, cur: { ...B.REST, ...r.base }, beat: 0, drip: 0, charge: 0, fly: null, chute: 0, temper: BR.EVEN, heat: 0, fume: 0, job: null, then: null };
+    const T = B.T, r = B.build(kind), b = { kind, r, x: 0, y: 0, vx: 0, vy: 0, sq: 0, vsq: 0, yaw: 0, spin: 0, flip: 0, roll: 0, lift: 0, side: 0, flash: 0, face: 'calm', until: 0, move: null, moves: [], tx: null, path: [], fast: false, next: 2, blink: 2, step: 0, wob: { x: 0, y: 0, vx: 0, vy: 0 }, cur: { ...B.REST, ...r.base }, beat: 0, drip: 0, charge: 0, fly: null, chute: 0, temper: BR.EVEN, heat: 0, fume: 0, job: null, then: null };
     b.shade = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: shades, transparent: true, depthWrite: false })); b.shade.renderOrder = -1; scene.add(b.shade, r.root);
     b.hit = document.createElement('button'); b.hit.type = 'button'; b.hit.className = 'bd-hit'; b.hit.setAttribute('aria-label', `${called(kind)}, your Working Buddy`); el.append(b.hit); hands(b); crew.push(b); b.x = P.w + 70; b.path = [home(b)]; b.fast = true; dress(); if (!quiet) setTimeout(() => wish() || cheers() || feel(b, 'hi', {}, true), 1100); return b;
   }
@@ -306,12 +337,15 @@ window.Buddy = (function () {
   document.addEventListener('visibilitychange', () => { if (!me) return; if (document.hidden) store(); else { touched = still = Date.now(); recall(); sync(true); } });
 
   /* ---------- poked too often ----------
-     One stroke is nice. Many in a row and it has enough; if that does not help it blows up, goes red, and turns its back for a while
+     One stroke is nice. Many in a row and it has enough; if that does not help it blows up, goes red, dances it off, and turns its back for a while
      (poked in buddy-rules.js). It makes up by itself, and at once for a snack. */
   function prod(b) {
-    const { t, what } = BR.poked(b.temper, Date.now()); b.temper = t; if (['poke', 'cross', 'sulk'].includes(what)) feel(b, what, {}, true);
+    const { t, what } = BR.poked(b.temper, Date.now()); b.temper = t;
+    /* Poked while it blows up or dances: it goes on, only angrier. */
+    if (dances(b) && (what === 'sulk' || what === 'hmph')) { vein(b); puff(b); b.vsq -= 1.6; return; }
+    if (['poke', 'cross', 'sulk'].includes(what)) feel(b, what, {}, true);
     if (what === 'mad') {
-      feel(b, 'mad', {}, true); [0, 350, 700, 1100, 1600].forEach(ms => setTimeout(() => { if (crew.includes(b) && b.temper.mad) { vein(b); puff(b); } }, ms));
+      feel(b, 'mad', {}, true); if (b.moves.length) b.moves = tantrum(b.moves); [0, 350, 700, 1100, 1600].forEach(ms => setTimeout(() => { if (crew.includes(b) && b.temper.mad) { vein(b); puff(b); } }, ms));
       crew.forEach(x => { if (x !== b && here(x) && !x.asleep && !x.temper.mad) Object.assign(x, { face: 'surprised', until: clock + 2.2, moves: Motion.calm() ? [] : ['fright'], move: null, path: [], tx: null }); });
     }
     if (['grr', 'hmph', 'cross'].includes(what)) { vein(b); b.vsq -= 1.6; b.until = Math.max(b.until, clock + 2); }
@@ -449,18 +483,18 @@ window.Buddy = (function () {
   /* ---------- every frame ---------- */
   const SLOW = new Set(['lid', 'low', 'brow', 'browY', 'mw', 'mc', 'mo', 'blush', 'glow', 'lx', 'ly']);
   function live(b, dt) {
-    const calm = Motion.calm(), r = b.r; if (clock > b.until) { b.face = 'calm'; b.until = 1e9; } const g = { ...B.REST, ...r.base, ...FACE[b.face] }; b.lift = 0;
+    const calm = Motion.calm(), r = b.r; if (clock > b.until) { b.face = 'calm'; b.until = 1e9; } const g = { ...B.REST, ...r.base, ...FACE[b.face] }; b.lift = b.side = 0;
     /* one movement after the other */
-    if (!b.move && b.moves.length && !b.held) { b.move = b.moves.shift(); b.since = clock; b.shot = false; b.drip = .3; b.beat = -1; b.spin = b.flip = b.roll = 0; const m = MOVE[b.move]; if (m.at) m.at(b); }
+    if (!b.move && b.moves.length && !b.held) { b.move = b.moves.shift(); b.since = clock; b.shot = false; b.drip = .3; b.beat = -1; b.spin = b.flip = b.roll = 0; const m = MOVE[b.move]; if (m.at) m.at(b); if (DANCES.includes(b.move)) { b.path = []; b.tx = null; talk(b, 'dance'); } }
     if (b.move) { const m = MOVE[b.move], s = clock - b.since; if (s >= m.d) { b.move = null; b.spin = b.flip = b.roll = 0; } else if (m.run) m.run(b, s, s / m.d, g); }
     if (b.job) { const m = b.job.step(dt, g); b.face = m.face; b.until = 1e9; b.x = m.x; b.y = m.y; b.vx = b.vy = 0; if (m.done) finish(b); }
     const cooling = !!b.temper.mad && here(b), heat = b.temper.mad ? 1 : b.temper.n >= BR.CROSS && Date.now() - b.temper.at < 4000 ? .45 : 0;
     if (cooling && Date.now() >= b.temper.mad) feel(b, 'peace', {}, !speaker || speaker === b); else if (cooling) sulk(b, g);
     if (Math.abs(heat - b.heat) > .004) { b.heat += (heat - b.heat) * (1 - Math.exp(-dt * (heat > b.heat ? 6 : 2))); r.heat(b.heat); }
-    /* on its own: a few steps, or something it likes to do */
-    if (!cooling && !b.move && !b.moves.length && here(b) && !b.asleep && b.tx === null && !b.path.length && clock > b.next && !calm) { b.next = clock + between(4, 9); const c = Math.random(); if (c < .55) b.path = [roam(b)]; else if (c < .8) b.moves = [any(TOY[b.kind])]; else b.moves = [any(['hop', 'look', 'stretch'])]; if (['tiger', 'horse', 'dog'].includes(b.kind) && c < .2) b.fast = true; }
+    /* on its own: a few steps, or something it likes to do. While one of them dances the others stay where they are and watch. */
+    if (!cooling && !crew.some(x => DANCES.includes(x.move)) && !b.move && !b.moves.length && here(b) && !b.asleep && b.tx === null && !b.path.length && clock > b.next && !calm) { b.next = clock + between(4, 9); const c = Math.random(); if (c < .55) b.path = [roam(b)]; else if (c < .8) b.moves = [any(TOY[b.kind])]; else b.moves = [any(['hop', 'look', 'stretch'])]; if (['tiger', 'horse', 'dog'].includes(b.kind) && c < .2) b.fast = true; }
     /* Whatever kept it, it does not stay out there: back to its corner. */
-    if (here(b) && b.y === 0 && b.tx === null && !b.path.length && Math.abs(home(b) - b.x) > 6 && b.x < P.w - 40) b.path = [home(b)];
+    if (here(b) && b.y === 0 && b.tx === null && !b.path.length && !DANCES.includes(b.move) && Math.abs(home(b) - b.x) > 6 && b.x < P.w - 40) b.path = [home(b)];
     if (b.tx === null && b.path.length) { b.tx = b.path.shift(); const d = Math.abs(b.tx - b.x); b.fast = b.fast || d > 100; b.top = BR.pace(d, { walk: PACE[b.kind], run: P.phone ? 330 : 560, back: Math.abs(b.tx - home(b)) < 1, fast: b.fast }); }
     if (b.tx !== null && here(b)) {
       const d = b.tx - b.x, go = Math.sign(d) * (calm ? Math.abs(d) : BR.stride(Math.abs(d), b.top, dt)); b.x += go; b.vx = dt ? go / dt : 0; b.step += Math.abs(go) / (b.fast ? 26 : 13); const k = Math.sin(b.step), amp = b.fast ? 1.05 : .6;
@@ -482,9 +516,9 @@ window.Buddy = (function () {
     /* ears, leaf and lamp come after the body */
     const w = b.wob; w.vx += (-120 * (w.x - lim(b.vx * .0016, -.9, .9)) - 7 * w.vx) * dt; w.x += w.vx * dt; w.vy += (-150 * (w.y - lim(-b.vy * .07, -.7, .7)) - 7 * w.vy) * dt; w.y += w.vy * dt;
     /* eyes: they follow the pointer, and blink */
-    if (!b.asleep) { g.lx = b.tx !== null ? 0 : lim((mouse.x - b.x) / 420, -1, 1); g.ly = lim((innerHeight - mouse.y - P.floor - 1.4 * P.s) / 420, -.8, 1); const star = crew.find(x => x.fly && x !== b) || eyes(b); if (star) { g.lx = lim((star.x - b.x) / 160, -1, 1); g.ly = lim((star.y - b.y) / 5, -.8, 1); } if (g.yaw === 0) g.yaw = g.lx * .28; } if (clock > b.blink) { if (clock > b.blink + .13) b.blink = clock + between(1.8, 5); else if (!g.arc) g.lid = Math.max(g.lid, 1); }
+    if (!b.asleep) { g.lx = b.tx !== null ? 0 : lim((mouse.x - b.x) / 420, -1, 1); g.ly = lim((innerHeight - mouse.y - P.floor - 1.4 * P.s) / 420, -.8, 1); const star = crew.find(x => x !== b && (x.fly || DANCES.includes(x.move))) || eyes(b); if (star) { g.lx = lim((star.x - b.x) / 160, -1, 1); g.ly = lim((star.y - b.y) / 5, -.8, 1); } if (g.yaw === 0) g.yaw = g.lx * .28; } if (clock > b.blink) { if (clock > b.blink + .13) b.blink = clock + between(1.8, 5); else if (!g.arc) g.lid = Math.max(g.lid, 1); }
     crave(b, g); const c = b.cur; for (const k in g) if (typeof g[k] === 'number') { const f = k === 'arc' || k === 'wink' ? 1 : 1 - Math.exp(-dt * (k === 'lid' ? 34 : k === 'yaw' ? 11 : SLOW.has(k) ? 13 : 24)); c[k] += (g[k] - c[k]) * f; } c.lamp = g.lamp; b.flash *= Math.exp(-dt * 7);
-    r.root.position.x = b.x / P.s; r.pose({ ...c, y: b.y + b.lift, yaw: c.yaw + b.spin, flip: b.flip, roll: b.roll, flash: b.flash }, clock, w); const up = b.y + b.lift; b.shade.position.set(b.x / P.s, .03, -2); b.shade.scale.set(2.3 * r.w / (1 + up * .16), .5 / (1 + up * .16), 1); b.shade.material.opacity = 1 / (1 + up * .9);
+    r.root.position.x = b.x / P.s + b.side; r.pose({ ...c, y: b.y + b.lift, yaw: c.yaw + b.spin, flip: b.flip, roll: b.roll, flash: b.flash }, clock, w); const up = b.y + b.lift; b.shade.position.set(b.x / P.s + b.side, .03, -2); b.shade.scale.set(2.3 * r.w / (1 + up * .16), .5 / (1 + up * .16), 1); b.shade.material.opacity = 1 / (1 + up * .9);
     const hw = r.w * 1.7 * P.s, hh = r.h * P.s; b.hit.style.cssText = `width:${hw}px;height:${hh}px;transform:translate(${b.x - hw / 2}px,${-(P.floor + up * P.s)}px)${b.job ? ';pointer-events:none' : ''}`;
   }
   function tick(now) {
