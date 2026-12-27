@@ -21,25 +21,28 @@ test('the other lessons: short, few, and only those somebody can use', () => {
   assert.deepEqual(ids('maker'), ['tour', 'signs', 'week', 'month', 'notion', 'calendar', 'phone']); assert.deepEqual(ids('admin'), ['tour', 'signs', 'week', 'month', 'notion', 'calendar', 'phone', 'people']);
   assert.ok(!ids('maker', { calendar: false }).includes('calendar'), 'no calendar to link: no lesson about it');
   for (const k of KINDS) for (const l of TR.lessonsFor(k, { calendar: true })) if (l.id !== 'tour') { const n = TR.stepsOf(l.id, k).length; assert.ok(n >= 3 && n <= 5, `${l.id} for ${k}: ${n}`); }
-  assert.deepEqual(TR.groups('admin', { calendar: true }).map(g => [g.name, g.lessons.length]), [['入门', 1], ['日常工作', 3], ['连接与提醒', 3], ['管理', 1]]); assert.deepEqual(TR.groups('viewer', { calendar: true }).map(g => g.name), ['入门', '日常工作', '连接与提醒'], 'no empty group');
+  assert.deepEqual(TR.groups('admin', { calendar: true }).map(g => [g.name, g.lessons.length]), [['Start here', 1], ['Everyday work', 3], ['Connections', 3], ['Team', 1]]); assert.deepEqual(TR.groups('viewer', { calendar: true }).map(g => g.name), ['Start here', 'Everyday work', 'Connections'], 'no empty group');
 });
 
 test('an empty template: there is no month to make, so nobody is told to check one', () => { const n = have => TR.stepsOf('month', 'maker', have).map(s => s.id); assert.ok(n({ template: true }).includes('count')); assert.ok(!n({ template: false }).includes('count')); assert.equal(n({ template: false }).length, 4); });
 
 /* ---------- words ---------- */
 const all = TR.LESSONS.flatMap(l => l.steps.map(s => ({ ...s, lesson: l.id })));
-test('the names are formal: no exclamation, no cute words; every step has a title and a few words', () => {
-  const words = JSON.stringify(TR.LESSONS) + JSON.stringify(TR.WORDS); assert.doesNotMatch(words, /[!！~～]|哦|啦|哟|呀|嘿|喵|[\u{1F300}-\u{1FAFF}]/u);
-  TR.LESSONS.forEach(l => { assert.ok(l.name && [...l.name].length <= 16, l.name); assert.ok(l.about, l.id); }); assert.equal(new Set(TR.LESSONS.map(l => l.name)).size, TR.LESSONS.length);
-  all.forEach(s => { assert.ok(s.title && [...s.title].length <= 12, `${s.lesson}/${s.id} ${s.title}`); assert.ok(s.text && [...s.text].length <= 90, `${s.lesson}/${s.id}: ${[...s.text].length}`); assert.ok(!s.phone || [...s.phone].length <= 90); });
+test('the words are English, as the rest of Schedule, and formal: no exclamation; every step has a title and a few words', () => {
+  const words = JSON.stringify(TR.LESSONS) + JSON.stringify(TR.WORDS); assert.doesNotMatch(words + read('js/tutorial.js'), /[\u3000-\u9FFF\uFF00-\uFFEF]/); assert.doesNotMatch(words, /[!~—]|\b(oops|yay|hey|awesome|magic|simply|just)\b|[\u{1F300}-\u{1FAFF}]/iu);
+  TR.LESSONS.forEach(l => { assert.ok(l.name && l.name.length <= 24, l.name); assert.ok(l.about, l.id); }); assert.equal(new Set(TR.LESSONS.map(l => l.name)).size, TR.LESSONS.length);
+  all.forEach(s => { assert.ok(s.title && s.title.length <= 26, `${s.lesson}/${s.id} ${s.title}`); assert.ok(s.text && s.text.length <= 160, `${s.lesson}/${s.id}: ${[...s.text].length}`); assert.ok(!s.phone || s.phone.length <= 160); });
   TR.LESSONS.forEach(l => assert.equal(new Set(l.steps.map(s => s.id)).size, l.steps.length, l.id));
 });
-/* An English word in the tutorial is a word on the screen, letter for letter. */
+/* What is called by its name in the words has that name on the screen, letter for letter. A name is what starts with a capital letter inside a sentence; the ones that start a sentence are listed. */
 const SRC = ['index.html', ...fs.readdirSync(path.join(__dirname, '../js')).filter(f => f.endsWith('.js') && !f.startsWith('tutorial')).map(f => 'js/' + f)].map(read).join('\n');
-test('every English name in the words is on the screen under exactly that name', () => {
-  const PRODUCT = ['Schedule', 'Notion', 'Google Calendar', 'iPhone', 'Tutorial', 'email', 'Social Media Specialist', 'Reels', 'K', 'Ctrl', 'Topic', 'Batch'], said = new Set();
-  const take = s => (String(s).match(/[A-Za-z][A-Za-z']*(?:[ -][A-Za-z']+)*…?/g) || []).forEach(w => said.add(w)); all.forEach(s => [s.title, s.text, s.phone, ...(s.do || []).flatMap(d => [d.say, d.phone, d.done])].filter(Boolean).forEach(take));
-  const lost = [...said].filter(w => !PRODUCT.includes(w) && !SRC.includes(w) && !/^Plan (January)?$/.test(w)); assert.deepEqual(lost, []); assert.ok(said.size > 25, String(said.size));
+const FIRST = ['Needs attention', 'To-do', 'Board', 'Calendar', 'Workload', 'Filter', 'Edit by', 'Due tomorrow', 'Template', 'Settings', 'Projects', 'Planning', 'Admin', 'Can edit', 'View only', 'Undo', 'PIC', 'Status'];
+const NAMES = ['Add task', 'All stages', 'Batch', 'Can edit', 'Content Drafting', 'Create', 'Done Planning', 'Editing', 'Filter', 'Generate a month', 'Generate', 'Add to Calendar', 'Update calendar', 'Link Google Calendar', 'Link Notion', 'Move to…', 'Notifications', 'Add phone', 'Plan', 'Recently deleted', 'Save', 'Shoot Date', 'Shooting', 'Check', 'Who', 'Me', 'Profile', 'Topic', 'Add', ...FIRST];
+test('every name in the words is on the screen under exactly that name', () => {
+  const texts = all.flatMap(s => [s.text, s.phone, ...(s.do || []).flatMap(d => [d.say, d.phone, d.done])]).filter(Boolean), PRODUCT = ['Schedule', 'Notion', 'Google Calendar', 'iPhone', 'Social Media Specialist', 'Home Screen', 'Tutorial', 'Statuses'];
+  for (const n of new Set(NAMES)) { assert.ok(SRC.includes(n), n + ' is not on the screen'); assert.ok(texts.some(t => t.includes(n)), n + ' is not said any more'); }
+  /* Every capital letter inside a sentence belongs to one of them. */
+  const known = [...PRODUCT, ...NAMES].sort((a, b) => b.length - a.length); for (const t of texts) { let rest = t; known.forEach(n => { rest = rest.split(n).join('·'); }); const odd = rest.match(/(?<![.?:] |^)\b[A-Z][a-z]+/g); assert.equal(odd, null, `${odd} in: ${t}`); }
 });
 
 /* ---------- every step points at something that is there ----------

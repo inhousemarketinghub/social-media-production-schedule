@@ -59,7 +59,7 @@
     show(false); const b = e.currentTarget, c = $('#fbCount'), dark = document.documentElement.getAttribute('data-theme') === 'dark';
     const go = { me: () => Profile.show(b), settings: () => openSettings(b), people: () => People.open(b), tutorial: () => Tutorial.open(b), feedback: () => Feedback.open(), theme: flipTheme, out: signOut };
     /* The order it has in the sister product too: Profile, People, Settings, Dark mode, Feedback, Sign out. The tutorial stands above Feedback:
-       both are for when somebody needs help. The search has a button of its own beside this one, and the phone reminders are in the profile. Profile opens Settings on its page (js/profile.js). */
+       both are for when somebody needs help. The search has a button of its own beside this one, and the notifications are in the profile. Profile opens Settings on its page (js/profile.js). */
     openMenu(b, [
       ...(session ? [Profile.item()] : []), ...(People.can() ? [{ v: 'people', l: 'People', n: People.asks() }] : []), { v: 'settings', l: 'Settings' }, { v: 'theme', l: 'Dark mode', hint: dark ? 'On' : 'Off' }, { v: 'tutorial', l: 'Tutorial' }, { v: 'feedback', l: 'Feedback', hint: c.hidden || !c.textContent ? '' : c.textContent + ' new' },
       ...(session ? [{ v: 'out', l: 'Sign out', cls: 'sep out' }] : []),

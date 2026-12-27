@@ -1,6 +1,6 @@
 /* The tutorial, what it teaches: the lessons and their words, who sees which, what counts as seen, and where the words stand beside the
-   thing they are about. What it says must not contradict the user manual. The words are Chinese; an English word in them is a word on the
-   screen, letter for letter. Pure functions, so Node can test them. In the page this is window.TutorialRules (TR in js/tutorial.js). */
+   thing they are about. What it says must not contradict the user manual. The words are English, as everything in Schedule; a name of
+   something on the screen is written letter for letter. Pure functions, so Node can test them. In the page this is window.TutorialRules (TR in js/tutorial.js). */
 (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(); else root.TutorialRules = make(); })(globalThis, function () {
   /* ---------- who ----------
      viewer: may only look. helper: shoots, edits or designs for others, and is the PIC of nothing. maker: makes contents. admin: that, and the team. */
@@ -17,66 +17,66 @@
      phone: other words on a phone. do: what the person does here, one after the other: { act, say, phone, done,
      then: the sample that shows what came of it }. */
   const step = (id, title, text, scene, o) => ({ id, title, text, scene, ...o });
-  const PROGRESS = step('progress', '本月进度', '这里显示本月要发布的内容，以及每个 Status 各有几条。下方的 Needs attention 列出已经延迟或可能赶不上的工作。', 'page', { at: '#dash .oc .ot,#dash .oc .ost', needs: '#dash .oc .ot' });
-  const VIEWS = step('views', '四种查看方式', 'To-do 列出每个星期要做的事，Board 按星期和步骤排列，Calendar 按日期排列，Workload 显示每个星期的工作量。', 'page', { at: '#navExtra .seg' });
-  const FIND = 'Filter 只显示需要的卡片，例如某个 Project。要找某一条内容，按放大镜输入题目。';
+  const PROGRESS = step('progress', 'This month', 'How many contents go out this month, and how many are in each Status. Needs attention lists what is late or may not be ready in time.', 'page', { at: '#dash .oc .ot,#dash .oc .ost', needs: '#dash .oc .ot' });
+  const VIEWS = step('views', 'Four ways to look', 'To-do lists the work of each week. Board shows weeks and stages, Calendar shows days, and Workload shows how full each week is.', 'page', { at: '#navExtra .seg' });
+  const FIND = 'Filter shows only the cards you need, such as one project. To find one content, press the magnifying glass and type its title.';
   const LESSONS = [
-    { id: 'tour', group: 'start', name: '入门导览', about: '进度、卡片、新建与搜索', for: ALL, steps: [
+    { id: 'tour', group: 'start', name: 'Getting started', about: 'Progress, cards, adding and search', for: ALL, steps: [
       PROGRESS,
-      step('read', '看懂一张卡片', '一张卡片是一个步骤，例如 Editing。圆圈打了勾，代表这个步骤已经完成。1d 是预计的工作天数。', 'show:card', { for: ['viewer'] }),
-      step('card', '看懂一张卡片', '一张卡片是一个步骤，例如 Editing。1d 是预计的工作天数。做完以后，在圆圈打勾。', 'show:card', { for: WRITE, do: [{ act: 'tick', say: '按卡片左边的圆圈', done: '已标记为完成。实际使用时，Notion 会同步更新。' }, { act: 'open', say: '再按这张卡片，打开详细内容' }] }),
-      step('who', '步骤与执行人', '上面一排是这条内容的全部步骤，按圆圈切换。Edit by 是这个步骤的执行人，按 + Add 指定。', 'edit', { for: WRITE, at: '#taskSheet [data-key="tabs"]', also: '#taskSheet [data-key="r:who"]' }),
-      step('add', '新建内容', '新的内容都从 Add task 开始。', 'page', { for: MAKE, at: '#addBtn', do: [{ act: 'press', say: '按 Add task', phone: '按右下角的加号' }] }),
-      step('create', '一次建好全部步骤', 'Make 选 All stages，从拍摄到发布会一次建好。PIC 是这条内容的负责人，会自动填上你。', 'new', { for: MAKE, at: '#taskSheet [data-key="i:flow"],#taskSheet [data-key="i:lead"]', also: '#taskSheet [data-e="save"]', do: [{ act: 'press', say: '按 Create', then: 'show:made', done: '已建立三个步骤。这是示范内容，不会保存。' }] }),
+      step('read', 'Reading a card', 'A card is one stage of a content, such as Editing. A tick in the circle means that stage is done. 1d is how many work days it takes.', 'show:card', { for: ['viewer'] }),
+      step('card', 'Reading a card', 'A card is one stage of a content, such as Editing. 1d is how many work days it takes. Tick the circle when the work is done.', 'show:card', { for: WRITE, do: [{ act: 'tick', say: 'Press the circle on the card', done: 'Marked as done. On a real card, Notion is updated too.' }, { act: 'open', say: 'Now press the card to open it' }] }),
+      step('who', 'Stages and people', 'Press a stage at the top to see it. Edit by is who does that stage.', 'edit', { for: WRITE, at: '#taskSheet [data-key="tabs"]', also: '#taskSheet [data-key="r:who"]' }),
+      step('add', 'Adding a content', 'Every new content starts with Add task.', 'page', { for: MAKE, at: '#addBtn', do: [{ act: 'press', say: 'Press Add task', phone: 'Press the plus button' }] }),
+      step('create', 'All stages at once', 'With All stages, everything from shooting to posting is made in one go. PIC is the person in charge, filled in with your name.', 'new', { for: MAKE, at: '#taskSheet [data-key="i:flow"],#taskSheet [data-key="i:lead"]', also: '#taskSheet [data-e="save"]', do: [{ act: 'press', say: 'Press Create', then: 'show:made', done: 'Three stages, one content. This is a sample and is not saved.' }] }),
       VIEWS,
-      step('mine', '找到自己的卡片', '按 Filter，在 Who 选 Me，只显示你参与的卡片。没有 Who 这一栏，请先到 Profile 按 Link Notion。', 'page', { for: ['helper'], at: '#filterBtn', also: '#findBtn' }),
-      step('find', '筛选与搜索', FIND, 'page', { for: ['viewer', ...MAKE], at: '#filterBtn', also: '#findBtn' }),
+      step('mine', 'Finding your own cards', 'Press Filter. Under Who, choose Me. If Who is not there, press Link Notion in your Profile first.', 'page', { for: ['helper'], at: '#filterBtn', also: '#findBtn' }),
+      step('find', 'Filter and search', FIND, 'page', { for: ['viewer', ...MAKE], at: '#filterBtn', also: '#findBtn' }),
     ] },
-    { id: 'signs', group: 'work', name: '卡片标记与 Status', about: '线条、颜色与五个阶段', for: ALL, steps: [
-      step('line', '实线与虚线', '实线代表 Social Media Specialist 参与，计入工作天数。虚线代表外包，不计入。', 'show:line'),
-      step('late', '到期与延迟', 'Due tomorrow 代表明天到期。红色代表已经延迟，数字是延迟的天数。', 'show:late'),
-      step('dot', '尚未计划的内容', '圆圈下方的黄点，代表同一个 Batch 已经计划完成，只有这一条还没有。计划好以后，打开卡片，按 Plan，再按 Save。', 'show:dot'),
-      step('status', '五个 Status', 'Status 说明一条内容进行到哪里。在卡片上打勾，它会自动更新。', 'show:status'),
+    { id: 'signs', group: 'work', name: 'Cards and Status', about: 'What lines and colours mean', for: ALL, steps: [
+      step('line', 'Solid and dashed lines', 'A solid line is work for the Social Media Specialist, and its days count. A dashed line is outsourced, and its days do not count.', 'show:line'),
+      step('late', 'Due and late', 'Due tomorrow means one day is left. Red means late, with the number of days.', 'show:late'),
+      step('dot', 'Not planned yet', 'A yellow dot under the circle: the rest of the Batch is planned, only this content is not. Once it is, open the card, press Plan, then Save.', 'show:dot'),
+      step('status', 'The five Statuses', 'Status says how far a content is. It changes by itself as cards are ticked.', 'show:status'),
     ] },
-    { id: 'week', group: 'work', name: '排期调整', about: '查看本星期、移动卡片与工作量', for: WRITE, steps: [
-      step('now', '找到本星期', 'Board 的每一行是一个星期，每一栏是一个步骤。黄色的一行就是本星期。', 'board', { phone: 'Board 在手机上一次显示一个星期。从这一排切换星期，左右滑动可以看到更多。', at: '#viewRoot tr.now', or: '#viewRoot .bwk' }),
-      step('move', '更换星期', '直接拖动卡片，就能换到另一个星期。也可以按卡片上的 •••，选 Move to…。', 'show:move', { do: [{ act: 'drag', say: '把卡片拖到下个星期', phone: '把卡片拖到下个星期。实际使用时，先按住卡片', done: '已移到下个星期。需要退回时，按 Undo。' }] }),
-      step('load', '查看工作量', 'Workload 显示每个星期排了几天。超过可用天数时，把部分卡片移到其他星期。', 'workload', { at: '#viewRoot .sbars', or: '#viewRoot .empty' }),
+    { id: 'week', group: 'work', name: 'Changing the schedule', about: 'Moving cards and workload', for: WRITE, steps: [
+      step('now', 'Finding this week', 'On the Board, each row is a week and each column is a stage. The yellow row is this week.', 'board', { phone: 'On a phone, the Board shows one week at a time. Change the week in this row. Swipe it to see more.', at: '#viewRoot tr.now', or: '#viewRoot .bwk' }),
+      step('move', 'Moving a card', 'Drag a card to another week. Or press ••• on the card, then Move to… and pick a week.', 'show:move', { do: [{ act: 'drag', say: 'Drag the card to next week', phone: 'Drag the card to next week. On a real card, hold it first', done: 'Moved to next week. Undo takes it back.' }] }),
+      step('load', 'Checking the workload', 'Workload shows how many days are planned in each week. When a week has too many, move some cards to another week.', 'workload', { at: '#viewRoot .sbars', or: '#viewRoot .empty' }),
     ] },
-    { id: 'month', group: 'work', name: '月度规划', about: '模板、建立月份与确认计划', for: MAKE, steps: [
-      step('tab', '月度模板', 'Template 是每个月固定要做的内容清单。', 'page', { at: '#viewSeg [data-v="template"]', do: [{ act: 'press', say: '按 Template' }] }),
-      step('lines', '清单的结构', '每一行是一条内容，每个步骤放在所属的星期。之后每个月都按这份清单建立。', 'template', { at: '#viewRoot [data-key="v:tpl"] tbody tr:nth-child(-n+4)', or: '#viewRoot .empty' }),
-      step('open', '建立下个月', '准备下个月的内容时，从这里开始。画面上方出现 Plan 的提示时，也可以直接按那里的 Generate。', 'template', { at: '#applyBtn', do: [{ act: 'press', say: '按 Generate a month' }] }),
-      step('count', '核对数量', '先核对每个 Project 会增加几条，已经有的内容不要重复加入，再按 Generate。之后逐条填写 Topic 和日期。', 'generate', { at: '#applyOv .sheet', or: '#applyBtn', fact: 'template' }),
-      step('draft', '确认计划完成', '整个 Batch 都决定好以后，在 Content Drafting 打勾。同一个 Project、同一个 Batch 的内容会一起变成 Done Planning。', 'show:draft', { do: [{ act: 'tick', say: '按卡片左边的圆圈', done: '实际使用时，整个 Batch 会一起更新。还没计划好的，可以按 Check 取消。' }] }),
+    { id: 'month', group: 'work', name: 'Planning a month', about: 'Template and the next month', for: MAKE, steps: [
+      step('tab', 'The monthly template', 'Template is the list of what you make every month.', 'page', { at: '#viewSeg [data-v="template"]', do: [{ act: 'press', say: 'Press Template' }] }),
+      step('lines', 'How the list works', 'Each line is one content, with every stage in its week. Each new month is made from this list.', 'template', { at: '#viewRoot [data-key="v:tpl"] tbody tr:nth-child(-n+4)', or: '#viewRoot .empty' }),
+      step('open', 'Making the next month', 'Start here when it is time to prepare the next month. When Schedule asks you to plan it, you can press Generate there instead.', 'template', { at: '#applyBtn', do: [{ act: 'press', say: 'Press Generate a month' }] }),
+      step('count', 'Checking the numbers', 'Check how many contents each project gets, so nothing is added twice. Then press Generate, and fill in each Topic and date.', 'generate', { at: '#applyOv .sheet', or: '#applyBtn', fact: 'template' }),
+      step('draft', 'Marking it as planned', 'When a whole Batch is decided, tick Content Drafting. Every content of that project and Batch becomes Done Planning.', 'show:draft', { do: [{ act: 'tick', say: 'Press the circle on the card', done: 'On a real card, the whole Batch changes together. Press Check to leave some out.' }] }),
     ] },
-    { id: 'notion', group: 'link', name: 'Notion 同步', about: '分工、注意事项与同步状态', for: WRITE, steps: [
-      step('where', '两边的分工', '进度在 Schedule 更新，脚本与文案写在 Notion。两边都有的栏位会自动同步，通常只需要几秒。', 'show:where'),
-      step('care', '需要注意的事', '在 Notion 操作时，请留意以下三点。', 'show:care'),
-      step('state', '同步状态', '在 Settings 的 Notion 页面，可以查看同步是否正常。不小心删除的内容会列在 Recently deleted，30 天内可以恢复。', 'settings:notion', { at: '#setNotion' }),
+    { id: 'notion', group: 'link', name: 'Working with Notion', about: 'What goes where', for: WRITE, steps: [
+      step('where', 'What goes where', 'Update progress in Schedule. Write scripts and captions in Notion. What both have is kept the same, usually within seconds.', 'show:where'),
+      step('care', 'What to be careful with', 'Three things to know when you work in Notion.', 'show:care'),
+      step('state', 'Is it in step?', 'Settings, then Notion, shows whether everything is in step. What was deleted by mistake is in Recently deleted for 30 days.', 'settings:notion', { at: '#setNotion' }),
     ] },
-    { id: 'calendar', group: 'link', name: '拍摄日历', about: '把拍摄日加入 Google Calendar', for: WRITE, needs: 'calendar', steps: [
-      step('link', '连接日历', '在 Profile 按 Link Google Calendar，只需要连接一次。', 'settings:profile', { at: '#proBody [data-p="cal"],#proBody [data-p="uncal"]', or: '#proBody' }),
-      step('day', '选择拍摄日', '打开 Shooting 的卡片，在 Shoot Date 选择日期，再按 Save。', 'shoot', { at: '#taskSheet [data-key="r:day"]' }),
-      step('invite', '加入日历', '保存以后，Schedule 会询问是否加入日历。', 'show:invite', { do: [{ act: 'press', say: '按 Add to Calendar', then: 'show:invited', done: '接着填写时间、地点与要邀请的人。日后更改拍摄日，请在 Schedule 修改，再按 Update calendar。' }] }),
+    { id: 'calendar', group: 'link', name: 'Shoots in your calendar', about: 'Shoot days in Google Calendar', for: WRITE, needs: 'calendar', steps: [
+      step('link', 'Linking your calendar', 'Press Link Google Calendar in your Profile. You do this once.', 'settings:profile', { at: '#proBody [data-p="cal"],#proBody [data-p="uncal"]', or: '#proBody' }),
+      step('day', 'Choosing the day', 'Open a Shooting card, choose the Shoot Date, then press Save.', 'shoot', { at: '#taskSheet [data-key="r:day"]' }),
+      step('invite', 'Adding it', 'After you save, Schedule asks whether to add the shoot to your calendar.', 'show:invite', { do: [{ act: 'press', say: 'Press Add to Calendar', then: 'show:invited', done: 'Next come the time, the place and the guests. If the day changes, change it in Schedule and press Update calendar.' }] }),
     ] },
-    { id: 'phone', group: 'link', name: '手机提醒', about: '每天早上收到当天的工作', for: ALL, steps: [
-      step('entry', '提醒的位置', '手机可以在每天早上提醒当天的工作、已经延迟的工作，以及可能赶不上的内容。设置的位置在 Profile。', 'settings:profile', { at: '#proBody [data-p="phone"]', or: '#proBody', do: [{ act: 'press', say: '按 Phone reminders' }] }),
-      step('steps', '开启步骤', '按照画面上的步骤操作。iPhone 需要先把 Schedule 加到主画面，再从主画面打开。', 'phone', { at: '#remBody .rsteps li:nth-child(-n+3)', or: '#remBody' }),
-      step('time', '提醒时间', '在 Reminder time 选择时间。当天没有需要处理的工作时，不会发送提醒。', 'phone', { at: '#remBody .rtime', or: '#remBody' }),
+    { id: 'phone', group: 'link', name: 'Notifications', about: 'What your phone tells you', for: ALL, steps: [
+      step('entry', 'Where to find them', 'Each morning your phone can tell you what is planned for today, what is late and what is at risk. You set this up in your Profile.', 'settings:profile', { at: '#proBody [data-p="phone"]', or: '#proBody', do: [{ act: 'press', say: 'Press Notifications' }] }),
+      step('steps', 'Adding your phone', 'Press Add phone and follow the steps. An iPhone needs Schedule on its Home Screen first.', 'phone', { phone: 'Follow the steps here. An iPhone needs Schedule on its Home Screen first.', at: '#remBody [data-key="here"]', or: '#remBody' }),
+      step('types', 'Choosing what you hear', 'Switch off what you do not need, and choose the time. On a day with nothing to say, your phone stays quiet.', 'phone', { phone: 'Once your phone is on, choose here what it tells you, and when. On a day with nothing to say, it stays quiet.', at: '#remBody [data-key="types"]', or: '#remBody' }),
     ] },
-    { id: 'people', group: 'team', name: '成员与权限', about: 'People、Projects 与 Planning', for: ['admin'], steps: [
-      step('roles', '三种权限', 'Admin 管理成员与团队设定，Can edit 可以更新排程，View only 只能查看。更改以后立即生效。', 'people', { at: '#pplBody [data-key="me"]', or: '#pplBody' }),
-      step('add', '新增成员', '输入对方的 email，选择权限，再按 Add。系统不会发送通知，请自行告知对方。', 'people', { at: '#ppAdd', or: '#pplBody' }),
-      step('must', '确认 Notion 身份', '打开这个选项以后，Notion 认不出的人不能使用 Schedule。打开以前，先核对下方列出的名单。', 'people', { at: '#pplBody .pp-m', or: '#pplBody' }),
-      step('team', '团队设定', 'Projects 管理项目名称与标志，Planning 设定每星期的工作天数。更改会影响整个团队，需要按 Save。', 'settings:', { at: '#setHome [data-page="brands"],#setHome [data-page="plan"]', or: '#setHome' }),
+    { id: 'people', group: 'team', name: 'People and access', about: 'People, Projects and Planning', for: ['admin'], steps: [
+      step('roles', 'Three kinds of access', 'Admin manages people and team settings. Can edit changes the schedule. View only can look. What you change works at once.', 'people', { at: '#pplBody [data-key="me"]', or: '#pplBody' }),
+      step('add', 'Adding somebody', 'Type their email, choose their access, then press Add. No message is sent, so tell them yourself.', 'people', { at: '#ppAdd', or: '#pplBody' }),
+      step('must', 'Who they are in Notion', 'With this on, only people Notion knows can use Schedule. The names below it would not get in, so check them first.', 'people', { at: '#pplBody .pp-m', or: '#pplBody' }),
+      step('team', 'Team settings', 'Projects has the names and logos. Planning has the work days of a week. Both change for the whole team, after you press Save.', 'settings:', { at: '#setHome [data-page="brands"],#setHome [data-page="plan"]', or: '#setHome' }),
     ] },
   ];
-  const GROUPS = { start: '入门', work: '日常工作', link: '连接与提醒', team: '管理' };
+  const GROUPS = { start: 'Start here', work: 'Everyday work', link: 'Connections', team: 'Team' };
   const WORDS = {
-    back: '上一步', next: '下一步', skip: '跳过', end: '结束', done: '完成', list: '全部教程', start: '开始导览', later: '稍后',
-    hello: 'Schedule 入门导览', about: '用大约一分钟，了解如何查看、更新和新建排程。全程使用示范内容，不会更改任何真实资料。', aboutLook: '用大约一分钟，了解如何查看排程。', where: '以后可以在右上角的头像，按 Tutorial 打开。',
-    over: '导览完成', overText: '你已经了解 Schedule 的基本操作。其他主题可以在右上角的头像，按 Tutorial 查看。', left: '以后可以在头像的 Tutorial 里重新打开。', saving: '正在保存刚才的改动，保存后自动开始。', sample: '示范内容，不会保存', seen: '已完成', steps: n => `${n} 步`,
+    back: 'Back', next: 'Next', skip: 'Skip', end: 'End', done: 'Done', list: 'All lessons', start: 'Start', later: 'Not now',
+    hello: 'Welcome to Schedule', about: 'See how to read, update and add to the schedule in about a minute. You practise on samples, so nothing real changes.', aboutLook: 'See how to read the schedule in about a minute.', where: 'It is always under your picture at the top right, in Tutorial.',
+    over: 'You know the basics', overText: 'There are more lessons under your picture at the top right, in Tutorial.', left: 'You can open it again under your picture, in Tutorial.', saving: 'Saving your last change. The tutorial starts right after.', sample: 'Sample, not saved', seen: 'Done', steps: n => `${n} steps`, at: (i, n) => `Step ${i} of ${n}`,
   };
 
   const of = (l, kind) => l.filter(x => !x.for || x.for.includes(kind)), find = id => LESSONS.find(l => l.id === id);

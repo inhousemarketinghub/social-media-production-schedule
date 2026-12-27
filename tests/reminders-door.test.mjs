@@ -11,8 +11,8 @@ const SITE = 'https://inhousemarketinghub.github.io', T8 = Date.parse('2026-12-2
 const SUB = n => ({ endpoint: 'https://web.push.apple.com/' + n, keys: { p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', auth: 'BTBZMqHH6r4Tts7J_aSIgg' } });
 const phone = (id, email, n = id) => ({ id: `00000000-0000-4000-8000-00000000000${id}`, email, label: 'iPhone', endpoint: SUB(n).endpoint, ...SUB(n).keys, created_at: '2026-12-20T01:00:00Z', said_on: '2026-01-01', last_ok_at: null, last_error: null });
 const task = (id, stage, o = {}) => ({ id, content_id: 'c1', month: '2026-12', week: 3, stage, brand: 'dc', item: 'Reels 1', title: 'Hello', owner: 'personal', people: [], days: 1, cycle: '2026-12', post_date: '2026-12-24', work_date: null, note: '', done: stage !== 'post', done_at: null, shot: false, shot_at: null, updated_at: '2026-12-20T00:00:00Z', ...o });
-function world({ remind = {}, phones = [], tasks = [task('p', 'post')], links = [], now = T8, clock = () => now, push = () => 201 } = {}) {
-  const s = server({ sm_push_phones: phones, sm_user_settings: Object.entries(remind).map(([who, t]) => ({ email: who + '@x.test', value: { remind: t } })), sm_push_keys: [], sm_tasks: tasks, sm_notion_people: [], sm_notion_links: links, sm_meta: [{ key: 'settings', value: { brands: [{ id: 'dc', name: 'Dream Crafter' }] } }], sm_allowed_users: ['admin', 'editor', 'viewer'].map(role => ({ email: role + '@x.test', role })), sm_feedback: [{ id: '11111111-0000-4000-8000-000000000001', kind: 'bug', message: 'It jumps', submitted_by: 'editor@x.test' }] });
+function world({ remind = {}, off = {}, phones = [], tasks = [task('p', 'post')], links = [], now = T8, clock = () => now, push = () => 201 } = {}) {
+  const s = server({ sm_push_phones: phones, sm_user_settings: [...new Set([...Object.keys(remind), ...Object.keys(off)])].map(who => ({ email: who + '@x.test', value: { ...(who in remind ? { remind: remind[who] } : {}), ...(off[who] ? { notify: Object.fromEntries(off[who].map(k => [k, false])) } : {}) } })), sm_push_keys: [], sm_tasks: tasks, sm_notion_people: [], sm_notion_links: links, sm_meta: [{ key: 'settings', value: { brands: [{ id: 'dc', name: 'Dream Crafter' }] } }], sm_allowed_users: ['admin', 'editor', 'viewer'].map(role => ({ email: role + '@x.test', role })), sm_feedback: [{ id: '11111111-0000-4000-8000-000000000001', kind: 'bug', message: 'It jumps', submitted_by: 'editor@x.test' }] });
   s.users = { admin: 'admin@x.test', editor: 'Editor@x.test', viewer: 'viewer@x.test', other: 'other@x.test' }; s.rpc = (name, a) => name === 'sm_push_cron_ok' && a.key === 'word';
   const pushed = [], links2 = []; let codes = '481205';
   const door = makeDoor({ env: { SUPABASE_URL: 'https://x.supabase.co', SUPABASE_SECRET_KEYS: '{"default":"sb_secret_x"}' }, now: clock, sleep: async () => {}, fetch: async (u, i) => {
@@ -75,6 +75,16 @@ test('a phone that was missed is tried for half an hour, and one switched on lat
   let at = 0, ok = false; const x = world({ phones: [phone(1, 'admin@x.test')], clock: () => at, push: () => ok ? 201 : 500 }), run = async t => { at = KL(t); x.pushed.length = 0; return (await x.timer({ action: 'daily' })).data.sent || 0; };
   assert.equal(await run('08:00'), 0); assert.ok(x.pushed.length); ok = true; assert.equal(await run('08:30'), 1); const y = world({ phones: [phone(1, 'admin@x.test')], now: KL('08:40') }); assert.equal((await y.timer({ action: 'daily' })).data.quiet, true); assert.deepEqual(y.pushed, []);
 });
+test('each person hears only the kinds they chose: nothing left to say to one of them does not stop the others', async () => {
+  const x = world({ phones: [phone(1, 'admin@x.test'), phone(2, 'editor@x.test'), phone(3, 'viewer@x.test')], off: { editor: ['today'], viewer: ['late', 'plan'] } }); assert.equal((await x.timer({ action: 'daily' })).data.sent, 2); assert.deepEqual(x.pushed.sort(), ['1', '3']);
+  assert.equal(x.s.tables.sm_push_phones.find(p => p.email === 'editor@x.test').said_on, '2026-01-01', 'who got nothing is not marked as told'); const one = world({ phones: [phone(1, 'admin@x.test')] }), reads = w => w.s.calls.filter(c => c.name === 'sm_tasks').length; await one.timer({ action: 'daily' }); assert.equal(reads(x), reads(one), 'the schedule is read once for all');
+});
+test('everything switched off: the morning is quiet, and a test still arrives', async () => {
+  const x = world({ phones: [phone(1, 'admin@x.test')], off: { admin: ['today', 'risk', 'late', 'week', 'plan', 'feedback'] } }); assert.deepEqual((await x.timer({ action: 'daily' })).data, { ok: true, quiet: true }); assert.deepEqual(x.pushed, []); assert.equal((await x.ask('admin', { action: 'test', id: id(1) })).data.ok, true); assert.deepEqual(x.pushed, ['1']);
+});
+test('new feedback: not to an admin who switched it off; the other kinds have no say in it', async () => {
+  const f = { action: 'feedback', id: '11111111-0000-4000-8000-000000000001' }; let x = world({ phones: [phone(1, 'admin@x.test')], off: { admin: ['feedback'] } }); await x.timer(f); assert.deepEqual(x.pushed, []); x = world({ phones: [phone(1, 'admin@x.test')], off: { admin: ['today', 'late'] } }); await x.timer(f); assert.deepEqual(x.pushed, ['1']);
+});
 test('a time that makes no sense counts as 8:00', async () => { for (const t of ['soon', '25:00', 7, null, '8:00 or so']) { const x = world({ phones: [phone(1, 'admin@x.test')], remind: { admin: t } }); assert.equal((await x.timer({ action: 'daily' })).data.sent, 1, String(t)); } });
 test('it is the day in Kuala Lumpur, and a content that is not planned counts', async () => {
   const of = o => world({ phones: [phone(1, 'admin@x.test')], tasks: [task('s', 'shoot', { done: false, work_date: '2026-12-27', post_date: null }), task('p', 'post', { month: '2027-01', post_date: '2027-01-20', ...o })], remind: { admin: '07:00' }, now: Date.parse('2026-12-24T23:00:00Z') });
@@ -102,7 +112,7 @@ test('it runs in Deno', { skip: !deno && 'Deno is not installed', timeout: 40000
 });
 test('a message that knows where a tap should lead is not sent to the list of today', async () => {
   const src = fs.readFileSync(new URL('../supabase/functions/reminders/door.js', import.meta.url), 'utf8'), page = fs.readFileSync(new URL('../js/reminders.js', import.meta.url), 'utf8');
-  assert.match(src, /open: SITE \+ \(note\.open \|\| open\)/); assert.match(page, /if \(where === 'plan'\) \{[^\n]*scrollIntoView/); assert.match(page, /if \(where === 'status'\) \{[^\n]*Find\.open\(null, SR\.STATUS\.none\)/);
+  assert.match(src, /open: SITE \+ \(n\.open \|\| open\)/); assert.match(page, /if \(where === 'plan'\) \{[^\n]*scrollIntoView/); assert.match(page, /if \(where === 'status'\) \{[^\n]*Find\.open\(null, SR\.STATUS\.none\)/);
 });
 
 /* ---------- found by the check before the launch ---------- */

@@ -1,5 +1,5 @@
 /* How each person wants to see the schedule: what gives a card its colour, which colours, which stage icons, the background,
-   the calendar, when the phone reminds, who keeps them company and what those have eaten, who they are, whom they
+   the calendar, when the phone reminds and of what, who keeps them company and what those have eaten, who they are, whom they
    invite to a shoot, and what of the tutorial they have seen.
    Pure functions, so Node can test them. In the page this is window.LookRules (LR). */
 (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./buddy-rules.js'), require('./profile-rules.js'), require('./food-rules.js'), require('./invite-rules.js'), require('./tutorial-rules.js')); else root.LookRules = make(root.BuddyRules, root.ProfileRules, root.FoodRules, root.InviteRules, root.TutorialRules); })(globalThis, function (BR, PR, FR, IR, TR) {
@@ -10,7 +10,7 @@
     by: 'type', type: { reels: '#70D4E5', post: '#F692BE', general: GLASS },
     stage: { pre: '#F7D368', shoot: '#F39E84', edit: '#B2D26C', design: '#BCA8E6', post: '#76D0BC' },
     icon: { pre: 'list', shoot: 'camera', edit: 'scissors', design: 'picture', post: 'upload', asset: 'folder' },
-    weeks: 0, cover: false, remind: '08:00', bg: { mode: 'waves', c1: '#86D4E0', c2: '#F6AACC', c3: GLASS, speed: 10, opacity: 40 }, buddy: BR.DEFAULT, me: PR.DEFAULT, fed: [], cal: IR.DEFAULT, tour: TR.DEFAULT,
+    weeks: 0, cover: false, remind: '08:00', bg: { mode: 'waves', c1: '#86D4E0', c2: '#F6AACC', c3: GLASS, speed: 10, opacity: 40 }, buddy: BR.DEFAULT, me: PR.DEFAULT, fed: [], cal: IR.DEFAULT, tour: TR.DEFAULT, notify: { today: true, risk: true, late: true, week: true, plan: true, feedback: true },
   };
   /* Behind the schedule. waves: it moves, still: the same colours at rest, clean: nothing at all. opacity: 0 to 100, how much the calendar and the other panels hide of what is behind them, a festival's snow included; at 100 nothing shows through.
      On a festival (festival.js) one thing moves behind the schedule (scenery.js) and the buddies dress up, for everybody: it is no choice, and the colours never change. */
@@ -86,6 +86,8 @@
       by: o.by === 'stage' ? 'stage' : 'type', type: each(DEFAULT.type, o.type, color), stage: each(DEFAULT.stage, o.stage, color),
       icon: each(DEFAULT.icon, o.icon, (v, d) => isPicture(v) || (typeof v === 'string' && Object.hasOwn(icons || {}, v)) ? v : d), weeks: n >= 1 && n <= MAX_WEEKS ? n : 0, cover: o.cover === true, remind: TIMES.includes(o.remind) ? o.remind : DEFAULT.remind,
       bg: { ...each(DEFAULT.bg, o.bg, color), mode: BG_MODES.includes((o.bg || {}).mode) ? o.bg.mode : DEFAULT.bg.mode, speed: speedOf((o.bg || {}).speed), opacity: opacityOf((o.bg || {}).opacity) }, buddy: BR.clean(o.buddy), me: PR.clean(o.me), fed: FR.clean(o.fed), cal: IR.clean(o.cal), tour: TR.clean(o.tour),
+      /* What the phone tells (js/reminders.js). Only a plain no switches something off, here and in the cloud. */
+      notify: each(DEFAULT.notify, o.notify, v => v !== false),
     };
   }
 

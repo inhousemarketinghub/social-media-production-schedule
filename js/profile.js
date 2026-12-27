@@ -55,9 +55,9 @@ window.Profile = (function () {
     const left = Invite.strays().map(e => `<div class="gr"><span class="two"><span>${esc(e.title || 'Shooting')}</span><small>${SR.dayLong(e.day)}</small></span><button type="button" class="addb" data-p="stray" data-v="${esc(e.id)}" aria-label="Delete the event of ${SR.dayLong(e.day)}">Delete</button></div>`).join('');
     return `<div class="grp">${row('Google Calendar', said(esc(c.google)))}${act('uncal', 'Unlink Google Calendar')}</div><p class="gf">Shoot days go into this calendar when you press Add to Calendar.</p>${left ? `<div class="grp">${left}</div><p class="gf">Still in your calendar, but the shoot is not in Schedule any more. Guests who were invited think it goes on.</p>` : ''}`;
   }
-  /* The phone reminders: each on their own phone, so they are here with what else is one person's. */
+  /* The notifications of the phone: each on their own phone, so they are here with what else is one person's. */
   const BELL = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2a4 4 0 00-4 4c0 3.6-1.3 4.7-1.6 5.6h11.2C13.3 10.7 12 9.6 12 6a4 4 0 00-4-4zM6.6 13.7a1.6 1.6 0 002.8 0"/></svg>';
-  const phoneRows = () => !session ? '' : `<div class="grp"><button type="button" class="gr act pr-lk" data-p="phone">${BELL}<span>Phone reminders</span></button></div><p class="gf">A message on your phone in the morning about what is due.</p>`;
+  const phoneRows = () => !session ? '' : `<div class="grp"><button type="button" class="gr act pr-lk" data-p="phone">${BELL}<span>Notifications</span></button></div><p class="gf">What your phone tells you, and when.</p>`;
   function draw() {
     const m = me();
     Motion.morph($('#proBody'), `<div class="pr-top"><button type="button" class="pr-av" data-p="pic" aria-expanded="${open}" aria-controls="prPick" aria-label="Change picture">${face(m.pic, 'big')}<i>${CAM}</i></button><h4 id="prName">${esc(name() || 'Add your name')}</h4><p>${esc(mail())}</p></div>

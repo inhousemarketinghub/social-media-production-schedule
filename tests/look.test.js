@@ -212,3 +212,7 @@ test('the tutorial was seen: an older page that saves without it, or another dev
   const bare = plain(c.value); delete bare.tour; c.value = { ...bare, weeks: 5 }; c.at = new Date(Date.now() + 60000).toISOString(); await p.L.pull(); await p.wait(); assert.equal(p.weeks(), 5); assert.equal(p.L.get().tour.seen, true); assert.equal(c.value.tour.seen, true, 'and it goes back to the account');
   const q = page(); await q.L.use(c, 'a'); assert.equal(q.L.get().tour.seen, true, 'on another computer too'); q.L.set({ tour: { seen: true, done: { tour: true, phone: true } } }); p.L.set({ tour: { seen: true, done: { signs: true, tour: true } } }); await q.wait(); await p.wait(); assert.deepEqual(c.value.tour, { seen: true, done: { phone: true, signs: true, tour: true } });
 });
+test('a page from before the kinds of notifications saves the view without them: what was switched off stays off', async () => {
+  const p = page(), c = cloud({ weeks: 2 }); await p.L.use(c, 'a'); p.L.set({ notify: { ...p.L.get().notify, late: false } }); await p.wait(); assert.equal(c.value.notify.late, false); const bare = plain(c.value); delete bare.notify; c.value = { ...bare, weeks: 5 }; c.at = new Date(Date.now() + 60000).toISOString();
+  await p.L.pull(); await p.wait(); assert.equal(p.weeks(), 5); assert.equal(p.L.get().notify.late, false); assert.equal(c.value.notify.late, false);
+});

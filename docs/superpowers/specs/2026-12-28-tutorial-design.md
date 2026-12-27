@@ -25,11 +25,12 @@
 | 东西 | 名字 | 为什么 |
 | --- | --- | --- |
 | 功能、菜单里的那一项 | **Tutorial** | 用户自己用的字，也是软件里通用的正式叫法。菜单其他项都是英文 |
-| 第一次的导览 | **入门导览** | 说清楚是给刚开始的人，不卖萌 |
-| 其他课 | **卡片标记与 Status、排期调整、月度规划、Notion 同步、拍摄日历、手机提醒、成员与权限** | 都是名词，一看就知道讲哪件事 |
-| 按钮 | **开始导览、稍后、上一步、下一步、跳过、完成** | 每个按钮只说它会做的事 |
+| 第一次的导览 | **Getting started** | 说清楚是给刚开始的人，不卖萌 |
+| 其他课 | **Cards and Status、Changing the schedule、Planning a month、Working with Notion、Shoots in your calendar、Notifications、People and access** | 一看就知道讲哪件事 |
+| 按钮 | **Start、Not now、Back、Next、Skip、End、Done** | 每个按钮只说它会做的事 |
 
-规则：教程的字全部中文。**看到英文，就是画面上真的有这个字**（Add task、PIC、Filter），照着找就找得到。
+规则：**教程的字全部英文**，跟整个 Schedule 一样。第一版写了中文，用户 2026-12-28 指出「整个 schedule 是英文，tutorial 是中文」，当天改掉。提到画面上的东西，一个字母都不差（Add task、PIC、Filter），有测试守着。
+下面用中文叫这些课，只是为了这份笔记好读：入门导览 = Getting started，卡片标记与 Status = Cards and Status，排期调整 = Changing the schedule，月度规划 = Planning a month，Notion 同步 = Working with Notion，拍摄日历 = Shoots in your calendar，手机提醒 = Notifications，成员与权限 = People and access。
 
 ## 放在哪里
 
@@ -39,8 +40,8 @@
 
 ## 第一次进来
 
-1. 画面中间出现一张欢迎卡片：吉祥物、「Schedule 入门导览」、大约一分钟、全程用示范内容。两个按钮：开始导览、稍后。
-2. 按「稍后」，卡片会缩向右上角的头像。这个动作在告诉他以后去哪里找。
+1. 画面中间出现一张欢迎卡片：吉祥物、「Welcome to Schedule」、大约一分钟、全程用示范内容。两个按钮：Start、Not now。
+2. 按 Not now，卡片会缩向右上角的头像。这个动作在告诉他以后去哪里找。
 3. 按了哪一个都算看过，以后不会再自己出现。没回答就关掉网页，下次还会问。
 4. 记录跟着账号走（存在本来就有的「我的画面」设定里），换一台电脑也不会再出现。**不需要动数据库。**
 
@@ -114,11 +115,11 @@
 | 月度规划 | 5 | Template、Generate a month、核对数量、Content Drafting | 按 Template、Generate a month、打勾 |
 | Notion 同步 | 3 | 两边分工、要注意的事、同步状态和 Recently deleted | |
 | 拍摄日历 | 3 | 连接日历、Shoot Date、加入日历 | 按 Add to Calendar |
-| 手机提醒 | 3 | 在哪里、开启步骤、提醒时间 | 按 Phone reminders |
+| 手机提醒 | 3 | 在哪里、加一部手机、选要听什么 | 按 Notifications |
 | 成员与权限 | 4 | 三种权限、新增成员、Notion 身份、团队设定 | |
 
 ## 没做的
 
-- 英文版。画面上其他提示是英文，但手册和同事都用中文。
-- 数据库、Notion、云端程式都没有动。
+- 中文版。整个 Schedule 是英文，只有教程一处可以选中文会很奇怪。
+- 数据库和 Notion 都没有动。
 - 使用手册还没加「Tutorial」这一段：手册讲的是正式网站，发布那天才改。

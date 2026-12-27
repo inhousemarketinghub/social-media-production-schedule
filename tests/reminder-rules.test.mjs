@@ -132,3 +132,20 @@ test('Monday: the work of the day still has its four lines and the title, below'
 test('a shoot within two days of a content that is not planned is at risk, whoever said it is planned', () => {
   const D = { date: '2027-01-20' }, soon = at => C('A', at, D).map(t => t.stage === 'shoot' ? { ...t, workDate: '2026-12-24' } : t); assert.deepEqual(lines(say(soon('none'))), [`⚠️ Risk${G}A · Planning, shoots Thu`]); assert.equal(say(soon('planned')), null);
 });
+
+/* ---------- what each person wants to hear about ---------- */
+test('a kind that is switched off is left out, and the others are said as before', () => {
+  const l = [T('edit', 'Now', { workDate: '2026-12-24' }), T('edit', 'Old', { workDate: '2026-12-23' }), T('design', 'Some day', { week: 3 })], on = kinds => say(l, '2026-12-24', { kinds }), all = on(undefined);
+  assert.deepEqual(on({}), all); assert.deepEqual(on({ today: true, late: true }), all); assert.equal(all.title, '1 today · 1 late · 1 this week');
+  assert.equal(on({ today: false }).title, '1 late · 1 this week'); assert.equal(on({ late: false }).title, '1 today · 1 this week'); assert.equal(on({ week: false }).title, '1 today · 1 late'); assert.equal(on({ today: false, late: false, week: false }), null);
+});
+test('at risk switched off: what is due today is still said, as the work of today', () => {
+  const l = [T('post', 'A', { date: '2026-12-23' }), T('edit', 'A', { workDate: '2026-12-23' })]; assert.equal(say(l).title, '1 today · 1 at risk'); const m = say(l, '2026-12-23', { kinds: { risk: false } }); assert.equal(m.title, '2 today'); assert.ok(!m.body.includes('Risk'));
+});
+test('assets go with today and with late', () => {
+  const l = [T('shoot', 'A', { cid: 'c1', week: 2, workDate: '2026-12-16', shot: true }), T('edit', 'A', { cid: 'c1', week: 4 })], on = (d, kinds) => (say(l, d, { kinds }) || { body: '' }).body.includes('Assets');
+  assert.deepEqual([on('2026-12-25'), on('2026-12-25', { late: false }), on('2026-12-25', { today: false })], [true, true, false]); assert.deepEqual([on('2026-12-28'), on('2026-12-28', { today: false }), on('2026-12-28', { late: false })], [true, true, false]);
+});
+test('the Monday overview switched off: a Monday is like any other day', () => {
+  const l = [T('pre', 'A', { week: 4 }), T('post', 'A', { date: '2026-12-30' }), T('edit', 'B', { workDate: '2026-12-21' })], m = say(l, '2026-12-21', { kinds: { plan: false } }); assert.ok(say(l, '2026-12-21').body.includes('Not planned')); assert.ok(!/Not planned|planned|📊|💡/.test(m.body)); assert.equal(m.title, '1 today');
+});

@@ -19,21 +19,21 @@ window.Tutorial = (function () {
 
   /* ---------- the samples ----------
      Cards like the ones of the schedule, drawn by the same code, of a project called Demo. They are made anew each time and belong to nobody. */
-  const day = n => SR.addDays(today(), n), sample = (id, stage, o) => SR.normTask(SR.newRow(stage, { id: 'tutorial-' + id, cid: 'tutorial', brand: 'Demo', item: 'Reels', title: '新品介绍', cycle: NOW.ym, month: NOW.ym, week: NOW.w, lead: Profile.person(), ...o }));
+  const day = n => SR.addDays(today(), n), sample = (id, stage, o) => SR.normTask(SR.newRow(stage, { id: 'tutorial-' + id, cid: 'tutorial', brand: 'Demo', item: 'Reels', title: 'New arrivals', cycle: NOW.ym, month: NOW.ym, week: NOW.w, lead: Profile.person(), ...o }));
   /* With the fields a card shows at first: what the words say must be there, also for somebody who switched some of them off. */
   function draw(t, dot) { const own = ui.card; ui.card = Object.fromEntries(FIELDS.map(f => [f[0], f[2]])); try { return cardHtml(t, dot); } finally { ui.card = own; } }
-  const status = [['none', '还没计划好'], ['planned', '计划好了，还没开始制作'], ['going', '正在制作'], ['ready', '制作完成，等待发布'], ['posted', '已经发布']];
+  const status = [['none', 'Not planned yet'], ['planned', 'Planned, work has not started'], ['going', 'Being made'], ['ready', 'Finished, waiting to go out'], ['posted', 'Published']];
   const table = rows => `<dl class="tut-dl">${rows.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>`;
   const SHOWS = {
     card: s => draw(sample('card', 'edit', { workDate: day(3), done: !!s.ticked, doneAt: s.ticked || '' })),
-    line: () => draw(sample('solid', 'edit', { workDate: day(3), days: 1.5 })) + draw(sample('dashed', 'design', { owner: 'outsource', people: [], title: '节日海报', item: 'Post', workDate: day(4) })),
-    late: () => draw(sample('soon', 'edit', { workDate: day(1) })) + draw(sample('late', 'design', { title: '节日海报', item: 'Post', workDate: day(-3) })),
-    dot: () => draw(sample('dot', 'shoot', { title: '客户访问', workDate: day(5) }), true),
+    line: () => draw(sample('solid', 'edit', { workDate: day(3), days: 1.5 })) + draw(sample('dashed', 'design', { owner: 'outsource', people: [], title: 'Holiday poster', item: 'Post', workDate: day(4) })),
+    late: () => draw(sample('soon', 'edit', { workDate: day(1) })) + draw(sample('late', 'design', { title: 'Holiday poster', item: 'Post', workDate: day(-3) })),
+    dot: () => draw(sample('dot', 'shoot', { title: 'Customer visit', workDate: day(5) }), true),
     status: () => table(status.map(([k, t]) => [`<span class="stp s-${k}">${SR.STATUS[k]}</span>`, t])),
-    move: s => { const c = `<div class="tut-drag">${draw(sample('move', 'edit', { days: 2, ...weekAfter(s.moved ? 1 : 0) }))}</div>`; return `<div class="tut-wks"><div class="tut-wk"><h4>本星期</h4>${s.moved ? '' : c}</div><div class="tut-wk" data-tut-to><h4>下个星期</h4>${s.moved ? c : ''}</div></div>`; },
+    move: s => { const c = `<div class="tut-drag">${draw(sample('move', 'edit', { days: 2, ...weekAfter(s.moved ? 1 : 0) }))}</div>`; return `<div class="tut-wks"><div class="tut-wk"><h4>This week</h4>${s.moved ? '' : c}</div><div class="tut-wk" data-tut-to><h4>Next week</h4>${s.moved ? c : ''}</div></div>`; },
     draft: s => draw(sample('draft', 'pre', { item: 'Content Drafting', title: '', days: 1, done: !!s.ticked, doneAt: s.ticked || '' })),
-    where: () => table([['两边都可以', 'Topic、Project、Batch、日期、执行人、PIC、Status'], ['只在 Schedule', 'Days、Note'], ['只在 Notion', '脚本、文案、参考资料。按卡片上的 •••，选 Open in Notion']]),
-    care: () => table([['删除页面', 'Schedule 的卡片会一起删除'], ['新建页面', '填好 Project、Format 和 Posting Date，才会出现在 Schedule'], ['栏位与 Status', '不要删除栏位，不要更改栏位类型或 Status 的名称，否则同步会停止']]),
+    where: () => table([['In both', 'Topic, Project, Batch, dates, people, PIC and Status'], ['In Schedule', 'Days and Note'], ['In Notion', 'Scripts, captions and references. Press ••• on a card, then Open in Notion']]),
+    care: () => table([['Deleting a page', 'Its cards in Schedule are deleted too'], ['Adding a page', 'It shows in Schedule once Project, Format and Posting Date are set'], ['Fields and Status', 'Do not delete a field, change its type or rename a Status, or the sync stops']]),
     invite: () => `<div class="alert tut-ask"><h3>Add the shoot to your calendar?</h3><p>${SR.dayLong(day(5))}</p><div class="alert-b"><span class="btn" aria-hidden="true">Not now</span><button type="button" class="btn ink" data-tut-press>Add to Calendar</button></div></div>`,
     invited: () => draw(sample('shoot', 'shoot', { workDate: day(5) })) + '<p class="tut-ok">In your calendar · 10:00 to 13:00</p>',
     made: () => [['shoot', 0], ['edit', 1], ['post', 2]].map(([s, n]) => `<div class="tut-made"><small>${stageOf(s).name}</small>${draw(sample('made-' + s, s, { workDate: '', ...weekAfter(n) }))}</div>`).join(''),
@@ -53,7 +53,7 @@ window.Tutorial = (function () {
     generate: { to: () => { look({ view: 'template' }); Template.askMonth($('#applyBtn')); }, off: () => closeOv('#applyOv') },
     edit: { to: from => { const l = rows(); editing(l, l[1].id, from); }, off: shutEd },
     shoot: { to: from => { const l = rows().map((t, i) => i ? t : { ...t, shot: false, done: false, shotAt: '', doneAt: '', ...weekAfter(0) }); editing(l, l[0].id, from); }, off: shutEd },
-    new: { to: from => startEditor({ practice: true, isNew: true, flow: true, who: 'personal', info: { ...newInfo('reels', { brand: 'Demo' }, NOW.ym, ''), title: '新品介绍' }, rows: flowRows('reels', NOW.ym, NOW.w) }, from), off: shutEd },
+    new: { to: from => startEditor({ practice: true, isNew: true, flow: true, who: 'personal', info: { ...newInfo('reels', { brand: 'Demo' }, NOW.ym, ''), title: 'New arrivals' }, rows: flowRows('reels', NOW.ym, NOW.w) }, from), off: shutEd },
     'settings:': { to: () => openSettings($('#meBtn')), off: () => closeOv('#setOv') },
     'settings:profile': { to: () => openSettings($('#meBtn'), 'profile'), off: () => closeOv('#setOv') },
     'settings:notion': { to: () => openSettings($('#meBtn'), 'notion'), off: () => closeOv('#setOv') },
@@ -155,7 +155,7 @@ window.Tutorial = (function () {
     const s = cur(), n = now.steps.length, l = s.do || [], over = now.beat >= l.length, end = now.i === n - 1; el.querySelector('.tut-l').textContent = now.name; el.x.textContent = now.first ? W.skip : W.end; el.setAttribute('aria-labelledby', 'tutT');
     el.querySelector('#tutT').textContent = s.title; el.querySelector('#tutD').textContent = (thin.matches && s.phone) || s.text;
     el.querySelector('.tut-do').innerHTML = l.slice(0, now.beat + 1).map((d, i) => { const ok = i < now.beat; return ok && !d.done ? '' : `<li class="${ok ? 'ok' : ''}"><i>${ok ? CHECK : ''}</i><span>${esc(ok ? d.done : say(d))}</span></li>`; }).join('');
-    const dots = el.querySelector('.tut-dots'); dots.setAttribute('aria-label', `第 ${now.i + 1} 步，共 ${n} 步`); dots.innerHTML = now.steps.map((x, i) => `<i class="${i === now.i ? 'on' : i < now.i ? 'was' : ''}"></i>`).join('');
+    const dots = el.querySelector('.tut-dots'); dots.setAttribute('aria-label', W.at(now.i + 1, n)); dots.innerHTML = now.steps.map((x, i) => `<i class="${i === now.i ? 'on' : i < now.i ? 'was' : ''}"></i>`).join('');
     el.back.hidden = !now.i; el.next.textContent = end ? W.done : W.next; el.next.classList.toggle('ink', over); aimHit(); if (fade && !Motion.calm()) el.querySelector('.tut-w').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
   }
   /* The stand-in over the real button, named like it. */

@@ -692,10 +692,14 @@ body.drag,body.drag *{cursor:grabbing!important;user-select:none;-webkit-user-se
 .rcode{margin-top:9px}
 .rcode .gv{overflow-wrap:anywhere}
 .rcode output{font-size:24px;font-weight:700;letter-spacing:.06em;font-variant-numeric:tabular-nums}
-.rsince{color:var(--muted);font-size:13px}
 .rbad{color:var(--red)}
 .gl{flex:none}
-#remBody .gh{margin-top:22px}
+#remBody .gh{margin-top:22px}#remBody [data-key=here]>.gh:first-child{margin-top:2px}#remTitle{margin-right:auto}#remBack{margin-left:-8px}#remBack svg{margin-left:-1px}
+/* What the phone tells: a coloured tile, the name with a few words, a switch. The whole row is the switch. */
+.gr.nk{min-height:60px;gap:12px;padding:9px 14px 9px 14px;cursor:pointer}.gr.nk+.gr.nk::before{left:56px}.gr.nk .two{line-height:1.3}
+.nk-i{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:9px;color:#fff}.nk-i svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.k-today{background:#0F766E}.k-risk{background:#B06F00}.k-late{background:#CB3B22}.k-week{background:#4F7C94}.k-plan{background:#7A5AA8}.k-feedback{background:#23803D}
+#remBody .link{flex:none;min-height:44px;padding-inline:4px;font-size:13.5px}
 #remBody>.btn.wide{margin-top:16px;min-height:48px}
 #rBar .x{flex:none}
 /* On the Home Screen of an iPhone only the code works. */
@@ -1214,7 +1218,7 @@ body.has-bd{padding-bottom:128px}
 .ro :is(.addb,.chip button,.step button,.stabs .add,.gv>.round){display:none!important}.ro .seg button:disabled{opacity:1}.ro .seg button:disabled:not(.on){opacity:.35}.ro .step,.ro .chip{background:none}.ro-t{margin-right:auto;font-size:13px;font-weight:600;color:var(--muted)}
 /* ---------- generate a month, by brand; the time of the reminder; jumping in Settings ---------- */
 .abr{margin-bottom:14px}.abr .gr{gap:11px;cursor:pointer}.abr .ab{display:flex;flex-direction:column;line-height:1.35}.abr .ab b{font-weight:600}.abr small{font-size:12.5px;color:var(--muted)}
-.rtime{margin:12px 0 16px}
+
 /* ---------- this week comes into view below the bar ---------- */
 .mx tr.now,.wk,.bsk{scroll-margin-top:14px}
 /* ---------- the buddies make room ---------- */
@@ -1322,7 +1326,7 @@ body.has-bd{padding-bottom:128px}
 /* Whoever leads stands on the edge of the card. */
 .tut-f{position:absolute;left:12px;top:-47px;width:78px;height:78px;object-fit:contain;pointer-events:none;filter:drop-shadow(0 6px 7px rgb(4 50 47/.26))}
 .tut-w{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding-top:7px}
-.tut-w h3{font-size:18px;line-height:1.3}.tut-w p{margin-top:5px;font-size:14.5px;line-height:1.55;color:var(--text)}
+.tut-w h3{font-size:18px;line-height:1.3}.tut-w p{text-wrap:pretty;margin-top:5px;font-size:14.5px;line-height:1.55;color:var(--text)}
 .tut-do{list-style:none;margin:0;padding:0}.tut-do:not(:empty){margin-top:11px}.tut-do li{display:flex;align-items:flex-start;gap:9px;padding:9px 12px;border-radius:14px;background:rgb(var(--g)/.06);font-size:14px;line-height:1.45;font-weight:600}.tut-do li+li{margin-top:6px}
 .tut-do i{flex:none;display:grid;place-items:center;width:18px;height:18px;margin-top:1px;border-radius:50%;box-shadow:inset 0 0 0 1.6px var(--link)}.tut-do .ok{font-weight:500}.tut-do .ok i{background:var(--tickc);box-shadow:none;color:#fff}
 .tut-do svg,.tut-seen svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
@@ -1336,14 +1340,14 @@ body.has-bd{padding-bottom:128px}
 .tut-stage:is([data-show=card],[data-show=draft]) .tk{padding:12px 13px}.tut-stage:is([data-show=card],[data-show=draft]) .tick{width:22px;height:22px}.tut-stage:is([data-show=card],[data-show=draft]) .tick::before{width:10px;height:5px}
 .tut-stage:is([data-show=status],[data-show=where],[data-show=care]){width:min(400px,calc(100vw - 32px))}
 .tut-stage:is([data-show=status],[data-show=where],[data-show=care]) .tut-tag{display:none}
-.tut-dl{margin:0}.tut-dl>div{display:grid;grid-template-columns:118px 1fr;gap:12px;align-items:baseline;padding:8px 0;font-size:14px;line-height:1.5}.tut-dl>div+div{border-top:.5px solid rgb(var(--g)/.17)}.tut-dl dt{font-weight:650}.tut-dl dd{margin:0;color:var(--muted)}.tut-dl .stp{display:inline-block;margin:0}
+.tut-dl{margin:0}.tut-dl>div{display:grid;grid-template-columns:118px 1fr;gap:12px;align-items:baseline;padding:8px 0;font-size:14px;line-height:1.5}.tut-dl>div+div{border-top:.5px solid rgb(var(--g)/.17)}.tut-dl dt{font-weight:650}.tut-dl dd{margin:0;color:var(--muted);text-wrap:pretty}.tut-stage[data-show=status] .tut-dl>div{grid-template-columns:124px 1fr}.tut-dl .stp{display:inline-block;margin:0}
 .tut-wks{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tut-wk{min-height:112px;padding:9px 8px;border-radius:18px;background:rgb(var(--g)/.055);transition:background-color .2s ease-out}.tut-wk h4{margin:0 4px 8px;font-size:12.5px;color:var(--muted)}.tut-wk:first-child{background:var(--today)}.tut-wk.hot{background:rgb(52 199 89/.22);box-shadow:inset 0 0 0 1.5px #34C759}
 .tut-stage[data-show=move]{width:min(400px,calc(100vw - 32px))}.tut-drag{position:relative;z-index:1;cursor:grab;touch-action:none}.tut-drag .tk{pointer-events:none}.tut-drag .tk-meta{padding-left:0}.tut-drag.held{z-index:4;cursor:grabbing}.tut-drag.held .tk{transform:scale(1.05);box-shadow:var(--float)}
 .tut-made small{display:block;margin:0 4px 4px;font-size:12px;font-weight:600;color:var(--muted)}
 .tut-stage[data-show=invite] .tut-in{padding:0;background:none;box-shadow:none}.tut-ask{max-width:none;transform:none!important}.tut-ask .btn:not(.ink){opacity:.55}.tut-ok{font-size:13px;font-weight:600;text-align:center;color:var(--ok)}
 /* The welcome card, and the last one. */
 .tut-c{position:absolute;left:50%;top:50%;z-index:4;width:min(368px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow-y:auto;transform:translate(-50%,-50%);padding:24px 26px 22px;border-radius:30px;text-align:center;color:var(--text);background:linear-gradient(168deg,var(--pop1),var(--pop2)),var(--sheet);box-shadow:var(--float)}
-.tut-c img{display:block;margin:0 auto 8px;object-fit:contain}.tut-c .mk{margin-bottom:16px;border-radius:15px}.tut-c h2{font-size:21px}.tut-c p{text-wrap:balance;margin:8px 0 20px;font-size:14.5px;line-height:1.6;color:var(--muted)}.tut-cb{display:grid;gap:8px}.tut-c small{display:block;margin-top:14px;font-size:12.5px;line-height:1.5;color:var(--muted)}
+.tut-c img{display:block;margin:0 auto 8px;object-fit:contain}.tut-c .mk{margin-bottom:16px;border-radius:15px}.tut-c h2{font-size:21px}.tut-c p{text-wrap:balance;margin:8px 0 20px;font-size:14.5px;line-height:1.6;color:var(--muted)}.tut-cb{display:grid;gap:8px}.tut-c small{display:block;text-wrap:balance;margin-top:14px;font-size:12.5px;line-height:1.5;color:var(--muted)}
 .tut-seen{gap:5px!important}.tut-seen svg{color:var(--ok);stroke-width:2.6}
 body.tut-on #bd,body.tut-on .bd-tab{opacity:0;visibility:hidden;transition:opacity .25s ease-out,visibility 0s .25s}
 @media (max-width:600px){.tut-b{width:calc(100vw - 24px)}.tut-b footer .btn{min-height:44px;padding-inline:20px}.tut-dl>div{grid-template-columns:104px 1fr;gap:10px;padding:7px 0;font-size:13.5px}}

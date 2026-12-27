@@ -51,8 +51,10 @@ const WORDS = {
 };
 
 /* Returns { title, body } or null when there is nothing to say. */
-export function morning({ tasks, today, people, settings, lang = 'en' }) {
-  const w = WORDS[lang], me = settings.specialistId || SR.DEFAULT_SPECIALIST, soon = SR.addDays(today, 2), tomorrow = SR.addDays(today, 1), day = weekday(today), off = day === 0 || day === 6;
+/* kinds: what this person wants to hear about, { today, risk, late, week, plan }. Only a plain no leaves something out. What is left out under one kind may still be said
+   under the next that fits: with "risk" off, what is due today is simply today's work. */
+export function morning({ tasks, today, people, settings, lang = 'en', kinds }) {
+  const wants = k => !kinds || kinds[k] !== false, w = WORDS[lang], me = settings.specialistId || SR.DEFAULT_SPECIALIST, soon = SR.addDays(today, 2), tomorrow = SR.addDays(today, 1), day = weekday(today), off = day === 0 || day === 6;
   const name = t => SR.shortTitle(t.title) || t.item, names = l => l.map(name), who = l => [...new Set(l.filter(t => t.owner === 'outsource').flatMap(t => t.people).filter(k => k !== me).map(k => SR.personName(people, k)).filter(Boolean))].join(w.and);
   const posted = SR.outOf(tasks), open = tasks.filter(t => !SR.stageDone(t) && !posted.has(t.cid)), left = new Set(open), by = (a, b) => SR.STAGE_ORDER.indexOf(a.stage) - SR.STAGE_ORDER.indexOf(b.stage) || CR.until(a).localeCompare(CR.until(b)) || name(a).localeCompare(name(b));
   /* A content has a posting. How far each one that is not out yet is, the next to go out first: the same Status as on the dashboard and in Notion. */
@@ -67,9 +69,9 @@ export function morning({ tasks, today, people, settings, lang = 'en' }) {
     out[kind].push(head + (who && wide(short.join(w.and)) + wide(who) <= room ? short.join(w.and) + tail + who : list(short, room, w.and, w.more) + tail));
   };
   /* Takes what fits out of the list, so nothing is said twice. Shoots of one day are one thing. */
-  const take = (kind, fits, order = by) => { const l = open.filter(t => left.has(t) && fits(t)).sort(order), boxes = new Map(); l.forEach(t => { left.delete(t); const k = (t.stage === 'shoot' && SR.dayKey(t)) || t.id; boxes.set(k, [...(boxes.get(k) || []), t]); }); count[kind] += boxes.size; return [...boxes.values()]; };
+  const take = (kind, fits, order = by) => { if (!wants(kind)) return []; const l = open.filter(t => left.has(t) && fits(t)).sort(order), boxes = new Map(); l.forEach(t => { left.delete(t); const k = (t.stage === 'shoot' && SR.dayKey(t)) || t.id; boxes.set(k, [...(boxes.get(k) || []), t]); }); count[kind] += boxes.size; return [...boxes.values()]; };
   /* The next month wants to be planned: said on a Monday, so twice at most, until every project is ticked. Its cards say the same, so they are not said again. */
-  const next = day === 1 && DR.planning(today), todo = next ? DR.toPlan({ tasks, settings, today }) || [] : [], month = next ? w.month(next.month) : ''; if (todo.length) DR.planCards(tasks, today, todo).forEach(t => left.delete(t));
+  const next = day === 1 && wants('plan') && DR.planning(today), todo = next ? DR.toPlan({ tasks, settings, today }) || [] : [], month = next ? w.month(next.month) : ''; if (todo.length) DR.planCards(tasks, today, todo).forEach(t => left.delete(t));
   const before = t => t.stage === 'post' ? open.filter(x => x.cid === t.cid && x.stage !== 'post').sort(by) : [];
   take('risk', t => t.stage === 'post' && t.date >= today && t.date <= soon && before(t).length > 0, (a, b) => a.date.localeCompare(b.date) || by(a, b)).forEach(([t]) => say('risk', 'risk', w.risk, [name(t)], w.early(w.when(t.date, today), w.stage[before(t)[0].stage])));
   take('risk', t => t.stage === 'shoot' && t.workDate >= today && t.workDate <= soon && undecided.has(t.cid)).forEach(b => say('risk', 'risk', w.risk, names(b), w.brief(w.when(b[0].workDate, today))));
@@ -77,11 +79,11 @@ export function morning({ tasks, today, people, settings, lang = 'en' }) {
   const now = take('today', t => CR.dayOf(t) === today);
   ['post', ...SR.STAGE_ORDER.filter(s => s !== 'post')].forEach(s => { const l = now.filter(b => b[0].stage === s); if (l.length) say('today', s, w.stage[s], l.flatMap(names), '', l.length === 1 ? who(l[0]) : ''); });
   const boxes = SR.assetBoxes(tasks, { lead: settings.assetLead, workDays: settings.workDays, today }), shot = b => names(b.items.map(i => i.shoot));
-  const due = boxes.filter(b => b.due === today); if (due.length) { count.today += due.length; say('today', 'assets', w.assets, due.flatMap(shot)); }
+  const due = wants('today') ? boxes.filter(b => b.due === today) : []; if (due.length) { count.today += due.length; say('today', 'assets', w.assets, due.flatMap(shot)); }
   /* Late is news the morning after. Repeated every day nobody would read it, so older things come back on Monday and Thursday only. */
   if (!off) {
     const again = day === 1 || day === 4, since = SR.addDays(today, day === 1 ? -3 : -1), late = d => d < today && (again || d >= since);
-    const l = take('late', t => CR.isLate(t, today) && late(CR.until(t)), (a, b) => CR.until(b).localeCompare(CR.until(a)) || by(a, b)), old = boxes.filter(b => late(b.due)); count.late += old.length;
+    const l = take('late', t => CR.isLate(t, today) && late(CR.until(t)), (a, b) => CR.until(b).localeCompare(CR.until(a)) || by(a, b)), old = wants('late') ? boxes.filter(b => late(b.due)) : []; count.late += old.length;
     if (l.length + old.length) say('late', 'late', w.late, [...l.flatMap(names), ...old.flatMap(shot)], l.length + old.length > 1 ? '' : ` · ${l.length ? w.stage[l[0][0].stage] : w.assets}`);
     const k = SR.weekOf(today), rest = again ? take('week', t => !CR.dayOf(t) && t.month === k.ym && t.week === k.w) : []; if (rest.length) say('week', 'week', w.week, rest.flatMap(names));
   }
@@ -89,7 +91,7 @@ export function morning({ tasks, today, people, settings, lang = 'en' }) {
   /* Every kind gets a line before one kind takes them all. With all five there, what only has a week can wait. */
   const all = [out.risk, out.today, out.late, out.plan, out.week].map(l => l.map(text => ({ text }))), show = new Set(all.flatMap(l => l.slice(0, 1)).slice(0, LINES)); all.flat().forEach(x => { if (show.size < LINES) show.add(x); });
   /* A Monday starts with where the contents are: which ones are not planned, and how many there are of the others. */
-  const monday = day === 1, tally = Object.keys(w.far).map(s => [far.filter(c => c.state === s).length, w.far[s]]).filter(([n]) => n).map(([n, s]) => w.tally(n, s)).join(' · ');
+  const monday = day === 1 && wants('plan'), tally = Object.keys(w.far).map(s => [far.filter(c => c.state === s).length, w.far[s]]).filter(([n]) => n).map(([n, s]) => w.tally(n, s)).join(' · ');
   const start = monday ? [...(none.length ? names3(`${SIGN.open} ${w.unplanned}${GAP}`, none.map(c => c.name), w.and, w.more) : []), ...(tally ? [`${SIGN.count} ${tally}`] : [])] : [], state = !start.length ? '' : none.length ? w.open(none.length) : w.going(far.length);
   /* open: where a tap leads when it is not the list of today. */
   const work = ['today', 'risk', 'late', 'week'].filter(x => count[x]).map(x => w.title[x](count[x])).join(' · '), title = work || (todo.length ? w.time(month) : state), to = work ? '' : todo.length ? 'plan' : none.length && monday ? 'status' : '';
