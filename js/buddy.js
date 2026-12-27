@@ -65,28 +65,33 @@ window.Buddy = (function () {
     breathe: { d: 24, run: (b, s, u, g) => { const k = .5 - .5 * Math.cos(s / 8 * TAU); g.arc = 0; g.lid = 1; g.sq += .1 * k - .03; g.armL = g.armR = .2 + 1.5 * k; g.lean -= .07 * k; g.mw = .3; g.mo = k > .5 ? .05 : .32; } },
     eat: { d: 1.85, run: (b, s, u, g) => { const k = Math.sin(s * 17); g.arc = 1; g.armL = g.armR = 1.95; g.mo = .2 + .34 * Math.abs(k); g.mw = .52; g.blush = 1; g.lean += .04 + k * .03; g.sq += k * .022; g.yaw = .001; } },
     look: { d: 1.8, run: (b, s, u, g) => { g.yaw = Math.sin(u * TAU) * .7; } },
-    /* angry, and dancing it off. Each one is built around the one move its dance is known for, copied from the videos beat by beat:
-       pop = side on, the face still to you: an arm drops flat in front of the chin, palm down, sinks slowly down the front to the belt while the chest swells, then lies there and jumps on every beat as
-       the hips step; flick = both arms flung to one side at shoulder height, one stays there while the other is drawn back across the chest, both scoop low past the knees and are flung to the other side,
-       then both hands sit on the shoulders, elbows wide, and the hips swing underneath; swing = one arm flung high and the other low, then a deep lean with a hand
-       shaking at the forehead and one at the belly, and high knees. A hand's place is [out, up, front, elbow out], see `reach` in the bodies. A beat is .4 s. No music: they dance in somebody's office. */
-    pop: { d: 6.4, run: (b, s, u, g) => {
-      const n = Math.floor(s / .4), hold = 1.3, belt = 3.4, down = lim((s - hold) / (belt - hold)), low = down * down * (3 - 2 * down), wave = Math.sin(s * 9) * .02;
-      if (n !== b.beat) { b.beat = n; if (n === 1) b.vsq -= 2.4; if (n >= 9) b.vsq -= .8; if (n === 1 || n === 9 || n === 13) { puff(b); vein(b); } }
-      g.lid = .32; g.yaw = -1.25; g.face = .72;
-      place(g, 'L', [.6, .3, -.05, .1]);
-      if (s < .42) { const k = s / .42; place(g, 'R', [.9 - .3 * k, 1.5 + .9 * Math.sin(k * 2.4), .9, .3]); g.lean -= .1 * k; g.sq += .06 * k; }
-      else if (s < belt) { place(g, 'R', [-.12, 1.02 - .66 * low + wave, 1 - .1 * low, .75, .6]); g.chest = -.2 + .72 * low; g.lean += .06 - .22 * low; g.hip = .08 - .24 * low; b.side = .05 * low; g.tip += .05; }
-      else { const f = (s - belt) % .4 / .4, q = Math.floor((s - belt) / .4), pump = Math.sin(Math.min(1, f * 1.5) * Math.PI), r = q % 2 === 0; place(g, 'R', [-.12, .36 + .36 * pump, .9, .75, .6]); g.chest = .52 - .5 * pump; g.lean += -.16 + .14 * pump; g.hip = r ? -.16 + .08 * pump : .14 - .08 * pump; b.side = .05 - .05 * (q + f); g[r ? 'legR' : 'legL'] = .9 * pump; g.sq += .05 * pump; g.tip += r ? .1 : .02; }
+    /* angry, and dancing it off. Each one is a whole phrase built around the moves its dance is known for, copied from the videos count by count (from moving pictures: a still does not show a shake):
+       pop = low, one elbow up, the other hand points straight at the floor between the feet, and the feet snap open, shut, open, shut; an arm is flung out as it turns side on, chops down past the face
+       twice, lies flat in front of the chest, palm down, and sinks slowly while the chest shakes, fast, all the way; three pumps at the belt; round to the front, arms flung wide, and there it stands.
+       flick = one arm stays open to the side, its hand hanging; the other hand goes dot, dot, dot along it, from the wrist over the middle to its own shoulder, and rests there while the hips bounce; both
+       scoop low past the knees and the same goes to the other side; then both arms are thrown up and open. swing = one arm flung high and the other low, then a deep lean with a hand
+       shaking at the forehead and one at the belly, and high knees. A hand's place is [out, up, front, elbow out, elbow up], see `reach` in the bodies. A beat is .4 s. No music: they dance in somebody's office. */
+    pop: { d: 8.8, run: (b, s, u, g) => {
+      const n = Math.floor(s / .4 + 1e-6), f = s / .4 - n, pump = Math.sin(Math.min(1, f * 1.5) * Math.PI), snap = lim(f * 3.2), side = () => { g.yaw = -1.25; g.face = .72; place(g, 'L', [.6, .3, -.05, .1]); };
+      if (n !== b.beat) { b.beat = n; b.vsq -= n > 16 ? 1.3 : .25; if (n === 0 || n === 4 || n === 12 || n === 20) { puff(b); vein(b); } }
+      g.lid = .3;
+      if (s < 3.2) { const open = n % 2 === 0, k = open ? snap : 1 - snap; g.feet = -.6 + 2.1 * k; g.wideL = g.wideR = .15 + .45 * k; g.sq += -.03 - .06 * k; b.lift = .05 * Math.sin(lim(f * 2.4) * Math.PI); place(g, 'R', [-.04, .34, .86, .2]); g.ptR = 1; place(g, 'L', [1.02, .74 + .08 * k, .1, .5, -1.5]); g.lean -= .12; g.ly = -.6; g.yaw = .1; g.tip += .08; g.hip = .04 * (open ? 1 : -1); }
+      else if (s < 4) { const k = lim((s - 3.2) / .3), t = lim((s - 3.6) / .3); place(g, 'R', [1.42 - 1.1 * t, 1.12 + .5 * t, .35 + .5 * t, .1]); place(g, 'L', [.9 - .3 * t, .8 - .5 * t, .1 - .15 * t, .4 * (1 - t), -1 + t]); g.legL = 1.7 * Math.sin(k * Math.PI); b.lift = .1 * Math.sin(k * Math.PI); g.yaw = .3 - 1.55 * t; g.face = .72 * t; g.tip -= .16 * (1 - t); b.side = .06 * k * (1 - t); }
+      else if (s < 4.8) { const h = Math.abs(Math.cos(f * Math.PI)); side(); place(g, 'R', [-.02 - .1 * (1 - h), 1.02 + 1.05 * h, .85 + .15 * (1 - h), .35 + .4 * (1 - h), .3]); g.lean -= .1 * h; g.sq += .07 * h; }
+      else if (s < 6.8) { const k = (s - 4.8) / 2, low = lim(k * 1.5), shake = Math.sin(s * Math.PI * 2 * 5); side(); place(g, 'R', [-.12, 1.02 - .66 * low + .02 * shake, 1.02 + .05 * shake, .75, .6]); g.chest = .3 + 1.25 * shake; g.lean += .06 - .2 * low; g.sq += -.03 * low; g.hip = .05 - .2 * low; b.side = .05 * low; g.tip += .05; }
+      else if (s < 8) { const q = n - 17, r = q % 2 === 0; side(); place(g, 'R', [-.12, .4 + .4 * pump, .98, .75, .6]); g.chest = .6 - .75 * pump; g.lean += -.16 + .16 * pump; g.hip = r ? -.16 + .08 * pump : .14 - .08 * pump; b.side = .05 - .06 * (q + f); g[r ? 'legR' : 'legL'] = 1 * pump; g.sq += .06 * pump; g.tip += r ? .1 : .02; }
+      else { const k = lim((s - 8) / .22), hit = Math.exp(-(s - 8.2) * 7) * (s > 8.2 ? 1 : 0); g.yaw = -1.25 * (1 - k); g.face = .72 * (1 - k) ; place(g, 'R', [-.12 + 1.52 * k, .4 + .34 * k, .98 - .7 * k, .75 - .7 * k]); place(g, 'L', [.6 + .8 * k, .3 + .44 * k, -.05 + .33 * k, .1]); g.feet = 1.15 * k; g.wideL = g.wideR = .5 * k; g.chest = .75 * k + .2 * hit; g.lean -= .14 * k; g.sq += -.1 * k + .08 * hit + .01 * Math.sin(s * 9); g.tip -= .08 * k; }
     } },
-    flick: { d: 7.2, run: (b, s, u, g) => {
-      const n = Math.floor(s / .4), sway = Math.sin(s * Math.PI / .4), mixed = (p, q, k) => p.map((v, i) => v + (q[i] - v) * lim(k));
-      const near = [1.42, 1, .3, .1], over = [-.78, 1, 1.05, .15], rest = [.74, 1.04, .7, .95], limp = [1.32, .98, .42, .25], scoop = s - 2.4, two = s >= 3.2;
-      if (n !== b.beat) { b.beat = n; b.vsq -= 1; if (n === 0 || n === 8 || n === 12 || n === 16) { puff(b); vein(b); } }
-      if (s < 2.4) { const k = (s - .8) / .55; place(g, 'L', mixed(near, limp, k)); place(g, 'R', mixed(over, rest, k)); g.yaw = -.42 + .5 * lim(k); g.face = .1; g.tip += .24 - .36 * lim(k) + .03 * Math.sin(s * 16) * (1 - lim(k)); b.side = -.24 + .34 * lim(k); g.wideR = 1.2; g.wideL = .4; g.sq -= .07; if (k > 1) { g.hip = .14 * sway; g.legL = .5 * Math.max(0, sway); } }
-      else if (!two) { const k = scoop / .8, dip = Math.sin(k * Math.PI); place(g, 'L', [.5 - 1.1 * k, 1 - .62 * dip, .7 + .35 * k, .2]); place(g, 'R', [.2 + 1.1 * k, 1 - .62 * dip, .95 - .55 * k, .2]); g.lean += .42 * dip; g.tip += .1 - .3 * k; b.side = .1 + .14 * k; g.yaw = -.2 + .6 * k; g.sq -= .14 * dip; g.wideL = g.wideR = .9; }
-      else if (s < 4.2) { place(g, 'R', near); place(g, 'L', over); g.yaw = .42; g.face = -.1; g.tip -= .24 + .03 * Math.sin(s * 16); b.side = .24; g.wideL = 1.2; g.wideR = .4; g.sq -= .05; }
-      else { const k = (s - 4.2) / .35; place(g, 'L', mixed(over, rest, k)); place(g, 'R', mixed(near, rest, k)); g.yaw = .42 * (1 - lim(k)); g.hip = .3 * sway; g.tip += -.09 * sway; b.side = .1 * sway; g.sq -= .05 + .05 * Math.abs(sway); g.wideL = .5 + .5 * Math.max(0, -sway); g.wideR = .5 + .5 * Math.max(0, sway); g.legL = .6 * Math.max(0, sway); g.legR = .6 * Math.max(0, -sway); g.chest = .2 * Math.abs(sway); }
+    flick: { d: 8.2, run: (b, s, u, g) => {
+      const n = Math.floor(s / .4 + 1e-6), mixed = (p, q, k) => p.map((v, i) => v + (q[i] - v) * lim(k));
+      if (n !== b.beat) { b.beat = n; b.vsq -= 1; if (n === 1 || n === 10 || n === 18) { puff(b); vein(b); } }
+      const two = s >= 3.6, t = two ? s - 3.6 : s, o = two ? 'R' : 'L', w = two ? 'L' : 'R', m = two ? -1 : 1, along = lim((t - .4) / 1.1), open = [1.42, 1.3 - .4 * along, .3, .05, -.9];
+      const DOTS = [[-.35, 1.75, 1, .3], [-1, 1.12, .95, .2], [-.3, 1, 1.2, .35], [.6, 1.14, .92, .85]];
+      if (s >= 6.4) { const k = (s - 6.4) / .45, up = lim((s - 6.85) / .28), sway = Math.sin((s - 7.1) * Math.PI / .4) * (s > 7.1 ? 1 : 0); const low = mixed([.6, 1, .92, .5], [.1, .36, 1.05, .3], k), high = [1.2, 1.98, .35, .12]; place(g, 'L', mixed(low, high, up)); place(g, 'R', mixed(low, high, up)); g.lean += .34 * Math.sin(lim((s - 6.4) / .7) * Math.PI) - .12 * up; g.sq += -.14 * lim(k) * (1 - up) + .04 * up; g.feet = 1.1 * up; g.wideL = g.wideR = .5 * up; b.lift = .12 * Math.sin(up * Math.PI); g.chest = .35 * up; g.hip = .2 * sway; g.tip += -.08 * sway; b.side = -.1 * (1 - up); return; }
+      if (t < 2.8) { const j = Math.min(3, Math.floor(t / .5 + 1e-6)), f = t / .5 - j, go = lim(f / .42), hop = Math.sin(go * Math.PI), tap = f > .42 && f < .72 && j < 3 ? Math.sin((f - .42) / .3 * Math.PI) : 0; const at = j < 3 ? mixed(DOTS[j], DOTS[j + 1], go) : DOTS[3].slice();
+        if (j < 3) { at[1] += .5 * hop * (j ? 1 : 0) - .1 * tap; at[2] += .2 * hop; } const beat = Math.sin(t * Math.PI / .4), rest = t > 1.6 ? 1 : 0;
+        place(g, o, open); place(g, w, at); g.yaw = m * (-.3 + .22 * along); g.face = m * (-.22 + .3 * along); g.tip += m * (.24 - .42 * along); b.side = m * (-.2 + .32 * along); g.feet = .8; g[two ? 'wideR' : 'wideL'] = .7; g.sq += -.05 - .06 * along - .05 * tap; g.hip = m * (-.1 + .24 * along + .13 * rest * beat); g[two ? 'legR' : 'legL'] = .55 * rest * Math.max(0, beat); g.sq -= .05 * rest * Math.abs(beat); }
+      else { const k = (t - 2.8) / .8, dip = Math.sin(k * Math.PI); place(g, o, [.7 - 1.35 * k, .95 - .6 * dip, .7 + .35 * k, .2]); place(g, w, [.5 + .85 * k, 1.05 - .68 * dip, .95 - .5 * k, .25]); g.lean += .42 * dip; g.tip += m * (-.18 - .06 * k); b.side = m * (.12 + .08 * k); g.yaw = m * (-.08 + .38 * k); g.sq -= .15 * dip; g.feet = .9; g.wideL = g.wideR = .5; }
     } },
     swing: { d: 6.4, run: (b, s, u, g) => {
       const n = Math.floor(s / .4), t = s < 2.4 ? s : s - 2.4, k = Math.sin(s * 25);

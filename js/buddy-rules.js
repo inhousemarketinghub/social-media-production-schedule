@@ -58,8 +58,8 @@
 
   /* ---------- poked too often ----------
      n: pokes in a row, at: the last one, mad: it sulks until then (0 = it does not), from: since when. In a row = no more than ROW apart. So many until it is
-     cross, and until it is mad. SULK: how long it is angry (it blows up and dances for the first nine or ten seconds, then turns its back), MORE: how much longer after one more poke, MOST: never longer than this in all. */
-  const EVEN = { n: 0, at: 0, mad: 0, from: 0 }, ROW = 1000, CROSS = 6, MAD = 12, SULK = 17000, MORE = 6000, MOST = 30000;
+     cross, and until it is mad. SULK: how long it is angry (it blows up and dances for the first eleven to thirteen seconds, then turns its back), MORE: how much longer after one more poke, MOST: never longer than this in all. */
+  const EVEN = { n: 0, at: 0, mad: 0, from: 0 }, ROW = 1000, CROSS = 6, MAD = 12, SULK = 20000, MORE = 6000, MOST = 30000;
   /* One more poke. what: poke (it likes that), cross (enough, said once), grr (a jolt, no words), mad (it blows up, dances, then turns its back),
      sulk (poked while it sulks), hmph (the same, but it has only just said so). */
   function poked(t, now) {

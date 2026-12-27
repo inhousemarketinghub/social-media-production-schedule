@@ -1199,6 +1199,8 @@ body.has-bd{padding-bottom:128px}
 .bd-min,body:not(.has-bd) #bd .bd-min{display:none}
 @media (pointer:coarse){.bd-min{position:absolute;right:4px;bottom:186px;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--glass);box-shadow:var(--float);color:var(--muted);pointer-events:auto}.bd-min::after{content:"";position:absolute;inset:-6px}.bd-min svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}}
 @media (pointer:coarse) and (min-width:700px){.bd-min{bottom:120px}}
+/* While one of them talks, the button that puts them away makes room for the words (not for the break timer: that one stays up for long). */
+.bd-min{transition:opacity .15s}#bd:has(.bd-say.show:not(.count)) .bd-min{opacity:0;pointer-events:none}
 @media (max-width:699px){#bd.duck,body.drag #bd{transform:translateX(96px)}}
 /* ---------- the Board on a phone ---------- */
 .bsk{gap:12px;padding-top:10px}
