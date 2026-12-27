@@ -3,7 +3,9 @@
 (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(); else root.BuddyWear = make(); })(globalThis, function () {
   const BARE = { raya: ["pig", "dog"] };
   const wears = (kind, what) => (what && !BARE[what]?.includes(kind) ? what : null);
-  function makeWear(T, what) {
+  /** Its year, as it is written on paper. */
+  const SIGN = { rat: "鼠", ox: "牛", tiger: "虎", rabbit: "兔", dragon: "龙", snake: "蛇", horse: "马", goat: "羊", monkey: "猴", rooster: "鸡", dog: "狗", pig: "猪" };
+  function makeWear(T, what, kind) {
     const top = new T.Group(), junk = [], TAU = Math.PI * 2, HALF = Math.PI / 2;
     const mat = (color, o = {}) => { const m = new T.MeshPhysicalMaterial({ color, roughness: .5, clearcoat: .3, clearcoatRoughness: .4, ...o }); junk.push(m); return m; };
     const put = (g, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, to = top) => { junk.push(g); const o = new T.Mesh(g, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = true; to.add(o); return o; };
@@ -44,8 +46,7 @@
       else
         s.moveTo(Math.cos(a) * q, Math.sin(a) * q);
     } s.closePath(); return s; };
-    const mix = (a, b, u) => a + (b - a) * u;
-    let back = null;
+    let hands = null;
     const GOLD = { metalness: .85, roughness: .28 };
     const MAKE = {
       /* A paper cone with stripes, a ruffle and a pompom. */
@@ -84,8 +85,8 @@
         }
         put(new T.PlaneGeometry(.24, .24), luck, 0, .13, .45, -.25, 0, Math.PI / 4);
       },
-      /* The animal of the year, dressed for its year: a small gold crown lined with red silk, and on its back a long cape of red
-         silk with a gold hem, closed in front with a gold clasp and a tassel. */
+      /* The animal of the year, dressed for its year: a small gold crown lined with red silk, in one hand a string of firecrackers, in the other
+         a red scroll with its year on it, and gold dust that circles around it. */
       year() {
         const gold = mat("#FFC93C", { metalness: .55, roughness: .24, clearcoat: 1, side: T.DoubleSide }), silk = mat("#D9262B", { roughness: .5, sheen: .8 }), ruby = mat("#E3182D", { roughness: .06, clearcoat: 1 });
         // The crown: one band that rises to seven soft points.
@@ -113,54 +114,76 @@
           put(ball(.036), gold, Math.sin(a) * (R + .075), .35, Math.cos(a) * (R + .075));
           put(ball(i ? .03 : .058).scale(1, 1.25, .6), ruby, Math.sin(a) * (R + .035), .12, Math.cos(a) * (R + .035), 0, a);
         }
-        // The cape: open in front, wider towards the hem, in soft folds.
-        const cloth = paint(1024, 256, (x) => {
-          x.fillStyle = "#D3232A";
-          x.fillRect(0, 0, 1024, 256);
-          x.strokeStyle = x.fillStyle = "#F7C755";
-          x.fillRect(0, 226, 1024, 30);
-          x.fillRect(0, 214, 1024, 4);
-          x.fillRect(0, 0, 20, 256);
-          x.fillRect(1004, 0, 20, 256);
-          // Clouds, the way they are embroidered.
-          x.lineWidth = 3.4;
-          x.lineCap = "round";
-          for (let i = 0; i < 9; i++) {
-            const u = 78 + i * 108, v = i % 2 ? 158 : 96;
-            x.beginPath();
-            x.arc(u, v, 13, -.4, Math.PI * 1.5);
-            x.stroke();
-            x.beginPath();
-            x.arc(u + 20, v + 3, 9, Math.PI, Math.PI * 2.4);
-            x.stroke();
-            x.beginPath();
-            x.moveTo(u - 26, v + 17);
-            x.lineTo(u + 38, v + 17);
-            x.stroke();
+        // The scroll: red paper flecked with gold, four words from top to bottom, a gold rod at both ends. The hand holds it by its edge.
+        const right = new T.Group(), left = new T.Group(), H = 1.36, W = .42, page = paint(192, 622, (x) => {
+          x.fillStyle = "#C9171E";
+          x.fillRect(0, 0, 192, 622);
+          x.fillStyle = "#E9A83A";
+          for (let i = 0; i < 90; i++) {
+            const q = Math.sin(i * 91.7) * 4375.5, u = q - Math.floor(q), v = (i * .618) % 1;
+            x.globalAlpha = .25 + .5 * u;
+            x.fillRect(12 + u * 168, 12 + v * 598, 2 + 4 * u, 2 + 3 * (1 - u));
           }
+          x.globalAlpha = 1;
+          x.strokeStyle = "#F6C24E";
+          x.lineWidth = 7;
+          x.strokeRect(11, 11, 170, 600);
+          x.fillStyle = "#FFE79A";
+          x.textAlign = "center";
+          x.textBaseline = "middle";
+          x.font = "900 142px 'Kaiti SC',STKaiti,KaiTi,'Songti SC','Noto Serif SC',serif";
+          x.lineWidth = 5;
+          x.strokeStyle = "#FFE79A";
+          [...`${SIGN[kind]}年大吉`].forEach((s, i) => { x.fillText(s, 96, 90 + i * 148); x.strokeText(s, 96, 90 + i * 148); });
         });
-        const cape = new T.Group(), W = 90, D = 14, p = [], uv = [], ci = [], c = new T.BufferGeometry();
-        for (let i = 0; i <= W; i++)
-          for (let k = 0; k <= D; k++) {
-            const u = i / W, v = k / D, a = Math.PI + (u - .5) * 2 * mix(1.75, 1.42, v), r = mix(.42, .92, v ** .8) + .035 * v * Math.cos(u * 46);
-            p.push(Math.sin(a) * r, mix(.88, .1, v), Math.cos(a) * r * .84);
-            uv.push(u, 1 - v);
+        const sheet = new T.PlaneGeometry(W, H, 8, 24), q = sheet.attributes.position;
+        for (let i = 0; i < q.count; i++)
+          q.setZ(i, .02 * Math.sin(q.getY(i) * 4.4 + 1));
+        sheet.computeVertexNormals();
+        put(sheet, mat("#FFFFFF", { map: page, roughness: .62, clearcoat: 0, side: T.DoubleSide }), .15, -.12, -.09, 0, 0, 0, right);
+        [H / 2, -H / 2].forEach((y) => { put(new T.CylinderGeometry(.036, .036, W + .1, 16).rotateZ(HALF), gold, .15, y - .12, -.08, 0, 0, 0, right); [-1, 1].forEach((s) => put(ball(.052), gold, .15 + s * (W / 2 + .06), y - .12, -.08, 0, 0, 0, right)); });
+        // The firecrackers: pairs of red tubes with gold ends, plaited on a cord, under a gold knot.
+        const tube = mat("#D81F26", { roughness: .32, clearcoat: .8 }), cord = mat("#B3161C", { roughness: .7 });
+        put(new T.CylinderGeometry(.014, .014, 0.98, 8), cord, 0, -.33, 0, 0, 0, 0, left);
+        put(ball(.075).scale(1.25, .8, .8), gold, 0, -.02, .05, 0, 0, 0, left);
+        for (let i = 0; i < 5; i++)
+          for (const s of [-1, 1]) {
+            const one = new T.Group();
+            put(new T.CylinderGeometry(.07, .07, .21, 18), tube, 0, 0, 0, 0, 0, 0, one);
+            [-1, 1].forEach((e) => put(new T.CylinderGeometry(.073, .073, .034, 18), gold, 0, e * .1, 0, 0, 0, 0, one));
+            one.position.set(s * .098, -.17 - i * .145, i % 2 ? .035 : -.035);
+            one.rotation.z = s * .62;
+            left.add(one);
           }
-        for (let i = 0; i < W; i++)
-          for (let k = 0; k < D; k++) {
-            const q = i * (D + 1) + k;
-            ci.push(q, q + D + 1, q + 1, q + 1, q + D + 1, q + D + 2);
+        put(new T.ConeGeometry(.05, .2, 16), gold, 0, -.9, 0, 0, 0, 0, left);
+        // The gold: fine grains and a few that flash, rising around it in a slow spiral.
+        const N2 = 380, around = new T.Points(new T.BufferGeometry(), new T.ShaderMaterial({
+          transparent: true, depthWrite: false, uniforms: { t: { value: 0 }, px: { value: 40 }, night: { value: 0 } },
+          vertexShader: `attribute vec4 seed; uniform float t, px; varying float vA; varying float vG;
+        void main() { float u = fract(seed.y + t * (.055 + .05 * seed.z)), a = 6.2832 * (floor(seed.x * 3.) / 3. + .13 * seed.x) + u * 6.6 + t * .55, r = (1.02 + .34 * seed.z) * (1. - .3 * u * u);
+        vG = step(.9, seed.w); vA = smoothstep(0., .1, u) * (1. - smoothstep(.7, 1., u)) * mix(.62 + .38 * sin(t * 4. + seed.x * 60.), pow(.5 + .5 * sin(t * 2.4 + seed.x * 90.), 3.), vG);
+        // It goes around the buddy, not across its face.
+        vA *= 1. - smoothstep(-.1, .5, sin(a)) * (1. - smoothstep(.62, .9, abs(cos(a)))) * step(.3, u) * .86;
+        vec4 p = projectionMatrix * modelViewMatrix * vec4(cos(a) * r, .02 + u * 2.75, sin(a) * r * .8, 1.); gl_Position = p; gl_PointSize = px * projectionMatrix[1][1] * mix(.05 + .075 * seed.w, .6, vG); }`,
+          fragmentShader: `uniform float night; varying float vA; varying float vG;
+        void main() { vec2 q = gl_PointCoord * 2. - 1.; float d = length(q), dot_ = 1. - smoothstep(.45, 1., d), ray = pow(max(0., 1. - d), 1.6) * max(1. - smoothstep(0., .13, abs(q.x)), 1. - smoothstep(0., .13, abs(q.y))) + pow(max(0., 1. - d * 2.6), 2.);
+        float s = mix(dot_, min(1., ray * 1.5), vG); gl_FragColor = vec4(mix(mix(vec3(.82, .5, .04), vec3(.95, .68, .22), night), mix(vec3(1., .8, .3), vec3(1., .94, .7), night), mix(.6 * dot_, smoothstep(.35, 1., ray), vG)), s * vA); }`,
+        }));
+        {
+          const at2 = new Float32Array(N2 * 3), seed = new Float32Array(N2 * 4);
+          for (let i = 0; i < N2 * 4; i++) {
+            const v = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+            seed[i] = v - Math.floor(v);
           }
-        c.setAttribute("position", new T.Float32BufferAttribute(p, 3));
-        c.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
-        c.setIndex(ci);
-        c.computeVertexNormals();
-        put(c, mat("#FFFFFF", { map: cloth, roughness: .55, sheen: .7, side: T.DoubleSide }), 0, 0, 0, 0, 0, 0, cape);
-        put(drum(.085, .085, .035).rotateX(HALF), gold, 0, .7, .47, -.12, 0, 0, cape);
-        put(ball(.045).scale(1, 1, .5), ruby, 0, .7, .495, 0, 0, 0, cape);
-        put(new T.ConeGeometry(.045, .17, 18), silk, 0, .53, .485, 0, 0, 0, cape);
-        put(ball(.028), gold, 0, .61, .485, 0, 0, 0, cape);
-        back = cape;
+          around.geometry.setAttribute("position", new T.BufferAttribute(at2, 3));
+          around.geometry.setAttribute("seed", new T.BufferAttribute(seed, 4));
+        }
+        junk.push(around.geometry, around.material);
+        around.frustumCulled = false;
+        around.raycast = () => { };
+        const size = new T.Vector2();
+        around.onBeforeRender = (it) => { it.getDrawingBufferSize(size); around.material.uniforms.px.value = size.y / 2; };
+        hands = { left, right, around, move(dt) { around.material.uniforms.t.value += dt; const page = document.documentElement; around.material.uniforms.night.value = page.classList.contains("dark") || page.dataset.theme === "dark" ? 1 : 0; } };
       },
       /* Two hearts that wobble on springs. */
       valentine() {
@@ -260,7 +283,7 @@
       },
     };
     MAKE[what]();
-    return { top, back, free() { junk.forEach((j) => j.dispose()); } };
+    return { top, hands, free() { junk.forEach((j) => j.dispose()); } };
   }
 
   return { BARE, wears, makeWear };

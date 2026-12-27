@@ -2,13 +2,16 @@
 const test = require('node:test'), assert = require('node:assert/strict'), FE = require('../js/festival.js'), LR = require('../js/look-rules.js'), BR = require('../js/buddy-rules.js'), BM = require('../js/buddy-moods.js'), BW = require('../js/buddy-wear.js'), LINES = require('../js/buddy-lines.js');
 const on = s => { const [y, m, d] = s.split('-').map(Number), f = FE.festivalOn(new Date(y, m - 1, d, 12)); return f && [f.id, f.hello]; };
 
-test('dressed from some days before, said on the day itself, and over the day after', () => {
-  assert.deepEqual(['2026-12-14', '2026-12-15', '2026-12-25', '2026-12-26', '2026-12-27'].map(on), [null, ['christmas', false], ['christmas', true], ['christmas', true], null]);
-  assert.deepEqual(['2026-12-31', '2027-01-01', '2027-01-04'].map(on), [['newyear', false], ['newyear', true], null]);
+test('dressed from some weeks before, said on the day itself, and over the day after', () => {
+  assert.deepEqual(['2027-11-30', '2027-12-01', '2026-12-25', '2026-12-26'].map(on), [null, ['christmas', false], ['christmas', true], ['christmas', true]]);
+  assert.deepEqual(['2026-12-27', '2027-01-01', '2027-01-05', '2027-01-06'].map(on), [['newyear', false], ['newyear', true], ['newyear', false], null]);
 });
-test('those that move from year to year, and two at once', () => {
-  assert.deepEqual(['2027-02-06', '2030-02-03', '2027-02-14', '2027-02-15'].map(on), [['cny', true], ['cny', true], ['valentine', true], ['cny', false]]);
-  assert.deepEqual(['2027-03-10', '2027-05-16', '2027-06-09', '2027-09-15', '2027-10-28', '2027-08-31', '2027-09-16'].map(d => on(d)[0]), ['raya', 'raya', 'dragonboat', 'midautumn', 'deepavali', 'merdeka', 'merdeka']); assert.equal(on('2027-07-07'), null);
+test('those that move from year to year, and two at once: on its own day a festival is always the one that is on', () => {
+  assert.deepEqual(['2027-02-06', '2030-02-03', '2027-02-14', '2027-02-15', '2027-02-20', '2027-02-21'].map(on), [['cny', true], ['cny', true], ['valentine', true], ['cny', true], ['cny', true], null]);
+  assert.deepEqual(['2027-03-10', '2027-05-16', '2027-06-09', '2027-09-15', '2027-10-28', '2027-08-31', '2027-09-16', '2029-02-15', '2032-01-01', '2033-12-25', '2034-02-19'].map(d => on(d)[0]), ['raya', 'raya', 'dragonboat', 'midautumn', 'deepavali', 'merdeka', 'merdeka', 'raya', 'newyear', 'christmas', 'cny']); assert.equal(on('2027-07-07'), null);
+});
+test('every animal of the years has its drawing, small enough to load', () => {
+  for (const a of FE.ANIMALS) { const f = require('node:fs').readFileSync(require('node:path').join(__dirname, '../zodiac', a + '.webp')); assert.equal(f.subarray(8, 12).toString(), 'WEBP', a); assert.ok(f.length < 80000, a); }
 });
 test('Chinese New Year knows the animal of its year; the buddy of that animal says so, and one that nobody chose says why it is there', () => {
   const at = (y, m, d) => (FE.festivalOn(new Date(y, m - 1, d, 12)) || {}).animal, now = new Date(2026, 11, 27);
@@ -17,7 +20,7 @@ test('Chinese New Year knows the animal of its year; the buddy of that animal sa
   assert.deepEqual(BM.moodLines('zh', 'goat', 'fest', 'cny', 'own'), [BM.YEAR_LINES.goat[0]]); assert.deepEqual(BM.moodLines('en', 'goat', 'fest', 'cny', 'guest'), [BM.VISIT_LINE[1]]);
 });
 test('every festival has one thing that moves, for day and night: one motif seen from far to near, and large ones are few', () => {
-  const S = require('../js/scenery.js').SCENES, DEPTH = { christmas: ['dot', 'crystal'], cny: ['dot', 'petal', 'plum'], deepavali: ['ember', 'light', 'dot'] }; assert.deepEqual(Object.keys(S).sort(), [...FE.FESTS].sort());
+  const S = require('../js/scenery.js').SCENES, DEPTH = { christmas: ['dot', 'crystal'], cny: ['dot', 'papercut', 'shred'], deepavali: ['ember', 'light', 'dot'] }; assert.deepEqual(Object.keys(S).sort(), [...FE.FESTS].sort());
   for (const f of FE.FESTS) { const l = S[f].air; assert.ok(l.length || S[f].solo, f); const kinds = [...new Set(l.map(d => d.kind))].sort(); if (DEPTH[f]) assert.deepEqual(kinds, [...DEPTH[f]].sort(), f); else assert.ok(kinds.length <= 1, f); for (const d of l) { assert.ok(d.ink.length === 2 && d.ink.every(i => i.length && i.every(c => /^#[0-9A-F]{6}$/.test(c))), f); if (d.size[1] > 12) assert.ok(d.n <= 8, `${f} ${d.kind}`); } }
 });
 test('out of respect a pig and a dog wear nothing for Raya; everybody wears everything else', () => {

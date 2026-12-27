@@ -66,25 +66,27 @@ window.Buddy = (function () {
     eat: { d: 1.85, run: (b, s, u, g) => { const k = Math.sin(s * 17); g.arc = 1; g.armL = g.armR = 1.95; g.mo = .2 + .34 * Math.abs(k); g.mw = .52; g.blush = 1; g.lean += .04 + k * .03; g.sq += k * .022; g.yaw = .001; } },
     look: { d: 1.8, run: (b, s, u, g) => { g.yaw = Math.sin(u * TAU) * .7; } },
     /* angry, and dancing it off. Each one is built around the one move its dance is known for, copied from the videos beat by beat:
-       pop = an arm swung down flat across the belly, then the chest popped out, hard and dead still in between; flick = a hand on the hip and the other arm straight up, down across the face, up again, then both
-       arms up and the fists bouncing down beside the head, and after that a hand behind the head with the hips swaying; swing = one arm flung high and the other low, then a deep lean with a hand
+       pop = side on, the face still to you: an arm drops flat in front of the chin, palm down, sinks slowly down the front to the belt while the chest swells, then lies there and jumps on every beat as
+       the hips step; flick = both arms flung to one side at shoulder height, one stays there while the other is drawn back across the chest, both scoop low past the knees and are flung to the other side,
+       then both hands sit on the shoulders, elbows wide, and the hips swing underneath; swing = one arm flung high and the other low, then a deep lean with a hand
        shaking at the forehead and one at the belly, and high knees. A hand's place is [out, up, front, elbow out], see `reach` in the bodies. A beat is .4 s. No music: they dance in somebody's office. */
     pop: { d: 6.4, run: (b, s, u, g) => {
-      const n = Math.floor(s / .4), f = s / .4 - n, side = n < 8 ? 1 : -1, k = n % 8, near = side > 0 ? 'L' : 'R', far = side > 0 ? 'R' : 'L';
-      const hit = k > 1 && (k === 7 || (k === 6 ? f % .5 < .24 : f < .5));
-      if (n !== b.beat) { b.beat = n; if (k === 1) b.vsq -= 2; if (k === 2 || k === 7) { puff(b); vein(b); } }
-      place(g, far, [.62, .3, .1, .12]);
-      if (k === 0) { place(g, near, [1.28, 1.95, .55, .15]); g.tip -= side * .2; g.yaw = side * .25; b.side = -side * .12; g.chest = -.3; }
-      else { place(g, near, [-.16, .36, .66, .55]); g.yaw = side * .72; g.chest = hit ? 1.15 : -.5; g.lean += hit ? -.26 : .12; g.tip += side * (.1 + (hit ? .05 : 0)); b.side = side * (hit ? .1 : -.05); g.sq += hit ? .05 : -.05 + .012 * Math.sin(s * 40); g.lid = .3; }
+      const n = Math.floor(s / .4), hold = 1.3, belt = 3.4, down = lim((s - hold) / (belt - hold)), low = down * down * (3 - 2 * down), wave = Math.sin(s * 9) * .02;
+      if (n !== b.beat) { b.beat = n; if (n === 1) b.vsq -= 2.4; if (n >= 9) b.vsq -= .8; if (n === 1 || n === 9 || n === 13) { puff(b); vein(b); } }
+      g.lid = .32; g.yaw = -1.25; g.face = .72;
+      place(g, 'L', [.6, .3, -.05, .1]);
+      if (s < .42) { const k = s / .42; place(g, 'R', [.9 - .3 * k, 1.5 + .9 * Math.sin(k * 2.4), .9, .3]); g.lean -= .1 * k; g.sq += .06 * k; }
+      else if (s < belt) { place(g, 'R', [-.12, 1.02 - .66 * low + wave, 1 - .1 * low, .75, .6]); g.chest = -.2 + .72 * low; g.lean += .06 - .22 * low; g.hip = .08 - .24 * low; b.side = .05 * low; g.tip += .05; }
+      else { const f = (s - belt) % .4 / .4, q = Math.floor((s - belt) / .4), pump = Math.sin(Math.min(1, f * 1.5) * Math.PI), r = q % 2 === 0; place(g, 'R', [-.12, .36 + .36 * pump, .9, .75, .6]); g.chest = .52 - .5 * pump; g.lean += -.16 + .14 * pump; g.hip = r ? -.16 + .08 * pump : .14 - .08 * pump; b.side = .05 - .05 * (q + f); g[r ? 'legR' : 'legL'] = .9 * pump; g.sq += .05 * pump; g.tip += r ? .1 : .02; }
     } },
-    flick: { d: 6.4, run: (b, s, u, g) => {
-      const n = Math.floor(s / .4), up = [1.12, 2.1, .6, .2], hip = [.56, .42, .28, .62], one = s < 3.2;
-      if (n !== b.beat) { b.beat = n; b.vsq -= 1.1; if (n === 2 || n === 5 || n === 10 || n === 14) { puff(b); vein(b); } }
-      if (one && s < 1.6) { const t = s % .8, high = t < .46; place(g, 'L', hip); place(g, 'R', high ? up : [-.15, 1.1, 1.12, .55]); g.tip += high ? .2 : -.16; b.side = high ? -.16 : .12; g.yaw = high ? .12 : -.3; g.legR = high ? .4 : 0; g.sq += high ? .05 : -.04; }
-      else if (one && s < 2.1) { place(g, 'L', up); place(g, 'R', up); g.sq += .09; b.lift = .22 * Math.sin((s - 1.6) / .5 * Math.PI); }
-      else if (one) { const q = (s - 2.1) / .275, i = Math.floor(q), y = 1.95 - .27 * Math.min(3, i) + .16 * Math.sin((q - i) * Math.PI), h = [1.14 - .05 * i, y, .72, .34]; place(g, 'L', h); place(g, 'R', h); g.sq -= .1 * Math.sin((q - i) * Math.PI); g.tip += i % 2 ? -.1 : .1; b.side = i % 2 ? .08 : -.08; }
-      else { const t = s - 3.2, sway = Math.sin(s * Math.PI / .4); place(g, 'R', hip); place(g, 'L', t < .4 ? up : t < .9 ? [1.2 + .22 * Math.sin(s * 24), 1.95, .6, .2] : [.98, 1.72, -.05, .75]);
-        g.tip += t < .9 ? -.16 : sway * .24; b.side = t < .9 ? .12 : -sway * .3; g.yaw = t < .9 ? -.12 : sway * .18; g.legL = Math.max(0, sway) * .5; g.legR = Math.max(0, -sway) * .5; }
+    flick: { d: 7.2, run: (b, s, u, g) => {
+      const n = Math.floor(s / .4), sway = Math.sin(s * Math.PI / .4), mixed = (p, q, k) => p.map((v, i) => v + (q[i] - v) * lim(k));
+      const near = [1.42, 1, .3, .1], over = [-.78, 1, 1.05, .15], rest = [.74, 1.04, .7, .95], limp = [1.32, .98, .42, .25], scoop = s - 2.4, two = s >= 3.2;
+      if (n !== b.beat) { b.beat = n; b.vsq -= 1; if (n === 0 || n === 8 || n === 12 || n === 16) { puff(b); vein(b); } }
+      if (s < 2.4) { const k = (s - .8) / .55; place(g, 'L', mixed(near, limp, k)); place(g, 'R', mixed(over, rest, k)); g.yaw = -.42 + .5 * lim(k); g.face = .1; g.tip += .24 - .36 * lim(k) + .03 * Math.sin(s * 16) * (1 - lim(k)); b.side = -.24 + .34 * lim(k); g.wideR = 1.2; g.wideL = .4; g.sq -= .07; if (k > 1) { g.hip = .14 * sway; g.legL = .5 * Math.max(0, sway); } }
+      else if (!two) { const k = scoop / .8, dip = Math.sin(k * Math.PI); place(g, 'L', [.5 - 1.1 * k, 1 - .62 * dip, .7 + .35 * k, .2]); place(g, 'R', [.2 + 1.1 * k, 1 - .62 * dip, .95 - .55 * k, .2]); g.lean += .42 * dip; g.tip += .1 - .3 * k; b.side = .1 + .14 * k; g.yaw = -.2 + .6 * k; g.sq -= .14 * dip; g.wideL = g.wideR = .9; }
+      else if (s < 4.2) { place(g, 'R', near); place(g, 'L', over); g.yaw = .42; g.face = -.1; g.tip -= .24 + .03 * Math.sin(s * 16); b.side = .24; g.wideL = 1.2; g.wideR = .4; g.sq -= .05; }
+      else { const k = (s - 4.2) / .35; place(g, 'L', mixed(over, rest, k)); place(g, 'R', mixed(near, rest, k)); g.yaw = .42 * (1 - lim(k)); g.hip = .3 * sway; g.tip += -.09 * sway; b.side = .1 * sway; g.sq -= .05 + .05 * Math.abs(sway); g.wideL = .5 + .5 * Math.max(0, -sway); g.wideR = .5 + .5 * Math.max(0, sway); g.legL = .6 * Math.max(0, sway); g.legR = .6 * Math.max(0, -sway); g.chest = .2 * Math.abs(sway); }
     } },
     swing: { d: 6.4, run: (b, s, u, g) => {
       const n = Math.floor(s / .4), t = s < 2.4 ? s : s - 2.4, k = Math.sin(s * 25);
@@ -95,8 +97,8 @@ window.Buddy = (function () {
       else { place(g, 'R', [.86 + .1 * k, 1.62 + .12 * k, .92, .62]); place(g, 'L', [-.04, .44 + .06 * k, .7, .55]); g.tip += .25 + .05 * k; g.yaw = -.34; b.side = -.2 + .03 * k; g.wideR = 1.1; g.legL = .4; g.sq += -.07 + .07 * k; g.lean += .05; }
     } },
   };
-  /* Puts a hand somewhere: [out, up, front, elbow out]. */
-  const place = (g, n, [x, y, z, e]) => { g.reach = 1; g['hx' + n] = x; g['hy' + n] = y; g['hz' + n] = z; g['ex' + n] = e; };
+  /* Puts a hand somewhere: [out, up, front, elbow out, elbow down: 0 = hanging between the two, .6 = level with the hand]. */
+  const place = (g, n, [x, y, z, e, d = 0]) => { g.reach = 1; g['hx' + n] = x; g['hy' + n] = y; g['hz' + n] = z; g['ex' + n] = e; g['hd' + n] = d; };
   /* Which dance comes next: all three before one comes again, and never the same twice in a row. */
   const DANCES = ['pop', 'flick', 'swing'], dances = b => DANCES.includes(b.move) || b.moves.some(m => DANCES.includes(m)); let bag = [], danced = '';
   const nextDance = () => { if (!bag.length) { bag = DANCES.filter(d => d !== danced); bag.sort(() => Math.random() - .5); if (danced) bag.splice(1 + Math.floor(Math.random() * bag.length), 0, danced); } return danced = bag.shift(); };
@@ -137,14 +139,16 @@ window.Buddy = (function () {
     scene = B.studio(ren); cam = new T.OrthographicCamera(0, 1, 1, 0, -30, 30); cam.rotation.x = -.13; fit();
     const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, 'rgba(4,40,38,.42)'); g.addColorStop(.5, 'rgba(4,40,38,.2)'); g.addColorStop(1, 'rgba(4,40,38,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); shades = new T.CanvasTexture(c);
     const heart = new T.Shape(); heart.moveTo(0, -.12); heart.bezierCurveTo(-.2, .02, -.13, .16, 0, .07); heart.bezierCurveTo(.13, .16, .2, .02, 0, -.12); const vein = [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([a, c]) => { const s = new T.Shape(); s.moveTo(a * .035, c * .17); s.quadraticCurveTo(a * .045, c * .045, a * .17, c * .035); s.lineTo(a * .17, c * .08); s.quadraticCurveTo(a * .09, c * .09, a * .08, c * .17); return s; });
-    GEO = { vein: new T.ShapeGeometry(vein), paper: new T.PlaneGeometry(.1, .16), heart: new T.ShapeGeometry(heart), drop: new T.SphereGeometry(.055, 14, 10), puff: new T.SphereGeometry(.13, 16, 12), dust: new T.SphereGeometry(.026, 8, 6) };
+    /* The flash of a firecracker: a star of eight points. */
+    const flash = new T.Shape(Array.from({ length: 16 }, (_, i) => new T.Vector2(Math.sin(i * TAU / 16) * (i % 2 ? .06 : i % 4 ? .13 : .2), Math.cos(i * TAU / 16) * (i % 2 ? .06 : i % 4 ? .13 : .2))));
+    GEO = { vein: new T.ShapeGeometry(vein), paper: new T.PlaneGeometry(.1, .16), heart: new T.ShapeGeometry(heart), drop: new T.SphereGeometry(.055, 14, 10), puff: new T.SphereGeometry(.13, 16, 12), flash: new T.ShapeGeometry(flash), glint: new T.CircleGeometry(.05, 4), shred: new T.PlaneGeometry(.075, .11) };
     addEventListener('resize', () => { fit(P.h > LOW); stray(); }); addEventListener('pointermove', e => { mouse = { x: e.clientX, y: e.clientY, at: clock }; }, { passive: true });
     /* A finger has no B key and no right-click: a small button puts them away. */
     const min = document.createElement('button'); min.type = 'button'; min.className = 'bd-min'; min.setAttribute('aria-label', 'Put your buddies away'); min.title = 'Put away'; min.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg>'; min.onclick = () => send(chosen()); el.append(min);
   }
   let GEO = null;
   function join(kind, quiet) {
-    const T = B.T, r = B.build(kind), b = { kind, r, x: 0, y: 0, vx: 0, vy: 0, sq: 0, vsq: 0, yaw: 0, spin: 0, flip: 0, roll: 0, lift: 0, side: 0, flash: 0, face: 'calm', until: 0, move: null, moves: [], tx: null, path: [], fast: false, next: 2, blink: 2, step: 0, wob: { x: 0, y: 0, vx: 0, vy: 0 }, cur: { ...B.REST, ...r.base }, beat: 0, drip: 0, room: 0, charge: 0, fly: null, chute: 0, temper: BR.EVEN, heat: 0, fume: 0, job: null, then: null };
+    const T = B.T, r = B.build(kind), b = { kind, r, x: 0, y: 0, vx: 0, vy: 0, sq: 0, vsq: 0, yaw: 0, spin: 0, flip: 0, roll: 0, lift: 0, side: 0, flash: 0, face: 'calm', until: 0, move: null, moves: [], tx: null, path: [], fast: false, next: 2, blink: 2, step: 0, wob: { x: 0, y: 0, vx: 0, vy: 0 }, cur: { ...B.REST, ...r.base }, beat: 0, drip: 0, room: 0, charge: 0, fly: null, chute: 0, temper: BR.EVEN, heat: 0, fume: 0, bang: 0, job: null, then: null };
     b.shade = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: shades, transparent: true, depthWrite: false })); b.shade.renderOrder = -1; scene.add(b.shade, r.root);
     b.hit = document.createElement('button'); b.hit.type = 'button'; b.hit.className = 'bd-hit'; b.hit.setAttribute('aria-label', `${called(kind)}, your Working Buddy`); el.append(b.hit); hands(b); crew.push(b); b.x = P.w + 70; b.path = [home(b)]; b.fast = true; dress(); if (!quiet) setTimeout(() => wish() || cheers() || feel(b, 'hi', {}, true), 1100); return b;
   }
@@ -491,7 +495,25 @@ window.Buddy = (function () {
   }
 
   /* ---------- every frame ---------- */
-  const SLOW = new Set(['lid', 'low', 'brow', 'browY', 'mw', 'mc', 'mo', 'blush', 'glow', 'lx', 'ly']);
+  const SLOW = new Set(['lid', 'low', 'brow', 'browY', 'mw', 'mc', 'mo', 'blush', 'glow', 'lx', 'ly', 'hold']);
+  /* The animal of the year holds up a string of firecrackers and a scroll, as long as it does not need its hands for something else. */
+  function carry(b, g) {
+    if (b.kind !== ofYear || !here(b) || b.move || b.job || b.asleep || b.held || b.fly || b.food || b.charge || b.chute > 0 || b.y > 0 || b.temper.mad || g.cup || g.bowl || g.reach) return;
+    g.hold = 1; g.armL = 1.62 + Math.sin(clock * 1.5) * .03; g.armR = 1.5; g.swL *= .12; g.swR *= .12;
+  }
+  /* Gold circles around it, and now and then the firecrackers go off for a second: sparks and torn red paper. Gives back how much they shake, 0 to 1. */
+  function festive(b, dt, calm) {
+    if (b.kind !== ofYear || !here(b)) return 0;
+    b.r.shine(calm ? 0 : dt); if (calm || b.cur.hold < .95) { b.bang = Math.max(b.bang, clock + 2); return 0; }
+    if (clock < b.bang) return 0; if (clock > b.bang + 1.5) { b.bang = clock + between(14, 24); return 0; }
+    const x = b.x / P.s + b.side - 1.02, y = b.y + .95 - (clock - b.bang) * .2;
+    if (Math.random() < dt * 34) {
+      const a = Math.random() * TAU, at = between(-.75, 0); bit('flash', x, y + at, 1.9, { color: any(['#FFF3B8', '#FFD45A']), a: .95, grow: 3, spin: .1, life: .14 });
+      for (let i = 0; i < 2; i++) bit('glint', x, y + at, 1.95, { color: any(['#FFC93C', '#FFE27A', '#F29A2E']), vx: Math.cos(a + i * 2) * between(1, 2.6), vy: Math.sin(a + i * 2) * between(1, 2.6), g: 4, spin: 5, life: between(.3, .55) });
+      bit('shred', x, y + at, 1.8, { color: any(['#D8232A', '#E8443F', '#B3161C']), vx: between(-1.7, 1.7), vy: between(.4, 2.8), g: 6, drag: 1.4, spin: between(5, 12), life: between(1, 1.7) });
+    }
+    return 1;
+  }
   function live(b, dt) {
     const calm = Motion.calm(), r = b.r; if (clock > b.until) { b.face = 'calm'; b.until = 1e9; } const g = { ...B.REST, ...r.base, ...FACE[b.face] }; b.lift = b.side = 0;
     /* one movement after the other */
@@ -527,18 +549,17 @@ window.Buddy = (function () {
     const w = b.wob; w.vx += (-120 * (w.x - lim(b.vx * .0016, -.9, .9)) - 7 * w.vx) * dt; w.x += w.vx * dt; w.vy += (-150 * (w.y - lim(-b.vy * .07, -.7, .7)) - 7 * w.vy) * dt; w.y += w.vy * dt;
     /* eyes: they follow the pointer, and blink */
     if (!b.asleep) { g.lx = b.tx !== null ? 0 : lim((mouse.x - b.x) / 420, -1, 1); g.ly = lim((innerHeight - mouse.y - P.floor - 1.4 * P.s) / 420, -.8, 1); const star = crew.find(x => x !== b && (x.fly || DANCES.includes(x.move))) || eyes(b); if (star) { g.lx = lim((star.x - b.x) / 160, -1, 1); g.ly = lim((star.y - b.y) / 5, -.8, 1); } if (g.yaw === 0) g.yaw = g.lx * .28; } if (clock > b.blink) { if (clock > b.blink + .13) b.blink = clock + between(1.8, 5); else if (!g.arc) g.lid = Math.max(g.lid, 1); }
-    crave(b, g); const c = b.cur; for (const k in g) if (typeof g[k] === 'number') { const f = k === 'arc' || k === 'wink' ? 1 : 1 - Math.exp(-dt * (k === 'lid' ? 34 : k === 'yaw' ? 11 : SLOW.has(k) ? 13 : 24)); c[k] += (g[k] - c[k]) * f; } c.lamp = g.lamp; b.flash *= Math.exp(-dt * 7);
-    // Gold dust rises from the animal of the year, the same that draws it in the sky.
-    if (ofYear === b.kind && !calm && here(b) && Math.random() < dt * 6) bit('dust', b.x / P.s + between(-1.05, 1.05), b.y + between(.1, 1.9), any([-1.6, 1.7]), { color: any(['#E9B949', '#F6D27A', '#D79A2B']), a: .95, vx: between(-.06, .06), vy: between(.22, .5), sway: .4, slow: true, life: between(1.6, 2.8) });
+    crave(b, g); carry(b, g); const c = b.cur; for (const k in g) if (typeof g[k] === 'number') { const f = k === 'arc' || k === 'wink' ? 1 : 1 - Math.exp(-dt * (k === 'lid' ? 34 : k === 'yaw' ? 11 : SLOW.has(k) ? 13 : 24)); c[k] += (g[k] - c[k]) * f; } c.lamp = g.lamp; b.flash *= Math.exp(-dt * 7);
+    const bang = festive(b, dt, calm);
     // Near the edge of the window a dance steps in first, or an arm would be cut off.
     b.room += ((DANCES.includes(b.move) ? Math.max(0, b.x - P.w + 2.1 * P.s) : 0) - b.room) * (1 - Math.exp(-dt * 14)); b.side -= b.room / P.s;
-    r.root.position.x = b.x / P.s + b.side; r.pose({ ...c, y: b.y + b.lift, yaw: c.yaw + b.spin, flip: b.flip, roll: b.roll, flash: b.flash }, clock, w); const up = b.y + b.lift; b.shade.position.set(b.x / P.s + b.side, .03, -2); b.shade.scale.set(2.3 * r.w / (1 + up * .16), .5 / (1 + up * .16), 1); b.shade.material.opacity = 1 / (1 + up * .9);
+    r.root.position.x = b.x / P.s + b.side; r.pose({ ...c, y: b.y + b.lift, yaw: c.yaw + b.spin, flip: b.flip, roll: b.roll, flash: b.flash, pop: bang }, clock, w); const up = b.y + b.lift; b.shade.position.set(b.x / P.s + b.side, .03, -2); b.shade.scale.set(2.3 * r.w / (1 + up * .16), .5 / (1 + up * .16), 1); b.shade.material.opacity = 1 / (1 + up * .9);
     const hw = r.w * 1.7 * P.s, hh = r.h * P.s; b.hit.style.cssText = `width:${hw}px;height:${hh}px;transform:translate(${b.x - hw / 2}px,${-(P.floor + up * P.s)}px)${b.job ? ';pointer-events:none' : ''}`;
   }
   function tick(now) {
     raf = requestAnimationFrame(tick); if (document.hidden) { last = 0; return; } const dt = last ? Math.min(.05, (now - last) / 1000) : .016; frame++;
     /* Nothing much going on: every second frame is enough. */
-    if (frame % 2 && !bits.some(p => !p.slow) && !cooking() && crew.every(b => !b.move && here(b) && !b.chute && b.tx === null && b.y === 0)) return; last = now; clock += dt; crew.forEach(b => live(b, dt)); if (bins.length) early(); kitchen(dt); drift(dt); follow(); { const at = crew.map(b => b.x / P.s); if (at.length) scene.userData.cover(Math.min(...at), Math.max(...at)); } ren.render(scene, cam);
+    if (frame % 2 && !bits.length && !cooking() && crew.every(b => !b.move && here(b) && !b.chute && b.tx === null && b.y === 0)) return; last = now; clock += dt; crew.forEach(b => live(b, dt)); if (bins.length) early(); kitchen(dt); drift(dt); follow(); { const at = crew.map(b => b.x / P.s); if (at.length) scene.userData.cover(Math.min(...at), Math.max(...at)); } ren.render(scene, cam);
   }
 
   /* ---------- their page in Settings, and their faces in its list ---------- */

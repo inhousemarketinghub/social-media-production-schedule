@@ -47,10 +47,10 @@
   }
   /* What moves on a festival is one picture as large as the window. Every panel shows the part of it that lies behind it, so a flake that leaves one panel comes down in the
      next. Solid panels show none: there it moves around them only. */
-  const sky = document.getElementsByClassName('fest'); let whole = null, seen2 = 0, time2 = 40;
+  const sky = document.getElementsByClassName('fest'); let whole = null, heard = null, seen2 = 0, time2 = 40;
   const falls = () => drift && !less.matches && fest && sky.length, flows = () => moving && !less.matches && list.length, runs = () => flows() || falls();
   function weather(now, theme) {
-    if (!fest || !window.Scenery) return; const w = innerWidth, h = innerHeight, k = Math.min(2, window.devicePixelRatio || 1), solid = document.documentElement.dataset.panels === 'solid', W = Math.round(w * k), H = Math.round(h * k);
+    if (!fest || !window.Scenery) return; if (!heard) heard = Scenery.onDrawing(still); const w = innerWidth, h = innerHeight, k = Math.min(2, window.devicePixelRatio || 1), solid = document.documentElement.dataset.panels === 'solid', W = Math.round(w * k), H = Math.round(h * k);
     whole = whole || document.createElement('canvas'); if (whole.width !== W || whole.height !== H) { whole.width = W; whole.height = H; }
     if (falls()) time2 += (seen2 ? Math.min(100, now - seen2) : 0) / 1000; seen2 = now;
     const g = whole.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, h); Scenery.paintScene(g, fest, theme === 'dark', time2, w, h, animal);
