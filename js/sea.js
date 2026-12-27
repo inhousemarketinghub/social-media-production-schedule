@@ -57,7 +57,10 @@
     for (const cv of sky) {
       const page = cv.parentElement === document.body; if (solid && !page) continue;
       const box = page ? { left: 0, top: 0, bottom: h, width: w } : cv.parentElement.getBoundingClientRect(), top = Math.max(0, -box.top), high = Math.round(Math.min(h, box.bottom) - Math.max(0, box.top)), wide = Math.round(box.width); if (high <= 0 || !wide) continue;
-      const cw = Math.round(wide * k), ch = Math.round(high * k); if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; cv.style.width = wide + 'px'; cv.style.height = high + 'px'; } if (cv._top !== top) { cv._top = top; cv.style.top = top + 'px'; }
+      const cw = Math.round(wide * k), ch = Math.round(high * k); if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+      /* Asked for itself: when the browser is zoomed the size on the page changes and the number of dots does not. */
+      if (cv._wide !== wide || cv._high !== high) { cv._wide = wide; cv._high = high; cv.style.width = wide + 'px'; cv.style.height = high + 'px'; }
+      if (cv._top !== top) { cv._top = top; cv.style.top = top + 'px'; }
       const c = cv.getContext('2d'); c.clearRect(0, 0, cw, ch); c.drawImage(whole, Math.round(-box.left * k), Math.round(-Math.max(0, box.top) * k));
     }
   }

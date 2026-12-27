@@ -100,7 +100,9 @@
     const f = Math.max(.62, Math.min(1, s.h / 84));
     if (!s.open || !s.up) { const sec = el.closest('[data-mon]'), nb = q => q && q.classList.contains('cov'); if (sec) { const next = sec.nextElementSibling; const up = (nb(sec.previousElementSibling) ? EDGE : 64) * f, down = (next && next.dataset.mon && !nb(next) ? 44 : EDGE) * f; s.up = s.up ? s.up + (up - s.up) * .06 : up; s.down = s.down ? s.down + (down - s.down) * .06 : down; if (s.at == null) s.at = r.top - sec.parentElement.getBoundingClientRect().top; } }
     const e = s.open ? FLY : EDGE, k = Math.min(2, devicePixelRatio || 1), W = s.w + 2 * e, H = s.h + 2 * e, pw = Math.round(W * k), ph = Math.round(H * k), c = el.firstElementChild;
-    if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; c.style.cssText = `left:${-e}px;top:${-e}px;width:${W}px;height:${H}px`; }
+    if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; }
+    /* Asked for itself: when the browser is zoomed the size on the page changes and the number of dots does not. */
+    const size = `left:${-e}px;top:${-e}px;width:${W}px;height:${H}px`; if (c._size !== size) c.style.cssText = c._size = size;
     if (cv.width < pw) cv.width = pw; if (cv.height < ph) cv.height = ph;
     gl.viewport(0, cv.height - ph, pw, ph); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, cv.height - ph, pw, ph); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     const dark = document.documentElement.getAttribute('data-theme') === 'dark' ? 1 : 0, t = less.matches ? 12 : (now - from) / 1000 + 12;
