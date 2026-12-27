@@ -1,6 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <rect width="64" height="64" rx="14" fill="#BA4E33"/>
-  <rect x="11" y="13" width="42" height="31" rx="9" fill="#FFFEF9"/>
-  <polygon points="15,40 27,40 16,53" fill="#FFFEF9"/>
-  <polygon points="27.5,21.5 41.5,28.5 27.5,35.5" fill="#BA4E33"/>
+  <defs>
+    <linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#CF6243"/><stop offset="1" stop-color="#A23F27"/></linearGradient>
+    <linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#t)"/>
+  <rect x=".75" y=".75" width="62.5" height="62.5" rx="14.25" fill="none" stroke="url(#s)" stroke-width="1.5"/>
+  <g fill="none" stroke="#FFFEF9" stroke-width="5.4" stroke-linecap="round">
+    <path d="M14 19 H32" opacity=".6"/>
+    <path d="M22 32 H42" opacity=".8"/>
+    <path d="M30 45 H40"/>
+  </g>
+  <circle cx="49.5" cy="45" r="5.3" fill="#FFFEF9"/>
 </svg>

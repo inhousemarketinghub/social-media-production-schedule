@@ -37,6 +37,10 @@
 html{-webkit-text-size-adjust:100%;scroll-padding-top:80px}
 body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 var(--font);letter-spacing:-.005em;-webkit-font-smoothing:antialiased}
 h1,h2,h3,h4,p{margin:0}
+/* The product's name. The one place this face is used: never a heading inside the page, never body text.
+   The same face and the same family of mark as Lead Gen OS; the file is kept here, no other site is asked. */
+@font-face{font-family:"Unbounded";src:url("../fonts/unbounded-latin.woff2") format("woff2");font-weight:600;font-style:normal;font-display:swap}
+.wordmark{font-family:"Unbounded",var(--font);font-weight:600;letter-spacing:-.03em;line-height:1;white-space:nowrap}
 h1{font-size:28px;line-height:1.15;font-weight:700;letter-spacing:-.022em}
 h2,h3{font-size:20px;line-height:1.25;font-weight:700;letter-spacing:-.018em}
 button{font:inherit;letter-spacing:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0;-webkit-tap-highlight-color:transparent}
@@ -166,6 +170,8 @@ select option,select optgroup{color:#04322F;background:#fff}
 .gate-box{width:100%;max-width:380px;padding:30px 28px 24px;border-radius:30px;text-align:center;background:linear-gradient(168deg,var(--pop1),var(--pop2));box-shadow:var(--float)}
 .gate-box img{border-radius:15px;box-shadow:0 6px 16px -6px rgb(4 50 47/.4)}
 .gate-box h1{font-size:24px;margin:14px 0 6px}
+.gate-box h1 .wordmark{display:block;font-size:27px}
+.gate-box h1 small{display:block;margin:9px 0 14px;font:500 12.5px/1.2 var(--font);letter-spacing:0;color:var(--muted)}
 .gate-box p{color:var(--muted);margin:0 0 20px}
 .gate-box details{margin-top:14px;font-size:13px}
 .gate-box summary{cursor:pointer;color:var(--link);font-weight:600;list-style:none;padding:6px}
@@ -188,7 +194,11 @@ select option,select optgroup{color:#04322F;background:#fff}
 
 /* Title, Schedule or Template, account. */
 .top{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px 14px;margin-bottom:16px}
-.top .sub-t{margin-top:3px;font-size:13.5px}
+.top .sub-t{margin-top:6px;font-size:13.5px;line-height:1.25}
+.ttl{display:flex;align-items:center;gap:12px;min-width:0}
+.ttl>div{min-width:0}
+.ttl .mark{flex:none;border-radius:9px;box-shadow:0 5px 12px -6px rgb(4 50 47/.45)}
+.ttl h1{font-size:23px}
 .acct{display:flex;align-items:center;gap:10px}
 .me{position:relative;display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;background:rgb(var(--g)/.09);transition:transform var(--bouncy-t) var(--bouncy),background-color .2s ease-out}
 .me:hover{background:rgb(var(--g)/.15)}
@@ -873,6 +883,7 @@ select.fbst{padding-right:22px;background-position:right 8px center}
 @media (max-width:600px){
   .page{padding-left:14px;padding-right:14px;padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
   h1{font-size:25px}
+  .ttl{gap:10px}.ttl .mark{width:34px;height:34px}.ttl h1{font-size:20px}
   .wks{grid-template-columns:minmax(0,1fr)}
   .bar{border-radius:22px;top:calc(4px + env(safe-area-inset-top,0px))}
   .top{grid-template-columns:minmax(0,1fr) auto;align-items:start;margin-bottom:12px}
@@ -1144,7 +1155,7 @@ body.has-bd{padding-bottom:128px}
 @media (max-width:600px){.pp-h span+span{display:none}.pp-h{grid-template-columns:1fr}.gr.pp{grid-template-columns:1fr;padding-top:11px}.pp .c{justify-content:space-between;min-height:44px;margin-left:47px}.pp .c+.c{border-top:.5px solid rgb(var(--g)/.12)}.pp .c i{display:inline;font-size:14px}.btn.pp-s{min-height:44px;height:44px}}
 
 /* ---------- the page that asks before Claude may use Schedule (claude.html) ---------- */
-.al-two{display:flex;justify-content:center;align-items:center;gap:12px}.al-two>svg{width:22px;height:22px;fill:none;stroke:var(--muted);stroke-width:1.6;stroke-linecap:round}.al-cl{width:64px;height:64px;border-radius:15px;display:grid;place-items:center;font-weight:700;font-size:14px;background:rgb(var(--g)/.08)}
+.al-two{display:flex;justify-content:center;align-items:center;gap:12px}.al-two>img{border-radius:15px}.al-two>svg{width:22px;height:22px;fill:none;stroke:var(--muted);stroke-width:1.6;stroke-linecap:round}.al-cl{width:64px;height:64px;border-radius:15px;display:grid;place-items:center;font-weight:700;font-size:14px;background:rgb(var(--g)/.08)}
 .al-can{list-style:none;margin:0 0 20px;padding:4px 0;text-align:left;border-radius:18px;background:rgb(var(--g)/.05)}.al-can li{display:flex;align-items:center;gap:11px;padding:10px 14px;font-weight:500}.al-can li+li{border-top:.5px solid rgb(var(--g)/.17)}.al-can svg{width:18px;height:18px;flex:none;fill:none;stroke:var(--ok);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.al-can .no{color:var(--muted)}.al-can .no svg{stroke:var(--muted)}
 .al-big{width:64px;height:64px;margin:4px auto 0;border-radius:50%;display:grid;place-items:center;background:rgb(var(--g)/.07)}.al-big svg{width:30px;height:30px;fill:none;stroke:var(--ok);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.al-big.wait svg{stroke:var(--muted)}
 #box .btn+.btn{margin-top:8px}#box .al-foot{margin:14px 0 0;font-size:12px}#box .al-foot.err{color:var(--red)}
