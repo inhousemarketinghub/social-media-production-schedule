@@ -738,7 +738,8 @@
   }
   /* ---------- the animal of the year ---------- */
   /** The twelve drawings: white lines on black, one small picture each, fetched only at Chinese New Year and only the one of this year. */
-  const ART = "zodiac/", SIDE = 640;
+  /* V: the version this script was loaded with, so a drawing that is redrawn is fetched anew. */
+  const ART = "zodiac/", SIDE = 640, V = typeof document === "object" && document.currentScript ? new URL(document.currentScript.src).search : "";
   const drawings = new Map();
   /** `n` places on the lines of a drawing (`ink`: how much line there is at each point of a square of `side`), as evenly as chance allows, from left to right. */
   function placesOn(ink, side, n) {
@@ -780,7 +781,7 @@
         const im = new Image();
         im.decoding = "async";
         im.onload = () => { drawings.set(a, ripe(im)); came.forEach((f) => f()); };
-        im.src = `${ART}${a}.webp`;
+        im.src = `${ART}${a}.webp${V}`;
       }
     }
     return drawings.get(a);

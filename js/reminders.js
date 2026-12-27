@@ -2,7 +2,8 @@
    A phone that is switched on gets one message in the morning, at the time its owner chose in that window, on the days there is something to say; what it says is worked out in the cloud
    (supabase/functions/reminders). Loaded after js/app.js. */
 window.Reminders = (function () {
-  const body = $('#remBody'), ua = navigator.userAgent;
+  /* V: the version this script was loaded with, for the pictures it asks for. */
+  const body = $('#remBody'), ua = navigator.userAgent, V = typeof document === 'object' && document.currentScript ? new URL(document.currentScript.src).search : '';
   const apple = /iPhone|iPad|iPod/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1), home = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   /* What this device can do. An iPhone can only be reached by a web app that is on its Home Screen. */
   let device = {
@@ -38,8 +39,8 @@ window.Reminders = (function () {
     const mail = esc((session && session.user.email) || ''), iphone = show === 'iphone';
     const codeBox = `<div class="grp rcode"><div class="gr"><span class="gl">Email</span><div class="gv">${mail}</div></div>${code ? `<div class="gr"><span class="gl">Code</span><div class="gv"><output>${esc(code)}</output></div></div>` : `<button class="gr act" data-r="code"${busy === 'code' ? ' disabled' : ''}>${busy === 'code' ? 'Making a code…' : 'Show my code'}</button>`}</div>${code ? '<p class="gf">It works once. Keep it to yourself: it signs in as you.</p>' : ''}`;
     const list = iphone
-      ? [step(1, 'Scan this with the camera and open it in Safari', '<img class="rqr" src="qr.svg" alt="QR code of this page">'), ...addSteps(2), step(4, 'Sign in there with your email and a code', codeBox), step(5, 'Tap Turn on reminders, then Allow')]
-      : [step(1, 'Scan this with the camera and open it in Chrome', '<img class="rqr" src="qr.svg" alt="QR code of this page">'), step(2, 'Sign in with Google'), step(3, 'Tap Turn on reminders, then Allow', small('It is behind the round button at the top right: your profile, then Phone reminders.'))];
+      ? [step(1, 'Scan this with the camera and open it in Safari', `<img class="rqr" src="qr.svg${V}" alt="QR code of this page">`), ...addSteps(2), step(4, 'Sign in there with your email and a code', codeBox), step(5, 'Tap Turn on reminders, then Allow')]
+      : [step(1, 'Scan this with the camera and open it in Chrome', `<img class="rqr" src="qr.svg${V}" alt="QR code of this page">`), step(2, 'Sign in with Google'), step(3, 'Tap Turn on reminders, then Allow', small('It is behind the round button at the top right: your profile, then Phone reminders.'))];
     return `${about()}<span class="seg full" role="group" aria-label="Kind of phone"><i class="thumb" data-live></i>${[['iphone', 'iPhone'], ['android', 'Android']].map(([v, l]) => `<button type="button" data-r="kind" data-v="${v}" class="${show === v ? 'on' : ''}" aria-pressed="${show === v}">${l}</button>`).join('')}</span><ol class="rsteps">${list.join('')}</ol>`;
   }
   const VIEW = {

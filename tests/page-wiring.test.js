@@ -102,7 +102,7 @@ test('from a Notion message to its place in Settings: the Notion page is in fron
   assert.match(notion, /openSettings\(\$\('#meBtn'\), 'notion'\)/); const part = (a, b) => html.match(new RegExp(`id="${a}"[\\s\\S]*?id="${b}"`))[0], n = part('setNotion', 'setFootMine'); ['nState', 'nIssues', 'nTrash'].forEach(id => assert.ok(n.includes(`id="${id}"`), id)); assert.match(part('setBrands', 'setPlan'), /id="projRows"/);
 });
 test('phone reminders: an app for the Home Screen, and the helper that shows a message', () => {
-  assert.match(html, /<link rel="manifest" href="manifest\.webmanifest">/); assert.match(html, /<link rel="apple-touch-icon"[^>]*href="apple-touch-icon\.png(\?v=\w+)?">/); assert.match(reminders, /serviceWorker\.register\('sw\.js'\)/); assert.match(app, /async function signOut\(\) \{ await Reminders\.leave\(\); await sb\.auth\.signOut\(\{ scope: 'local' \}\)/);
+  assert.match(html, /<link rel="manifest" href="manifest\.webmanifest\?v=\w+">/); assert.match(html, /<link rel="apple-touch-icon"[^>]*href="apple-touch-icon\.png(\?v=\w+)?">/); assert.match(reminders, /serviceWorker\.register\('sw\.js'\)/); assert.match(app, /async function signOut\(\) \{ await Reminders\.leave\(\); await sb\.auth\.signOut\(\{ scope: 'local' \}\)/);
 });
 
 test('the profile: a page of Settings and no window of its own, who first in the filter, and Only my work leaves the template and the dashboard alone', () => {
@@ -424,14 +424,27 @@ test('the people of a step are found by typing: the list has a field at the top,
 test('the product name: one mark, one face kept for the name, the same family as Lead Gen OS', () => {
   const css = read('css/app.css'), mark = read('favicon.svg');
   // The face is kept with the app: no page asks another site for it.
-  assert.match(css, /@font-face\{font-family:"Unbounded";src:url\("\.\.\/fonts\/unbounded-latin\.woff2"\) format\("woff2"\)/); assert.ok(fs.statSync(path.join(__dirname, '..', 'fonts/unbounded-latin.woff2')).size > 5000);
+  assert.match(css, /@font-face\{font-family:"Unbounded";src:url\("\.\.\/fonts\/unbounded-latin\.woff2\?v=\w+"\) format\("woff2"\)/); assert.ok(fs.statSync(path.join(__dirname, '..', 'fonts/unbounded-latin.woff2')).size > 5000);
   assert.doesNotMatch(html, /fonts\.googleapis|fonts\.gstatic/);
   // The title on the page and on the sign-in box is the mark and the name in that face; the full name stays the tab's title.
-  assert.match(html, /<div class="ttl"><img class="mark" src="favicon\.svg"[^>]*alt=""><div><h1 class="wordmark">Schedule<\/h1>/);
+  assert.match(html, /<div class="ttl"><img class="mark" src="favicon\.svg\?v=\w+"[^>]*alt=""><div><h1 class="wordmark">Schedule<\/h1>/);
   assert.match(html, /<h1><span class="wordmark">Schedule<\/span><small>Social Media Production<\/small><\/h1>/);
   assert.match(html, /<title>Social Media Production Schedule<\/title>/);
   // A browser keeps an icon by its address, so the icons carry the version like the scripts do.
   assert.match(html, /<link rel="icon" type="image\/svg\+xml" href="favicon\.svg\?v=\w+">/);
   // The mark: a rounded tile, three staggered bars, the dot at the end of the last one (the day it is posted).
   assert.equal((mark.match(/<path /g) || []).length, 3); assert.match(mark, /<circle cx="49\.5" cy="45" r="5\.3"/); assert.doesNotMatch(mark, /<polygon/);
+});
+
+/* ---------- a file that changes must change its address ---------- */
+test('nothing of ours is asked for without the version of the page: under an unchanged address a browser that was here before keeps the old file', () => {
+  const V = (html.match(/js\/app\.js\?v=(\w+)/) || [])[1], EXT = 'svg|png|jpg|webp|woff2|js|css|webmanifest|json|bin'; assert.ok(V, 'the page has a version');
+  for (const f of ['index.html', 'claude.html']) assert.deepEqual([...read(f).matchAll(new RegExp(`(?:src|href)="(?!https?:|//|data:|#)([^"?]+\\.(?:${EXT}))(?:\\?v=(\\w+))?"`, 'g'))].filter(m => m[2] !== V).map(m => m[1]), [], f + ': these have no version, or another one');
+  assert.deepEqual([...read('css/app.css').matchAll(/url\(["']?(?!data:|https?:|#)([^)"'?]+)(?:\?v=(\w+))?["']?\)/g)].filter(m => m[2] !== V).map(m => m[1]), [], 'css/app.css');
+  assert.deepEqual(JSON.parse(read('manifest.webmanifest')).icons.map(i => i.src).filter(s => !s.endsWith('?v=' + V)), [], 'manifest.webmanifest');
+  assert.deepEqual([...read('sw.js').matchAll(/['"`]([\w./-]+\.(?:svg|png|jpg|webp))(?:\?v=(\w+))?['"`]/g)].filter(m => m[2] !== V).map(m => m[1]), [], 'sw.js');
+  /* In the code a picture's address ends in the version its own script was loaded with: `buddies/${k}.webp${V}`. A bare name in quotes has none. */
+  const bare = fs.readdirSync(path.join(__dirname, '../js')).filter(f => f.endsWith('.js')).flatMap(f => [...read('js/' + f).matchAll(/[\w/${}.-]+\.(?:svg|png|jpg|webp|woff2|bin)(?=["'`])/g)].map(m => f + ': ' + m[0]));
+  assert.deepEqual(bare, [], 'addresses in the code without ${V}');
+  assert.match(read('tools/set-version.mjs'), /index\.html[\s\S]*claude\.html[\s\S]*css\/app\.css[\s\S]*manifest\.webmanifest[\s\S]*sw\.js/);
 });
