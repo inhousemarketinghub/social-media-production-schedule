@@ -44,6 +44,8 @@
       else
         s.moveTo(Math.cos(a) * q, Math.sin(a) * q);
     } s.closePath(); return s; };
+    const mix = (a, b, u) => a + (b - a) * u;
+    let back = null;
     const GOLD = { metalness: .85, roughness: .28 };
     const MAKE = {
       /* A paper cone with stripes, a ruffle and a pompom. */
@@ -81,6 +83,84 @@
           put(new T.TubeGeometry(new T.CatmullRomCurve3([.05, .4, .8, 1.2, 1.5].map((u) => new T.Vector3(Math.sin(a) * .425 * Math.sin(u), .366 * Math.cos(u), Math.cos(a) * .425 * Math.sin(u)))), 14, .011, 6), gold);
         }
         put(new T.PlaneGeometry(.24, .24), luck, 0, .13, .45, -.25, 0, Math.PI / 4);
+      },
+      /* The animal of the year, dressed for its year: a small gold crown lined with red silk, and on its back a long cape of red
+         silk with a gold hem, closed in front with a gold clasp and a tassel. */
+      year() {
+        const gold = mat("#FFC93C", { metalness: .55, roughness: .24, clearcoat: 1, side: T.DoubleSide }), silk = mat("#D9262B", { roughness: .5, sheen: .8 }), ruby = mat("#E3182D", { roughness: .06, clearcoat: 1 });
+        // The crown: one band that rises to seven soft points.
+        const N = 140, R = .36, rows = 6, at = [], ix = [], g = new T.BufferGeometry();
+        for (let i = 0; i <= N; i++) {
+          const a = i / N * TAU, tall = .13 + .2 * Math.abs(Math.cos(a * 3.5)) ** 1.7;
+          for (let k = 0; k <= rows; k++) {
+            const v = k / rows, r = R + .075 * v * v;
+            at.push(Math.sin(a) * r, v * tall, Math.cos(a) * r);
+          }
+        }
+        for (let i = 0; i < N; i++)
+          for (let k = 0; k < rows; k++) {
+            const q = i * (rows + 1) + k;
+            ix.push(q, q + rows + 1, q + 1, q + 1, q + rows + 1, q + rows + 2);
+          }
+        g.setAttribute("position", new T.Float32BufferAttribute(at, 3));
+        g.setIndex(ix);
+        g.computeVertexNormals();
+        put(g, gold);
+        put(ring(R, .042), gold, 0, .01);
+        put(new T.SphereGeometry(R - .02, 32, 14, 0, TAU, 0, HALF).scale(1, .62, 1), silk, 0, .02);
+        for (let i = 0; i < 7; i++) {
+          const a = i / 7 * TAU;
+          put(ball(.036), gold, Math.sin(a) * (R + .075), .35, Math.cos(a) * (R + .075));
+          put(ball(i ? .03 : .058).scale(1, 1.25, .6), ruby, Math.sin(a) * (R + .035), .12, Math.cos(a) * (R + .035), 0, a);
+        }
+        // The cape: open in front, wider towards the hem, in soft folds.
+        const cloth = paint(1024, 256, (x) => {
+          x.fillStyle = "#D3232A";
+          x.fillRect(0, 0, 1024, 256);
+          x.strokeStyle = x.fillStyle = "#F7C755";
+          x.fillRect(0, 226, 1024, 30);
+          x.fillRect(0, 214, 1024, 4);
+          x.fillRect(0, 0, 20, 256);
+          x.fillRect(1004, 0, 20, 256);
+          // Clouds, the way they are embroidered.
+          x.lineWidth = 3.4;
+          x.lineCap = "round";
+          for (let i = 0; i < 9; i++) {
+            const u = 78 + i * 108, v = i % 2 ? 158 : 96;
+            x.beginPath();
+            x.arc(u, v, 13, -.4, Math.PI * 1.5);
+            x.stroke();
+            x.beginPath();
+            x.arc(u + 20, v + 3, 9, Math.PI, Math.PI * 2.4);
+            x.stroke();
+            x.beginPath();
+            x.moveTo(u - 26, v + 17);
+            x.lineTo(u + 38, v + 17);
+            x.stroke();
+          }
+        });
+        const cape = new T.Group(), W = 90, D = 14, p = [], uv = [], ci = [], c = new T.BufferGeometry();
+        for (let i = 0; i <= W; i++)
+          for (let k = 0; k <= D; k++) {
+            const u = i / W, v = k / D, a = Math.PI + (u - .5) * 2 * mix(1.75, 1.42, v), r = mix(.42, .92, v ** .8) + .035 * v * Math.cos(u * 46);
+            p.push(Math.sin(a) * r, mix(.88, .1, v), Math.cos(a) * r * .84);
+            uv.push(u, 1 - v);
+          }
+        for (let i = 0; i < W; i++)
+          for (let k = 0; k < D; k++) {
+            const q = i * (D + 1) + k;
+            ci.push(q, q + D + 1, q + 1, q + 1, q + D + 1, q + D + 2);
+          }
+        c.setAttribute("position", new T.Float32BufferAttribute(p, 3));
+        c.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+        c.setIndex(ci);
+        c.computeVertexNormals();
+        put(c, mat("#FFFFFF", { map: cloth, roughness: .55, sheen: .7, side: T.DoubleSide }), 0, 0, 0, 0, 0, 0, cape);
+        put(drum(.085, .085, .035).rotateX(HALF), gold, 0, .7, .47, -.12, 0, 0, cape);
+        put(ball(.045).scale(1, 1, .5), ruby, 0, .7, .495, 0, 0, 0, cape);
+        put(new T.ConeGeometry(.045, .17, 18), silk, 0, .53, .485, 0, 0, 0, cape);
+        put(ball(.028), gold, 0, .61, .485, 0, 0, 0, cape);
+        back = cape;
       },
       /* Two hearts that wobble on springs. */
       valentine() {
@@ -180,7 +260,7 @@
       },
     };
     MAKE[what]();
-    return { top, free() { junk.forEach((j) => j.dispose()); } };
+    return { top, back, free() { junk.forEach((j) => j.dispose()); } };
   }
 
   return { BARE, wears, makeWear };

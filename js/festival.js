@@ -25,9 +25,12 @@
     { id: "deepavali", days: DEEPAVALI, from: -4, to: 1, hello: [0, 1] },
     { id: "christmas", days: ["12-25"], from: -10, to: 1, hello: [-1, 1] },
   ];
+  /** The twelve animals of the Chinese calendar, in their order. 2020 was the year of the rat. */
+  const ANIMALS = ["rat", "ox", "tiger", "rabbit", "dragon", "snake", "horse", "goat", "monkey", "rooster", "dog", "pig"];
+  const animalOf = (year) => ANIMALS[(((year - 4) % 12) + 12) % 12];
   const DAY = 864e5;
   const utc = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
-  /** What is on that day, or null. Two at once: the one whose day it is, then the shorter one, because the longer one is there again tomorrow. */
+  /** What is on that day, or null. Two at once: the one whose day it is (both: the shorter one, the longer one is there again tomorrow), then the one that comes next, so that two close together do not alternate. */
   function festivalOn(now) {
     const today = utc(now), y = now.getFullYear();
     let best = null, long = Infinity;
@@ -37,17 +40,25 @@
         const at = Date.parse(d + "T00:00:00Z"), n = Math.round((today - at) / DAY);
         if (n < s.from || n > s.to)
           continue;
-        const hello = n >= s.hello[0] && n <= s.hello[1], size = s.to - s.from + (hello ? 0 : 100);
+        const hello = n >= s.hello[0] && n <= s.hello[1], size = hello ? s.to - s.from : 100 + (n <= 0 ? -n : 50 + n);
         if (size >= long)
           continue;
         const end = new Date(at + s.to * DAY);
         long = size;
-        best = { id: s.id, hello, until: new Date(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate()) };
+        best = { id: s.id, hello, until: new Date(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate()), ...(s.id === "cny" ? { animal: animalOf(+d.slice(0, 4)) } : {}) };
       }
     }
     return best;
   }
   const isFest = (v) => FESTS.includes(v);
+  /** To look at one on localhost: "deepavali", "cny" (the next one to come), "cny-tiger" (as in a year of the tiger). Anything else: null. */
+  function tryOut(v, now) {
+    const [id, animal] = (v ?? "").split("-");
+    if (!isFest(id))
+      return null;
+    const next = CNY.find((d) => Date.parse(d + "T00:00:00Z") + 14 * DAY >= utc(now));
+    return { id, hello: true, until: now, ...(id === "cny" ? { animal: ANIMALS.find((a) => a === animal) ?? animalOf(next ? +next.slice(0, 4) : now.getFullYear()) } : {}) };
+  }
   /**
    * name: English, Chinese. c: the colours of the paper bits the buddies throw then. What moves behind the pages is in lib/scenery.ts.
    * No festival colours a page: the background keeps the person's own colours, always.
@@ -65,5 +76,5 @@
     christmas: { name: ["Christmas", "圣诞节"], c: ["#B4CDE8", "#CFDEEE", "#C2CEE6"] },
   };
 
-  return { FESTS, THEMES, festivalOn, isFest };
+  return { FESTS, ANIMALS, THEMES, animalOf, festivalOn, isFest, tryOut };
 });

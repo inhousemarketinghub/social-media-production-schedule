@@ -86,11 +86,19 @@
     dog: { off: [["关好啦，我守着它。", "It is off. I will guard it."], ["按好了！它睡着了。", "Pressed it! It is asleep."]], on: [["打开了！它醒啦！", "It is on! It woke up!"], ["开啦开啦！去玩！", "On, on! Off to play!"]], bin: [["做完啦！我叼去丢！", "Done! I will take it out!"], ["这张交给我，汪！", "Leave this card to me, woof!"]] },
     pig: { off: [["关火，这条先盖着。", "Heat off, lid on this one."], ["关了，留着等下。", "Off. Saving it for later."]], on: [["开火！这条下锅！", "Heat on! In it goes!"], ["打开了，闻起来不错。", "On. Smells good already."]], bin: [["做完的卡片，我吃掉。", "Finished card? I will eat it."], ["嗝，这张清掉了。", "Burp. That one is cleared."]] },
   };
-  /** What this buddy says for one of these (`e`), in that language. `fest`: the festival that is on. */
-  function moodLines(lang, kind, e, fest) {
-    const l = e === "fest" ? (fest ? [FEST_LINES[fest][kind]] : []) : e === "off" || e === "on" || e === "bin" ? HAND_LINES[kind][e] : TEMPER_LINES[kind][e];
+  /** Chinese New Year, in the year of this buddy's own animal. */
+  const YEAR_LINES = {
+    rat: ["鼠年到，今年我当家！", "Year of the Rat. My year!"], ox: ["牛年……轮到我了。", "Year of the Ox... my turn."], tiger: ["虎年！今年我最大！", "Year of the Tiger! Mine!"], rabbit: ["兔年？啊，是我的年！", "Rabbit year? Oh, that is me!"],
+    dragon: ["龙年大吉，今年我值班。", "Dragon year. I am on duty."], snake: ["蛇年。不急，有一整年。", "Snake year. No rush at all."], horse: ["马年！！我的主场！！", "Horse year!! My home track!!"], goat: ["羊年到……我特地没睡。", "Goat year... I stayed awake."],
+    monkey: ["猴年，主角当然是我！", "Monkey year. Starring me!"], rooster: ["鸡年大吉！我来报喜！", "Rooster year! Good news!"], dog: ["狗年旺旺！陪你一整年！", "Dog year! All yours, woof!"], pig: ["猪年！福气满满一碗！", "Pig year! Luck by the bowl!"],
+  };
+  /** The same buddy when nobody chose it: it says why it is there. */
+  const VISIT_LINE = ["今年是我的年，来拜年！", "It is my year. Just visiting!"];
+  /** What this buddy says for one of these (`e`), in that language. `fest`: the festival that is on. `year`: it is the animal of the year, one of the person's own or a guest. */
+  function moodLines(lang, kind, e, fest, year = null) {
+    const l = e === "fest" ? (!fest ? [] : year === "guest" ? [VISIT_LINE] : year === "own" ? [YEAR_LINES[kind]] : [FEST_LINES[fest][kind]]) : e === "off" || e === "on" || e === "bin" ? HAND_LINES[kind][e] : TEMPER_LINES[kind][e];
     return l.map((p) => p[lang === "zh" ? 0 : 1]);
   }
 
-  return { TEMPERS, TEMPER_LINES, FEST_LINES, moodLines };
+  return { TEMPERS, TEMPER_LINES, FEST_LINES, YEAR_LINES, VISIT_LINE, moodLines };
 });

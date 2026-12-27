@@ -10,10 +10,15 @@ test('those that move from year to year, and two at once', () => {
   assert.deepEqual(['2027-02-06', '2030-02-03', '2027-02-14', '2027-02-15'].map(on), [['cny', true], ['cny', true], ['valentine', true], ['cny', false]]);
   assert.deepEqual(['2027-03-10', '2027-05-16', '2027-06-09', '2027-09-15', '2027-10-28', '2027-08-31', '2027-09-16'].map(d => on(d)[0]), ['raya', 'raya', 'dragonboat', 'midautumn', 'deepavali', 'merdeka', 'merdeka']); assert.equal(on('2027-07-07'), null);
 });
-test('every festival has one thing that moves, for day and night: a single kind, snow alone at Christmas, and large ones are few', () => {
-  const S = require('../js/scenery.js').SCENES; assert.deepEqual(Object.keys(S).sort(), [...FE.FESTS].sort());
-  for (const f of FE.FESTS) { const l = S[f].air; assert.ok(l.length || S[f].solo, f); if (f !== 'christmas') assert.ok(new Set(l.map(d => d.kind)).size <= 1, f); for (const d of l) { assert.ok(d.ink.length === 2 && d.ink.every(i => i.length && i.every(c => /^#[0-9A-F]{6}$/.test(c))), f); if (d.size[1] > 12) assert.ok(d.n <= 8, `${f} ${d.kind}`); } }
-  assert.ok(S.christmas.air.every(d => d.kind === 'dot' || d.kind === 'crystal'));
+test('Chinese New Year knows the animal of its year; the buddy of that animal says so, and one that nobody chose says why it is there', () => {
+  const at = (y, m, d) => (FE.festivalOn(new Date(y, m - 1, d, 12)) || {}).animal, now = new Date(2026, 11, 27);
+  assert.deepEqual([at(2027, 1, 30), at(2027, 2, 20), at(2028, 1, 26), at(2031, 1, 16), at(2027, 2, 14), at(2026, 12, 25)], ['goat', 'goat', 'monkey', 'pig', undefined, undefined]);
+  assert.deepEqual([FE.tryOut('cny', now).animal, FE.tryOut('cny-tiger', now).animal, FE.tryOut('', now), FE.tryOut(null, now)], ['goat', 'tiger', null, null]); assert.deepEqual([...FE.ANIMALS].sort(), [...BR.KINDS].sort());
+  assert.deepEqual(BM.moodLines('zh', 'goat', 'fest', 'cny', 'own'), [BM.YEAR_LINES.goat[0]]); assert.deepEqual(BM.moodLines('en', 'goat', 'fest', 'cny', 'guest'), [BM.VISIT_LINE[1]]);
+});
+test('every festival has one thing that moves, for day and night: one motif seen from far to near, and large ones are few', () => {
+  const S = require('../js/scenery.js').SCENES, DEPTH = { christmas: ['dot', 'crystal'], cny: ['dot', 'petal', 'plum'], deepavali: ['ember', 'light', 'dot'] }; assert.deepEqual(Object.keys(S).sort(), [...FE.FESTS].sort());
+  for (const f of FE.FESTS) { const l = S[f].air; assert.ok(l.length || S[f].solo, f); const kinds = [...new Set(l.map(d => d.kind))].sort(); if (DEPTH[f]) assert.deepEqual(kinds, [...DEPTH[f]].sort(), f); else assert.ok(kinds.length <= 1, f); for (const d of l) { assert.ok(d.ink.length === 2 && d.ink.every(i => i.length && i.every(c => /^#[0-9A-F]{6}$/.test(c))), f); if (d.size[1] > 12) assert.ok(d.n <= 8, `${f} ${d.kind}`); } }
 });
 test('out of respect a pig and a dog wear nothing for Raya; everybody wears everything else', () => {
   assert.deepEqual([BW.wears('pig', 'raya'), BW.wears('dog', 'raya'), BW.wears('ox', 'raya'), BW.wears('pig', 'cny'), BW.wears('dog', null)], [null, null, 'raya', 'cny', null]);
@@ -27,7 +32,7 @@ test('poked now and then it likes that; in a row it is cross, then it blows up, 
 test('the words for it are there in both languages, short, and nobody says what somebody else says', () => {
   const letters = s => [...s].filter(c => /[\p{L}\p{N}]/u.test(c)).length, seen = new Set(BR.KINDS.flatMap(k => BR.EVENTS.flatMap(e => [...LINES[k][e], ...LINES[k].english[e]])));
   assert.deepEqual(BR.MOODS, [...BM.TEMPERS, 'fest']); BR.MOODS.forEach(e => assert.ok(BR.BIG.includes(e)));
-  for (const k of BR.KINDS) for (const [zh, en] of [...BM.TEMPERS.flatMap(e => BM.TEMPER_LINES[k][e]), ...FE.FESTS.map(f => BM.FEST_LINES[f][k])]) {
+  for (const k of BR.KINDS) for (const [zh, en] of [...BM.TEMPERS.flatMap(e => BM.TEMPER_LINES[k][e]), ...FE.FESTS.map(f => BM.FEST_LINES[f][k]), BM.YEAR_LINES[k], ...(k === 'rat' ? [BM.VISIT_LINE] : [])]) {
     assert.match(zh, /[\u4E00-\u9FFF]/); assert.doesNotMatch(en, /[\u3000-\u9FFF\uFF00-\uFFEF]/); assert.ok(letters(zh.replace(/[A-Za-z ]+/g, '\u5B57')) <= 11, zh); assert.ok(letters(en) <= 26, en); [zh, en].forEach(s => { assert.ok(!seen.has(s), s); seen.add(s); });
   }
 });

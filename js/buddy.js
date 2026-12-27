@@ -65,33 +65,38 @@ window.Buddy = (function () {
     breathe: { d: 24, run: (b, s, u, g) => { const k = .5 - .5 * Math.cos(s / 8 * TAU); g.arc = 0; g.lid = 1; g.sq += .1 * k - .03; g.armL = g.armR = .2 + 1.5 * k; g.lean -= .07 * k; g.mw = .3; g.mo = k > .5 ? .05 : .32; } },
     eat: { d: 1.85, run: (b, s, u, g) => { const k = Math.sin(s * 17); g.arc = 1; g.armL = g.armR = 1.95; g.mo = .2 + .34 * Math.abs(k); g.mw = .52; g.blush = 1; g.lean += .04 + k * .03; g.sq += k * .022; g.yaw = .001; } },
     look: { d: 1.8, run: (b, s, u, g) => { g.yaw = Math.sin(u * TAU) * .7; } },
-    /* angry, and dancing it off. Each is its own dance, in the manner of one that goes around: pop = flung to both sides, then a hand on the hip and the chest thrown out on every beat;
-       flick = small steps from side to side with quick hands, then both hands at the cheeks and the head from side to side; swing = one hand shaken beside the face, the other swatting low, and a wide sweep across.
-       A beat is .4 s. No music: they dance in somebody's office. */
+    /* angry, and dancing it off. Each one is built around the one move its dance is known for, copied from the videos beat by beat:
+       pop = an arm swung down flat across the belly, then the chest popped out, hard and dead still in between; flick = a hand on the hip and the other arm straight up, down across the face, up again, then both
+       arms up and the fists bouncing down beside the head, and after that a hand behind the head with the hips swaying; swing = one arm flung high and the other low, then a deep lean with a hand
+       shaking at the forehead and one at the belly, and high knees. A hand's place is [out, up, front, elbow out], see `reach` in the bodies. A beat is .4 s. No music: they dance in somebody's office. */
     pop: { d: 6.4, run: (b, s, u, g) => {
-      const n = Math.floor(s / .4), f = s / .4 - n, side = n < 9 ? 1 : -1, hit = n === 8 || n === 14 ? f % .5 < .2 : f < .36, now = n !== b.beat;
-      if (now) { b.beat = n; if (n === 3 || n === 9 || n === 15) { b.vsq -= 2.6; puff(b); vein(b); } else if (n > 3) b.vsq += 1.5; }
-      if (n < 2) { const k = n ? -1 : 1; g.tip += k * .34; b.side = -k * .22; g.armL = k > 0 ? 1.1 : 2.6; g.armR = k > 0 ? 2.6 : 1.1; if (k > 0) g.legR = .7; else g.legL = .7; }
-      else if (n === 2) { g.armL = g.armR = 2.8; g.sq += .1; g.lean -= .12; }
-      else if (n === 3 || n === 9) { g.armL = g.armR = 1.15; g.lean += .22; g.sq -= .08; }
-      else if (n === 15) { g.armL = g.armR = 2.5; g.lean -= .1; }
-      else { g.yaw = side * 1.05; g.armL = g.armR = .95; g.swL = g.swR = -.35; g.lean += hit ? -.36 : .14; g.sq += hit ? .09 : -.03; g.tip -= side * .06; b.side = side * (hit ? .1 : -.04); }
+      const n = Math.floor(s / .4), f = s / .4 - n, side = n < 8 ? 1 : -1, k = n % 8, near = side > 0 ? 'L' : 'R', far = side > 0 ? 'R' : 'L';
+      const hit = k > 1 && (k === 7 || (k === 6 ? f % .5 < .24 : f < .5));
+      if (n !== b.beat) { b.beat = n; if (k === 1) b.vsq -= 2; if (k === 2 || k === 7) { puff(b); vein(b); } }
+      place(g, far, [.62, .3, .1, .12]);
+      if (k === 0) { place(g, near, [1.28, 1.95, .55, .15]); g.tip -= side * .2; g.yaw = side * .25; b.side = -side * .12; g.chest = -.3; }
+      else { place(g, near, [-.16, .36, .66, .55]); g.yaw = side * .72; g.chest = hit ? 1.15 : -.5; g.lean += hit ? -.26 : .12; g.tip += side * (.1 + (hit ? .05 : 0)); b.side = side * (hit ? .1 : -.05); g.sq += hit ? .05 : -.05 + .012 * Math.sin(s * 40); g.lid = .3; }
     } },
     flick: { d: 6.4, run: (b, s, u, g) => {
-      const n = Math.floor(s / .4), k = Math.sin(s * Math.PI / .4), bounce = Math.abs(Math.sin(s * Math.PI / .2));
-      if (n !== b.beat) { b.beat = n; b.vsq -= 1.1; if (n % 4 === 3) { puff(b); vein(b); } }
-      if (n % 8 < 4) { b.side = k * .34; g.tip -= k * .16; g.yaw = k * .3; g.legL = Math.max(0, -k) * 1.15; g.legR = Math.max(0, k) * 1.15; g.armL = 1.35 + .5 * Math.sin(s * 26); g.armR = 1.35 - .5 * Math.sin(s * 26); g.swL = g.swR = .7; b.lift = bounce * .1; }
-      else { const t = n % 2 ? 1 : -1; g.armL = g.armR = 1.95; g.tip += t * .28; g.yaw = t * .28; b.side = t * .08; b.lift = Math.abs(k) * .24; g.legL = g.legR = Math.abs(k) * .35; }
+      const n = Math.floor(s / .4), up = [1.12, 2.1, .6, .2], hip = [.56, .42, .28, .62], one = s < 3.2;
+      if (n !== b.beat) { b.beat = n; b.vsq -= 1.1; if (n === 2 || n === 5 || n === 10 || n === 14) { puff(b); vein(b); } }
+      if (one && s < 1.6) { const t = s % .8, high = t < .46; place(g, 'L', hip); place(g, 'R', high ? up : [-.15, 1.1, 1.12, .55]); g.tip += high ? .2 : -.16; b.side = high ? -.16 : .12; g.yaw = high ? .12 : -.3; g.legR = high ? .4 : 0; g.sq += high ? .05 : -.04; }
+      else if (one && s < 2.1) { place(g, 'L', up); place(g, 'R', up); g.sq += .09; b.lift = .22 * Math.sin((s - 1.6) / .5 * Math.PI); }
+      else if (one) { const q = (s - 2.1) / .275, i = Math.floor(q), y = 1.95 - .27 * Math.min(3, i) + .16 * Math.sin((q - i) * Math.PI), h = [1.14 - .05 * i, y, .72, .34]; place(g, 'L', h); place(g, 'R', h); g.sq -= .1 * Math.sin((q - i) * Math.PI); g.tip += i % 2 ? -.1 : .1; b.side = i % 2 ? .08 : -.08; }
+      else { const t = s - 3.2, sway = Math.sin(s * Math.PI / .4); place(g, 'R', hip); place(g, 'L', t < .4 ? up : t < .9 ? [1.2 + .22 * Math.sin(s * 24), 1.95, .6, .2] : [.98, 1.72, -.05, .75]);
+        g.tip += t < .9 ? -.16 : sway * .24; b.side = t < .9 ? .12 : -sway * .3; g.yaw = t < .9 ? -.12 : sway * .18; g.legL = Math.max(0, sway) * .5; g.legR = Math.max(0, -sway) * .5; }
     } },
     swing: { d: 6.4, run: (b, s, u, g) => {
-      const n = Math.floor(s / .4), side = n % 16 < 8 ? 1 : -1, step = Math.sin(s * Math.PI / .4), k = Math.sin(s * 23), wide = n % 8 === 6, turn = n % 8 === 7;
-      if (n !== b.beat) { b.beat = n; b.vsq -= 1.4; if (wide || n === 15) { b.vsq -= 1.4; puff(b); vein(b); } }
-      b.spin = turn ? side * ease((s - n * .4) / .4) * TAU : 0;
-      const near = wide || turn ? 1.2 : 2.45 + k * .35, far = wide || turn ? 2.7 : 1.05 + k * .5; g.armL = side > 0 ? near : far; g.armR = side > 0 ? far : near;
-      g.lean += wide ? -.2 : .14; g.tip += wide ? -side * .42 : turn ? 0 : side * .1 + step * .27; g.yaw = wide ? -side * .4 : side * .25 - step * .3;
-      g.legL = Math.max(0, step) * 1.1; g.legR = Math.max(0, -step) * 1.1; b.side = wide || turn ? side * .2 : -step * .34; b.lift = Math.abs(step) * .2;
+      const n = Math.floor(s / .4), t = s < 2.4 ? s : s - 2.4, k = Math.sin(s * 25);
+      if (n !== b.beat) { b.beat = n; b.vsq -= 1; if (n === 1 || n === 7 || n === 12 || n === 15) { puff(b); vein(b); } }
+      if (s >= 4.8) { const q = Math.min(3, Math.floor((s - 4.8) / .4)), r = q % 2 === 0, f = Math.sin((s - 4.8 - q * .4) / .4 * Math.PI);
+        place(g, r ? 'L' : 'R', [.5, 1.62, 1.08, .4]); place(g, r ? 'R' : 'L', [1.2, 1.05, .35, 0]); g[r ? 'legR' : 'legL'] = 1.9 * f; g[r ? 'wideR' : 'wideL'] = .5 * f; g.tip += r ? .22 : -.22; b.side = r ? -.14 : .14; g.yaw = r ? -.25 : .25; b.lift = .12 * f; }
+      else if (t < .5) { place(g, 'R', [1.2, 2.05, .4, .05]); place(g, 'L', [1.3, .42, .3, 0]); g.tip -= .16; b.side = -.04; g.wideL = g.wideR = .7; g.sq += .08; g.lean -= .12; b.lift = .1 * Math.sin(t / .5 * Math.PI); }
+      else { place(g, 'R', [.86 + .1 * k, 1.62 + .12 * k, .92, .62]); place(g, 'L', [-.04, .44 + .06 * k, .7, .55]); g.tip += .25 + .05 * k; g.yaw = -.34; b.side = -.2 + .03 * k; g.wideR = 1.1; g.legL = .4; g.sq += -.07 + .07 * k; g.lean += .05; }
     } },
   };
+  /* Puts a hand somewhere: [out, up, front, elbow out]. */
+  const place = (g, n, [x, y, z, e]) => { g.reach = 1; g['hx' + n] = x; g['hy' + n] = y; g['hz' + n] = z; g['ex' + n] = e; };
   /* Which dance comes next: all three before one comes again, and never the same twice in a row. */
   const DANCES = ['pop', 'flick', 'swing'], dances = b => DANCES.includes(b.move) || b.moves.some(m => DANCES.includes(m)); let bag = [], danced = '';
   const nextDance = () => { if (!bag.length) { bag = DANCES.filter(d => d !== danced); bag.sort(() => Math.random() - .5); if (danced) bag.splice(1 + Math.floor(Math.random() * bag.length), 0, danced); } return danced = bag.shift(); };
@@ -132,14 +137,14 @@ window.Buddy = (function () {
     scene = B.studio(ren); cam = new T.OrthographicCamera(0, 1, 1, 0, -30, 30); cam.rotation.x = -.13; fit();
     const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, 'rgba(4,40,38,.42)'); g.addColorStop(.5, 'rgba(4,40,38,.2)'); g.addColorStop(1, 'rgba(4,40,38,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); shades = new T.CanvasTexture(c);
     const heart = new T.Shape(); heart.moveTo(0, -.12); heart.bezierCurveTo(-.2, .02, -.13, .16, 0, .07); heart.bezierCurveTo(.13, .16, .2, .02, 0, -.12); const vein = [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([a, c]) => { const s = new T.Shape(); s.moveTo(a * .035, c * .17); s.quadraticCurveTo(a * .045, c * .045, a * .17, c * .035); s.lineTo(a * .17, c * .08); s.quadraticCurveTo(a * .09, c * .09, a * .08, c * .17); return s; });
-    GEO = { vein: new T.ShapeGeometry(vein), paper: new T.PlaneGeometry(.1, .16), heart: new T.ShapeGeometry(heart), drop: new T.SphereGeometry(.055, 14, 10), puff: new T.SphereGeometry(.13, 16, 12) };
+    GEO = { vein: new T.ShapeGeometry(vein), paper: new T.PlaneGeometry(.1, .16), heart: new T.ShapeGeometry(heart), drop: new T.SphereGeometry(.055, 14, 10), puff: new T.SphereGeometry(.13, 16, 12), dust: new T.SphereGeometry(.026, 8, 6) };
     addEventListener('resize', () => { fit(P.h > LOW); stray(); }); addEventListener('pointermove', e => { mouse = { x: e.clientX, y: e.clientY, at: clock }; }, { passive: true });
     /* A finger has no B key and no right-click: a small button puts them away. */
     const min = document.createElement('button'); min.type = 'button'; min.className = 'bd-min'; min.setAttribute('aria-label', 'Put your buddies away'); min.title = 'Put away'; min.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg>'; min.onclick = () => send(chosen()); el.append(min);
   }
   let GEO = null;
   function join(kind, quiet) {
-    const T = B.T, r = B.build(kind), b = { kind, r, x: 0, y: 0, vx: 0, vy: 0, sq: 0, vsq: 0, yaw: 0, spin: 0, flip: 0, roll: 0, lift: 0, side: 0, flash: 0, face: 'calm', until: 0, move: null, moves: [], tx: null, path: [], fast: false, next: 2, blink: 2, step: 0, wob: { x: 0, y: 0, vx: 0, vy: 0 }, cur: { ...B.REST, ...r.base }, beat: 0, drip: 0, charge: 0, fly: null, chute: 0, temper: BR.EVEN, heat: 0, fume: 0, job: null, then: null };
+    const T = B.T, r = B.build(kind), b = { kind, r, x: 0, y: 0, vx: 0, vy: 0, sq: 0, vsq: 0, yaw: 0, spin: 0, flip: 0, roll: 0, lift: 0, side: 0, flash: 0, face: 'calm', until: 0, move: null, moves: [], tx: null, path: [], fast: false, next: 2, blink: 2, step: 0, wob: { x: 0, y: 0, vx: 0, vy: 0 }, cur: { ...B.REST, ...r.base }, beat: 0, drip: 0, room: 0, charge: 0, fly: null, chute: 0, temper: BR.EVEN, heat: 0, fume: 0, job: null, then: null };
     b.shade = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: shades, transparent: true, depthWrite: false })); b.shade.renderOrder = -1; scene.add(b.shade, r.root);
     b.hit = document.createElement('button'); b.hit.type = 'button'; b.hit.className = 'bd-hit'; b.hit.setAttribute('aria-label', `${called(kind)}, your Working Buddy`); el.append(b.hit); hands(b); crew.push(b); b.x = P.w + 70; b.path = [home(b)]; b.fast = true; dress(); if (!quiet) setTimeout(() => wish() || cheers() || feel(b, 'hi', {}, true), 1100); return b;
   }
@@ -156,7 +161,9 @@ window.Buddy = (function () {
   const stay = () => { clearTimeout(duckT); el.classList.remove('duck'); }, duck = () => { if (!el || !crew.length || caring || crew.some(b => b.held || b.fly || b.job) || close()) return; el.classList.add('duck'); clearTimeout(duckT); duckT = setTimeout(stay, 900); };
   addEventListener('scroll', () => duck(), { passive: true, capture: true });
   document.addEventListener('pointermove', e => { at = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null; if (el && el.classList.contains('duck') && close()) stay(); }, { passive: true });
-  const small = matchMedia('(max-width:699px)'), chosen = () => set.who.slice(0, small.matches ? 1 : MAX), team = () => chosen().filter(k => !away.includes(k)); small.addEventListener('change', () => sync(true));
+  const small = matchMedia('(max-width:699px)'), 
+    /* Chinese New Year: the animal of the year drops by for the first five days, when it is not one of theirs. Only where there is room, never in somebody's place, and nothing is stored. */
+    visitor = () => { const f = fest(); return f && f.animal && f.hello && !small.matches && set.who.length && !set.who.includes(f.animal) ? f.animal : null; }, chosen = () => { const v = visitor(), l = set.who.slice(0, small.matches ? 1 : MAX); return v ? [...l, v] : l; }, team = () => chosen().filter(k => !away.includes(k)); small.addEventListener('change', () => sync(true));
   /* ---------- going home for a while ----------
      Sent home is not the same as not chosen: they come back with B, with the little tab at the edge, or from the menu. */
   let tab = null; const keys = matchMedia('(hover:hover)');
@@ -179,7 +186,9 @@ window.Buddy = (function () {
     if (menuFor) { if (!menuFor.classList.contains('bd-hit')) return; closeMenu(); } if (!me || !set.on || !chosen().length) return; e.preventDefault(); toggle();
   });
   /* After a change in Settings, and at the start: whoever should be here comes, the others leave. */
+  let guest = null;
   async function sync(quiet) {
+    guest = visitor();
     const none = () => !me || !set.on || !team().length; flap(); if (none()) { document.body.classList.remove('has-bd'); if (caring) rested(true); crew.slice().forEach(leave); if (ren) ren.clear(); cancelAnimationFrame(raf); raf = 0; return; }
     try { await (starting = starting || stage()); failed = false; } catch (e) { starting = null; failed = true; document.body.classList.remove('has-bd'); return; }
     const was = crew.map(b => b.kind).join(); crew.slice().forEach(b => { if (!team().includes(b.kind)) leave(b); }); try { await B.load(team()); } catch (e) { if (!missed) toast('Could not fetch your buddy. Check your connection.', 3200); missed = true; }
@@ -190,7 +199,7 @@ window.Buddy = (function () {
   /* After signing in. id: whose buddies they are. */
   function start(id) { me = id || 'me'; recall(); set = Look.get().buddy; store(); return sync(); }
   /* My view changed, here or on another device. */
-  function look() { const next = Look.get().buddy; serve(); dress(); if (same(next, set)) return; set = next; if (me) return sync(); }
+  function look() { const next = Look.get().buddy; serve(); dress(); if (same(next, set) && guest === visitor()) return; set = next; if (me) return sync(); }
 
   /* ---------- small things in the air ---------- */
   const PAPER = ['#70D4E5', '#F692BE', '#F7D368', '#84DA8E', '#E8674A', '#BCA8E6'];
@@ -211,7 +220,7 @@ window.Buddy = (function () {
   const hush = () => { if (!say) return; if (caring && !caring.till) caring = null; clearInterval(typed); clearTimeout(off); say.classList.remove('show'); speaker = null; };
   function talk(b, e, o = {}) {
     /* What it asks or counts stays until it is answered. */
-    if (caring) return; const W = lines(b.kind), all = e.startsWith('care-') ? W.care[e.slice(5)] : e.startsWith('tip-') ? W.tip[e.slice(4)] : e === 'bin' || BR.MOODS.includes(e) ? BM.moodLines(tongue(), b.kind, e, (fest() || {}).id || null) : W[e]; if (!all || !all.length || !crew.includes(b)) return; const key = b.kind + e + (e === 'fest' ? fest().id : ''), me = short(Profile.called()), { line: raw, had } = BR.pick(all, told[key] || [], !!o.t, Math.random, !me ? '' : o.me || !told[key] ? 'first' : 'any'); told[key] = had; hush(); speaker = b;
+    if (caring) return; const W = lines(b.kind), all = e.startsWith('care-') ? W.care[e.slice(5)] : e.startsWith('tip-') ? W.tip[e.slice(4)] : e === 'bin' || BR.MOODS.includes(e) ? BM.moodLines(tongue(), b.kind, e, (fest() || {}).id || null, (fest() || {}).animal !== b.kind ? null : b.kind === visitor() ? 'guest' : 'own') : W[e]; if (!all || !all.length || !crew.includes(b)) return; const key = b.kind + e + (e === 'fest' ? fest().id + (fest().animal || '') + (visitor() || '') : ''), me = short(Profile.called()), { line: raw, had } = BR.pick(all, told[key] || [], !!o.t, Math.random, !me ? '' : o.me || !told[key] ? 'first' : 'any'); told[key] = had; hush(); speaker = b;
     const text = BR.withName(raw, me).replace('{n}', () => o.t ? short(nameOf(o.t)) : '').replace('{d}', o.d || ''), w = [...text]; heardBy.textContent = called(b.kind) + ': ' + text; say.className = 'bd-say show'; say.innerHTML = (crew.length > 1 ? `<small>${esc(called(b.kind))}</small>` : '') + '<span></span><i></i>' + (o.ask || ''); const [on, rest] = say.querySelectorAll('span,i'); let n = Motion.calm() ? w.length : 1;
     const put = () => { on.textContent = w.slice(0, n).join(''); rest.textContent = w.slice(n).join(''); }; put(); if (n < w.length) typed = setInterval(() => { n++; put(); if (n >= w.length) clearInterval(typed); }, 42);
     /* As wide as its text, not wider. */
@@ -232,8 +241,8 @@ window.Buddy = (function () {
   /* Everyone reacts, one of them says something. What came after wins: nobody reacts late to the thing before. */
   let turn = 0; const here = b => !b.held && !b.charge && !b.fly && !b.job;
   function on(e, o = {}) { serve(true); if (!crew.length || (caring && caring.till)) return; const nth = ++turn, calm = crew.filter(b => here(b) && !b.temper.mad),
-    /* Whoever sulks is left alone, unless nobody else is there to say it. */
-    up = calm.length ? calm : crew.filter(here), lead = any(up) || crew[0], hand = crew.some(b => b.job) && (e === 'done' || e === 'late'), big = !hand && (set.talk === 'all' || BR.BIG.includes(e));
+    /* Whoever sulks is left alone, unless nobody else is there to say it. In its own year the animal of the year says the greeting. */
+    up = calm.length ? calm : crew.filter(here), lead = (e === 'fest' && up.find(b => b.kind === (fest() || {}).animal)) || any(up) || crew[0], hand = crew.some(b => b.job) && (e === 'done' || e === 'late'), big = !hand && (set.talk === 'all' || BR.BIG.includes(e));
     /* hand: one of them is throwing the card away and says so; nobody says something else beside it. */
     /* The only one there is still lending a hand: it says it when it is back. */
     if (!up.length) { const b = crew.find(x => x.job); if (b && !hand) b.then = () => feel(b, e, o, big); return; }
@@ -274,7 +283,8 @@ window.Buddy = (function () {
   }
   function finish(b) { const then = b.then; b.job = b.then = null; b.until = clock; b.next = clock + 4; b.vy = 0; if (b.x > P.w - 40) { b.path = [home(b)]; b.fast = true; } low(); if (then) then(); }
   /* The birthday: a paper hat all day, and one party. When nobody was here that day, up to three days later. */
-  const dress = () => { const what = Profile.birthday() ? 'bday' : (fest() || {}).id || null; crew.forEach(b => b.r.wear(what)); };
+  let ofYear = ''; /* the animal of the year, while Chinese New Year is on */
+  const dress = () => { ofYear = (fest() || {}).animal || ''; const what = Profile.birthday() ? 'bday' : (fest() || {}).id || null; crew.forEach(b => b.r.wear(what === 'cny' && b.kind === fest().animal ? 'year' : what)); };
   /* Any other day: what the festival brings, if there is one (Look.fest), and on the day itself its greeting, the first time they come that day. */
   const fest = () => Look.fest(), CHEER = 'sm-buddy-fest';
   function cheers() { const f = fest(), d = f && f.id + today(); if (!f || !f.hello || !crew.length || caring) return false; try { if (localStorage.getItem(CHEER) === d) return false; localStorage.setItem(CHEER, d); } catch (e) { /* private mode: then every time */ } on('fest'); return true; }
@@ -518,13 +528,17 @@ window.Buddy = (function () {
     /* eyes: they follow the pointer, and blink */
     if (!b.asleep) { g.lx = b.tx !== null ? 0 : lim((mouse.x - b.x) / 420, -1, 1); g.ly = lim((innerHeight - mouse.y - P.floor - 1.4 * P.s) / 420, -.8, 1); const star = crew.find(x => x !== b && (x.fly || DANCES.includes(x.move))) || eyes(b); if (star) { g.lx = lim((star.x - b.x) / 160, -1, 1); g.ly = lim((star.y - b.y) / 5, -.8, 1); } if (g.yaw === 0) g.yaw = g.lx * .28; } if (clock > b.blink) { if (clock > b.blink + .13) b.blink = clock + between(1.8, 5); else if (!g.arc) g.lid = Math.max(g.lid, 1); }
     crave(b, g); const c = b.cur; for (const k in g) if (typeof g[k] === 'number') { const f = k === 'arc' || k === 'wink' ? 1 : 1 - Math.exp(-dt * (k === 'lid' ? 34 : k === 'yaw' ? 11 : SLOW.has(k) ? 13 : 24)); c[k] += (g[k] - c[k]) * f; } c.lamp = g.lamp; b.flash *= Math.exp(-dt * 7);
+    // Gold dust rises from the animal of the year, the same that draws it in the sky.
+    if (ofYear === b.kind && !calm && here(b) && Math.random() < dt * 6) bit('dust', b.x / P.s + between(-1.05, 1.05), b.y + between(.1, 1.9), any([-1.6, 1.7]), { color: any(['#E9B949', '#F6D27A', '#D79A2B']), a: .95, vx: between(-.06, .06), vy: between(.22, .5), sway: .4, slow: true, life: between(1.6, 2.8) });
+    // Near the edge of the window a dance steps in first, or an arm would be cut off.
+    b.room += ((DANCES.includes(b.move) ? Math.max(0, b.x - P.w + 2.1 * P.s) : 0) - b.room) * (1 - Math.exp(-dt * 14)); b.side -= b.room / P.s;
     r.root.position.x = b.x / P.s + b.side; r.pose({ ...c, y: b.y + b.lift, yaw: c.yaw + b.spin, flip: b.flip, roll: b.roll, flash: b.flash }, clock, w); const up = b.y + b.lift; b.shade.position.set(b.x / P.s + b.side, .03, -2); b.shade.scale.set(2.3 * r.w / (1 + up * .16), .5 / (1 + up * .16), 1); b.shade.material.opacity = 1 / (1 + up * .9);
     const hw = r.w * 1.7 * P.s, hh = r.h * P.s; b.hit.style.cssText = `width:${hw}px;height:${hh}px;transform:translate(${b.x - hw / 2}px,${-(P.floor + up * P.s)}px)${b.job ? ';pointer-events:none' : ''}`;
   }
   function tick(now) {
     raf = requestAnimationFrame(tick); if (document.hidden) { last = 0; return; } const dt = last ? Math.min(.05, (now - last) / 1000) : .016; frame++;
     /* Nothing much going on: every second frame is enough. */
-    if (frame % 2 && !bits.length && !cooking() && crew.every(b => !b.move && here(b) && !b.chute && b.tx === null && b.y === 0)) return; last = now; clock += dt; crew.forEach(b => live(b, dt)); if (bins.length) early(); kitchen(dt); drift(dt); follow(); { const at = crew.map(b => b.x / P.s); if (at.length) scene.userData.cover(Math.min(...at), Math.max(...at)); } ren.render(scene, cam);
+    if (frame % 2 && !bits.some(p => !p.slow) && !cooking() && crew.every(b => !b.move && here(b) && !b.chute && b.tx === null && b.y === 0)) return; last = now; clock += dt; crew.forEach(b => live(b, dt)); if (bins.length) early(); kitchen(dt); drift(dt); follow(); { const at = crew.map(b => b.x / P.s); if (at.length) scene.userData.cover(Math.min(...at), Math.max(...at)); } ren.render(scene, cam);
   }
 
   /* ---------- their page in Settings, and their faces in its list ---------- */

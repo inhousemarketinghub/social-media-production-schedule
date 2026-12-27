@@ -82,7 +82,7 @@ globalThis.BuddyBodies = (function () {
   }
 
   /* How a body stands when nothing happens. */
-  const REST = { y: 0, lean: 0, tip: 0, yaw: 0, flip: 0, sq: 0, armL: .3, armR: .3, swL: 0, swR: 0, legL: 0, legR: 0, lid: 0, low: 0, arc: 0, wink: 0, brow: 0, browY: 0, mw: .6, mc: .4, mo: 0, grit: 0, blush: 0, lx: 0, ly: 0, focus: 0, off: 0, fix: 0, sniff: 0, wag: 0, roll: 0, cup: 0, bowl: 0, sip: 0 };
+  const REST = { y: 0, lean: 0, tip: 0, yaw: 0, flip: 0, sq: 0, armL: .3, armR: .3, swL: 0, swR: 0, legL: 0, legR: 0, lid: 0, low: 0, arc: 0, wink: 0, brow: 0, browY: 0, mw: .6, mc: .4, mo: 0, grit: 0, blush: 0, lx: 0, ly: 0, focus: 0, off: 0, fix: 0, sniff: 0, wag: 0, roll: 0, cup: 0, bowl: 0, sip: 0, reach: 0, hxL: .55, hyL: .35, hzL: .15, exL: .1, hxR: .55, hyR: .35, hzR: .15, exR: .1, chest: 0, wideL: 0, wideR: 0 };
   /* The parachute: eight puffed cushions in its own colour and white, on eight strings. The flames under its feet are for the way up. */
   const SILK = { rat: '#F7C948', ox: '#C99A6B', tiger: '#FF8A3D', rabbit: '#FF9BB8', dragon: '#4FC3A1', snake: '#9CCB5A', horse: '#E2574C', goat: '#B9A4F0', monkey: '#FFD23F', rooster: '#F0553B', dog: '#5AA9F0', pig: '#FF8FA3' };
   function chute(kind) {
@@ -111,11 +111,38 @@ globalThis.BuddyBodies = (function () {
       if (n === 'cup') { add(new T.CylinderGeometry(.215, .18, .32, 36), mat('#3FA9F5', { roughness: .12, clearcoat: 1 }), 0, -.05, 0); add(new T.CylinderGeometry(.26, .21, .56, 36, 1, true), mat('#F4FBFF', { transparent: true, opacity: .42, roughness: .03, side: T.DoubleSide, depthWrite: false }), 0, .03, 0).castShadow = false; const lip = add(new T.TorusGeometry(.26, .02, 10, 40), mat('#FFFFFF', { roughness: .1 }), 0, .31, 0); lip.rotation.x = HALF; const foot = add(new T.CylinderGeometry(.212, .212, .05, 36), mat('#EAF6FF', { roughness: .1 }), 0, -.24, 0); foot.castShadow = false; add(new T.CylinderGeometry(.03, .03, .8, 14), mat('#FF5A6E'), .05, .24, 0, -.2); }
       else { const line = [[0, -.12], [.1, -.12], [.11, -.08], [.2, -.02], [.255, .1], [.235, .1], [0, .02]].map(p => new T.Vector2(...p)); add(new T.LatheGeometry(line, 40), mat('#EF5350', { clearcoat: .8, side: T.DoubleSide }), 0, 0, 0); const rice = add(new T.SphereGeometry(.225, 28, 18), mat('#FFFDF6', { roughness: .8 }), 0, .07, 0); rice.scale.y = .72; const leaf = add(new T.SphereGeometry(.05, 12, 8), mat('#5CBF6A'), .07, .22, .1); leaf.scale.y = .5; add(new T.CylinderGeometry(.014, .01, .56, 8), mat('#8A5A3A'), .13, .3, -.02, -.5); add(new T.CylinderGeometry(.014, .01, .56, 8), mat('#8A5A3A'), .19, .29, .03, -.5); }
       own.push({ dispose: () => geo.forEach(q => q.dispose()) }); rig.add(g); return g; })(), spot = new T.Vector3();
-    ['armL', 'armR'].forEach(n => { J[n].rotation.order = 'YXZ'; }); const ease = (a, lo, hi) => { const t = lim((a - lo) / (hi - lo)); return t * t * (3 - 2 * t); }, arm = a => Math.min(a, 2.05); return { kind, root, c: Z.c, h: Z.h, w: Z.w, base: Z.base, pose(p, t, w = { x: 0, y: 0 }) {
+    ['armL', 'armR'].forEach(n => { J[n].rotation.order = 'YXZ'; }); const ease = (a, lo, hi) => { const t = lim((a - lo) / (hi - lo)); return t * t * (3 - 2 * t); }, arm = a => Math.min(a, 2.05);
+    /* Arms that can go anywhere. `reach` 0 = the arm turns in its joint, as always; 1 = its wrist is at [hx outwards, hy up, hz to the front], the sleeve stretches and bends there like a cartoon's (`ex`: how
+       far the elbow sticks out) and the hand keeps its size. The points are moved here and not on the graphics card, so the shadow follows. Only made for somebody who dances. */
+    const limbs = {}, bow = new T.Vector3(), way = new T.Vector3(), axis = new T.Vector3(), front = new T.Vector3(), end = new T.Vector3(), joint = new T.Vector3();
+    const limb = (n, s, k, h) => {
+      const m = J[n].children[0], g0 = parts[n].g;
+      if (k < .01) { m.geometry = g0; return; }
+      const a = limbs[n] = limbs[n] || (() => { const g = g0.clone(), P = g0.attributes.position.array, low = P.reduce((v, y, i) => i % 3 === 1 ? Math.min(v, y) : v, 0); g.setAttribute('normal', new T.BufferAttribute(new Float32Array(P.length), 3)); own.push(g); return { g, sleeve: -low - .2 }; })();
+      const P = g0.attributes.position.array, N = g0.attributes.normal, O = a.g.attributes.position.array, M = a.g.attributes.normal.array, o = parts[n].at, hi = ease(h[1], .5, 1.1), len = a.sleeve;
+      m.geometry = a.g; m.frustumCulled = false;
+      end.set(0, -len, 0).applyEuler(J[n].rotation).add(J[n].position).lerp(way.set(s * h[0], h[1], h[2]), k);
+      joint.copy(J[n].position).lerp(way.set(o[0] + s * hi * .2, o[1] - hi * .1, o[2] + hi * .32), k);
+      bow.set((joint.x + end.x) / 2 + s * h[3] * k, mix(joint.y, end.y, .4), mix(joint.z, end.z, .5 + .3 * hi * k)).sub(joint); end.sub(joint);
+      J[n].position.copy(joint); J[n].rotation.set(0, 0, 0);
+      for (let i = 0; i < P.length; i += 3) {
+        const d = -P[i + 1], t = lim(d / len), q = 1 - t, past = d < 0 ? d : Math.max(0, d - len), big = 1 + .22 * k * t;
+        way.set(2 * q * bow.x + 2 * t * (end.x - bow.x), 2 * q * bow.y + 2 * t * (end.y - bow.y), 2 * q * bow.z + 2 * t * (end.z - bow.z)).normalize();
+        axis.set(-way.y, way.x, 0); if (axis.lengthSq() < .01) axis.set(1, 0, 0); axis.normalize(); front.crossVectors(way, axis);
+        const x = P[i] * big, z = P[i + 2] * big, w = past * big;
+        O[i] = 2 * q * t * bow.x + t * t * end.x + way.x * w + axis.x * x + front.x * z; O[i + 1] = 2 * q * t * bow.y + t * t * end.y + way.y * w + axis.y * x + front.y * z; O[i + 2] = 2 * q * t * bow.z + t * t * end.z + way.z * w + axis.z * x + front.z * z;
+        const j = i / 3, nx = N.getX(j), ny = -N.getY(j), nz = N.getZ(j);
+        M[i] = way.x * ny + axis.x * nx + front.x * nz; M[i + 1] = way.y * ny + axis.y * nx + front.y * nz; M[i + 2] = way.z * ny + axis.z * nx + front.z * nz;
+      }
+      a.g.attributes.position.needsUpdate = a.g.attributes.normal.needsUpdate = true;
+    };
+    return { kind, root, c: Z.c, h: Z.h, w: Z.w, base: Z.base, pose(p, t, w = { x: 0, y: 0 }) {
       root.position.y = p.y; root.rotation.y = p.yaw * .8; turn.rotation.set(p.lean * .7 + p.flip, 0, p.tip * .8 + (p.roll || 0)); rig.scale.set(1 - p.sq * .5, 1 + p.sq, 1 - p.sq * .5);
       /* the head is heavy: it comes a little after the body */
       J.head.rotation.set(p.lean * .5 - p.ly * .1 + w.y * .1, p.yaw * .22 + p.lx * .12, p.tip * .5 - w.x * .22 + Math.sin(t * 1.1) * .012); faceM.userData.u.uBend.value.set(-w.x * .9 + p.sniff * Math.sin(t * 22) * .06, -w.y * .5, faceM.userData.u.uBend.value.z);
-      const L = arm(p.armL), R = arm(p.armR), up = a => ease(a, .7, 1.7); J.armL.rotation.set(-p.swL * .8, up(L) * .55, -L - up(L) * .5); J.armR.rotation.set(-p.swR * .8, -up(R) * .55, R + up(R) * .5); [['armL', L, -1], ['armR', R, 1]].forEach(([n, a, s]) => { const k = up(a), o = parts[n].at; J[n].position.set(o[0] + s * k * .22, o[1] - k * .1, o[2] + k * .34); }); if (J.legL) { J.legL.rotation.x = -p.legL * .75; J.legR.rotation.x = -p.legR * .75; }
+      const L = arm(p.armL), R = arm(p.armR), up = a => ease(a, .7, 1.7); J.armL.rotation.set(-p.swL * .8, up(L) * .55, -L - up(L) * .5); J.armR.rotation.set(-p.swR * .8, -up(R) * .55, R + up(R) * .5); [['armL', L, -1], ['armR', R, 1]].forEach(([n, a, s]) => { const k = up(a), o = parts[n].at; J[n].position.set(o[0] + s * k * .22, o[1] - k * .1, o[2] + k * .34); }); 
+      J.body.scale.set(1 + .2 * p.chest, 1 + .12 * p.chest, 1 + .42 * p.chest); J.body.position.z = .3 * p.chest; J.head.position.set(parts.head.at[0], parts.head.at[1] + .16 * Math.max(0, p.chest), parts.head.at[2] - .2 * p.chest);
+      limb('armL', -1, p.reach, [p.hxL, p.hyL, p.hzL + .2 * p.chest, p.exL]); limb('armR', 1, p.reach, [p.hxR, p.hyR, p.hzR + .2 * p.chest, p.exR]); if (J.legL) { J.legL.rotation.set(-p.legL * .75, 0, -p.wideL * .6); J.legR.rotation.set(-p.legR * .75, 0, p.wideR * .6); }
       if (J.tail) J.tail.rotation.set(0, Math.sin(t * 2.4) * .1 * Z.tail + Math.sin(t * 21) * .42 * p.wag, -w.x * .5 + (Math.sin(t * 2.4) * .07 + w.y * .3) * Z.tail); if (specs) { specs.rotation.z = -.09 * (1 - lim(p.fix)); specs.position.y = specs.userData.y + p.fix * .02; } ['browL', 'browR'].forEach((n, i) => { const a = parts[n].at, h = parts.head.at, m = Math.max(0, p.brow); J[n].position.set(a[0] - (i ? 1 : -1) * m * .03, a[1] - h[1] + p.browY * 1.2 - m * .05 + (p.arc > .5 ? .04 : 0), a[2] - h[2] - Math.max(0, p.browY) * .12 + m * .02); J[n].rotation.z = (i ? 1 : -1) * lim(p.brow, -1, 1) * .62; }); whisk.forEach((g, i) => { g.rotation.z = (i ? 1 : -1) * (Math.sin(t * 1.9 + i) * .08 - w.y * .5) - w.x * .3; });
       for (const n of ['cup', 'bowl']) { const on = p[n] > .06; if (on || things[n]) { const g = thing(n); g.visible = on; if (on) { J.armR.updateWorldMatrix(true, false); J.armR.localToWorld(spot.set(.02, -.47, .04)); rig.worldToLocal(spot); g.position.set(spot.x + .04, spot.y + .12, spot.z + .24); g.scale.setScalar(Math.min(1, p[n])); g.rotation.z = n === 'cup' ? .12 + Math.max(0, p.sip || 0) * .5 : 0; } } }
       const o = pr.draw(p); if (o) seen = o; ['eyeL', 'eyeR'].forEach((n, i) => { const e = J[n], a = parts[n].at, h = parts.head.at, l = lim(p.lid, -.3, .86) * (p.brow < -.4 && p.lid < .7 ? .2 : 1), k = (l < 0 ? 1 - l * .9 : 1) * (p.off > .5 ? .78 : 1); e.visible = !!seen[i]; e.position.set(a[0] - h[0] + lim(p.lx, -1, 1) * .035, a[1] - h[1] + p.ly * .03 - Math.max(0, l) * .02, a[2] - h[2] - Math.abs(lim(p.lx, -1, 1)) * .008); e.scale.set(k * (1 + Math.max(0, l) * .12), k * (1 - Math.max(0, l) * .92), 1); });
@@ -129,12 +156,12 @@ globalThis.BuddyBodies = (function () {
     /* What it wears today: the paper hat on the birthday, something of its own on a festival (buddy-wear.js). Made the first time it is needed. It sits where the head is,
        a little to the side of ears, horns and combs. */
     wear(what) {
-      const W = globalThis.BuddyWear, now = W ? W.wears(kind, what) : null; if (now === worn) return; worn = now; for (const k in closet) closet[k].visible = k === now; if (!now || closet[now]) return;
+      const W = globalThis.BuddyWear, now = W ? W.wears(kind, what) : null; if (now === worn) return; worn = now; for (const k in closet) closet[k].visible = k === now || k === `${now} back`; if (!now || closet[now]) return;
       const [x, z, tilt] = { rat: [0, .1, 0], ox: [.1, .12, 0], tiger: [0, .1, 0], rabbit: [0, .08, 0], dragon: [-.42, .16, .3], snake: [.1, .1, 0], horse: [.02, .16, 0], goat: [0, .1, 0], monkey: [-.4, .14, .32], rooster: [-.42, .16, .34], dog: [0, .1, 0], pig: [0, .06, 0] }[kind];
       /* From above: what is the first thing under it? Looked for once, while the head is still bare. */
       if (!crown) { root.updateMatrixWorld(true); const mid = J.head.getWorldPosition(new T.Vector3()), ray = new T.Raycaster(new T.Vector3(mid.x + x, mid.y + 6, mid.z + z), new T.Vector3(0, -1, 0)), hit = ray.intersectObject(root, true)[0]; crown = hit ? J.head.worldToLocal(hit.point.clone()) : new T.Vector3(x, .9, z); }
       /* Festival things are a little larger than the paper hat. The pig's head ends in a pinch, like a dumpling: over it, not on its tip. */
-      const { top, free } = W.makeWear(T, now), big = now === 'bday' ? 1 : 1.2; closet[now] = top; own.push({ dispose: free }); top.position.copy(crown); top.scale.setScalar(big); top.position.y -= .05 * big + (now !== 'bday' && kind === 'pig' ? .2 : 0); top.rotation.set(-.06, 0, tilt || -.1); J.head.add(top);
+      const { top, back, free } = W.makeWear(T, now), big = now === 'bday' ? 1 : 1.2; closet[now] = top; if (back) { closet[`${now} back`] = back; back.position.set(-parts.body.at[0], -parts.body.at[1], -parts.body.at[2]); J.body.add(back); } own.push({ dispose: free }); top.position.copy(crown); top.scale.setScalar(big); top.position.y -= .05 * big + (now !== 'bday' && kind === 'pig' ? .2 : 0); if (now === 'year' && kind === 'goat') top.position.y += .1; top.rotation.set(-.06, 0, tilt || -.1); J.head.add(top);
     },
     /* Red with anger, 0 to 1. */
     heat(k) { plain.color.setRGB(1, 1 - .5 * k, 1 - .56 * k); faceM.color.copy(plain.color); },
