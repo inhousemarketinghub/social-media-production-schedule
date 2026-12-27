@@ -58,8 +58,8 @@
         put(ring(.33, .055), fluff);
         put(ball(.115), fluff, 0, .68);
       },
-      /* A small top hat of midnight velvet, worn a little to one side: a soft crown, a curled brim, a silk ribbon in the colour of the year, and a gold button in the form of the
-         fireworks of that year. In the hand a sparkler. Made like their clothes: soft, round and full. Nothing thin (at this size wire looks ragged) and no figures: the owner found both ugly. */
+      /* A small top hat of midnight velvet, worn a little to one side: a soft crown, a curled brim, a silk ribbon in the colour of the year, and a gold button in the form
+         of that year (`styleOf`). In the hand a sparkler. Made like their clothes: soft, round and full. Nothing thin (at this size wire looks ragged) and no figures: the owner found both ugly. */
       newyear() {
         const { enamel, form } = styleOf(year);
         const velvet = mat("#1A1F3C", { roughness: 1, clearcoat: 0, sheen: 1, sheenRoughness: .42, sheenColor: new T.Color("#8C98E0"), side: T.DoubleSide }), silk = mat(enamel, { roughness: .32, clearcoat: .35, sheen: .5, sheenRoughness: .3, sheenColor: new T.Color("#FFFFFF") }), gold = mat("#EFC462", { metalness: .5, roughness: .24, clearcoat: .9 });
@@ -87,7 +87,7 @@
         const side = new T.Group();
         side.position.set(.02, .14, .3);
         hat.add(side);
-        // The button: the outline of this year's firework with all its corners rounded.
+        // The button: the form of this year with all its corners rounded.
         const s = new T.Shape(), M = 180, round = form === "ring" || form === "double" || form === "willow", R = round ? .125 : form === "heart" ? .16 : .185;
         for (let i = 0; i <= M; i++) {
           let r = 0;

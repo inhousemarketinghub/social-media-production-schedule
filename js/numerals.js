@@ -1,5 +1,5 @@
 /* The figures of a year, and what makes every year its own: used on New Year by the sky (scenery.js); the buddies wear the form and the colour (buddy-wear.js). Drawn as the middle line of
-   each figure, so that light can run along it: no font is needed, and it looks the same everywhere. Every year has a form of firework and a colour, taken from its last figure,
+   each figure, so that light can run along it: no font is needed, and it looks the same everywhere. Every year has a form (the button on the buddies' hats) and a colour, taken from its last figure,
    so nothing has to be added when a new year comes. The sister product has the same (lib/numerals.ts there): change both. In the page this is window.Numerals. */
 (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(); else root.Numerals = make(); })(globalThis, function () {
   const WIDE = 100, TALL = 160;
@@ -37,7 +37,7 @@
     { form: "willow", ink: [["#B5533C", "#933A26"], ["#FFC9B8", "#EE9078"]], enamel: "#A8412B" },
   ];
   const styleOf = (year) => STYLES[((year % 10) + 10) % 10];
-  /** How far a spark flies in this direction (`a`, from straight up, clockwise), 0 to 1: that is what gives a firework its form. */
+  /** How far the form reaches in this direction (`a`, from straight up, clockwise), 0 to 1. */
   function reachOf(form, a) {
     const TAU = Math.PI * 2, petals = (n, low) => low + (1 - low) * Math.abs(Math.cos((a * n) / 2)) ** 0.8;
     const star = (n, q) => { const b = Math.PI / n, x = (((a % (2 * b)) + 2 * b) % (2 * b)), f = Math.min(x, 2 * b - x); return (q * Math.sin(b)) / (Math.sin(f) + q * Math.sin(b - f)); };
