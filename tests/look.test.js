@@ -153,7 +153,7 @@ function appearance(kept, theme = 'light') {
 const heads = h => [...h.matchAll(/<h4 class="gh"([^>]*)>([^<]+)<\/h4>/g)].map(m => m[2]), order = (h, ...l) => l.map(x => { const i = h.indexOf(x); assert.ok(i >= 0, x); return i; }).every((n, i, a) => !i || a[i - 1] < n);
 test('Appearance is one page: Theme, Background and Cards under headings of the usual kind, in that order', () => {
   const h = appearance().html(); assert.deepEqual(heads(h), ['Theme', 'Background', 'Cards'], 'three sections, and no heading that looks like a fourth');
-  assert.ok(order(h, '>Theme</h4>', 'data-thm="light"', '>Background</h4>', 'data-key="bgv"', 'data-bgm="waves"', 'id="lkSpeed"', 'data-bgs="0"', 'data-row="bg.c1"', 'Behind the board, calendar, to-do and workload.', '>Cards</h4>', 'class="lk-now"', 'data-by="type"', 'data-row="type.reels"', '>Stage icons</span>', 'data-irow="pre"'), 'each section holds what its page held');
+  assert.ok(order(h, '>Theme</h4>', 'data-thm="light"', '>Background</h4>', 'data-key="bgv"', 'data-bgm="waves"', 'id="lkSpeed"', 'data-bgs="0"', 'data-row="bg.c1"', 'data-solid="1"', 'The colours are for the calendar, and for the board, to-do and workload.', 'id="lkFest"', '>Cards</h4>', 'class="lk-now"', 'data-by="type"', 'data-row="type.reels"', '>Stage icons</span>', 'data-irow="pre"'), 'each section holds what its page held');
   /* The stage icons belong to Cards: named by a row at the top of their own group, the way every other row is named. */
   assert.match(h, /<div class="grp" data-key="ig"><div class="gr"><span class="gl">Stage icons<\/span><div class="gv"><\/div><\/div><div class="ict" role="group" aria-label="Stages">/); assert.doesNotMatch(h, /<h4[^>]*>Stage icons/);
   /* Where the old names of the two pages land (settings.js). */
@@ -190,10 +190,10 @@ test('on a festival the background dresses up by itself: its water, its drawings
   await on('christmas', () => { const p = page(); p.L.draw(); assert.equal(p.root.dataset.fest, 'christmas'); assert.equal(p.root.dataset.bg, 'waves'); assert.equal(p.L.fest().id, 'christmas'); });
   const p = page(); p.L.draw(); assert.equal(p.root.dataset.fest, ''); assert.equal(p.L.fest(), null);
 });
-test('switched off, or with a clean background, it stays as it is', async () => {
+test('switched off nothing moves; with a clean background it is all there is; the colours and the page around the panels never change', async () => {
   await on('cny', async () => {
     const p = page(); p.L.set({ fest: false }); assert.equal(p.L.fest(), null); assert.equal(p.root.dataset.fest, '');
-    const q = page(); q.L.set({ bg: { ...LR.DEFAULT.bg, mode: 'clean' } }); assert.equal(q.root.dataset.fest, ''); assert.equal(q.root.dataset.bg, 'clean'); assert.equal(q.L.fest().id, 'cny', 'the buddies still dress up');
+    const q = page(); q.L.set({ bg: { ...LR.DEFAULT.bg, mode: 'clean' } }); assert.equal(q.root.dataset.fest, 'cny'); assert.equal(q.root.dataset.bg, 'clean');
   });
 });
 test('an older page saved the view without the switch: off stays off, and goes back to the account', async () => {

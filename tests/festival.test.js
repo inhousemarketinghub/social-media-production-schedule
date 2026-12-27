@@ -1,4 +1,4 @@
-/* The festivals and the temper of the buddies: which day is which, that words stay readable on every drawing, who wears what, and when somebody has had enough. */
+/* The festivals and the temper of the buddies: which day is which, that every one is a single thing that moves, who wears what, and when somebody has had enough. */
 const test = require('node:test'), assert = require('node:assert/strict'), FE = require('../js/festival.js'), LR = require('../js/look-rules.js'), BR = require('../js/buddy-rules.js'), BM = require('../js/buddy-moods.js'), BW = require('../js/buddy-wear.js'), LINES = require('../js/buddy-lines.js');
 const on = s => { const [y, m, d] = s.split('-').map(Number), f = FE.festivalOn(new Date(y, m - 1, d, 12)); return f && [f.id, f.hello]; };
 
@@ -10,15 +10,10 @@ test('those that move from year to year, and two at once', () => {
   assert.deepEqual(['2027-02-06', '2030-02-03', '2027-02-14', '2027-02-15'].map(on), [['cny', true], ['cny', true], ['valentine', true], ['cny', false]]);
   assert.deepEqual(['2027-03-10', '2027-05-16', '2027-06-09', '2027-09-15', '2027-10-28', '2027-08-31', '2027-09-16'].map(d => on(d)[0]), ['raya', 'raya', 'dragonboat', 'midautumn', 'deepavali', 'merdeka', 'merdeka']); assert.equal(on('2027-07-07'), null);
 });
-test('the smallest words stay readable on the light of every festival, and Clean stays clean', () => {
-  const small = { light: [82, 103, 100], dark: [169, 186, 182] };
-  for (const f of FE.FESTS) for (const t of ['light', 'dark']) { const g = LR.ground(f, t); assert.ok(LR.contrast(g, small[t]) >= 4.5, `${f} ${t}`); for (const o of LR.festWater(LR.DEFAULT.bg, f)[t]) assert.ok(LR.contrast(o.c.map((n, i) => n * o.a + g[i] * (1 - o.a)), small[t]) >= 4.5, `${f} ${t}`); }
-  assert.equal(LR.festWater({ ...LR.DEFAULT.bg, mode: 'clean' }, 'cny'), null);
-});
-test('every festival has a weather of its own, for day and night; Christmas is snow and nothing else; large things are few', () => {
+test('every festival has one thing that moves, for day and night: a single kind, snow alone at Christmas, and large ones are few', () => {
   const S = require('../js/scenery.js').SCENES; assert.deepEqual(Object.keys(S).sort(), [...FE.FESTS].sort());
-  for (const f of FE.FESTS) for (const d of S[f].air) { assert.ok(d.colors.length === 2 && d.colors.every(l => l.length && l.every(c => /^#[0-9A-F]{6}$/.test(c))), f); if (d.size[1] > 16 && d.kind !== 'rain') assert.ok(d.n <= 15, `${f} ${d.kind}`); }
-  assert.ok(S.christmas.air.every(d => d.kind === 'snow' || d.kind === 'haze'));
+  for (const f of FE.FESTS) { const l = S[f].air; assert.ok(l.length || S[f].solo, f); if (f !== 'christmas') assert.ok(new Set(l.map(d => d.kind)).size <= 1, f); for (const d of l) { assert.ok(d.ink.length === 2 && d.ink.every(i => i.length && i.every(c => /^#[0-9A-F]{6}$/.test(c))), f); if (d.size[1] > 12) assert.ok(d.n <= 8, `${f} ${d.kind}`); } }
+  assert.ok(S.christmas.air.every(d => d.kind === 'dot' || d.kind === 'crystal'));
 });
 test('out of respect a pig and a dog wear nothing for Raya; everybody wears everything else', () => {
   assert.deepEqual([BW.wears('pig', 'raya'), BW.wears('dog', 'raya'), BW.wears('ox', 'raya'), BW.wears('pig', 'cny'), BW.wears('dog', null)], [null, null, 'raya', 'cny', null]);

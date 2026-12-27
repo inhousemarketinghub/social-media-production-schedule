@@ -349,10 +349,13 @@ select option,select optgroup{color:#04322F;background:#fff}
 
 /* The moving water, js/sea.js: behind everything in its panel. */
 .sea{position:absolute;inset:0;z-index:-1;width:100%;height:100%;border-radius:inherit;pointer-events:none}
-/* On a festival: its weather in front of the water and behind the cards (js/scenery.js, drawn by js/sea.js). Behind the panels the page has one of its own. */
+/* A see-through panel: the page behind it shows. Settings > Appearance > Background > Calendar. */
+:root[data-panels=sheer] .sea{opacity:.5}
+/* On a festival: the one thing that moves then, in front of the water and behind the cards (js/scenery.js, drawn by js/sea.js). Behind the panels the page has one of its own. */
 .fest{position:absolute;left:0;top:0;z-index:-1;display:none;border-radius:inherit;pointer-events:none}
 .scene+.fest{position:fixed}
 :root[data-fest]:not([data-fest=""]) .fest{display:block}
+:root[data-panels=solid] :is(.mx-box,.cal,.agl,.wk,.lk-bg) .fest{display:none}
 @media (prefers-contrast:more),(prefers-reduced-transparency:reduce),print{:root .fest.fest{display:none}}
 
 /* ---------- matrix ---------- */

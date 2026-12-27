@@ -18,9 +18,9 @@
      the same size everywhere and runs on from week to week. t: seconds.
      Two rows of swells roll down the page, about 100 px a second, their crests bent like a shoreline. */
   const crest = a => Math.sin(a + .45 * Math.sin(a));
-  let pools = [], at = '', moving = true, tempo = 1, fest = ''; const GROUND = { light: WATER.light.base, dark: WATER.dark.base };
-  /* Other colours in the same pools. of: { light, dark }, six of { c, a } each. speed: 1 is about 100 px a second. id, ground: the festival that is on, and what lies under its water. */
-  function use(of, waves, speed = 1, id = '', ground = null) { fest = id; for (const t of ['light', 'dark']) WATER[t].base = (ground || GROUND)[t]; moving = !!of && waves; tempo = speed; if (of) for (const t of ['light', 'dark']) WATER[t].of.forEach((o, i) => Object.assign(o, of[t][i])); at = ''; }
+  let pools = [], at = '', moving = true, tempo = 1, fest = '', drift = true;
+  /* Other colours in the same pools. of: { light, dark }, six of { c, a } each. speed: 1 is about 100 px a second. id: the festival that is on. drifts: what moves on it does move. */
+  function use(of, waves, speed = 1, id = '', drifts = true) { fest = id; drift = drifts; moving = !!of && waves; tempo = speed; if (of) for (const t of ['light', 'dark']) WATER[t].of.forEach((o, i) => Object.assign(o, of[t][i])); at = ''; }
   function color(u, v, x, y, t, theme) {
     const w = WATER[theme] || WATER.light, [r0, g0, b0] = w.base, now = theme + t;
     if (now !== at) { at = now; pools = w.of.map(o => ({ ...o, x: o.x + .17 * Math.sin(.33 * t + o.p), y: o.y + .13 * Math.sin(.27 * t + 1.7 * o.p) })); }
@@ -32,7 +32,7 @@
     return [r0 + (r / all - r0) * k, g0 + (g / all - g0) * k, b0 + (b / all - b0) * k];
   }
 
-  /* fest: over it, on a festival, its weather (scenery.js). Hidden on any other day. */
+  /* fest: over it, on a festival, the one thing that moves then (scenery.js). Hidden on any other day, and in solid panels. */
   const html = (w, h) => `<canvas class="sea" width="${w}" height="${h}" aria-hidden="true"></canvas><canvas class="fest" aria-hidden="true"></canvas>`;
   const Sea = { color, html, use, wake() {} };
   if (typeof module === 'object' && module.exports) { module.exports = Sea; return; }
@@ -45,30 +45,32 @@
     for (let j = 0, n = 0; j < H; j++) for (let i = 0; i < W; i++, n += 4) { const u = i / (W - 1), v = j / (H - 1), c = color(u, v, x + u * r.width / 1000, y + v * r.height / 1000, t, theme); px[n] = c[0]; px[n + 1] = c[1]; px[n + 2] = c[2]; px[n + 3] = 255; }
     g.putImageData(im, 0, 0);
   }
-  /* The weather of a festival is one picture as large as the window. Every panel shows the part of it that lies behind it, so a flake that leaves one panel comes down in the
-     next. Soft things need no sharper picture than this. */
+  /* What moves on a festival is one picture as large as the window. Every panel shows the part of it that lies behind it, so a flake that leaves one panel comes down in the
+     next. Solid panels show none: there it moves around them only. */
   const sky = document.getElementsByClassName('fest'); let whole = null, seen2 = 0, time2 = 40;
+  const falls = () => drift && !less.matches && fest && sky.length, flows = () => moving && !less.matches && list.length, runs = () => flows() || falls();
   function weather(now, theme) {
-    if (!fest || !window.Scenery) return; const w = innerWidth, h = innerHeight; whole = whole || document.createElement('canvas'); if (whole.width !== w || whole.height !== h) { whole.width = w; whole.height = h; }
-    if (moving && !less.matches) time2 += (seen2 ? Math.min(100, now - seen2) : 0) / 1000 * Math.sqrt(tempo); seen2 = now;
-    const g = whole.getContext('2d'); g.clearRect(0, 0, w, h); Scenery.paintScene(g, fest, theme === 'dark', time2, w, h);
+    if (!fest || !window.Scenery) return; const w = innerWidth, h = innerHeight, k = Math.min(2, window.devicePixelRatio || 1), solid = document.documentElement.dataset.panels === 'solid', W = Math.round(w * k), H = Math.round(h * k);
+    whole = whole || document.createElement('canvas'); if (whole.width !== W || whole.height !== H) { whole.width = W; whole.height = H; }
+    if (falls()) time2 += (seen2 ? Math.min(100, now - seen2) : 0) / 1000; seen2 = now;
+    const g = whole.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, h); Scenery.paintScene(g, fest, theme === 'dark', time2, w, h);
     for (const cv of sky) {
-      const box = cv.parentElement === document.body ? { left: 0, top: 0, bottom: h, width: w } : cv.parentElement.getBoundingClientRect(), top = Math.max(0, -box.top), high = Math.round(Math.min(h, box.bottom) - Math.max(0, box.top)), wide = Math.round(box.width); if (high <= 0 || !wide) continue;
-      if (cv.width !== wide || cv.height !== high) { cv.width = wide; cv.height = high; cv.style.width = wide + 'px'; cv.style.height = high + 'px'; } if (cv._top !== top) { cv._top = top; cv.style.top = top + 'px'; }
-      const c = cv.getContext('2d'); c.clearRect(0, 0, wide, high); c.drawImage(whole, -box.left, -Math.max(0, box.top));
+      const page = cv.parentElement === document.body; if (solid && !page) continue;
+      const box = page ? { left: 0, top: 0, bottom: h, width: w } : cv.parentElement.getBoundingClientRect(), top = Math.max(0, -box.top), high = Math.round(Math.min(h, box.bottom) - Math.max(0, box.top)), wide = Math.round(box.width); if (high <= 0 || !wide) continue;
+      const cw = Math.round(wide * k), ch = Math.round(high * k); if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; cv.style.width = wide + 'px'; cv.style.height = high + 'px'; } if (cv._top !== top) { cv._top = top; cv.style.top = top + 'px'; }
+      const c = cv.getContext('2d'); c.clearRect(0, 0, cw, ch); c.drawImage(whole, Math.round(-box.left * k), Math.round(-Math.max(0, box.top) * k));
     }
   }
-  /* Thirty pictures a second are plenty for something this slow. It rests when there is no water to see. */
-  const runs = () => moving && !less.matches && (list.length || (fest && sky.length));
+  /* Thirty pictures a second are plenty for something this slow. It rests when there is nothing to see. */
   function tick(now) {
     raf = 0; const theme = document.documentElement.getAttribute('data-theme'); if (!runs()) { weather(now, theme); return; }
     /* Counted from picture to picture: another speed, or a page that was hidden, never makes the water jump. */
-    if (now - last > 30) { time += (seen ? Math.min(100, now - seen) : 0) / 1000 * tempo; last = seen = now; for (const cv of list) paint(cv, time, theme); weather(now, theme); }
+    if (now - last > 30) { if (flows()) { time += (seen ? Math.min(100, now - seen) : 0) / 1000 * tempo; seen = now; for (const cv of list) paint(cv, time, theme); } last = now; weather(now, theme); }
     raf = requestAnimationFrame(tick);
   }
-  /* last = 0: a panel that was just put on the page gets its first picture at once. At rest the weather is one still moment: drawn again when something moved. */
+  /* last = 0: a panel that was just put on the page gets its first picture at once. At rest a festival is one still moment: drawn again when something moved. */
   Sea.wake = () => { last = 0; if (!raf && (runs() || (fest && sky.length))) raf = requestAnimationFrame(tick); };
-  const still = () => { if (fest && !runs()) Sea.wake(); }; addEventListener('scroll', still, { passive: true, capture: true }); addEventListener('resize', still);
+  const still = () => { if (fest && !falls()) Sea.wake(); }; addEventListener('scroll', still, { passive: true, capture: true }); addEventListener('resize', still);
   less.addEventListener('change', Sea.wake);
   window.Sea = Sea;
 })();

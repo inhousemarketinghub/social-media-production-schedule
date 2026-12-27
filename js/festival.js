@@ -48,17 +48,21 @@
     return best;
   }
   const isFest = (v) => FESTS.includes(v);
+  /**
+   * name: English, Chinese. c: the colours of the paper bits the buddies throw then. What moves behind the pages is in lib/scenery.ts.
+   * No festival colours a page: the background keeps the person's own colours, always.
+   */
   const THEMES = {
-    newyear: { name: ["New Year", "元旦"], c: ["#E6D3A8", "#D6CFE6", "#E9DDC6"], day: [249, 246, 240], night: [21, 20, 29] },
-    cny: { name: ["Chinese New Year", "农历新年"], c: ["#EFBDB4", "#F0D6B0", "#EAC4BE"], day: [252, 245, 241], night: [35, 16, 19] },
-    valentine: { name: ["Valentine's Day", "情人节"], c: ["#F0C4CE", "#E6D0DE", "#F3D8D2"], day: [252, 245, 246], night: [34, 18, 28] },
-    raya: { name: ["Hari Raya", "开斋节 / 哈芝节"], c: ["#B9DAC7", "#EADDB2", "#BFDAD3"], day: [246, 249, 244], night: [10, 30, 26] },
-    dragonboat: { name: ["Dragon Boat Festival", "端午节"], c: ["#BDD6C7", "#C6DAD6", "#D9E1C3"], day: [243, 247, 244], night: [12, 28, 26] },
-    midautumn: { name: ["Mid-Autumn Festival", "中秋节"], c: ["#C6CAE6", "#EBDAB4", "#D2CFE6"], day: [245, 245, 250], night: [15, 18, 38] },
-    merdeka: { name: ["Merdeka and Malaysia Day", "国庆日 / 马来西亚日"], c: ["#C0D1EB", "#F0C9C4", "#F0E0B5"], day: [247, 248, 251], night: [14, 20, 38] },
-    halloween: { name: ["Halloween", "万圣节"], c: ["#D0C4E4", "#EED2B6", "#CDC8DE"], day: [246, 243, 249], night: [21, 14, 31] },
-    deepavali: { name: ["Deepavali", "屠妖节"], c: ["#F0CDA6", "#EBC2D0", "#F2DBAA"], day: [252, 246, 239], night: [34, 18, 24] },
-    christmas: { name: ["Christmas", "圣诞节"], c: ["#B4CDE8", "#CFDEEE", "#C2CEE6"], day: [235, 242, 248], night: [11, 21, 35] },
+    newyear: { name: ["New Year", "元旦"], c: ["#E6D3A8", "#D6CFE6", "#E9DDC6"] },
+    cny: { name: ["Chinese New Year", "农历新年"], c: ["#EFBDB4", "#F0D6B0", "#EAC4BE"] },
+    valentine: { name: ["Valentine's Day", "情人节"], c: ["#F0C4CE", "#E6D0DE", "#F3D8D2"] },
+    raya: { name: ["Hari Raya", "开斋节 / 哈芝节"], c: ["#B9DAC7", "#EADDB2", "#BFDAD3"] },
+    dragonboat: { name: ["Dragon Boat Festival", "端午节"], c: ["#BDD6C7", "#C6DAD6", "#D9E1C3"] },
+    midautumn: { name: ["Mid-Autumn Festival", "中秋节"], c: ["#C6CAE6", "#EBDAB4", "#D2CFE6"] },
+    merdeka: { name: ["Merdeka and Malaysia Day", "国庆日 / 马来西亚日"], c: ["#C0D1EB", "#F0C9C4", "#F0E0B5"] },
+    halloween: { name: ["Halloween", "万圣节"], c: ["#D0C4E4", "#EED2B6", "#CDC8DE"] },
+    deepavali: { name: ["Deepavali", "屠妖节"], c: ["#F0CDA6", "#EBC2D0", "#F2DBAA"] },
+    christmas: { name: ["Christmas", "圣诞节"], c: ["#B4CDE8", "#CFDEEE", "#C2CEE6"] },
   };
 
   return { FESTS, THEMES, festivalOn, isFest };
