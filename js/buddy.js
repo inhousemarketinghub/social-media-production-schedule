@@ -229,7 +229,7 @@ window.Buddy = (function () {
   const hush = () => { if (!say) return; if (caring && !caring.till) caring = null; clearInterval(typed); clearTimeout(off); say.classList.remove('show'); speaker = null; };
   function talk(b, e, o = {}) {
     /* What it asks or counts stays until it is answered. */
-    if (caring) return; const W = lines(b.kind), all = e.startsWith('care-') ? W.care[e.slice(5)] : e.startsWith('tip-') ? W.tip[e.slice(4)] : e === 'bin' || BR.MOODS.includes(e) ? BM.moodLines(tongue(), b.kind, e, (fest() || {}).id || null, (fest() || {}).animal !== b.kind ? null : b.kind === visitor() ? 'guest' : 'own') : W[e]; if (!all || !all.length || !crew.includes(b)) return; const key = b.kind + e + (e === 'fest' ? fest().id + (fest().animal || '') + (visitor() || '') : ''), me = short(Profile.called()), { line: raw, had } = BR.pick(all, told[key] || [], !!o.t, Math.random, !me ? '' : o.me || !told[key] ? 'first' : 'any'); told[key] = had; hush(); speaker = b;
+    if (caring) return; const W = lines(b.kind), all = e.startsWith('care-') ? W.care[e.slice(5)] : e.startsWith('tip-') ? W.tip[e.slice(4)] : e === 'bin' || BR.MOODS.includes(e) ? BM.moodLines(tongue(), b.kind, e, (fest() || {}).id || null, (fest() || {}).animal !== b.kind ? null : b.kind === visitor() ? 'guest' : 'own', fest()) : W[e]; if (!all || !all.length || !crew.includes(b)) return; const key = b.kind + e + (e === 'fest' ? fest().id + (fest().animal || '') + (fest().year || '') + (fest().eve || '') + (visitor() || '') : ''), me = short(Profile.called()), { line: raw, had } = BR.pick(all, told[key] || [], !!o.t, Math.random, !me ? '' : o.me || !told[key] ? 'first' : 'any'); told[key] = had; hush(); speaker = b;
     const text = BR.withName(raw, me).replace('{n}', () => o.t ? short(nameOf(o.t)) : '').replace('{d}', o.d || ''), w = [...text]; heardBy.textContent = called(b.kind) + ': ' + text; say.className = 'bd-say show'; say.innerHTML = (crew.length > 1 ? `<small>${esc(called(b.kind))}</small>` : '') + '<span></span><i></i>' + (o.ask || ''); const [on, rest] = say.querySelectorAll('span,i'); let n = Motion.calm() ? w.length : 1;
     const put = () => { on.textContent = w.slice(0, n).join(''); rest.textContent = w.slice(n).join(''); }; put(); if (n < w.length) typed = setInterval(() => { n++; put(); if (n >= w.length) clearInterval(typed); }, 42);
     /* As wide as its text, not wider. */
@@ -237,7 +237,7 @@ window.Buddy = (function () {
     if (!Motion.calm()) say.animate([{ transform: say.style.transform + ' scale(.5)' }, { transform: say.style.transform + ' scale(1)' }], { duration: 420, easing: 'cubic-bezier(.3,1.5,.45,1)' }); off = setTimeout(hush, o.ask ? 30000 : 1900 + w.length * 130);
   }
   /* The bubble stays above its head and inside the window; only its tip follows further. */
-  function follow() { if (!speaker) return; const w = say.offsetWidth, up = !!speaker.fly, x = lim(up ? speaker.x - w - 1.75 * P.s : speaker.x - w / 2, 12, P.w - w - 12); say.classList.toggle('side', up); say.style.left = x + 'px'; say.style.setProperty('--tx', lim(speaker.x - x, 24, w - 24) + 'px'); say.style.bottom = Math.min(innerHeight - say.offsetHeight - 10, P.floor + (speaker.y + speaker.lift + (up ? .4 : 1) * speaker.r.h) * P.s + 16) + 'px'; }
+  function follow() { if (!speaker) return; const w = say.offsetWidth, up = !!speaker.fly, x = lim(up ? speaker.x - w - 1.75 * P.s : speaker.x - w / 2, 12, P.w - w - 12); say.classList.toggle('side', up); say.style.left = x + 'px'; say.style.setProperty('--tx', lim(speaker.x - x, 24, w - 24) + 'px'); say.style.bottom = Math.min(innerHeight - say.offsetHeight - 10, P.floor + (speaker.y + speaker.lift + (up ? .4 : 1) * speaker.r.h + (!up && newYear ? .6 : 0)) * P.s + 16) + 'px'; }
 
   /* ---------- feeling something ---------- */
   function feel(b, e, o = {}, speak) {
@@ -292,8 +292,8 @@ window.Buddy = (function () {
   }
   function finish(b) { const then = b.then; b.job = b.then = null; b.until = clock; b.next = clock + 4; b.vy = 0; if (b.x > P.w - 40) { b.path = [home(b)]; b.fast = true; } low(); if (then) then(); }
   /* The birthday: a paper hat all day, and one party. When nobody was here that day, up to three days later. */
-  let ofYear = ''; /* the animal of the year, while Chinese New Year is on */
-  const dress = () => { ofYear = (fest() || {}).animal || ''; const what = Profile.birthday() ? 'bday' : (fest() || {}).id || null; crew.forEach(b => b.r.wear(what === 'cny' && b.kind === fest().animal ? 'year' : what)); };
+  let ofYear = '', newYear = false; /* the animal of the year, while Chinese New Year is on; and whether New Year is */
+  const dress = () => { ofYear = (fest() || {}).animal || ''; newYear = (fest() || {}).id === 'newyear'; const what = Profile.birthday() ? 'bday' : (fest() || {}).id || null; crew.forEach(b => b.r.wear(what === 'cny' && b.kind === fest().animal ? 'year' : what, (fest() || {}).year)); };
   /* Any other day: what the festival brings, if there is one (Look.fest), and on the day itself its greeting, the first time they come that day. */
   const fest = () => Look.fest(), CHEER = 'sm-buddy-fest';
   function cheers() { const f = fest(), d = f && f.id + today(); if (!f || !f.hello || !crew.length || caring) return false; try { if (localStorage.getItem(CHEER) === d) return false; localStorage.setItem(CHEER, d); } catch (e) { /* private mode: then every time */ } on('fest'); return true; }
@@ -501,13 +501,20 @@ window.Buddy = (function () {
 
   /* ---------- every frame ---------- */
   const SLOW = new Set(['lid', 'low', 'brow', 'browY', 'mw', 'mc', 'mo', 'blush', 'glow', 'lx', 'ly', 'hold']);
+  /* New Year: a sparkler, one after the other and never all the time. */
+  const sparkles = b => newYear && !Motion.calm() && (clock + crew.indexOf(b) * 8.5) % 26 < 12;
   /* The animal of the year holds up a string of firecrackers and a scroll, as long as it does not need its hands for something else. */
   function carry(b, g) {
-    if (b.kind !== ofYear || !here(b) || b.move || b.job || b.asleep || b.held || b.fly || b.food || b.charge || b.chute > 0 || b.y > 0 || b.temper.mad || g.cup || g.bowl || g.reach) return;
-    g.hold = 1; g.armL = 1.62 + Math.sin(clock * 1.5) * .03; g.armR = 1.5; g.swL *= .12; g.swR *= .12;
+    const spark = sparkles(b); if ((b.kind !== ofYear && !spark) || !here(b) || b.move || b.job || b.asleep || b.held || b.fly || b.food || b.charge || b.chute > 0 || b.y > 0 || b.temper.mad || g.cup || g.bowl || g.reach) return;
+    g.hold = 1; if (spark) { /* Drawn slowly through the air, as one does. */ g.armR = 1.72 + Math.sin(clock * 2.1) * .2; g.swR *= .3; return; }
+    g.armL = 1.62 + Math.sin(clock * 1.5) * .03; g.armR = 1.5; g.swL *= .12; g.swR *= .12;
   }
   /* Gold circles around it, and now and then the firecrackers go off for a second: sparks and torn red paper. Gives back how much they shake, 0 to 1. */
   function festive(b, dt, calm) {
+    if (newYear && here(b) && !calm && b.cur.hold > .6) {
+      b.r.shine(dt); if (Math.random() < dt * 22) { const a = Math.random() * TAU, out = b.cur.armR - 1.5; bit('glint', b.x / P.s + b.side + 1.3 + out * .1, b.y + 1.75 + out * .5, 1.9, { color: any(['#FFC93C', '#FFE27A', '#F2A93A']), vx: Math.cos(a) * between(.6, 1.9), vy: Math.sin(a) * between(.6, 1.9) + .4, g: 3.4, spin: 5, life: between(.35, .7) }); }
+      return 0;
+    }
     if (b.kind !== ofYear || !here(b)) return 0;
     b.r.shine(calm ? 0 : dt); if (calm || b.cur.hold < .95) { b.bang = Math.max(b.bang, clock + 2); return 0; }
     if (clock < b.bang) return 0; if (clock > b.bang + 1.5) { b.bang = clock + between(14, 24); return 0; }

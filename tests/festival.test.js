@@ -35,7 +35,14 @@ test('poked now and then it likes that; in a row it is cross, then it blows up, 
 test('the words for it are there in both languages, short, and nobody says what somebody else says', () => {
   const letters = s => [...s].filter(c => /[\p{L}\p{N}]/u.test(c)).length, seen = new Set(BR.KINDS.flatMap(k => BR.EVENTS.flatMap(e => [...LINES[k][e], ...LINES[k].english[e]])));
   assert.deepEqual(BR.MOODS, [...BM.TEMPERS, 'fest']); BR.MOODS.forEach(e => assert.ok(BR.BIG.includes(e)));
-  for (const k of BR.KINDS) for (const [zh, en] of [...BM.TEMPERS.flatMap(e => BM.TEMPER_LINES[k][e]), ...FE.FESTS.map(f => BM.FEST_LINES[f][k]), BM.YEAR_LINES[k], ...(k === 'rat' ? [BM.VISIT_LINE] : [])]) {
+  for (const k of BR.KINDS) for (const [zh, en] of [...BM.TEMPERS.flatMap(e => BM.TEMPER_LINES[k][e]), ...FE.FESTS.map(f => BM.FEST_LINES[f][k]), BM.YEAR_LINES[k], BM.EVE_LINES[k], ...(k === 'rat' ? [BM.VISIT_LINE] : [])]) {
     assert.match(zh, /[\u4E00-\u9FFF]/); assert.doesNotMatch(en, /[\u3000-\u9FFF\uFF00-\uFFEF]/); assert.ok(letters(zh.replace(/[A-Za-z ]+/g, '\u5B57')) <= 11, zh); assert.ok(letters(en) <= 26, en); [zh, en].forEach(s => { assert.ok(!seen.has(s), s); seen.add(s); });
   }
+});
+
+test('New Year writes its own year: the year that begins, on the last evening the old one too, in the sky, on their heads and in what they say', () => {
+  const at = (y, m, d) => { const f = FE.festivalOn(new Date(y, m - 1, d, 12)); return [f.year, f.eve, f.hello]; }, NU = require('../js/numerals.js');
+  assert.deepEqual([at(2026, 12, 27), at(2026, 12, 31), at(2027, 1, 1), at(2027, 1, 5)], [[2027, true, false], [2027, true, true], [2027, false, true], [2027, false, false]]);
+  assert.deepEqual(BM.moodLines('zh', 'rat', 'fest', 'newyear', null, { year: 2027, eve: false }), ['2027，第一口芝士！']); assert.deepEqual(BM.moodLines('en', 'ox', 'fest', 'newyear', null, { year: 2027, eve: true }), ['Well done, 2026... moo.']);
+  const ten = Array.from({ length: 10 }, (_, i) => NU.styleOf(2027 + i)); assert.equal(new Set(ten.map(s => s.form)).size, 10); assert.equal(new Set(ten.map(s => s.enamel)).size, 10); assert.equal(NU.FIGURES.length, 10);
 });

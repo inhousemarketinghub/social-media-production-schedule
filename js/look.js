@@ -76,11 +76,11 @@ window.Look = (function () {
   const TRY = 'sm-fest', tried = () => { if (!['localhost', '127.0.0.1'].includes(location.hostname)) return null; try { const q = new URLSearchParams(location.search).get('fest'); if (q !== null) sessionStorage.setItem(TRY, q); return Festival.tryOut(sessionStorage.getItem(TRY), new Date()); } catch (e) { return null; } };
   const fest = () => tried() || Festival.festivalOn(new Date());
   /* Midnight passes while the page is open. */
-  let shown = ''; const nameOf = f => f ? [f.id, f.hello, f.animal].join() : '', midnight = () => { if (nameOf(fest()) !== shown) { draw(); Sea.wake(); } };
+  let shown = ''; const nameOf = f => f ? [f.id, f.hello, f.animal, f.year, f.eve].join() : '', midnight = () => { if (nameOf(fest()) !== shown) { draw(); Sea.wake(); } };
   /* The background: the water in the chosen colours, the same at rest below it, and the glow behind the title. */
   function ground() {
     const f = fest(), w = LR.water(look.bg), mode = w ? look.bg.mode : 'clean', at = ':is(.mx-box,.cal,.agl,.wk,.lk-bg)', k = mode === 'still' ? 1 : 0, o = LR.sheer(look.bg.opacity), root = document.documentElement.dataset;
-    Sea.use(w, mode === 'waves', LR.tempo(look.bg.speed), f ? f.id : '', mode !== 'still', f && f.animal); root.bg = mode; root.panels = look.bg.opacity === 100 ? 'solid' : 'sheer'; root.fest = f ? f.id : ''; shown = nameOf(f);
+    Sea.use(w, mode === 'waves', LR.tempo(look.bg.speed), f ? f.id : '', mode !== 'still', f); root.bg = mode; root.panels = look.bg.opacity === 100 ? 'solid' : 'sheer'; root.fest = f ? f.id : ''; shown = nameOf(f);
     /* The colours are for the calendar and the other panels only. The page around them stays as it is; Clean takes its two soft lights away too. */
     return (mode === 'clean' ? ':root .scene{background:none}' : '') + `:root{--sea:${o.sea};--fest:${o.fest}}:root ${at}{--scene:${LR.rest(w, 'light', LR.CALM.light[k] * o.pools, o.paper)}}:root[data-theme=dark] ${at}{--scene:${LR.rest(w, 'dark', LR.CALM.dark[k] * o.pools, o.paper)}}`;
   }

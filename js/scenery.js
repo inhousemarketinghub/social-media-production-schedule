@@ -1,13 +1,13 @@
-/* What moves on a festival: one thing, and nothing else. Snow at Christmas, gold dust that gathers into the animal of the year at Chinese New Year, bats at Halloween.
+/* What moves on a festival: one thing, and nothing else. Snow at Christmas, gold dust that gathers into the animal of the year at Chinese New Year, fireworks that write the year at New Year, bats at Halloween.
    Kept as bare as it can be: no picture behind it, no colour laid over the page, no second motif for decoration. What makes it look good is depth: far ones small, slow and
    faint, near ones larger and out of focus, all in the same slow wind. Nothing is stored: where everything is follows from the time alone, so a picture at rest is just one
    moment of it. The sister product has the same (lib/scenery.ts there): change both. In the page this is window.Scenery. */
-(function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(); else root.Scenery = make(); })(globalThis, function () {
+(function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./numerals.js')); else root.Scenery = make(root.Numerals); })(globalThis, function ({ FIGURES, TALL, WIDE, figuresOf, reachOf, room, styleOf }) {
   const SNOW = [["#9FBFE2", "#B1CBE8"], ["#EAF2FC"]], ICE = [["#7FA6D2", "#92B4DA", "#6F9ACB"], ["#EAF3FF", "#D6E6FA"]];
   /** Gold leaf, crumbled; red paper; and the light of a small oil lamp. */
   const GOLD = [["#CF9F45", "#DDB564"], ["#F2D391", "#E6BD6C"]], GOLD_LEAF = [["#B67E1E", "#C68F2C", "#A86F14"], ["#F6D995", "#EBC171", "#FFE9B8"]], PAPER = [["#C9252B", "#D8383A", "#B81D26"], ["#E8443F", "#F26156", "#D93A3B"]], LAMP = [["#E39A34", "#EDB04E"], ["#FFC766", "#FFDC94"]];
   const SCENES = {
-    /* Fireworks in fine gold lines, one after the other, far away. */
+    /* Fireworks that write the year; before midnight the old one, whose last figure then bursts into the new one (`writeYear`). Between them a few in the form and the colour of that year. */
     newyear: { solo: "fireworks", air: [] },
     /* What lies in the street after the firecrackers: torn red paper, coming down like snow, with gold dust in it; between them a few red paper cuts from the window, turning. Now and then the
        gold gathers into the animal of the year (`figure`). */
@@ -457,48 +457,188 @@
     g.fill();
     g.restore();
   }
-  /** A few at a time at the most, each with a rhythm of its own. */
-  function fireworks(g, dark, t, w, h) {
-    const INKS = dark ? ["#F3D08A", "#FFE9B8", "#E9B9C6", "#BFD2F2"] : ["#C4933A", "#D3A650", "#C9788C", "#7E9ACB"];
+  const slow = (v) => { const c = Math.min(1, Math.max(0, v)); return c * c * (3 - 2 * c); };
+  /** A firework that has burst `e` seconds ago, reaching `R` px. `q`: which one, so that no two are quite the same. */
+  function burst(g, form, c, x, y, R, e, q) {
+    const life = form === "willow" ? 4.6 : 3.8;
+    if (e < 0 || e > life)
+      return;
+    const reach = (z) => 1 - Math.exp(-2.6 * Math.max(0, z)), N = form === "ring" || form === "double" ? 72 : 98, fall = (form === "willow" ? 17 : 8) * e * e, tilt = form === "infinity" || form === "heart" || form === "butterfly" ? 0 : (rnd(q, 9) - 0.5) * 0.5;
     g.lineCap = "round";
-    for (let s = 0; s < 4; s++) {
-      const P = 7.4 + s * 1.1, at = t + s * 2.6, n = Math.floor(at / P), u = at - n * P, q = n * 7 + s * 131, x = w * mix(0.08, 0.92, rnd(q, 1)), y = h * mix(0.14, 0.5, rnd(q, 2)), R = mix(70, 150, rnd(q, 3)) * Math.max(0.7, Math.min(1.15, w / 1300)), c = INKS[Math.floor(rnd(q, 4) * INKS.length)];
-      if (u < 1.1) {
-        // On its way up: a thread that thins out.
-        const v = 1 - (1 - u / 1.1) ** 2, y1 = mix(y + R * 1.9, y, v), f = g.createLinearGradient(0, y1, 0, y1 + 46);
-        f.addColorStop(0, c);
-        f.addColorStop(1, c + "00");
-        g.globalAlpha = 0.75 * (1 - v * 0.6);
-        g.strokeStyle = f;
-        g.lineWidth = 1.5;
-        g.beginPath();
-        g.moveTo(x, y1);
-        g.lineTo(x + 3 * (1 - v), y1 + 46 * (1 - v * 0.6));
-        g.stroke();
+    for (let i = 0; i < N; i++) {
+      // Two in three draw the outline, the third is the light inside it.
+      const a = (i / N) * TAU, inside = i % 3 === 0, far = reachOf(form, a), long = R * far * (form === "double" ? (i % 2 ? 1 : 0.56) : inside && form !== "ring" ? mix(0.4, 0.66, rnd(q + i, 6)) : mix(0.96, 1, rnd(q + i, 6)));
+      if (far < 0.12)
         continue;
-      }
-      const e = u - 1.1, life = 3.6;
-      if (e > life)
-        continue;
-      const reach = (z) => 1 - Math.exp(-2.6 * Math.max(0, z)), N = 58, fall = 9 * e * e;
-      for (let i = 0; i < N; i++) {
-        const a = (i / N) * TAU + rnd(q + i, 5) * 0.09, long = R * (i % 3 ? mix(0.8, 1, rnd(q + i, 6)) : mix(0.42, 0.6, rnd(q + i, 6))), r1 = long * reach(e), r0 = long * reach(e - 0.34 - e * 0.12), dx = Math.cos(a), dy = Math.sin(a);
-        const dim = Math.max(0, 1 - e / (life * mix(0.72, 1, rnd(q + i, 7)))), glint = e > 1.3 ? 0.55 + 0.45 * Math.sin(e * 15 + i * 2.3) : 1;
-        g.globalAlpha = 0.85 * dim * glint;
-        g.strokeStyle = c;
-        g.lineWidth = mix(0.7, 1.5, dim);
-        g.beginPath();
-        g.moveTo(x + dx * r0, y + dy * r0 + fall * 0.8);
-        g.lineTo(x + dx * r1, y + dy * r1 + fall);
-        g.stroke();
-        g.globalAlpha *= 0.9;
+      const r1 = long * reach(e), r0 = long * reach(e - 0.26 - e * 0.1), dx = Math.sin(a + tilt), dy = -Math.cos(a + tilt), sag = form === "willow" ? 0.45 + 0.75 * Math.abs(dx) : 1;
+      const dim = Math.max(0, 1 - e / (life * mix(0.76, 1, rnd(q + i, 7)))), glint = e > 1.3 ? 0.55 + 0.45 * Math.sin(e * 15 + i * 2.3) : 1;
+      g.globalAlpha = (inside ? 0.5 : 0.8) * dim * glint;
+      g.strokeStyle = c;
+      g.lineWidth = mix(0.6, 1.3, dim);
+      g.beginPath();
+      g.moveTo(x + dx * r0, y + dy * r0 + fall * sag * 0.8);
+      g.lineTo(x + dx * r1, y + dy * r1 + fall * sag);
+      g.stroke();
+      if (!inside) {
+        g.globalAlpha = Math.min(1, g.globalAlpha * 1.1);
         g.fillStyle = c;
         g.beginPath();
-        g.arc(x + dx * r1, y + dy * r1 + fall, 1.35, 0, TAU);
+        g.arc(x + dx * r1, y + dy * r1 + fall * sag, 1.6, 0, TAU);
         g.fill();
       }
     }
     g.globalAlpha = 1;
+  }
+  /** A few at a time at the most, each with a rhythm of its own, in the form and the colour of the year. Never over the figures (`shy`: where they are, x, y, half as wide, half as tall). */
+  function fireworks(g, dark, t, w, h, year, shy) {
+    const { form, ink } = styleOf(year), own = ink[dark ? 1 : 0], gold = dark ? ["#F3D08A", "#FFE9B8"] : ["#C4933A", "#B27E22"], INKS = [own[0], gold[0], own[1], gold[1]];
+    for (let s = 0; s < 3; s++) {
+      const P = 7.8 + s * 1.3, at = t + s * 2.9, n = Math.floor(at / P), u = at - n * P, q = n * 7 + s * 131, R = mix(80, 150, rnd(q, 3)) * Math.max(0.7, Math.min(1.15, w / 1300)), x = w * mix(0.08, 0.92, rnd(q, 1)), y = h * mix(0.14, 0.62, rnd(q, 2)), c = INKS[(n + s) % 4];
+      if (shy && Math.abs(x - shy[0]) < shy[2] + R && Math.abs(y - shy[1]) < shy[3] + R)
+        continue;
+      if (u < 1.1) {
+        // On its way up: a thread that thins out.
+        const v = 1 - (1 - u / 1.1) ** 2, y1 = mix(y + R * 1.9, y, v);
+        thread(g, c, x, y1, v);
+        continue;
+      }
+      burst(g, form, c, x, y, R, u - 1.1, q);
+    }
+    g.globalAlpha = 1;
+  }
+  /** What goes up before it bursts; `v`: how far it has come, 0 to 1. */
+  function thread(g, c, x, y, v) {
+    const f = g.createLinearGradient(0, y, 0, y + 46);
+    f.addColorStop(0, c);
+    f.addColorStop(1, c + "00");
+    g.globalAlpha = 0.75 * (1 - v * 0.6);
+    g.strokeStyle = f;
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + 3 * (1 - v), y + 46 * (1 - v * 0.6));
+    g.stroke();
+  }
+  /* ---------- the year, written by fireworks ---------- */
+  /** A figure as one hairline of light (the owner wants it thin), painted once, `CELL` px square with the figure in the middle; and places on it for the sparks. */
+  const CELL = 480, FINE = 2.4;
+  const written = new Map();
+  function figureOf(d, own, dark) {
+    const key = [d, own, dark].join(), old = written.get(key);
+    if (old)
+      return old;
+    const c = document.createElement("canvas");
+    c.width = c.height = CELL;
+    const o = c.getContext("2d", { willReadFrequently: true }), stroke = (wide) => { o.lineWidth = wide; o.beginPath(); for (const s of FIGURES[d])
+      s.forEach(([x, y], i) => (i ? o.lineTo(x, y) : o.moveTo(x, y))); o.stroke(); };
+    o.translate(CELL / 2, CELL / 2);
+    o.scale(FINE, FINE);
+    o.translate(-WIDE / 2, -TALL / 2);
+    o.lineCap = o.lineJoin = "round";
+    o.strokeStyle = "#FFF";
+    stroke(3);
+    const px = o.getImageData(0, 0, CELL, CELL).data, ink = new Uint8Array(CELL * CELL);
+    for (let i = 0; i < ink.length; i++)
+      ink[i] = px[i * 4 + 3];
+    const on = placesOn(ink, CELL, 170);
+    o.save();
+    o.setTransform(1, 0, 0, 1, 0, 0);
+    o.clearRect(0, 0, CELL, CELL);
+    o.restore();
+    stroke(1.9);
+    // Its light: gold, or for the figure that is new this year the colour of the year.
+    o.setTransform(1, 0, 0, 1, 0, 0);
+    o.globalCompositeOperation = "source-in";
+    const f = o.createLinearGradient(CELL * 0.25, 0, CELL * 0.7, CELL);
+    (own ? [own[0], own[1], own[0]] : dark ? ["#FFE9B4", "#F0C36C", "#D99B3C"] : ["#A06A12", "#C08A26", "#8C5A0E"]).forEach((s, i) => f.addColorStop(i / 2, s));
+    o.fillStyle = f;
+    o.fillRect(0, 0, CELL, CELL);
+    const it = { lines: c, on };
+    written.set(key, it);
+    return it;
+  }
+  /** Seconds: one round, when the old year becomes the new one, when it falls. */
+  const YEAR_ROUND = 48, TURN = 10, FALL = 33;
+  /** One firework for each figure: they go up one after the other, burst, and the sparks fly to their places and write the year. On the last days of the old year that is the old one: then the
+    figures that change burst again, and their sparks write the new. At the end all of it comes down like a willow. Gives back where it is. */
+  function writeYear(g, year, eve, dark, t, w, h) {
+    // Whoever opens a page finds the new year there (the scene starts at 40 seconds), and a picture at rest shows this moment.
+    const at = t - 40 + 16, u = wrap(at, YEAR_ROUND), n = Math.floor(at / YEAR_ROUND);
+    if (u > FALL + 4)
+      return null;
+    const now = figuresOf(year), was = eve ? figuresOf(year - 1) : now, own = styleOf(year).ink[dark ? 1 : 0], full = now.reduce((s, d) => s + room(d), 0), phone = w < 700;
+    const k = Math.min(w * (phone ? 0.84 : 0.34), h * 0.62, 520) / full, side = (CELL / FINE) * k, spot = wrap(n, 3), X = w * (phone ? 0.5 : [0.5, 0.68, 0.32][spot]), Y = h * (phone ? 0.5 : [0.42, 0.6, 0.52][spot]) + 3 * Math.sin(t * 0.3), last = now.length - 1;
+    let left = X - (full * k) / 2;
+    now.forEach((d, i) => {
+      const cx = left + (room(d) * k) / 2;
+      left += room(d) * k;
+      const up = i * 0.42, turn = was.length === now.length && was[i] !== d ? TURN + (last - i) * 0.3 : Infinity, second = u >= turn, b = second ? turn : up + 1.2, e = u - b, it = figureOf(second || turn === Infinity ? d : was[i], i === last && (second || turn === Infinity) ? own : null, dark);
+      const mine = i === last && (second || turn === Infinity), c = mine ? own[0] : dark ? "#F3D08A" : "#B27E22", inks = mine ? own : GOLD_LEAF[dark ? 1 : 0];
+      if (e < 0) {
+        if (u > up) {
+          const v = 1 - (1 - (u - up) / 1.2) ** 2;
+          thread(g, c, cx, mix(Y + side * 1.5, Y, v), v);
+        }
+        return;
+      }
+      const f = u - FALL - i * 0.22, stay = f > 0 ? 1 - slow(f / 1.3) : 1, lit = slow((e - 1.5) / 1.3) * stay;
+      // The old figure goes out as it bursts, in a firework of the new year.
+      if (second)
+        burst(g, styleOf(year).form, own[1], cx, Y, side * 0.92, e, 7);
+      if (second && e < 0.5) {
+        g.globalAlpha = 0.9 * (1 - e / 0.5);
+        g.drawImage(figureOf(was[i], null, dark).lines, cx - side / 2, Y - side / 2, side, side);
+      }
+      if (lit > 0.01) {
+        g.globalAlpha = (dark ? 0.92 : 0.84) * lit;
+        g.drawImage(it.lines, cx - side / 2, Y - side / 2, side, side);
+        // Now and then a light runs over them, from the first to the last.
+        const s = wrap(u - 13, 8) / 0.9 - i * 0.55;
+        if (s > 0 && s < 1 && u > 12) {
+          g.globalAlpha = 0.75 * lit * Math.sin(s * Math.PI);
+          if (dark)
+            g.globalCompositeOperation = "lighter";
+          g.drawImage(it.lines, cx - side / 2, Y - side / 2, side, side);
+          g.globalCompositeOperation = "source-over";
+        }
+      }
+      const from = second ? figureOf(was[i], null, dark).on : null, home = (p) => [cx + (p[0] - 0.5) * side, Y + (p[1] - 0.5) * side];
+      it.on.forEach((p, j) => {
+        const q = j + i * 400 + (second ? 7000 : 0), r = rnd(q, 41), a = rnd(q, 42) * TAU, far = side * mix(0.24, 0.62, rnd(q, 43)), alive = j % 9 === 0, to = home(p), o = from ? home(from[j % from.length]) : [cx, Y];
+        const place = (z) => { const v = Math.max(0, z), out = far * (1 - Math.exp(-3 * v)), s = slow((v - 0.45 - 0.5 * r) / 1.7); return [mix(o[0] + Math.sin(a) * out, to[0], s), mix(o[1] - Math.cos(a) * out + 7 * v * v, to[1], s)]; };
+        let [x, y] = place(e), al = 0.95, trail = e < 2.4 ? 0.09 : 0, [x0, y0] = [x, y];
+        const there = slow((e - 2.1) / 1.2);
+        if (f > 0) {
+          // Down it comes, each spark in a long bow.
+          const bow = (z) => [to[0] + Math.sin(a) * 16 * z, to[1] + (9 + 26 * r) * z * z - 10 * z * Math.cos(a)];
+          [x, y] = bow(f);
+          al = Math.max(0, 1 - f / mix(1.6, 3, r)) * 0.9;
+          trail = 0.22;
+          [x0, y0] = bow(Math.max(0, f - trail));
+        }
+        else if (trail)
+          [x0, y0] = place(e - trail);
+        if (f <= 0)
+          al *= alive ? mix(1, (0.5 + 0.5 * Math.sin(t * mix(1.1, 2.6, r) + a)) ** 3, there) : 1 - there;
+        if (al < 0.02)
+          return;
+        if (trail) {
+          g.globalAlpha = al * 0.7;
+          g.strokeStyle = c;
+          g.lineWidth = 1.1;
+          g.lineCap = "round";
+          g.beginPath();
+          g.moveTo(x0, y0);
+          g.lineTo(x, y);
+          g.stroke();
+        }
+        const s = alive && there > 0.9 && f <= 0 ? 3 + 4.4 * r : mix(2.2, 4.2, r);
+        g.globalAlpha = al;
+        g.drawImage(sprite(alive && j % 18 === 0 ? "star" : "ember", inks[j % inks.length], dark, 0, 0), x - s, y - s, s * 2, s * 2);
+      });
+    });
+    g.globalAlpha = 1;
+    return [X, Y, (full * k) / 2, side / 2];
   }
   /* ---------- the animal of the year ---------- */
   /** The twelve drawings: white lines on black, one small picture each, fetched only at Chinese New Year and only the one of this year. */
@@ -562,7 +702,7 @@
     const at = t - 40 + 12, u = wrap(at, ROUND), n = Math.floor(at / ROUND), it = drawingOf(a);
     if (u > GONE + 1.5 || !it)
       return null;
-    const phone = w < 700, S = Math.min(h * 0.34, w * (phone ? 0.5 : 0.21), 300), spot = wrap(n, 3), slow = (v) => { const c = Math.min(1, Math.max(0, v)); return c * c * (3 - 2 * c); };
+    const phone = w < 700, S = Math.min(h * 0.34, w * (phone ? 0.5 : 0.21), 300), spot = wrap(n, 3);
     const X = w * (phone ? 0.5 : [0.7, 0.3, 0.52][spot]) - S / 2 + 5 * Math.sin(t * 0.23), Y = h * (phone ? 0.5 : [0.73, 0.67, 0.61][spot]) - S / 2 + 4 * Math.sin(t * 0.31), inks = GOLD_LEAF[dark ? 1 : 0];
     // Where the edge of the drawing is now, 0 to 1 from left to right: it is laid down behind the edge while it comes, and is gone behind it while it goes.
     const soft = 0.22, laid = mix(-soft, 1 + soft, slow((u - 1.6) / (COME - 1.6))), gone = mix(-soft, 1 + soft, slow((u - STAY) / (GONE - STAY - 1))), shine = wrap(u, 7.5) / 3.4;
@@ -611,8 +751,8 @@
     g.globalAlpha = 1;
     return [X + S / 2, Y + S / 2, S * 0.5];
   }
-  /** One moment of it (`t`, seconds) on a window of `w` by `h` px. */
-  function paintScene(g, fest, dark, t, w, h, animal) {
+  /** One moment of it (`t`, seconds) on a window of `w` by `h` px. `animal`: Chinese New Year; `year`, and whether it has yet to begin (`eve`): New Year. */
+  function paintScene(g, fest, dark, t, w, h, animal, year, eve = false) {
     const S = SCENES[fest], wind = carried(t);
     g.globalAlpha = 1;
     const shy = fest === "cny" && animal ? figure(g, animal, dark, t, w, h) : null;
@@ -620,8 +760,8 @@
       moon(g, dark, t, w, h);
     else if (S.solo === "crescent")
       crescent(g, dark, t, w, h);
-    else if (S.solo === "fireworks")
-      fireworks(g, dark, t, w, h);
+    else if (S.solo === "fireworks" && year)
+      fireworks(g, dark, t, w, h, year, writeYear(g, year, eve, dark, t, w, h));
     S.air.forEach((d, k) => {
       const n = Math.max(2, Math.round((d.n * w * h) / 1e6)), inks = d.ink[dark ? 1 : 0];
       for (let i = 0; i < n; i++) {

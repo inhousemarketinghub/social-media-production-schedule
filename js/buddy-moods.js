@@ -22,9 +22,9 @@
    */
   const FEST_LINES = {
     newyear: {
-      rat: ["新年第一口芝士！", "First cheese of the year!"], ox: ["新年快乐……慢慢来。", "Happy new year... no rush."], tiger: ["新的一年，照样凶！", "New year, same roar!"], rabbit: ["新年？那旧的去哪？", "New year? Where did it go?"],
-      dragon: ["新年快乐。已更新版本。", "Happy New Year. Updated."], snake: ["换新年，不换我。", "New year. Same me."], horse: ["新年起跑！！冲！！", "New year, new race!! Go!!"], goat: ["新年快乐……从明年起床。", "Happy new year... up later."],
-      monkey: ["新一季，我还是主角！", "New season, same star!"], rooster: ["喔喔！新年第一声！", "First crow of the year!"], dog: ["新年快乐！还是跟着你！", "Happy new year! With you!"], pig: ["新年第一顿吃什么？", "First meal of the year?"],
+      rat: ["{y}，第一口芝士！", "First cheese of {y}!"], ox: ["{y} 快乐……慢慢来。", "Happy {y}... no rush."], tiger: ["{y}！照样凶！吼！", "{y}! Still roaring!"], rabbit: ["已经 {y} 了？真的？", "It is {y} already? Really?"],
+      dragon: ["已更新至 {y} 版。", "Updated to version {y}."], snake: ["{y}。换年，不换我。", "{y}. Same old me."], horse: ["{y} 起跑！！冲！！", "{y}! On your marks! Go!!"], goat: ["{y}……睡醒再开始。", "{y}... right after this nap."],
+      monkey: ["{y} 新一季，我主演！", "Season {y}, starring me!"], rooster: ["喔喔！{y} 第一声！", "First crow of {y}!"], dog: ["{y} 也要跟着你！", "With you all through {y}!"], pig: ["{y} 第一顿吃什么？", "First meal of {y}?"],
     },
     cny: {
       rat: ["恭喜发财，芝士拿来！", "Gong xi! Pay me in cheese!"], ox: ["恭喜发财……哞。", "Gong xi fa cai... moo."], tiger: ["红包拿来！不然咬你！", "Ang pow! Or I bite!"], rabbit: ["恭喜恭喜！是今天吧？", "Gong xi! It is today, right?"],
@@ -86,6 +86,12 @@
     dog: { off: [["关好啦，我守着它。", "It is off. I will guard it."], ["按好了！它睡着了。", "Pressed it! It is asleep."]], on: [["打开了！它醒啦！", "It is on! It woke up!"], ["开啦开啦！去玩！", "On, on! Off to play!"]], bin: [["做完啦！我叼去丢！", "Done! I will take it out!"], ["这张交给我，汪！", "Leave this card to me, woof!"]] },
     pig: { off: [["关火，这条先盖着。", "Heat off, lid on this one."], ["关了，留着等下。", "Off. Saving it for later."]], on: [["开火！这条下锅！", "Heat on! In it goes!"], ["打开了，闻起来不错。", "On. Smells good already."]], bin: [["做完的卡片，我吃掉。", "Finished card? I will eat it."], ["嗝，这张清掉了。", "Burp. That one is cleared."]] },
   };
+  /** The last day of the old year. {x}: the year that ends, {y}: the one that begins. */
+  const EVE_LINES = {
+    rat: ["{x} 的芝士，吃光它！", "Finish the {x} cheese!"], ox: ["{x} 辛苦了……哞。", "Well done, {x}... moo."], tiger: ["{x} 最后一天！别松！", "Last day of {x}! Hold on!"], rabbit: ["明天是 {y}？别骗我。", "Tomorrow is {y}? No way."],
+    dragon: ["{x} 年，圆满收官。", "{x}, closed with honours."], snake: ["{x}，就到这里吧。", "{x}. That will do."], horse: ["{x} 最后冲刺！！", "Final sprint of {x}!!"], goat: ["睡一觉，就 {y} 了。", "One nap and it is {y}."],
+    monkey: ["{x} 完结，掌声呢？", "{x}, the finale. Applause?"], rooster: ["倒数！{y} 快到了！", "Countdown! {y} is near!"], dog: ["谢谢你陪我过 {x}！", "Thank you for {x}! Woof!"], pig: ["{x} 最后一顿，吃饱！", "Last dinner of {x}! Eat up!"],
+  };
   /** Chinese New Year, in the year of this buddy's own animal. */
   const YEAR_LINES = {
     rat: ["鼠年到，今年我当家！", "Year of the Rat. My year!"], ox: ["牛年……轮到我了。", "Year of the Ox... my turn."], tiger: ["虎年！今年我最大！", "Year of the Tiger! Mine!"], rabbit: ["兔年？啊，是我的年！", "Rabbit year? Oh, that is me!"],
@@ -94,11 +100,12 @@
   };
   /** The same buddy when nobody chose it: it says why it is there. */
   const VISIT_LINE = ["今年是我的年，来拜年！", "It is my year. Just visiting!"];
-  /** What this buddy says for one of these (`e`), in that language. `fest`: the festival that is on. `year`: it is the animal of the year, one of the person's own or a guest. */
-  function moodLines(lang, kind, e, fest, year = null) {
-    const l = e === "fest" ? (!fest ? [] : year === "guest" ? [VISIT_LINE] : year === "own" ? [YEAR_LINES[kind]] : [FEST_LINES[fest][kind]]) : e === "off" || e === "on" || e === "bin" ? HAND_LINES[kind][e] : TEMPER_LINES[kind][e];
-    return l.map((p) => p[lang === "zh" ? 0 : 1]);
+  /** What this buddy says for one of these (`e`), in that language. `fest`: the festival that is on. `year`: it is the animal of the year, one of the person's own or a guest. `begins`: at New Year, the year that begins, and whether it has yet to. */
+  function moodLines(lang, kind, e, fest, year = null, begins) {
+    const l = e === "fest" ? (!fest ? [] : year === "guest" ? [VISIT_LINE] : year === "own" ? [YEAR_LINES[kind]] : [(fest === "newyear" && begins?.eve ? EVE_LINES : FEST_LINES[fest])[kind]]) : e === "off" || e === "on" || e === "bin" ? HAND_LINES[kind][e] : TEMPER_LINES[kind][e];
+    const y = begins?.year ?? new Date().getFullYear();
+    return l.map((p) => p[lang === "zh" ? 0 : 1].replace("{x}", String(y - 1)).replace("{y}", String(y)));
   }
 
-  return { TEMPERS, TEMPER_LINES, FEST_LINES, YEAR_LINES, VISIT_LINE, moodLines };
+  return { TEMPERS, TEMPER_LINES, FEST_LINES, EVE_LINES, YEAR_LINES, VISIT_LINE, moodLines };
 });

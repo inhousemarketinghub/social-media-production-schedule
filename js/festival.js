@@ -12,7 +12,7 @@
   /** Announced only a year or two ahead: from 2028 on these are estimates, to be checked. After the last one it is not kept. */
   const DEEPAVALI = ["2026-11-08", "2027-10-28", "2028-10-17", "2029-11-05", "2030-10-26", "2031-11-14"];
   const SPANS = [
-    { id: "newyear", days: ["01-01"], from: -5, to: 4, hello: [0, 2] },
+    { id: "newyear", days: ["01-01"], from: -5, to: 4, hello: [-1, 2] },
     // To the fifteenth day, the Lantern Festival: as long as people wish each other a happy new year.
     { id: "cny", days: CNY, from: -14, to: 14, hello: [0, 14] },
     { id: "valentine", days: ["02-14"], from: -7, to: 0, hello: [0, 0] },
@@ -49,19 +49,19 @@
           continue;
         const end = new Date(at + s.to * DAY);
         least = rank;
-        best = { id: s.id, hello, until: new Date(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate()), ...(s.id === "cny" ? { animal: animalOf(+d.slice(0, 4)) } : {}) };
+        best = { id: s.id, hello, until: new Date(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate()), ...(s.id === "cny" ? { animal: animalOf(+d.slice(0, 4)) } : s.id === "newyear" ? { year: +d.slice(0, 4), eve: n < 0 } : {}) };
       }
     }
     return best;
   }
   const isFest = (v) => FESTS.includes(v);
-  /** To look at one on localhost: "deepavali", "cny" (the next one to come), "cny-tiger" (as in a year of the tiger). Anything else: null. */
+  /** To look at one on localhost: "deepavali", "cny" (the next one to come), "cny-tiger" (as in a year of the tiger), "newyear" (the next one to come, on its last evening), "newyear-2030", "newyear-2030-day" (when it has begun). Anything else: null. */
   function tryOut(v, now) {
-    const [id, animal] = (v ?? "").split("-");
+    const [id, animal, day] = (v ?? "").split("-");
     if (!isFest(id))
       return null;
     const next = CNY.find((d) => Date.parse(d + "T00:00:00Z") + 14 * DAY >= utc(now));
-    return { id, hello: true, until: now, ...(id === "cny" ? { animal: ANIMALS.find((a) => a === animal) ?? animalOf(next ? +next.slice(0, 4) : now.getFullYear()) } : {}) };
+    return { id, hello: true, until: now, ...(id === "cny" ? { animal: ANIMALS.find((a) => a === animal) ?? animalOf(next ? +next.slice(0, 4) : now.getFullYear()) } : {}), ...(id === "newyear" ? { year: /^\d{4}$/.test(animal) ? +animal : now.getFullYear() + (now.getMonth() > 5 ? 1 : 0), eve: day !== "day" } : {}) };
   }
   /**
    * name: English, Chinese. c: the colours of the paper bits the buddies throw then. What moves behind the pages is in lib/scenery.ts.

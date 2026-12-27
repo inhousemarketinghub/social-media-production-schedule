@@ -1,11 +1,12 @@
 /* What the buddies put on: a paper hat on the birthday, and something of its own on every festival. Small things made of simple shapes, each standing on 0 0 0 with
    its front to z; buddy-bodies.js puts it where that buddy's head is free. The sister product wears exactly the same (components/buddy/wear.ts there): change both. */
-(function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(); else root.BuddyWear = make(); })(globalThis, function () {
+(function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./numerals.js')); else root.BuddyWear = make(root.Numerals); })(globalThis, function ({ reachOf, styleOf }) {
   const BARE = { raya: ["pig", "dog"] };
   const wears = (kind, what) => (what && !BARE[what]?.includes(kind) ? what : null);
   /** Its year, as it is written on paper. */
   const SIGN = { rat: "鼠", ox: "牛", tiger: "虎", rabbit: "兔", dragon: "龙", snake: "蛇", horse: "马", goat: "羊", monkey: "猴", rooster: "鸡", dog: "狗", pig: "猪" };
-  function makeWear(T, what, kind) {
+  /** `year`: at New Year, the one that begins. */
+  function makeWear(T, what, kind, year = new Date().getFullYear()) {
     const top = new T.Group(), junk = [], TAU = Math.PI * 2, HALF = Math.PI / 2;
     const mat = (color, o = {}) => { const m = new T.MeshPhysicalMaterial({ color, roughness: .5, clearcoat: .3, clearcoatRoughness: .4, ...o }); junk.push(m); return m; };
     const put = (g, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, to = top) => { junk.push(g); const o = new T.Mesh(g, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = true; to.add(o); return o; };
@@ -39,13 +40,6 @@
       return t;
     }
     const heart = () => { const s = new T.Shape(); s.moveTo(0, -.17); s.bezierCurveTo(-.3, .03, -.19, .23, 0, .1); s.bezierCurveTo(.19, .23, .3, .03, 0, -.17); return s; };
-    const star = (n, R, r) => { const s = new T.Shape(); for (let i = 0; i < n * 2; i++) {
-      const a = i / (n * 2) * TAU + HALF, q = i % 2 ? r : R;
-      if (i)
-        s.lineTo(Math.cos(a) * q, Math.sin(a) * q);
-      else
-        s.moveTo(Math.cos(a) * q, Math.sin(a) * q);
-    } s.closePath(); return s; };
     let hands = null;
     const GOLD = { metalness: .85, roughness: .28 };
     const MAKE = {
@@ -64,13 +58,99 @@
         put(ring(.33, .055), fluff);
         put(ball(.115), fluff, 0, .68);
       },
-      /* A midnight top hat with a gold band and a star. */
+      /* A small top hat of midnight velvet, worn a little to one side: a soft crown, a curled brim, a silk ribbon in the colour of the year, and a gold button in the form of the
+         fireworks of that year. In the hand a sparkler. Made like their clothes: soft, round and full. Nothing thin (at this size wire looks ragged) and no figures: the owner found both ugly. */
       newyear() {
-        const felt = mat("#27356B", { roughness: .7 }), gold = mat("#F4C04A", GOLD);
-        put(drum(.52, .52, .05), felt, 0, .02);
-        put(drum(.35, .3, .5), felt, 0, .28);
-        put(drum(.315, .308, .11), gold, 0, .1);
-        put(slab(star(5, .15, .066)), gold, 0, .3, .35, -.08);
+        const { enamel, form } = styleOf(year);
+        const velvet = mat("#1A1F3C", { roughness: 1, clearcoat: 0, sheen: 1, sheenRoughness: .42, sheenColor: new T.Color("#8C98E0"), side: T.DoubleSide }), silk = mat(enamel, { roughness: .32, clearcoat: .35, sheen: .5, sheenRoughness: .3, sheenColor: new T.Color("#FFFFFF") }), gold = mat("#EFC462", { metalness: .5, roughness: .24, clearcoat: .9 });
+        const hat = new T.Group();
+        hat.position.set(.13, .015, .03);
+        hat.rotation.set(-.05, .25, -.2);
+        top.add(hat);
+        const smooth = (at, n) => new T.CatmullRomCurve3(at.map(([x, y]) => new T.Vector3(x, y, 0)), false, "centripetal").getPoints(n).map((p) => new T.Vector2(Math.max(0, p.x), p.y));
+        // From the edge of the brim, over it, up the crown with its slight waist, over the soft edge to the hollow on top.
+        const body = new T.LatheGeometry(smooth([[.24, -.004], [.36, -.006], [.45, .002], [.476, .022], [.462, .044], [.4, .04], [.335, .038], [.306, .06], [.294, .14], [.296, .24], [.316, .34], [.338, .398], [.342, .432], [.322, .462], [.28, .472], [.2, .46], [.1, .45], [0, .448]], 140), 72);
+        // The brim is oval and curls up at the sides.
+        const curl = (g) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) {
+          const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x, z), out = Math.max(0, (r - .3) / .176);
+          if (y < .1)
+            p.setY(i, y + .085 * out * out * (x / (r || 1)) ** 2 - .03 * out * (z / (r || 1)) ** 2);
+          p.setZ(i, z * .93);
+        } g.computeVertexNormals(); return g; };
+        put(curl(body), velvet, 0, 0, 0, 0, 0, 0, hat);
+        // The ribbon lies around the crown and is a little fuller in its middle; one fold runs along it.
+        const band = new T.LatheGeometry(smooth([[.298, .05], [.32, .06], [.326, .088], [.318, .108], [.322, .13], [.317, .154], [.294, .164]], 40), 72);
+        band.scale(1, 1, .93);
+        put(band, silk, 0, 0, 0, 0, 0, 0, hat);
+        // A cushion: a flat form, blown up.
+        const cushion = (s, d, soft) => { const g = new T.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelSize: soft, bevelThickness: soft, bevelSegments: 10, curveSegments: 40 }); g.translate(0, 0, -d / 2); g.computeVertexNormals(); return g; };
+        const side = new T.Group();
+        side.position.set(.02, .14, .3);
+        hat.add(side);
+        // The button: the outline of this year's firework with all its corners rounded.
+        const s = new T.Shape(), M = 180, round = form === "ring" || form === "double" || form === "willow", R = round ? .125 : form === "heart" ? .16 : .185;
+        for (let i = 0; i <= M; i++) {
+          let r = 0;
+          for (let j = -2; j <= 2; j++)
+            r += Math.max(.2, reachOf(form, (i + j * .55) / M * TAU)) ** 1.25 / 5;
+          const a = i / M * TAU;
+          if (i)
+            s.lineTo(Math.sin(a) * r * R, Math.cos(a) * r * R);
+          else
+            s.moveTo(0, r * R);
+        }
+        if (form === "ring" || form === "double") {
+          const hole = new T.Path();
+          hole.absarc(0, 0, R * .56, 0, TAU, true);
+          s.holes.push(hole);
+        }
+        if (form === "double" || form === "willow")
+          put(ball(R * (form === "double" ? .34 : .5)).scale(1, 1, .6), form === "double" ? gold : silk, 0, .004, form === "double" ? .04 : .05, 0, 0, 0, side);
+        put(cushion(s, .014, .013), gold, 0, .004, .03, -.06, 0, 0, side);
+        // The sparkler: a thin wire, grey where it has burnt, and at its end a small burst of light that is another one every moment.
+        const left = new T.Group(), right = new T.Group(), around = new T.Group(), stick = new T.Group(), L = .92, wire = mat("#8C8F99", { metalness: .6, roughness: .4 }), burnt = mat("#5A5148", { roughness: .9 });
+        put(new T.CylinderGeometry(.013, .013, L, 8), wire, 0, L / 2 - .1, .04, 0, 0, 0, stick);
+        put(new T.CylinderGeometry(.026, .026, L * .42, 10), burnt, 0, L * .66, .04, 0, 0, 0, stick);
+        stick.rotation.z = -.35;
+        right.add(stick);
+        const light = (seed) => paint(192, 192, (g) => {
+          g.translate(96, 96);
+          const r = (i, q) => { const v = Math.sin(i * 91.7 + q * 47.3 + seed * 13.1) * 43758.5453; return v - Math.floor(v); };
+          const f = g.createRadialGradient(0, 0, 0, 0, 0, 52);
+          f.addColorStop(0, "#FFF6D8");
+          f.addColorStop(.22, "#FFD977");
+          f.addColorStop(.6, "#FFC24A40");
+          f.addColorStop(1, "#FFC24A00");
+          g.fillStyle = f;
+          g.beginPath();
+          g.arc(0, 0, 52, 0, TAU);
+          g.fill();
+          g.lineCap = "round";
+          for (let i = 0; i < 34; i++) {
+            const a = r(i, 1) * TAU, far = 34 + 56 * r(i, 2), c = i % 3 ? "#E9A22B" : "#FFCF5E";
+            g.strokeStyle = c;
+            g.lineWidth = 1.2 + 1.3 * r(i, 3);
+            g.beginPath();
+            g.moveTo(Math.cos(a) * 12, Math.sin(a) * 12);
+            g.lineTo(Math.cos(a) * far, Math.sin(a) * far);
+            g.stroke();
+            if (i % 2) {
+              g.fillStyle = c;
+              for (let j = 0; j < 4; j++) {
+                const b = a + (j - 1.5) * .5, u = far + 5;
+                g.beginPath();
+                g.moveTo(Math.cos(a) * far, Math.sin(a) * far);
+                g.lineTo(Math.cos(a) * far + Math.cos(b) * (u - far), Math.sin(a) * far + Math.sin(b) * (u - far));
+                g.stroke();
+              }
+            }
+          }
+        });
+        const flares = [1, 2, 3].map((s) => { const m = new T.MeshBasicMaterial({ map: light(s), transparent: true, depthWrite: false, toneMapped: false }); junk.push(m); const o = put(new T.PlaneGeometry(.92, .92), m, 0, L * .88, .1, 0, 0, 0, stick); o.castShadow = false; o.raycast = () => { }; return o; });
+        let t = 0, nth = -1;
+        hands = { left, right, around, move(dt) { t += dt; const n = Math.floor(t / .07); if (n === nth)
+            return; nth = n; const v = Math.sin(n * 12.9898) * 43758.5453, q = v - Math.floor(v); flares.forEach((o, i) => { o.visible = i === n % 3; o.rotation.z = q * TAU; o.scale.setScalar(.82 + .3 * q); }); } };
+        hands.move(0);
       },
       /* A red silk cap with a gold rim and knob, and 福 on a gold plate. */
       cny() {

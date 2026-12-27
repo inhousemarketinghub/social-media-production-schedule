@@ -99,7 +99,7 @@ globalThis.BuddyBodies = (function () {
   function build(kind, px = 768) {
     const Z = ZOO[kind], parts = CAST[kind], root = new T.Group(), turn = new T.Group(), rig = new T.Group(), plain = vinyl(), E = parts.head.info.eyes, pr = printer(Z.f, E, px), ON = ['browL', 'browR', 'teeth', 'eyeL', 'eyeR'], faceM = vinyl({ tex: pr.tex, eyes: pr.eyes.map(e => new T.Vector4(e.x, e.y - parts.head.at[1], e.z, e.w)), span: SPAN, cy: Z.f.cy - parts.head.at[1] }), J = {}, own = [plain, faceM];
     turn.position.y = Z.c; rig.position.y = -Z.c; root.add(turn); turn.add(rig); for (const [n, q] of Object.entries(parts)) { const g = J[n] = new T.Group(); g.position.set(...q.at); if (ON.includes(n)) g.position.sub(new T.Vector3(...parts.head.at)); const m = new T.Mesh(q.g, n === 'head' ? faceM : plain); m.castShadow = m.receiveShadow = true; g.add(m); (ON.includes(n) ? J.head : rig).add(g); } faceM.userData.u.uBend.value.z = Z.bend - parts.head.at[1];
-    const closet = {}; let hands = null, worn = null, crown = null, air = null, specs = null, whisk = [], seen = [1, 1]; faceM.userData.u.uOpen.value.set(0, 0); if (Z.glasses) {
+    const closet = {}, kits = {}; /* what it has in its hands now, and all that was ever made */ let hands = null, worn = null, crown = null, air = null, specs = null, whisk = [], seen = [1, 1]; faceM.userData.u.uOpen.value.set(0, 0); if (Z.glasses) {
       const gold = new T.MeshStandardMaterial({ color: '#F0C060', metalness: 1, roughness: .22 }), glass = new T.MeshPhysicalMaterial({ color: '#FFFFFF', transparent: true, opacity: .14, roughness: .02, metalness: 0, clearcoat: 1, depthWrite: false }), geo = []; own.push(gold, glass); specs = new T.Group(); const add = (g, m, x, y, z) => { geo.push(g); const o = new T.Mesh(g, m); o.position.set(x, y, z); return o; };
       const hy = parts.head.at[1], tube = (p, r) => new T.TubeGeometry(new T.CatmullRomCurve3(p.map(v => new T.Vector3(...v))), 24, r, 8), ex = (E[1][0] - E[0][0]) / 2, ey = (E[0][1] + E[1][1]) / 2, ez = Math.max(...E.map(e => e[2])) + .11, r = .235; specs.userData.y = specs.position.y = ey - hy; J.head.add(specs);
       /* they sit crooked, until he puts them straight */
@@ -147,7 +147,7 @@ globalThis.BuddyBodies = (function () {
       for (const n of ['cup', 'bowl']) { const on = p[n] > .06; if (on || things[n]) { const g = thing(n); g.visible = on; if (on) { J.armR.updateWorldMatrix(true, false); J.armR.localToWorld(spot.set(.02, -.47, .04)); rig.worldToLocal(spot); g.position.set(spot.x + .04, spot.y + .12, spot.z + .24); g.scale.setScalar(Math.min(1, p[n])); g.rotation.z = n === 'cup' ? .12 + Math.max(0, p.sip || 0) * .5 : 0; } } }
       /* The firecrackers and the scroll hang from its hands and always face the viewer, whichever way it walks. When it needs its hands they are put away. */
       if (hands) [['armL', hands.left, -1], ['armR', hands.right, 1]].forEach(([n, g, s]) => {
-        g.visible = worn === 'year' && p.hold > .03; if (!g.visible) return; J[n].updateWorldMatrix(true, false); J[n].localToWorld(spot.set(0, -.5, .06)); rig.worldToLocal(spot); g.position.copy(spot); g.scale.setScalar(Math.min(1, p.hold));
+        g.visible = p.hold > .03; if (!g.visible) return; J[n].updateWorldMatrix(true, false); J[n].localToWorld(spot.set(0, -.5, .06)); rig.worldToLocal(spot); g.position.copy(spot); g.scale.setScalar(Math.min(1, p.hold));
         g.rotation.set(0, -root.rotation.y, -w.x * (s < 0 ? .7 : .3) + Math.sin(t * 1.5 + s) * (s < 0 ? .05 : .02) + (p.pop || 0) * Math.sin(t * 47) * (s < 0 ? .1 : 0));
       });
       const o = pr.draw(p); if (o) seen = o; ['eyeL', 'eyeR'].forEach((n, i) => { const e = J[n], a = parts[n].at, h = parts.head.at, l = lim(p.lid, -.3, .86) * (p.brow < -.4 && p.lid < .7 ? .2 : 1), k = (l < 0 ? 1 - l * .9 : 1) * (p.off > .5 ? .78 : 1); e.visible = !!seen[i]; e.position.set(a[0] - h[0] + lim(p.lx, -1, 1) * .035, a[1] - h[1] + p.ly * .03 - Math.max(0, l) * .02, a[2] - h[2] - Math.abs(lim(p.lx, -1, 1)) * .008); e.scale.set(k * (1 + Math.max(0, l) * .12), k * (1 - Math.max(0, l) * .92), 1); });
@@ -160,16 +160,18 @@ globalThis.BuddyBodies = (function () {
     }, 
     /* What it wears today: the paper hat on the birthday, something of its own on a festival (buddy-wear.js). Made the first time it is needed. It sits where the head is,
        a little to the side of ears, horns and combs. */
-    wear(what) {
-      const W = globalThis.BuddyWear, now = W ? W.wears(kind, what) : null; if (now === worn) return; worn = now; for (const k in closet) closet[k].visible = k === now; if (hands) hands.around.visible = now === 'year'; if (!now || closet[now]) return;
+    wear(what, year) {
+      const W = globalThis.BuddyWear, now = W ? W.wears(kind, what) : null; if (now === worn) return; worn = now; for (const k in closet) closet[k].visible = k === now; for (const k in kits) { kits[k].left.visible = kits[k].right.visible = false; kits[k].around.visible = k === now; } hands = kits[now] || null; if (!now || closet[now]) return;
       const [x, z, tilt] = { rat: [0, .1, 0], ox: [.1, .12, 0], tiger: [0, .1, 0], rabbit: [0, .08, 0], dragon: [-.42, .16, .3], snake: [.1, .1, 0], horse: [.02, .16, 0], goat: [0, .1, 0], monkey: [-.4, .14, .32], rooster: [-.42, .16, .34], dog: [0, .1, 0], pig: [0, .06, 0] }[kind];
       /* From above: what is the first thing under it? Looked for once, while the head is still bare. */
       if (!crown) { root.updateMatrixWorld(true); const mid = J.head.getWorldPosition(new T.Vector3()), ray = new T.Raycaster(new T.Vector3(mid.x + x, mid.y + 6, mid.z + z), new T.Vector3(0, -1, 0)), hit = ray.intersectObject(root, true)[0]; crown = hit ? J.head.worldToLocal(hit.point.clone()) : new T.Vector3(x, .9, z); }
       /* Festival things are a little larger than the paper hat. The pig's head ends in a pinch, like a dumpling: over it, not on its tip. */
-      const { top, hands: held, free } = W.makeWear(T, now, kind), big = now === 'bday' ? 1 : 1.2; closet[now] = top; if (held) { hands = held; rig.add(hands.left, hands.right); root.add(hands.around); } own.push({ dispose: free }); top.position.copy(crown); top.scale.setScalar(big); top.position.y -= .05 * big + (now !== 'bday' && kind === 'pig' ? .2 : 0); if (now === 'year' && kind === 'goat') top.position.y += .1; top.rotation.set(-.06, 0, tilt || -.1); J.head.add(top);
+      const { top, hands: held, free } = W.makeWear(T, now, kind, year), big = now === 'bday' ? 1 : 1.2; closet[now] = top; if (held) { hands = kits[now] = held; rig.add(hands.left, hands.right); root.add(hands.around); } own.push({ dispose: free }); top.position.copy(crown); top.scale.setScalar(big); top.position.y -= .05 * big + (now !== 'bday' && kind === 'pig' ? .2 : 0); if (now === 'year' && kind === 'goat') top.position.y += .1; top.rotation.set(-.06, 0, tilt || -.1);
+      /* A hat as wide as that sits in the middle, over a comb or a tuft, and nearly level. */
+      if (now === 'newyear') { top.rotation.z = tilt ? .07 : -.05; top.position.x -= x * .82; top.position.y += tilt ? .14 : 0; top.position.z += tilt ? .12 : 0; } J.head.add(top);
     },
-    /* The gold around the animal of the year goes on by so many seconds. */
-    shine(dt) { if (hands && worn === 'year') hands.move(dt); },
+    /* The gold around the animal of the year, or the light of a sparkler, goes on by so many seconds. */
+    shine(dt) { if (hands) hands.move(dt); },
     /* Red with anger, 0 to 1. */
     heat(k) { plain.color.setRGB(1, 1 - .5 * k, 1 - .56 * k); faceM.color.copy(plain.color); },
     free() { own.forEach(m => m.dispose && m.dispose()); pr.tex.dispose(); } };
