@@ -48,6 +48,7 @@
     settings: pic('<path d="M6.7 3.4L6.9 1.8L9.1 1.8L9.3 3.4L10.3 3.9L11.6 2.9L13.1 4.4L12.1 5.7L12.6 6.7L14.2 6.9L14.2 9.1L12.6 9.3L12.1 10.3L13.1 11.6L11.6 13.1L10.3 12.1L9.3 12.6L9.1 14.2L6.9 14.2L6.7 12.6L5.7 12.1L4.4 13.1L2.9 11.6L3.9 10.3L3.4 9.3L1.8 9.1L1.8 6.9L3.4 6.7L3.9 5.7L2.9 4.4L4.4 2.9L5.7 3.9z"/><circle cx="8" cy="8" r="2"/>'),
     people: pic('<circle cx="6" cy="5.4" r="2.5"/><path d="M1.6 13.2a4.4 4.4 0 018.8 0M10.4 3.1a2.5 2.5 0 010 4.6M12 9.4a4.4 4.4 0 012.4 3.8"/>'),
     phone: pic('<path d="M8 2a4 4 0 00-4 4c0 3.6-1.3 4.7-1.6 5.6h11.2C13.3 10.7 12 9.6 12 6a4 4 0 00-4-4zM6.6 13.7a1.6 1.6 0 002.8 0"/>'),
+    tutorial: pic('<path d="M8 4.3C6.7 3.2 4.8 2.8 2.2 3v9c2.6-.2 4.5.2 5.8 1.3 1.3-1.1 3.2-1.5 5.8-1.3V3C11.2 2.8 9.3 3.2 8 4.3zM8 4.3v9"/>'),
     feedback: pic('<path d="M4.6 2.8h6.8a2.4 2.4 0 012.4 2.4v3.2a2.4 2.4 0 01-2.4 2.4H7.9L4.9 13.5v-2.7h-.3a2.4 2.4 0 01-2.4-2.4V5.2a2.4 2.4 0 012.4-2.4zM5.4 5.7h5.2M5.4 8h3.2"/>'),
     theme: pic('<path d="M13.4 9.6A5.8 5.8 0 016.4 2.6a5.8 5.8 0 107 7z"/>'),
     out: pic('<path d="M6.6 2.6H4.8A1.8 1.8 0 003 4.4v7.2a1.8 1.8 0 001.8 1.8h1.8M10.3 5l3 3-3 3M13 8H6.6"/>'),
@@ -56,11 +57,11 @@
   $('#findBtn').onclick = e => Find.open(e.currentTarget);
   $('#meBtn').onclick = e => {
     show(false); const b = e.currentTarget, c = $('#fbCount'), dark = document.documentElement.getAttribute('data-theme') === 'dark';
-    const go = { me: () => Profile.show(b), settings: () => openSettings(b), people: () => People.open(b), feedback: () => Feedback.open(), theme: flipTheme, out: signOut };
-    /* The order it has in the sister product too: Profile, People, Settings, Dark mode, Feedback, Sign out. The search has a button of its own
-       beside this one, and the phone reminders are in the profile. Profile opens Settings on its page (js/profile.js). */
+    const go = { me: () => Profile.show(b), settings: () => openSettings(b), people: () => People.open(b), tutorial: () => Tutorial.open(b), feedback: () => Feedback.open(), theme: flipTheme, out: signOut };
+    /* The order it has in the sister product too: Profile, People, Settings, Dark mode, Feedback, Sign out. The tutorial stands above Feedback:
+       both are for when somebody needs help. The search has a button of its own beside this one, and the phone reminders are in the profile. Profile opens Settings on its page (js/profile.js). */
     openMenu(b, [
-      ...(session ? [Profile.item()] : []), ...(People.can() ? [{ v: 'people', l: 'People', n: People.asks() }] : []), { v: 'settings', l: 'Settings' }, { v: 'theme', l: 'Dark mode', hint: dark ? 'On' : 'Off' }, { v: 'feedback', l: 'Feedback', hint: c.hidden || !c.textContent ? '' : c.textContent + ' new' },
+      ...(session ? [Profile.item()] : []), ...(People.can() ? [{ v: 'people', l: 'People', n: People.asks() }] : []), { v: 'settings', l: 'Settings' }, { v: 'theme', l: 'Dark mode', hint: dark ? 'On' : 'Off' }, { v: 'tutorial', l: 'Tutorial' }, { v: 'feedback', l: 'Feedback', hint: c.hidden || !c.textContent ? '' : c.textContent + ' new' },
       ...(session ? [{ v: 'out', l: 'Sign out', cls: 'sep out' }] : []),
     ].map(i => ({ ...i, ic: PIC[i.v] })), { pick: v => go[v]() });
   };

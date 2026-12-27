@@ -159,6 +159,8 @@ function visible(t, anyStatus) {
 }
 
 /* ================= saving ================= */
+/* While the tutorial runs nothing is written, wherever it comes from. */
+const practising = () => !!(window.Tutorial && Tutorial.on());
 /* Undo steps: {label, ops: [{kind: 'task', id, was, now} | {kind: 'template' | 'settings', was, now}]}. */
 const undoStack = [], redoStack = [];
 let undoBusy = false;
@@ -174,7 +176,7 @@ async function fresh() {
 }
 /* Puts back only what that step changed: what someone else changed or deleted since stays as it is. */
 async function step(from, to, word) {
-  if (undoBusy || !from.length || !canWrite) return;
+  if (undoBusy || !from.length || !canWrite || practising()) return;
   if (from[from.length - 1].ops.some(o => o.kind === 'task' && !o.was)) { undoBusy = true; try { if (!await fresh()) return; } finally { undoBusy = false; } if (!from.length || !canWrite) return; }
   const e = from.pop(), writes = [], dels = [], ops = [], jobs = [], stays = SR.takenOver(e.ops, Object.values(state.tasks));
   e.ops.forEach(o => {
@@ -196,7 +198,7 @@ const undo = () => step(undoStack, redoStack, 'Undone'), redo = () => step(redoS
 /* One change of any size: shown at once, saved in one go, one undo step. Not saved means it is taken back on screen too. When the connection
    broke off halfway, the page shows what did arrive, and the step stays, so that Undo takes back just that. */
 async function commit(label, writes, dels = [], held, own) {
-  if (!canWrite || (!writes.length && !dels.length)) return false;
+  if (!canWrite || practising() || (!writes.length && !dels.length)) return false;
   const base = new Map([...writes.map(w => w.id), ...dels].map(id => [id, clone(state.tasks[id])]));
   const was = id => clone(state.tasks[id]) || null, e = pushUndo(label, [...writes.map(w => ({ kind: 'task', id: w.id, was: was(w.id), now: clone(w) })), ...dels.map(id => ({ kind: 'task', id, was: was(id), now: null }))]);
   const old = allTasks(), saving = write(writes, dels, held), now = allTasks(), ok = await saving;
@@ -219,7 +221,7 @@ async function again(label, base, writes, dels) {
 const META = ['settings', 'template'], metaVal = key => key === 'template' ? state.template.tasks : state.settings;
 function setMeta(key, value) { if (key === 'template') state.template = { tasks: value }; else state.settings = value; }
 async function commitMeta(label, key, value) {
-  if (!canWrite) return false;
+  if (!canWrite || practising()) return false;
   const e = pushUndo(label, [{ kind: key, was: clone(metaVal(key)), now: clone(value) }]), ok = await saveMeta(key, value); if (!ok) dropStep(undoStack, e);
   return ok;
 }
@@ -397,8 +399,9 @@ async function loadAll(again) {
   setRole(role); mode = 'live'; setSync();
   if (window.Feedback) { try { Feedback.start({ role, email, uid: session.user.id }); } catch (e) { /* the schedule works without it */ } }
   People.start(People.cloud(sb), { email: email.toLowerCase(), admin: role === 'admin', must: () => state.settings.mustLink === true, setMust: async v => { const ok = await saveMeta('settings', SR.withDefaults({ ...state.settings, mustLink: v })); /* Switched off from the screen that asks for Notion: that screen goes. */ if (ok && !v) $('#needLink').classList.remove('show'); return ok; } }); render(); const notion = Notion.use(Notion.cloud(sb)); Reminders.start(Reminders.cloud(sb)); Invite.use(Invite.cloud(sb), session.user.id);
-  /* Only once it is known what the account has, nobody looks up something the person already chose. */
-  view.then(async there => { buddy('start', session.user.id); await notion; if (there) Profile.find(); });
+  /* Only once it is known what the account has, nobody looks up something the person already chose. The welcome card of the tutorial comes before the buddies, and after the
+     Profile that opens by itself on the way back from Notion: one thing at a time. */
+  view.then(async there => { const ready = (async () => { await notion; if (there) Profile.find(); })(); try { if (window.Tutorial) await Tutorial.hello(there, ready); } catch (e) { console.error(e); } buddy('start', session.user.id); await ready; });
   sb.channel('sm-live')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'sm_tasks' }, p => {
       const gone = p.eventType === 'DELETE', id = (gone ? p.old : p.new).id, m = mine.get(id);
@@ -459,7 +462,7 @@ const cardAttrs = (t, k = t.stage) => { const day = t.stage === 'post' ? t.date 
 const daysTag = t => t.owner !== 'personal' || t.stage === 'post' ? '' : t.days > 0 ? (ui.card.days ? `<span class="tg">${t.days}d</span>` : '') : '<span class="tg ask" data-say="days" title="Nobody has said how many days this takes">Days?</span>';
 /* Its batch is drafted, but this one is still Planning: a yellow dot under the circle of its first step that is open.
    Under its own key, or redrawing would turn the logo into it and leave its colour behind. */
-const waitTag = (circle, t) => WAITS.get(t.cid) === t.id ? `<span class="tw" data-key="tw">${circle}<i class="wd" role="img" aria-label="Not planned yet" data-say="plan"></i></span>` : circle;
+const waitTag = (circle, t, dot) => dot || WAITS.get(t.cid) === t.id ? `<span class="tw" data-key="tw">${circle}<i class="wd" role="img" aria-label="Not planned yet" data-say="plan"></i></span>` : circle;
 /* Content Planning and Drafting are about a whole batch, so they say which. */
 const batchTag = t => window.DashRules.isJob(t) && t.cycle && !ui.card.mo ? `<span class="bt">${monthShort(t.cycle)} batch</span>` : '';
 const whoTag = t => { const w = ui.card.who ? SR.whoLabel(t, specialist(), personName) : ''; return w ? `<span class="tg">${esc(w)}</span>` : ''; };
@@ -478,10 +481,10 @@ function metaTags(t, o) {
   return out.join('');
 }
 const tickWord = t => t.stage === 'shoot' ? 'Shot' : stageOf(t.stage).name + ' done';
-/* Every card is drawn the same way: the circle in front of the name, the day below it. */
-function cardHtml(t) {
+/* Every card is drawn the same way: the circle in front of the name, the day below it. dot: with the yellow dot in any case (a sample of the tutorial). */
+function cardHtml(t, dot) {
   const done = SR.stageDone(t), meta = metaTags(t, {}), note = ui.card.note && t.note ? `<div class="tk-note">${esc(t.note)}</div>` : '';
-  return `<div class="tk ${Look.of(itemType(t.item), t.stage)}${t.owner === 'outsource' && t.stage !== 'post' ? ' out' : ''}${doneCls(done)}" data-key="t:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="${t.stage}" data-c="${esc(t.cid)}" ${cardAttrs(t)}><div class="tk-top">${waitTag(tickHtml('stage', done, tickWord(t), nameOf(t)), t)}${logoHtml(brandOf(t.brand))}<span class="tk-name"><span class="tx">${esc(nameOf(t))}</span></span></div>${meta ? `<div class="tk-meta">${meta}</div>` : ''}${note}${moreHtml(t)}</div>`;
+  return `<div class="tk ${Look.of(itemType(t.item), t.stage)}${t.owner === 'outsource' && t.stage !== 'post' ? ' out' : ''}${doneCls(done)}" data-key="t:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="${t.stage}" data-c="${esc(t.cid)}" ${cardAttrs(t)}><div class="tk-top">${waitTag(tickHtml('stage', done, tickWord(t), nameOf(t)), t, dot)}${logoHtml(brandOf(t.brand))}<span class="tk-name"><span class="tx">${esc(nameOf(t))}</span></span></div>${meta ? `<div class="tk-meta">${meta}</div>` : ''}${note}${moreHtml(t)}</div>`;
 }
 /* Shoots of one day: one box, one line per content. The title acts for the whole day, hidden lines included. */
 function dayHtml(b) {

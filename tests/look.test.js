@@ -207,3 +207,8 @@ test('any festival can be tried, but only on this computer', () => {
   const at = (hostname, search) => { const box = new Map(), p = page(); p.ctx.location = { hostname, search }; p.ctx.URLSearchParams = URLSearchParams; p.ctx.sessionStorage = { getItem: k => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) }; return p.L.fest()?.id; };
   assert.deepEqual([at('localhost', '?fest=halloween'), at('localhost', '?fest=x'), at('inhousemarketinghub.github.io', '?fest=halloween')], ['halloween', undefined, undefined]);
 });
+test('the tutorial was seen: an older page that saves without it, or another device that finished another lesson, does not bring the welcome card back', async () => {
+  const p = page(), c = cloud({ weeks: 2 }); await p.L.use(c, 'a'); assert.equal(p.L.get().tour.seen, false); p.L.set({ tour: { seen: true, done: { tour: true } } }); await p.wait(); assert.deepEqual(c.value.tour, { seen: true, done: { tour: true } }, 'kept with the account');
+  const bare = plain(c.value); delete bare.tour; c.value = { ...bare, weeks: 5 }; c.at = new Date(Date.now() + 60000).toISOString(); await p.L.pull(); await p.wait(); assert.equal(p.weeks(), 5); assert.equal(p.L.get().tour.seen, true); assert.equal(c.value.tour.seen, true, 'and it goes back to the account');
+  const q = page(); await q.L.use(c, 'a'); assert.equal(q.L.get().tour.seen, true, 'on another computer too'); q.L.set({ tour: { seen: true, done: { tour: true, phone: true } } }); p.L.set({ tour: { seen: true, done: { signs: true, tour: true } } }); await q.wait(); await p.wait(); assert.deepEqual(c.value.tour, { seen: true, done: { phone: true, signs: true, tour: true } });
+});

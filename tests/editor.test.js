@@ -181,3 +181,12 @@ test('the words under the people of a step name the PIC of the content, not the 
 test('a copy belongs to whoever copies it', () => {
   const p = team([{ id: 'e', cid: 'x', stage: 'edit', month: '2026-12', week: 4, lead: BEN }]); p.run("duplicateTask('e')"); assert.equal(p.run('ed.info.lead'), ANN);
 });
+
+/* ---------- a sample of the tutorial ---------- */
+test('a sample of the tutorial is drawn like any other, and Save, Delete and Duplicate do nothing with it', async () => {
+  const make = async (practice, isNew) => { const p = saving([on('a')], { yes: true }), l = p.run("[SR.newRow('shoot', { id: 's1', month: '2026-12', week: 3, workDate: '" + (practice ? FRI : '2026-12-24') + "' }), SR.newRow('edit', { id: 's2', month: '2026-12', week: 4 })]"), was = JSON.stringify(p.ctx.state.tasks); p.ctx.askDelete = async () => 'all'; p.ctx.Notion = { fate: () => '' }; let gone = 0; p.ctx.removeTasks = async () => { gone++; };
+    p.ctx.startEditor({ practice, isNew, cid: 'tutorial', info: { item: 'Reels', brand: 'Demo', title: 'Sample', cycle: '2026-12', date: '', phase: '', plannedAt: '', format: '', lead: '' }, rows: l }); p.did.length = 0; const mates = p.run('crewNow(ed.rows[0]).length'), saved = p.run('isSaved(ed.rows[0])'); if (practice) await p.ctx.duplicateEditor(); const still = p.run('ed.cid'); if (!isNew) await p.ctx.deleteEditor(); await p.save(); return { p, gone, mates, saved, still, touched: was !== JSON.stringify(p.ctx.state.tasks) || p.all.length !== 1, open: p.run('!!ed') }; };
+  for (const isNew of [true, false]) { const x = await make(true, isNew); assert.deepEqual([x.touched, x.gone, x.mates, x.saved, x.still, x.open, x.p.did.length], [false, 0, 0, !isNew, 'tutorial', true, 0]); }
+  assert.equal((await make(false, true)).touched, true, 'the same thing without the mark is saved: the test would notice');
+});
+test('a sample closes without asking about changes', async () => { const p = saving([]); p.ctx.startEditor({ practice: true, isNew: true, cid: 't', info: { item: 'Reels', brand: '', title: '', cycle: '2026-12', date: '' }, rows: [SR.newRow('edit', { id: 'x', month: '2026-12', week: 3 })] }); p.run("ed.info.title = 'typed', 1"); p.did.length = 0; await p.ctx.closeEditor(); assert.deepEqual([p.run('ed'), p.did.length], [null, 0]); });

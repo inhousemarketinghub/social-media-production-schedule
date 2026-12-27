@@ -57,3 +57,7 @@ test('Notion does not know them: the schedule is not loaded, and the screen to l
 test('an admin Notion does not know gets the same screen, with the schedule loaded behind it so that People can be opened', async () => {
   const p = gated({ role: 'admin', must: true, known: false }, NOBODY, 'admin'); await p.run(); assert.deepEqual(p.seen, ['link:true', 'drawn']); assert.ok(p.asked.includes('people'));
 });
+test('the welcome card of the tutorial comes before the buddies: they wait until it is answered, and it waits for the Profile that opens by itself; a mistake of the tutorial stops neither', async () => {
+  let done, heard; const p = page([YES]); p.ctx.Tutorial = { on: () => false, hello: (there, ready) => { heard = [there, typeof ready.then]; p.asked.push('welcome'); return new Promise(r => { done = r; }); } }; await p.run(); assert.deepEqual(heard, [true, 'function']); assert.deepEqual(p.asked.filter(who), ['picture', 'who', 'welcome'].sort((a, b) => p.asked.indexOf(a) - p.asked.indexOf(b))); assert.ok(!p.asked.includes('start')); done(); await p.turn(); assert.equal(p.asked.at(-1), 'start');
+  const q = page([YES]); q.ctx.console = { error() {} }; q.ctx.Tutorial = { on: () => false, hello: async () => { throw new Error('oops'); } }; await q.run(); await q.turn(); assert.ok(q.asked.includes('start')); assert.ok(q.asked.includes('who'));
+});

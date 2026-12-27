@@ -163,6 +163,8 @@ window.Buddy = (function () {
   /* Nobody stays outside: called back while still running off, or the window got narrower. */
   const stray = () => crew.forEach(b => { if (b.held || ![b.x, b.tx ?? 0, ...b.path].some(x => x > P.w - 40)) return; b.tx = null; b.path = [home(b)]; b.fast = true; if (!b.asleep && b.until === 1e9) b.until = clock; });
   /* A phone has room for one: the first that was chosen. */
+  /* The tutorial has the word: they are not to be seen then (app.css), and they start nothing. */
+  const tutored = () => document.body.classList.contains('tut-on');
   /* ---------- making room ----------
      They step aside while somebody scrolls or carries a card (that one is in the CSS), and come back a moment later. Not while they ask or count,
      and never from a mouse that comes to them: whoever wants to touch one has to find it there. Away already, they are back at once. */
@@ -270,7 +272,7 @@ window.Buddy = (function () {
   /* ready: the mouse is down on the tick, not yet up. Whoever is there soonest goes: one who is just done beside it hops on, before one sets out from the corner.
      When all of them are busy, the nearest is called away, and what it was throwing flies off by itself. */
   function bin(n, ready) {
-    if (!set.help || Motion.calm() || !crew.length || caring || topOv() || menuFor) return; const r = n.getBoundingClientRect(); if (!r.width || r.bottom < 0 || r.top > innerHeight) return;
+    if (tutored() || !set.help || Motion.calm() || !crew.length || caring || topOv() || menuFor) return; const r = n.getBoundingClientRect(); if (!r.width || r.bottom < 0 || r.top > innerHeight) return;
     const mine = bins.find(x => x.n === n); if (mine) { if (!ready) mine.chore.sure(); return; }
     const far = b => Math.hypot(b.x - r.left - r.width / 2, innerHeight - P.floor - b.y * P.s - r.top), able = crew.filter(b => (b.job ? b.job.free() : here(b)) && !b.asleep && !b.temper.mad && !b.food), b = (able.length ? able : crew.filter(x => x.job)).sort((p, q) => far(p) - far(q))[0]; if (!b) return;
     if (speaker === b) hush(); if (b.job) b.job.release(); fit(true);
@@ -305,7 +307,7 @@ window.Buddy = (function () {
      only passes, not twice in a row about the same, never over something else that is said, and not for somebody who only wants the big moments. */
   const REST = 450, TWICE = 8000, LIKE = { full: 'heavy', fine: 'well' }; let rest = 0, said = { key: '', at: 0 }, tipped = null;
   function hint(n, k) {
-    if (!n.isConnected || !n.matches(':hover') || set.talk !== 'all' || caring || topOv() || menuFor || document.body.classList.contains('drag') || (speaker && heardBy.textContent !== tipped)) return;
+    if (!n.isConnected || !n.matches(':hover') || set.talk !== 'all' || caring || topOv() || menuFor || ['drag', 'tut-on'].some(c => document.body.classList.contains(c)) || (speaker && heardBy.textContent !== tipped)) return;
     const at = n.closest('[data-id]'), t = at && state.tasks[at.dataset.id], key = k + (t ? t.cid : ''), b = any(awake()); if (!b || (key === said.key && Date.now() - said.at < TWICE)) return;
     said = { key, at: Date.now() }; ++turn; feel(b, LIKE[k] || 'idle'); talk(b, 'tip-' + k, { t }); tipped = heardBy.textContent;
   }
@@ -338,7 +340,7 @@ window.Buddy = (function () {
   const WAIT = { idle: 300, chat: [600, 1200], look: 5 }; let touched = Date.now(), still = touched, wrote = 0, elsewhere = false, nudged = false, joke = 0; const awake = () => crew.filter(b => !b.asleep && !b.temper.mad && here(b));
   ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(n => addEventListener(n, () => { touched = still = Date.now(); nudged = false; if (n === 'keydown' && inField()) wrote = touched; }, { passive: true, capture: true }));
   addEventListener('blur', () => { elsewhere = true; });
-  const busy = now => !!(topOv() || menuFor || document.querySelector('#fPanel.show') || speaker || now - wrote < 15000 || document.body.classList.contains('drag'));
+  const busy = now => !!(tutored() || topOv() || menuFor || document.querySelector('#fPanel.show') || speaker || now - wrote < 15000 || document.body.classList.contains('drag'));
   /* This week holds more than fits. */
   const full = () => { const n = nowWeek(); return SR.selfDays(allTasks().filter(t => t.month === n.ym && t.week === n.w)) > capDays(); };
   function idle() { const l = awake(), b = any(l); if (b) l.forEach(x => feel(x, 'idle', {}, x === b)); }
@@ -569,7 +571,7 @@ window.Buddy = (function () {
     const hw = r.w * 1.7 * P.s, hh = r.h * P.s; b.hit.style.cssText = `width:${hw}px;height:${hh}px;transform:translate(${b.x - hw / 2}px,${-(P.floor + up * P.s)}px)${b.job ? ';pointer-events:none' : ''}`;
   }
   function tick(now) {
-    raf = requestAnimationFrame(tick); if (document.hidden) { last = 0; return; } const dt = last ? Math.min(.05, (now - last) / 1000) : .016; frame++;
+    raf = requestAnimationFrame(tick); if (document.hidden || tutored()) { last = 0; return; } const dt = last ? Math.min(.05, (now - last) / 1000) : .016; frame++;
     /* Nothing much going on: every second frame is enough. */
     if (frame % 2 && !bits.length && !cooking() && crew.every(b => !b.move && here(b) && !b.chute && b.tx === null && b.y === 0)) return; last = now; clock += dt; crew.forEach(b => live(b, dt)); if (bins.length) early(); kitchen(dt); drift(dt); follow(); { const at = crew.map(b => b.x / P.s); if (at.length) scene.userData.cover(Math.min(...at), Math.max(...at)); } ren.render(scene, cam);
   }

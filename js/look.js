@@ -40,7 +40,7 @@ window.Look = (function () {
      nothing and saves the part as nobody ever touched it. Neither means it was emptied: what was set by hand carries the time of
      that (IR.touch). So a copy that lacks the part, or has it untouched, leaves it as it is here, and it goes back to the account.
      LATER: the parts that came after the first release. Nothing set here, nothing to keep. */
-  const LATER = ['cal'], untouched = (v, k) => !(k in v) || same(LR.withDefaults({ [k]: v[k] }, ICONS)[k], LR.DEFAULT[k]);
+  const LATER = ['cal', 'tour'], untouched = (v, k) => !(k in v) || same(LR.withDefaults({ [k]: v[k] }, ICONS)[k], LR.DEFAULT[k]);
   /* The same for one choice inside a part that was always there: the language of the buddies, and whether they lend a hand (and, in the background, how opaque the panels are). A page from before it saves them without
      it; a page that knows it always writes it, also when it was set back. So only a copy without it leaves the choice as it is here. */
   const NEW = ['speak', 'help'], news = v => NEW.filter(k => look.buddy[k] !== LR.DEFAULT.buddy[k] && !Object.hasOwn(Object(v.buddy), k));

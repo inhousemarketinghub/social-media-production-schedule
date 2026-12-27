@@ -48,7 +48,9 @@
   /* What moves on a festival is one picture as large as the window. Every panel shows the part of it that lies behind it, so a flake that leaves one panel comes down in the
      next. Solid panels show none: there it moves around them only. */
   const sky = document.getElementsByClassName('fest'); let whole = null, heard = null, seen2 = 0, time2 = 40;
-  const falls = () => drift && !less.matches && fest && sky.length, flows = () => moving && !less.matches && list.length, runs = () => flows() || falls();
+  /* hushed: the tutorial has the eye, so what is behind stands still, as it was, until it is over. */
+  let hushed = false; Sea.hush = v => { hushed = v; Sea.wake(); };
+  const falls = () => drift && !hushed && !less.matches && fest && sky.length, flows = () => moving && !hushed && !less.matches && list.length, runs = () => flows() || falls();
   function weather(now, theme) {
     if (!fest || !window.Scenery) return; if (!heard) heard = Scenery.onDrawing(still); const w = innerWidth, h = innerHeight, k = Math.min(2, window.devicePixelRatio || 1), solid = document.documentElement.dataset.panels === 'solid', W = Math.round(w * k), H = Math.round(h * k);
     whole = whole || document.createElement('canvas'); if (whole.width !== W || whole.height !== H) { whole.width = W; whole.height = H; }
@@ -66,14 +68,14 @@
   }
   /* Thirty pictures a second are plenty for something this slow. It rests when there is nothing to see. */
   function tick(now) {
-    raf = 0; const theme = document.documentElement.getAttribute('data-theme'); if (!runs()) { weather(now, theme); return; }
+    raf = 0; const theme = document.documentElement.getAttribute('data-theme'); if (!runs()) { if (hushed && moving && !less.matches) for (const cv of list) paint(cv, time, theme); weather(now, theme); return; }
     /* Counted from picture to picture: another speed, or a page that was hidden, never makes the water jump. */
     if (now - last > 30) { if (flows()) { time += (seen ? Math.min(100, now - seen) : 0) / 1000 * tempo; seen = now; for (const cv of list) paint(cv, time, theme); } last = now; weather(now, theme); }
     raf = requestAnimationFrame(tick);
   }
   /* last = 0: a panel that was just put on the page gets its first picture at once. At rest a festival is one still moment: drawn again when something moved. */
-  Sea.wake = () => { last = 0; if (!raf && (runs() || (fest && sky.length))) raf = requestAnimationFrame(tick); };
-  const still = () => { if (fest && !falls()) Sea.wake(); }; addEventListener('scroll', still, { passive: true, capture: true }); addEventListener('resize', still);
+  Sea.wake = () => { last = 0; if (!raf && (runs() || hushed || (fest && sky.length))) raf = requestAnimationFrame(tick); };
+  const still = () => { if (hushed || (fest && !falls())) Sea.wake(); }; addEventListener('scroll', still, { passive: true, capture: true }); addEventListener('resize', still);
   less.addEventListener('change', Sea.wake);
   window.Sea = Sea;
 })();

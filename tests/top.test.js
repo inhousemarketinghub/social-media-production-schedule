@@ -16,7 +16,7 @@ function page(over = {}) {
   const ctx = {
     $: s => (nodes[s] = nodes[s] || node()), matchMedia: () => ({ matches: false }), scrollY: 0, document: { ...node(), body: node(), documentElement: { getAttribute: () => 'light' } }, innerWidth: 1280, addEventListener() {}, requestAnimationFrame: f => f(),
     ui: { view: 'schedule', sub: 'week', capAxis: 'stage', owner: 'personal', brand: 'dc', type: 'all', status: 'open', months: ['2026-12'], weeksWeek: [], weeksMatrix: [] },
-    session: { user: { email: 'someone@example.com' } }, Motion: { thumbs() {} }, Feedback: { open: call('feedback') }, Reminders: { open: call('phone') }, Find: { open: call('find'), KEY: '⌘K' }, People: { can: () => false, asks: () => 0, open: call('people') }, Profile: { show: call('profile'), item: () => ({ v: 'me', l: 'Yiwen', html: '<b>Yiwen</b><em>someone@example.com</em>' }), setOnly: v => said.push(['only', v]) }, Look: { WEEKS: [[0, 'Whole month'], [1, '1 week'], [2, '2 weeks']], get: () => LOOK, weeksText: () => 'Whole month', set: o => Object.assign(LOOK, o) }, weeksLabel: () => 'This month',
+    session: { user: { email: 'someone@example.com' } }, Motion: { thumbs() {} }, Feedback: { open: call('feedback') }, Tutorial: { open: call('tutorial') }, Reminders: { open: call('phone') }, Find: { open: call('find'), KEY: '⌘K' }, People: { can: () => false, asks: () => 0, open: call('people') }, Profile: { show: call('profile'), item: () => ({ v: 'me', l: 'Yiwen', html: '<b>Yiwen</b><em>someone@example.com</em>' }), setOnly: v => said.push(['only', v]) }, Look: { WEEKS: [[0, 'Whole month'], [1, '1 week'], [2, '2 weeks']], get: () => LOOK, weeksText: () => 'Whole month', set: o => Object.assign(LOOK, o) }, weeksLabel: () => 'This month',
     /* Copied: lists made in the other context never count as equal here. */
     openMenu: (b, items, opt) => menus.push({ items: [...items], pick: opt.pick }), closeMenu() {}, hidePop() {}, topOv: () => null, render: call('render'),
     toast: t => said.push(['toast', t]), openSettings: call('settings'), openWeeks: call('weeks'), openFields: call('fields'), flipTheme: call('theme'), signOut: call('out'), ...over,
@@ -27,20 +27,20 @@ function page(over = {}) {
 }
 const names = m => m.items.map(i => i.l), LOOK = { weeks: 0, cover: false };
 
-test('the account menu starts with the person, then the same order as its sister product: Settings, Dark mode, Feedback, Sign out, with what only Schedule has in between', () => {
+test('the account menu starts with the person, then the same order as its sister product: Settings, Dark mode, Feedback, Sign out, with what only Schedule has in between: Tutorial, beside Feedback, for whoever needs help', () => {
   const p = page(), m = p.press('#meBtn');
-  assert.deepEqual(names(m), ['Yiwen', 'Settings', 'Dark mode', 'Feedback', 'Sign out']);
-  assert.match(m.items[0].html, /someone@example\.com/); assert.equal(m.items[4].hint, undefined, 'the address stands at the top, once is enough');
-  const rest = m.items.slice(1); rest.forEach(i => assert.match(i.ic, /^<svg [^>]*aria-hidden="true"/, i.l + ' has its picture')); assert.equal(new Set(rest.map(i => i.ic)).size, 4, 'each its own');
+  assert.deepEqual(names(m), ['Yiwen', 'Settings', 'Dark mode', 'Tutorial', 'Feedback', 'Sign out']);
+  assert.match(m.items[0].html, /someone@example\.com/); assert.equal(m.items[5].hint, undefined, 'the address stands at the top, once is enough');
+  const rest = m.items.slice(1); rest.forEach(i => assert.match(i.ic, /^<svg [^>]*aria-hidden="true"/, i.l + ' has its picture')); assert.equal(new Set(rest.map(i => i.ic)).size, 5, 'each its own');
   m.items.forEach(i => m.pick(i.v));
-  assert.deepEqual(p.said.map(s => s[0]), ['profile', 'settings', 'theme', 'feedback', 'out']);
+  assert.deepEqual(p.said.map(s => s[0]), ['profile', 'settings', 'theme', 'tutorial', 'feedback', 'out']);
 });
-test('the admin has People right above Settings, with the number of those who wait: Profile, People, Settings, Dark mode, Feedback, Sign out', () => {
-  const p = page({ People: { can: () => true, asks: () => 2, open: () => p.said.push(['people']) } }), m = p.press('#meBtn'); assert.deepEqual(names(m), ['Yiwen', 'People', 'Settings', 'Dark mode', 'Feedback', 'Sign out'], 'the shared rows, in the shared order'); assert.equal(m.items[1].n, 2); assert.match(m.items[1].ic, /^<svg/); m.pick('people'); assert.deepEqual(p.said, [['people']]);
+test('the admin has People right above Settings, with the number of those who wait: Profile, People, Settings, Dark mode, Tutorial, Feedback, Sign out', () => {
+  const p = page({ People: { can: () => true, asks: () => 2, open: () => p.said.push(['people']) } }), m = p.press('#meBtn'); assert.deepEqual(names(m), ['Yiwen', 'People', 'Settings', 'Dark mode', 'Tutorial', 'Feedback', 'Sign out'], 'the shared rows, in the shared order'); assert.equal(m.items[1].n, 2); assert.match(m.items[1].ic, /^<svg/); m.pick('people'); assert.deepEqual(p.said, [['people']]);
   const q = page({ People: { can: () => true, asks: () => 0, open() {} } }).press('#meBtn'); assert.equal(q.items[1].n, 0);
 });
 test('nobody signed in: there is nothing to sign out of, and no profile', () => {
-  assert.deepEqual(names(page({ session: null }).press('#meBtn')), ['Settings', 'Dark mode', 'Feedback']);
+  assert.deepEqual(names(page({ session: null }).press('#meBtn')), ['Settings', 'Dark mode', 'Tutorial', 'Feedback']);
 });
 test('Dark mode says whether it is on', () => {
   const of = t => page({ document: { addEventListener() {}, body: {}, documentElement: { getAttribute: () => t } } }).press('#meBtn').items.find(i => i.v === 'theme'); assert.equal(of('light').hint, 'Off'); assert.equal(of('dark').hint, 'On');

@@ -191,6 +191,12 @@
   <footer class="sh-f"><span class="sp"></span><button class="btn" data-close>Cancel</button><button class="btn ink" id="copyBtn">Copy</button></footer>
 </div></div>
 
+<!-- the lessons: js/tutorial.js fills the list, and draws its own layer when one runs -->
+<div class="ov" id="tutOv"><div class="sheet small" role="dialog" aria-modal="true" aria-labelledby="tutTitle" tabindex="-1">
+  <header class="sh-h"><h3 id="tutTitle">Tutorial</h3><button class="round x" data-close aria-label="Close"></button></header>
+  <div class="sh-b" id="tutBody"></div>
+</div></div>
+
 <div class="ov" id="fbOv"><div class="sheet fb" role="dialog" aria-modal="true" aria-labelledby="fbTitle" tabindex="-1">
   <header class="sh-h"><h3 id="fbTitle"></h3><button class="round x" id="fbClose" aria-label="Close"></button></header>
   <div class="sh-b">
@@ -247,6 +253,7 @@
 <script src="js/numerals.js?v=15"></script>
 <script src="js/festival.js?v=15"></script>
 <script src="js/scenery.js?v=15"></script>
+<script src="js/tutorial-rules.js?v=15"></script>
 <script src="js/look-rules.js?v=15"></script>
 <script src="js/look.js?v=15"></script>
 <script src="js/dust.js?v=15"></script>
@@ -277,6 +284,7 @@
 <script src="js/buddy-bodies.js?v=15"></script>
 <script src="js/buddy-food.js?v=15"></script>
 <script src="js/buddy.js?v=15"></script>
+<script src="js/tutorial.js?v=15"></script>
 <script>boot()</script>
 </body>
 </html>

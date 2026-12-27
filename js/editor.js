@@ -1,6 +1,7 @@
 /* The editor: one draft of a whole content with all its stages. Every field changes only the draft and the sheet is
    drawn again from it; Save works out the differences (SR.planSave) and writes them in one go.
-   ed: { isNew, cid, info, rows, cur, asset, picked, out, shootId, base, first, type, infoOpen, crew, crew0, steps, field }
+   ed: { isNew, cid, info, rows, cur, asset, picked, out, shootId, base, first, type, infoOpen, crew, crew0, steps, field, practice }
+   practice: a sample of the tutorial. It is drawn like any other, but nothing of it is saved, deleted or copied, and it knows nothing of the real cards.
    base: what the schedule held when it opened. first: the draft as it opened, to know whether something changed. */
 let ed = null;
 const sheet = $('#taskSheet');
@@ -13,7 +14,7 @@ const isFormat = key => key === 'single' || key in ITEM;
 const FIRST_STAGE = { reels: 'shoot', post: 'design', plan: 'pre', draft: 'pre', other: 'design' };
 const curRow = () => ed.rows.find(r => r.id === ed.cur) || ed.rows[0];
 const byStage = (a, b) => stageIdx(a.stage) - stageIdx(b.stage) || a.id.localeCompare(b.id);
-const isSaved = r => !!state.tasks[r.id];
+const isSaved = r => !!state.tasks[r.id] || !!(ed && ed.practice && !ed.isNew);
 /* The PIC of the content: whoever makes it, until somebody picks another. A card that is done keeps the name it was done under.
    selfOf: who "does it myself" means on a card while it is being edited. */
 const meNow = () => (window.Profile && Profile.person && Profile.person()) || '';
@@ -72,13 +73,13 @@ function startEditor(o, from) {
 function shutEditor() { ed = null; closeMenu(); closeOv('#taskOv'); }
 async function closeEditor() {
   if (!ed) return;
-  if (canWrite && isDirty() && await ask('Discard changes?', 'This task has changes that are not saved yet.', [{ label: 'Keep editing', value: null, cls: 'ink' }, { label: 'Discard', value: 'go', cls: 'danger' }]) !== 'go') return;
+  if (canWrite && !ed.practice && isDirty() && await ask('Discard changes?', 'This task has changes that are not saved yet.', [{ label: 'Keep editing', value: null, cls: 'ink' }, { label: 'Discard', value: 'go', cls: 'danger' }]) !== 'go') return;
   shutEditor();
 }
 
 /* ---------- the shoot day ----------
    The others filmed on this day: whoever the schedule has on the same day, plus picked, without out. */
-const crewNow = r => { const on = SR.dayMates(r, allTasks()); if (!ed.picked || r.id !== ed.shootId) return on; const add = ed.picked.filter(id => !on.some(x => x.id === id)).map(id => state.tasks[id]).filter(Boolean); return [...on.filter(x => !ed.out.includes(x.id)), ...add]; };
+const crewNow = r => { if (ed.practice) return []; const on = SR.dayMates(r, allTasks()); if (!ed.picked || r.id !== ed.shootId) return on; const add = ed.picked.filter(id => !on.some(x => x.id === id)).map(id => state.tasks[id]).filter(Boolean); return [...on.filter(x => !ed.out.includes(x.id)), ...add]; };
 const crewOf = r => r.stage !== 'shoot' || ed.info.brand === 'all' ? [] : crewNow(r);
 const crewKey = r => crewOf(r).map(x => x.id).sort().join(',');
 /* fresh: a new shoot. When its day has others already, it does not bring its usual days along: how long the day takes together is asked. */
@@ -385,7 +386,7 @@ async function willOvertime(before, after, quiet) {
   return ok;
 }
 async function saveEditor() {
-  if (!canWrite || !ed || ed.busy) return;
+  if (!canWrite || !ed || ed.busy || ed.practice) return;
   const p = problem();
   if (p) { toast(p.msg, 3000); if (p.info) ed.infoOpen = true; if (p.row) { ed.need = p.row; ed.cur = p.row; ed.asset = false; } drawEditor(); const f = p.at && sheet.querySelector(p.at); if (f) { f.focus(); f.scrollIntoView({ block: 'center' }); } return; }
   const mine = ed; mine.busy = true;
@@ -412,6 +413,7 @@ async function saveEditor() {
   } finally { mine.busy = false; }
 }
 async function deleteEditor() {
+  if (ed.practice) return;
   const r = curRow();
   if (!isSaved(r)) { if (ed.rows.length > 1) dropRow(r.id); else { shutEditor(); toast('Someone else deleted this already.', 3000); } return; }
   const ids = ed.rows.filter(isSaved).map(x => x.id), n = ids.length, name = nameOf(ed.info), stage = stageOf(r.stage).name;
@@ -437,6 +439,7 @@ async function removeTasks(ids, what) {
   const p = SR.planDelete(ids, allTasks()), saved = commit(`Delete ${what}`, p.writes, p.dels), step = Moves.mark(); if (await saved) Moves.undoToast(`Deleted · ${what}`, 7000, step);
 }
 async function duplicateEditor() {
+  if (ed.practice) return;
   const n = ed.rows.length, lost = isDirty() ? ' Changes to this one that are not saved are dropped.' : ''; let rows = ed.rows;
   if (n > 1 || lost) {
     const a = await ask(`Duplicate ${nameOf(ed.info)}?`, (n > 1 ? `This content has ${n} stages. You are on ${stageOf(curRow().stage).name}.` : '') + lost, [...(n > 1 ? [{ label: 'Only this stage', value: 'one' }] : []), { label: n > 1 ? `All ${n} stages` : 'Duplicate', value: 'all', cls: 'ink' }, { label: 'Cancel', value: null }]);
