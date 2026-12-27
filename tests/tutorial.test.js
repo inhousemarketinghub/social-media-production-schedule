@@ -9,12 +9,12 @@ test('while it runs nothing is saved, whoever asks for it: not a card, not the s
   const a = run(true); assert.equal(await a.f.commit('x', [{ id: 'a' }]), false); assert.equal(await a.f.commitMeta('x', 'settings', {}), false); await a.f.step(); assert.deepEqual(a.wrote, []);
   const b = run(false); assert.equal(await b.f.commit('x', [{ id: 'a' }]), true); assert.equal(await b.f.commitMeta('x', 'settings', {}), true); await b.f.step(); assert.deepEqual(b.wrote, ['tasks', 'settings', 'settings'], 'without it all three are saved: the test would notice');
 });
-test('every way into the save path goes through one of those three', () => {
+test('every way into the save path goes through one of those three; the switch in People is the only other one, and the page is inert meanwhile', () => {
   const calls = n => [...app.matchAll(new RegExp(`(?<!function )(?<![\\w.])${n}\\(`, 'g'))].map(m => app.slice(app.lastIndexOf('\n', m.index) + 1, m.index + 60));
   calls('write').forEach(l => assert.match(l, /jobs\.push\(\(\) => write\(|saving = write\(/, l)); calls('saveMeta').forEach(l => assert.match(l, /jobs\.push\(\(\) => saveMeta\(|ok = await saveMeta\(key, value\)|setMust: async v => \{ const ok = await saveMeta\(/, l));
 });
 test('its samples are never put among the cards of the schedule, and it writes nothing but what was seen', () => {
-  assert.doesNotMatch(code.replace(/\/\*[\s\S]*?\*\//g, ''), /state\.tasks|state\.template\.tasks\s*=|state\.settings|commit\(|saveMeta|saveTemplate|\bwrite\(|sb\.|functions\.invoke|\.from\(/); assert.deepEqual([...code.matchAll(/Look\.set\(([^)]*\))/g)].map(m => m[1]), ['{ tour: { ...kept()']); assert.match(code, /id: 'tutorial-' \+ id, cid: 'tutorial', brand: 'Demo'/);
+  assert.doesNotMatch(code.replace(/\/\*[\s\S]*?\*\//g, ''), /state\.tasks|state\.template\.tasks\s*=|state\.settings|commit\(|saveMeta|saveTemplate|\bwrite\(|sb\.|functions\.invoke|\.from\(/); assert.deepEqual([...code.matchAll(/Look\.set\(([^)]*)\)/g)].map(m => m[1]), ['{ tour }']); assert.match(code, /id: 'tutorial-' \+ id, cid: 'tutorial', brand: 'Demo'/);
   [...code.matchAll(/startEditor\((\{[^\n]*)/g)].forEach(m => assert.match(m[1], /^\{ practice: true,/)); assert.equal((code.match(/startEditor\(/g) || []).length, 2);
 });
 test('the page below hears nothing: all of it is inert, the keys end here, and it is put back afterwards', () => {
@@ -34,4 +34,10 @@ test('it gives way to the sign-in and to the screen that asks for Notion, and do
 });
 test('a finger has room: every button of it is at least 44 high on a phone', () => {
   assert.match(css, /@media \(max-width:600px\)\{\.tut-b\{[^}]*\}\.tut-b footer \.btn\{min-height:44px/); assert.match(css, /@media \(pointer:coarse\)\{\.tut-b footer \.btn\{min-height:44px\}\}/); assert.match(css, /\.tut-x::after\{content:"";position:absolute;inset:-10px -12px\}/); assert.match(css, /\.btn\.wide\{width:100%;min-height:44px/);
+});
+test('a message that comes meanwhile waits: "Try again" after a save that failed is still there afterwards, also when it was there before', () => {
+  const src = app.slice(app.indexOf('let heldToast'), app.indexOf('/* The buddies hear')), run = new Function('$', 'state', `const setTimeout = () => 0, clearTimeout = () => {}, practising = () => state.on; ${src}; return { toast, holdToast };`);
+  const cls = new Set(), said = [], box = { classList: { add: c => cls.add(c), remove: c => cls.delete(c), contains: c => cls.has(c), toggle: (c, v) => { if (v) cls.add(c); else cls.delete(c); } }, set textContent(v) { said.push(v); }, get firstChild() { return {}; }, get children() { return [{}, {}, {}]; } }, st = { on: false }, m = run(() => box, st), again = { label: 'Try again', run() {} };
+  m.toast('Could not save', 100, again); m.holdToast(true); assert.ok(!cls.has('show')); st.on = true; m.toast('Something small'); assert.ok(!cls.has('show'), 'not behind the shade'); st.on = false; said.length = 0; assert.equal(m.holdToast(false), true); assert.deepEqual([said.pop(), cls.has('show')], ['Could not save', true]);
+  cls.delete('show'); m.toast('Moved'); m.holdToast(true); assert.equal(m.holdToast(false), false, 'a message without anything to press is over by then');
 });

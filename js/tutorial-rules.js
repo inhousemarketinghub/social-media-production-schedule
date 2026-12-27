@@ -45,7 +45,7 @@
     ] },
     { id: 'month', group: 'work', name: '月度规划', about: '模板、建立月份与确认计划', for: MAKE, steps: [
       step('tab', '月度模板', 'Template 是每个月固定要做的内容清单。', 'page', { at: '#viewSeg [data-v="template"]', do: [{ act: 'press', say: '按 Template' }] }),
-      step('lines', '清单的结构', '每一行是一条内容，每个步骤放在所属的星期。之后每个月都按这份清单建立。', 'template', { at: '#viewRoot .tl tbody tr:nth-child(-n+4)', or: '#viewRoot .empty' }),
+      step('lines', '清单的结构', '每一行是一条内容，每个步骤放在所属的星期。之后每个月都按这份清单建立。', 'template', { at: '#viewRoot [data-key="v:tpl"] tbody tr:nth-child(-n+4)', or: '#viewRoot .empty' }),
       step('open', '建立下个月', '准备下个月的内容时，从这里开始。画面上方出现 Plan 的提示时，也可以直接按那里的 Generate。', 'template', { at: '#applyBtn', do: [{ act: 'press', say: '按 Generate a month' }] }),
       step('count', '核对数量', '先核对每个 Project 会增加几条，已经有的内容不要重复加入，再按 Generate。之后逐条填写 Topic 和日期。', 'generate', { at: '#applyOv .sheet', or: '#applyBtn', fact: 'template' }),
       step('draft', '确认计划完成', '整个 Batch 都决定好以后，在 Content Drafting 打勾。同一个 Project、同一个 Batch 的内容会一起变成 Done Planning。', 'show:draft', { do: [{ act: 'tick', say: '按卡片左边的圆圈', done: '实际使用时，整个 Batch 会一起更新。还没计划好的，可以按 Check 取消。' }] }),
@@ -76,7 +76,7 @@
   const WORDS = {
     back: '上一步', next: '下一步', skip: '跳过', end: '结束', done: '完成', list: '全部教程', start: '开始导览', later: '稍后',
     hello: 'Schedule 入门导览', about: '用大约一分钟，了解如何查看、更新和新建排程。全程使用示范内容，不会更改任何真实资料。', aboutLook: '用大约一分钟，了解如何查看排程。', where: '以后可以在右上角的头像，按 Tutorial 打开。',
-    over: '导览完成', overText: '你已经了解 Schedule 的基本操作。其他主题可以在右上角的头像，按 Tutorial 查看。', left: '可以随时在头像的 Tutorial 里继续。', sample: '示范内容，不会保存', seen: '已完成', steps: n => `${n} 步`,
+    over: '导览完成', overText: '你已经了解 Schedule 的基本操作。其他主题可以在右上角的头像，按 Tutorial 查看。', left: '以后可以在头像的 Tutorial 里重新打开。', saving: '正在保存刚才的改动，保存后自动开始。', sample: '示范内容，不会保存', seen: '已完成', steps: n => `${n} 步`,
   };
 
   const of = (l, kind) => l.filter(x => !x.for || x.for.includes(kind)), find = id => LESSONS.find(l => l.id === id);
@@ -91,22 +91,24 @@
     const o = raw && typeof raw === 'object' ? raw : {}, d = o.done && typeof o.done === 'object' && !Array.isArray(o.done) ? o.done : {};
     return { seen: o.seen === true, done: Object.fromEntries(Object.keys(d).filter(k => /^[a-z]{2,20}$/.test(k) && d[k] === true).sort().slice(0, 40).map(k => [k, true])) };
   }
+  /* Two memories of it put together: what one of them has seen or finished, counts. */
+  const join = (a, b) => { const [x, y] = [clean(a), clean(b)]; return clean({ seen: x.seen || y.seen, done: { ...x.done, ...y.done } }); };
   /* The welcome card. there: the account answered. asked: they came to see something else. used: they are at work already. busy: something else is open. */
   const greet = ({ there, seen, asked, used, busy }) => !there || seen || asked || used ? 'no' : busy ? 'wait' : 'show';
 
   /* ---------- where the words stand ----------
-     view: { w, h, phone, top, bottom: what the phone keeps for itself }, box: how large the words are, head: how far the one who leads stands out above them (covering with that counts for less), holes: what they are about. Where they cover least of it, and among those as near as possible. */
+     view: { w, h, phone, top, bottom: what the phone keeps for itself }, box: how large the words are, head: how far the one who leads stands out above them (covering with that counts for less), holes: what they are about, must: this one is to be pressed. Where they cover the smallest share of it, and among those as near as possible. */
   const EDGE = 12, GAP = 14, common = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
   function place(view, box, holes) {
-    const l = holes.filter(r => r.w > 0 && r.h > 0), head = box.head || 0, lo = EDGE + (view.top || 0) + head, hi = Math.max(lo, view.h - box.h - EDGE - (view.bottom || 0)), X = x => Math.max(EDGE, Math.min(x, view.w - box.w - EDGE)), Y = y => Math.max(lo, Math.min(y, hi)), covers = p => l.reduce((n, r) => n + common({ ...p, w: box.w, h: box.h }, r) + .3 * common({ x: p.x + EDGE, y: p.y - head, w: 78, h: head }, r), 0);
-    if (view.phone) { const spots = [hi, lo, ...l.flatMap(r => [r.y + r.h + GAP + head, r.y - box.h - GAP])].map(y => ({ x: EDGE, y: Y(y) })); return spots.reduce((m, p) => covers(p) < covers(m) - 1 ? p : m); }
+    const l = holes.filter(r => r.w > 0 && r.h > 0), head = box.head || 0, lo = EDGE + (view.top || 0) + head, hi = Math.max(lo, view.h - box.h - EDGE - (view.bottom || 0)), X = x => Math.max(EDGE, Math.min(x, view.w - box.w - EDGE)), Y = y => Math.max(lo, Math.min(y, hi)), covers = p => l.reduce((n, r) => n + (common({ ...p, w: box.w, h: box.h }, r) + .3 * common({ x: p.x + EDGE, y: p.y - head, w: 78, h: head }, r)) / (r.w * r.h) * (r.must ? 4 : 1), 0);
+    if (view.phone) { const spots = [hi, lo, ...l.flatMap(r => [r.y + r.h + GAP + head, r.y - box.h - GAP])].map(y => ({ x: EDGE, y: Y(y) })); return spots.reduce((m, p) => covers(p) < covers(m) - .01 ? p : m); }
     if (!l.length) return { x: X((view.w - box.w) / 2), y: Y((view.h - box.h) / 2) };
     const mid = (a, n) => a + n / 2, spots = l.flatMap(r => { const x = mid(r.x, r.w) - box.w / 2, y = mid(r.y, r.h) - box.h / 2; return [{ x, y: r.y + r.h + GAP + head }, { x, y: r.y - box.h - GAP }, { x: r.x + r.w + GAP, y }, { x: r.x - box.w - GAP, y }]; }).concat({ x: view.w, y: view.h }, { x: 0, y: view.h }).map(p => ({ x: X(p.x), y: Y(p.y) }));
-    return spots.reduce((m, p) => covers(p) < covers(m) - 1 ? p : m);
+    return spots.reduce((m, p) => covers(p) < covers(m) - .01 ? p : m);
   }
   /* The shade over the page as a path: all of the window, less one round corner box for each hole. */
   const n = v => Math.round(v * 10) / 10;
   const hole = ({ x, y, w, h, r }) => { const c = Math.max(0, Math.min(r, w / 2, h / 2)); return ` M${n(x + c)} ${n(y)}H${n(x + w - c)}A${n(c)} ${n(c)} 0 0 1 ${n(x + w)} ${n(y + c)}V${n(y + h - c)}A${n(c)} ${n(c)} 0 0 1 ${n(x + w - c)} ${n(y + h)}H${n(x + c)}A${n(c)} ${n(c)} 0 0 1 ${n(x)} ${n(y + h - c)}V${n(y + c)}A${n(c)} ${n(c)} 0 0 1 ${n(x + c)} ${n(y)}Z`; };
   const shade = (w, h, holes) => `M0 0H${n(w)}V${n(h)}H0Z` + holes.filter(o => o.w > .5 && o.h > .5).map(hole).join('');
-  return { LESSONS, WORDS, DEFAULT, kindOf, lessonsFor, stepsOf, groups, find, clean, greet, place, shade };
+  return { LESSONS, WORDS, DEFAULT, kindOf, lessonsFor, stepsOf, groups, find, clean, join, greet, place, shade };
 });

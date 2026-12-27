@@ -76,9 +76,14 @@ function logoHtml(b, lg) {
   const c = BRAND_COLOR[COLOR_MIGRATE[b.color] || b.color] || BRAND_COLOR.stone;
   return `<span class="logo ini${lg ? ' lg' : ''}" style="background:${c}" title="${esc(b.name)}">${esc((b.short || b.name).replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase())}</span>`;
 }
+/* A message that comes, or is still to be seen, while the tutorial has the screen waits until it is over: it may offer to try a save again. One with a button is not
+   replaced by one without. Gives true when there was one to show. */
+let heldToast = null, lastToast = null;
+function holdToast(on) { const t = $('#toast'); if (on) { if (t.classList.contains('show') && lastToast && lastToast.slice(2).some(Boolean)) heldToast = lastToast; t.classList.remove('show'); return false; } const h = heldToast; heldToast = null; if (h) toast(...h); return !!h; }
 /* act: { label, run }, a button beside the words. */
 /* act: what can be done about it, at most two. */
 function toast(msg, ms = 2400, ...acts) {
+  if (practising()) { if (!heldToast || acts.some(Boolean) || !heldToast.slice(2).some(Boolean)) heldToast = [msg, ms, ...acts]; return; } lastToast = [msg, ms, ...acts];
   const t = $('#toast'); t.textContent = msg; acts = acts.filter(Boolean); t.classList.toggle('act', !!acts.length); t.classList.toggle('two', acts.length > 1);
   if (acts.length) { t.innerHTML = '<span></span>' + '<button type="button"></button>'.repeat(acts.length); t.firstChild.textContent = msg; acts.forEach((a, i) => { const b = t.children[i + 1]; b.textContent = a.label; b.onclick = () => { t.classList.remove('show'); a.run(); }; }); }
   t.classList.add('show');

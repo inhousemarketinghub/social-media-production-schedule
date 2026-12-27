@@ -1343,11 +1343,12 @@ body.has-bd{padding-bottom:128px}
 .tut-stage[data-show=invite] .tut-in{padding:0;background:none;box-shadow:none}.tut-ask{max-width:none;transform:none!important}.tut-ask .btn:not(.ink){opacity:.55}.tut-ok{font-size:13px;font-weight:600;text-align:center;color:var(--ok)}
 /* The welcome card, and the last one. */
 .tut-c{position:absolute;left:50%;top:50%;z-index:4;width:min(368px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow-y:auto;transform:translate(-50%,-50%);padding:24px 26px 22px;border-radius:30px;text-align:center;color:var(--text);background:linear-gradient(168deg,var(--pop1),var(--pop2)),var(--sheet);box-shadow:var(--float)}
-.tut-c img{display:block;margin:0 auto 8px;object-fit:contain}.tut-c .mk{margin-bottom:16px;border-radius:15px}.tut-c h2{font-size:21px}.tut-c p{margin:8px 0 20px;font-size:14.5px;line-height:1.6;color:var(--muted)}.tut-cb{display:grid;gap:8px}.tut-c small{display:block;margin-top:14px;font-size:12.5px;line-height:1.5;color:var(--muted)}
+.tut-c img{display:block;margin:0 auto 8px;object-fit:contain}.tut-c .mk{margin-bottom:16px;border-radius:15px}.tut-c h2{font-size:21px}.tut-c p{text-wrap:balance;margin:8px 0 20px;font-size:14.5px;line-height:1.6;color:var(--muted)}.tut-cb{display:grid;gap:8px}.tut-c small{display:block;margin-top:14px;font-size:12.5px;line-height:1.5;color:var(--muted)}
 .tut-seen{gap:5px!important}.tut-seen svg{color:var(--ok);stroke-width:2.6}
 body.tut-on #bd,body.tut-on .bd-tab{opacity:0;visibility:hidden;transition:opacity .25s ease-out,visibility 0s .25s}
 @media (max-width:600px){.tut-b{width:calc(100vw - 24px)}.tut-b footer .btn{min-height:44px;padding-inline:20px}.tut-dl>div{grid-template-columns:104px 1fr;gap:10px;padding:7px 0;font-size:13.5px}}
 @media (max-width:350px){.tut-b footer .btn{padding-inline:14px}.tut-dots{gap:4px}.tut-in{padding:12px}.tut-c{padding:18px 20px}.tut-c img:not(.mk){width:96px;height:96px}}
+@media (max-height:460px){.tut-c>img{display:none}.tut-c{padding-block:16px}.tut-c p{margin-bottom:14px}}
 @media (pointer:coarse){.tut-b footer .btn{min-height:44px}}
 @media (prefers-reduced-transparency:reduce){.tut-b,.tut-in,.tut-c{background:var(--sheet)}}
 @media (prefers-contrast:more){.tut-shade{background:rgb(0 0 0/.72)}.tut-b,.tut-in,.tut-c{background:var(--sheet);box-shadow:0 0 0 2px var(--text)}}

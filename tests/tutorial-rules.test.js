@@ -45,15 +45,17 @@ test('every English name in the words is on the screen under exactly that name',
 /* ---------- every step points at something that is there ----------
    A later redesign that takes an element away, or gives it another name, fails here. Each piece of a selector is looked for in the page and
    in the scripts that draw it. */
+/* The page and its scripts without their comments: a word in a remark draws nothing. */
+const DRAWN = SRC.replace(/\/\*[\s\S]*?\*\//g, ''), BY = { 'data-key': ["line\\('V'"], 'data-v': ["\\{ v: 'V'"], 'data-p': ["act\\('V'"], 'data-page': ["row\\('V'"] };
 const drawn = {
-  id: v => new RegExp(`id="${v}"`).test(SRC), cls: v => new RegExp(`(?:class(?:Name)?\\s*[=:]\\s*["'\`][^"\`]*|['"\`{} ])\\b${v}\\b`).test(SRC),
-  /* A value is written out, or handed to what draws it: line('r:who', …), segHtml([{ v: 'template' }]), STAGES. */
-  attr: (n, v) => new RegExp(`${n}=["'\\\\]`).test(SRC) && (new RegExp(`${n}="${v}"`).test(SRC) || new RegExp(`['"\`]${v}['"\`]`).test(SRC)),
+  id: v => new RegExp(`id="${v}"`).test(DRAWN), cls: v => new RegExp(`class="[^"\\n]{0,160}?(?<![\\w-])${v}(?![\\w-])`).test(DRAWN),
+  /* A value stands beside its name, or is handed to the one function that writes that name: line('r:who', …) and so on. */
+  attr: (n, v) => new RegExp(`${n}="${v}"`).test(DRAWN) || (BY[n] || []).some(f => new RegExp(f.replace('V', v)).test(DRAWN)),
 };
 const parts = sel => [...sel.matchAll(/#([\w-]+)|\.([\w-]+)|\[([\w-]+)="([^"]+)"\]/g)].map(m => m[1] ? ['id', m[1]] : m[2] ? ['cls', m[2]] : ['attr', m[3], m[4]]);
 test('every step points at something the page draws', () => {
   let n = 0; for (const s of all) for (const sel of [s.at, s.also, s.or, s.needs].filter(Boolean)) for (const [k, ...v] of parts(sel)) { n++; assert.ok(drawn[k](...v), `${s.lesson}/${s.id}: ${sel} (${v.join('=')}) is not on the page any more`); } assert.ok(n > 40, String(n));
-  assert.ok(!drawn.id('noSuchThing') && !drawn.cls('noSuchThing') && !drawn.attr('data-key', 'r:nothing'), 'the test itself notices what is missing');
+  assert.ok(!drawn.id('noSuchThing') && !drawn.cls('noSuchThing') && !drawn.attr('data-key', 'r:nothing') && !drawn.attr('data-e', 'r:who'), 'the test itself notices what is missing');
   for (const s of all) assert.ok(s.at || s.scene.startsWith('show:'), `${s.lesson}/${s.id} points at nothing`);
 });
 test('every scene and every sample a step asks for is one the page can set up', () => {
@@ -69,6 +71,7 @@ test('what is kept with the account: seen once, and which lessons are done; anyt
   assert.equal(JSON.stringify(TR.clean({ done: { tour: true, cal: true }, seen: true })), JSON.stringify(TR.clean({ seen: true, done: { cal: true, tour: true } })), 'the same thing is always written the same way');
   assert.deepEqual(LR.withDefaults({ tour: { seen: true, done: { tour: true } } }).tour, { seen: true, done: { tour: true } }); assert.deepEqual(LR.DEFAULT.tour, { seen: false, done: {} });
 });
+test('what the account says and what this browser remembers are put together: seen is seen, done is done', () => { assert.deepEqual(TR.join({ seen: false, done: { tour: true } }, { seen: true, done: { phone: true } }), { seen: true, done: { phone: true, tour: true } }); assert.deepEqual(TR.join({ seen: true, done: {} }, null), { seen: true, done: {} }); });
 test('two devices finished different lessons: both stay finished', () => {
   const SR = require('../js/schedule-rules.js'), base = { seen: true, done: { tour: true } }; assert.deepEqual(TR.clean(SR.merge(base, { seen: true, done: { tour: true, phone: true } }, { seen: true, done: { signs: true, tour: true } }, true)), { seen: true, done: { phone: true, signs: true, tour: true } });
 });
@@ -92,6 +95,9 @@ test('on a phone they take the whole width, at the bottom, or at the top when wh
 test('the one who leads stands above the words: there is room for them, and on a small phone the thing below is shown rather than hidden behind the words', () => {
   const v = { w: 375, h: 700, phone: true }, b = { w: 351, h: 191, head: 50 }, l = [{ x: 11, y: 168, w: 353, h: 84 }, { x: 11, y: 444, w: 353, h: 78 }], p = TR.place(v, b, l); assert.ok(l.every(r => over(p, b, r) < r.w * r.h * .4), JSON.stringify(p)); assert.ok(TR.place(v, b, [{ x: 300, y: 620, w: 70, h: 70 }]).y >= 62, 'not cut off at the top');
   const q = TR.place(V, { ...B, head: 50 }, [{ x: 40, y: 80, w: 500, h: 120 }]); assert.ok(q.y - 50 >= 200, 'nor over what is above the words');
+});
+test('what has to be pressed is never hidden behind the words, however small it is beside the other thing', () => {
+  for (const h of [568, 667, 812]) { const v = { w: 375, h, phone: true }, b = { w: 351, h: 241, head: 50 }, rows = { x: 11, y: 150, w: 353, h: 238 }, key = { x: 224, y: h - 65, w: 140, h: 58, must: true }, p = TR.place(v, b, [rows, key]); assert.equal(over(p, b, key), 0, String(h)); }
 });
 test('the shade has a hole for each thing, with round corners, and none for what is not there', () => {
   const d = TR.shade(100, 50, [{ x: 10, y: 10, w: 20, h: 10, r: 4 }, { x: 0, y: 0, w: 0, h: 0, r: 0 }]); assert.match(d, /^M0 0H100V50H0Z M14 10H26/); assert.equal((d.match(/M/g) || []).length, 2); assert.doesNotMatch(d, /NaN|undefined/);

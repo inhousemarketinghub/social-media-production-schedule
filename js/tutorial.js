@@ -4,12 +4,18 @@
    stand-in of its own, lying over the real button. The samples live here only, never in state.tasks, and app.js saves nothing meanwhile
    (practising). At the end the page is as it was: its view, its filters, how far it was scrolled. Loaded last. */
 window.Tutorial = (function () {
-  const TR = window.TutorialRules, W = TR.WORDS, KEY = 'sm-look', thin = matchMedia('(max-width:600px)'), wait = ms => new Promise(r => setTimeout(r, ms));
+  const TR = window.TutorialRules, W = TR.WORDS, thin = matchMedia('(max-width:600px)'), wait = ms => new Promise(r => setTimeout(r, ms));
   /* now: the lesson that runs: { id, name, steps, i, beat, first, list, done(), keep: how the page was, scene, moved }. card: the welcome or the last card that is open.
      used: somebody pressed something on the page already. asked: they came from a reminder, to see what it is about. */
-  let now = null, card = null, used = false, el = null, frozen = [], raf = 0, seen = { w: 0, h: 0 }, last = {}, fig = ''; const asked = new URLSearchParams(location.search).has('open');
-  const on = () => !!(now || card), kept = () => Look.get().tour, keep = o => Look.set({ tour: { ...kept(), ...o } });
+  let now = null, card = null, used = false, el = null, frozen = [], held = false, raf = 0, seen = { w: 0, h: 0 }, last = {}, fig = ''; const asked = new URLSearchParams(location.search).has('open');
+  /* Seen or not goes with the account (Look). This browser remembers it as well, for each person: a page from before the tutorial, still open in another tab, saves the
+     account's settings without it, and nobody should be welcomed twice because of that. Another tab reads the same memory. */
+  const mem = () => 'sm-tour-' + (session ? session.user.id : ''), recall = () => { try { return JSON.parse(localStorage.getItem(mem())); } catch (e) { return null; } };
+  const on = () => !!(now || card), kept = () => TR.join(Look.get().tour, recall()), keep = o => { const tour = TR.clean({ ...kept(), ...o }); try { localStorage.setItem(mem(), JSON.stringify(tour)); } catch (e) { /* private mode */ } Look.set({ tour }); };
   const kind = () => TR.kindOf({ canWrite, isAdmin, me: Profile.person(), specialist: specialist(), tasks: allTasks() }), have = () => ({ calendar: !!Invite.state().shown, template: !!(state.template.tasks || []).length });
+
+  /* A mistake of the tutorial must never keep somebody from the schedule: whatever goes wrong here, it is gone at once, and the page is as it was. */
+  const safe = f => (...a) => { try { return f(...a); } catch (e) { stop(e); return undefined; } }, tidy = f => { try { f(); } catch (e) { console.error(e); } };
 
   /* ---------- the samples ----------
      Cards like the ones of the schedule, drawn by the same code, of a project called Demo. They are made anew each time and belong to nobody. */
@@ -63,11 +69,11 @@ window.Tutorial = (function () {
   /* ---------- the layer ---------- */
   const CHECK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.6 8.4l2.9 2.9 5.9-6.4"/></svg>';
   function layer() {
-    if (el) return; el = document.createElement('div'); el.id = 'tut'; el.innerHTML = `<div class="tut-shade"></div><i class="tut-ring"></i><i class="tut-ring"></i><button type="button" class="tut-hit" hidden></button><div class="tut-stage"><div class="tut-in"></div><p class="tut-tag">${W.sample}</p></div>`
-      + `<section class="tut-b" role="dialog" aria-modal="true" aria-labelledby="tutT" aria-describedby="tutD"><img class="tut-f" alt="" hidden><header><span class="tut-l"></span><button type="button" class="tut-x"></button></header><div class="tut-w" aria-live="polite"><h3 id="tutT"></h3><p id="tutD"></p><ul class="tut-do"></ul></div><footer><span class="tut-dots" role="img"></span><button type="button" class="btn tut-back">${W.back}</button><button type="button" class="btn tut-next"></button></footer></section><div class="tut-c" role="dialog" aria-modal="true" aria-labelledby="tutH" hidden></div>`;
+    if (el) return; el = document.createElement('div'); el.id = 'tut'; for (const [k, v] of [['role', 'dialog'], ['aria-modal', 'true'], ['aria-labelledby', 'tutT']]) el.setAttribute(k, v); el.innerHTML = `<div class="tut-shade"></div><i class="tut-ring"></i><i class="tut-ring"></i><button type="button" class="tut-hit" hidden></button><div class="tut-stage"><div class="tut-in"></div><p class="tut-tag">${W.sample}</p></div>`
+      + `<section class="tut-b"><img class="tut-f" alt="" hidden><header><span class="tut-l"></span><button type="button" class="tut-x"></button></header><div class="tut-w" aria-live="polite"><h3 id="tutT"></h3><p id="tutD"></p><ul class="tut-do"></ul></div><footer><span class="tut-dots" role="img"></span><button type="button" class="btn tut-back">${W.back}</button><button type="button" class="btn tut-next"></button></footer></section><div class="tut-c" hidden></div>`;
     document.body.append(el); const q = s => el.querySelector(s); Object.assign(el, { shade: q('.tut-shade'), rings: [...el.querySelectorAll('.tut-ring')], hit: q('.tut-hit'), stage: q('.tut-stage'), box: q('.tut-in'), b: q('.tut-b'), c: q('.tut-c'), x: q('.tut-x'), next: q('.tut-next'), back: q('.tut-back') });
     q('.tut-f').onerror = e => { e.currentTarget.hidden = true; }; el.x.onclick = () => leave(); el.next.onclick = () => go(1); el.back.onclick = () => go(-1); el.hit.onclick = () => did('press');
-    el.addEventListener('wheel', e => { if (!e.target.closest('.tut-b')) e.preventDefault(); }, { passive: false }); el.addEventListener('touchmove', e => { if (!e.target.closest('.tut-b,.tut-c')) e.preventDefault(); }, { passive: false }); el.addEventListener('contextmenu', e => e.preventDefault());
+    el.addEventListener('wheel', e => { if (!e.target.closest('.tut-b,.tut-c')) e.preventDefault(); }, { passive: false }); el.addEventListener('touchmove', e => { if (!e.target.closest('.tut-b,.tut-c')) e.preventDefault(); }, { passive: false }); el.addEventListener('contextmenu', e => e.preventDefault());
     el.stage.addEventListener('change', e => { if (e.target.matches('.tick')) did('tick', e.target.checked); });
     el.stage.addEventListener('click', e => { if (e.target.closest('[data-tut-press]')) did('press'); else if (!e.target.closest('.tick') && e.target.closest('.tk')) did('open'); }); el.stage.addEventListener('pointerdown', grab);
   }
@@ -76,10 +82,10 @@ window.Tutorial = (function () {
   /* The one who leads: the first of the buddies somebody chose, as a flat picture. Nobody when the buddies are switched off. */
   function figure() { const b = Look.get().buddy, k = b.on && b.who[0]; try { return k ? BuddyBodies.picture(k) : ''; } catch (e) { return ''; } }
   function begin() {
-    layer(); closeMenu(); hidePop(true); $('#toast').classList.remove('show'); document.body.classList.add('tut-on'); Sea.hush(true); freeze(true); fig = figure(); const f = el.querySelector('.tut-f'); f.hidden = !fig; if (fig) f.src = fig; el.classList.toggle('figs', !!fig);
+    layer(); closeMenu(); hidePop(true); if (!frozen.length) holdToast(true); document.body.classList.add('tut-on'); Sea.hush(true); freeze(true); fig = figure(); const f = el.querySelector('.tut-f'); f.hidden = !fig; if (fig) f.src = fig; el.classList.toggle('figs', !!fig);
     el.classList.add('up'); cancelAnimationFrame(raf); raf = requestAnimationFrame(follow);
   }
-  function finish() { el.classList.remove('up', 'tut-run', 'stagy'); el.hit.hidden = true; cancelAnimationFrame(raf); raf = 0; last = {}; freeze(false); document.body.classList.remove('tut-on'); Sea.hush(false); }
+  function finish() { cancelAnimationFrame(raf); raf = 0; last = {}; freeze(false); document.body.classList.remove('tut-on'); tidy(() => { el.classList.remove('up', 'tut-run', 'stagy'); el.hit.hidden = true; }); tidy(() => Sea.hush(false)); held = holdToast(false); }
 
   /* ---------- the light, the words and the sample move as one ----------
      Two holes (0 and 1), the words (b) and the sample (s), all on one spring. Every picture looks again where the thing is: it may move because the window is
@@ -108,17 +114,19 @@ window.Tutorial = (function () {
       /* A phone on its side: no room for one above the other, so they stand side by side. */
       if (!phone && g.h + 30 + head + b.h > innerHeight && g.w + b.w + 42 <= innerWidth) { const x = (innerWidth - g.w - 18 - b.w) / 2; Object.assign(t, { sx: x, sy: Math.max(lo, (innerHeight - g.h) / 2), bx: x + g.w + 18, by: Math.max(lo + head, (innerHeight - b.h + head) / 2) }); return t; }
       Object.assign(t, { sx: (innerWidth - g.w) / 2, sy, bx, by: phone ? by : Math.min(sy + g.h + 18 + head, innerHeight - b.h - 12) });
-    } else { const p = TR.place({ w: innerWidth, h: innerHeight, phone, top, bottom }, { ...b, head }, l.filter(Boolean)); t.bx = p.x; t.by = p.y; t.sx = (last.sx ?? innerWidth / 2 - 170); t.sy = (last.sy ?? innerHeight / 3); }
+    } else { const p = TR.place({ w: innerWidth, h: innerHeight, phone, top, bottom }, { ...b, head }, l.map((r, i) => r && { ...r, must: !el.hit.hidden && i === hitAt() }).filter(Boolean)); t.bx = p.x; t.by = p.y; t.sx = (last.sx ?? innerWidth / 2 - 170); t.sy = (last.sy ?? innerHeight / 3); }
     return t;
   }
-  function follow() {
+  const follow = safe(() => {
     raf = requestAnimationFrame(follow); if (!on()) return; if ($('#gate').classList.contains('show') || $('#needLink').classList.contains('show')) { stop(); return; }
-    if (card && card.id === 'hello' && kept().seen) { card.answer('gone'); return; } if (!now) return; document.body.classList.remove('down');
+    if (card && card.id === 'hello' && kept().seen) { card.answer('gone'); return; } if (card && !el.contains(document.activeElement)) el.c.querySelector('.ink').focus({ preventScroll: true }); if (!now) return; document.body.classList.remove('down'); if (!now.there) arrive(); else if (!el.contains(document.activeElement)) focusOn();
+    /* What stands above it was only filled in now, and pushed it out of sight: once more, but not for ever. */
+    if (now.there && now.again && !now.scene.startsWith('show:')) { const l = things(cur())[0]; if (l.length && !boxOfAll(l)) { now.again--; reach(cur()); } }
     const t = aims(), turned = seen.w !== innerWidth || seen.h !== innerHeight, fresh = last.bx === undefined; if (!turned && !fresh && Object.keys(t).every(k => Math.abs(t[k] - last[k]) < .6)) return; seen = { w: innerWidth, h: innerHeight };
     const q = spring.at; if (fresh) spring.jump(shut(t)); else if (turned) spring.jump(t); else for (const i of [0, 1]) if (t['w' + i] && !last['w' + i]) for (const [k, v] of Object.entries(shut(t))) if (k.endsWith(i) && k.length === 2 && 'xywhr'.includes(k[0])) { q[k].p = v; q[k].v = 0; }
     /* A sample comes up where it stands; it does not fly in from the last one. */
     if (!fresh && now.came) { q.sx.p = t.sx; q.sy.p = t.sy; q.sx.v = q.sy.v = 0; now.came = false; } last = t; spring.to(t, .46, 0);
-  }
+  });
   /* A hole opens from the middle of what it is about. */
   const shut = t => { const o = { ...t }; for (const i of [0, 1]) { o['x' + i] = t['x' + i] + t['w' + i] / 2; o['y' + i] = t['y' + i] + t['h' + i] / 2; o['w' + i] = o['h' + i] = 0; } return o; };
   /* The toolbar stays at the top while the page is scrolled: what is below it starts there. */
@@ -132,9 +140,10 @@ window.Tutorial = (function () {
 
   /* ---------- one step ---------- */
   function show(i, from) {
-    const was = now.i, s = now.steps[i]; now.i = i; now.beat = 0; now.ticked = ''; now.moved = false; enter(s.scene, from); stageOf_(s.scene); words(was !== i); el.classList.add('tut-run'); reach(s);
-    requestAnimationFrame(() => { if (cur() === s) focusOn(); });
+    const was = now.i, s = now.steps[i]; now.i = i; now.beat = 0; now.ticked = ''; now.moved = false; enter(s.scene, from); stageOf_(s.scene); words(was !== i); el.classList.add('tut-run'); now.there = false; now.again = 5; arrive(true);
   }
+  /* The page comes along and the keyboard goes to what is to be done, as soon as that can be seen: a window that is just opening is not there at once. */
+  function arrive(first) { const s = cur(), show = now.scene.startsWith('show:'); if (!show && !things(s).flat().length) { if (first) el.next.focus({ preventScroll: true }); return; } now.there = true; if (!show) reach(s); aimHit(); focusOn(); }
   /* The sample that stands in front. */
   function stageOf_(scene, again) {
     const at = scene.startsWith('show:') && scene.slice(5); el.classList.toggle('stagy', !!at); if (!at) { now.shown = ''; return; } const html = SHOWS[at](now); el.stage.dataset.show = at; if (again && now.shown === at) { Motion.morph(el.box, html); return; }
@@ -143,7 +152,7 @@ window.Tutorial = (function () {
   }
   const say = d => (thin.matches && d.phone) || d.say;
   function words(fade) {
-    const s = cur(), n = now.steps.length, l = s.do || [], over = now.beat >= l.length, end = now.i === n - 1; el.querySelector('.tut-l').textContent = now.name; el.x.textContent = now.first ? W.skip : W.end;
+    const s = cur(), n = now.steps.length, l = s.do || [], over = now.beat >= l.length, end = now.i === n - 1; el.querySelector('.tut-l').textContent = now.name; el.x.textContent = now.first ? W.skip : W.end; el.setAttribute('aria-labelledby', 'tutT');
     el.querySelector('#tutT').textContent = s.title; el.querySelector('#tutD').textContent = (thin.matches && s.phone) || s.text;
     el.querySelector('.tut-do').innerHTML = l.slice(0, now.beat + 1).map((d, i) => { const ok = i < now.beat; return ok && !d.done ? '' : `<li class="${ok ? 'ok' : ''}"><i>${ok ? CHECK : ''}</i><span>${esc(ok ? d.done : say(d))}</span></li>`; }).join('');
     const dots = el.querySelector('.tut-dots'); dots.setAttribute('aria-label', `第 ${now.i + 1} 步，共 ${n} 步`); dots.innerHTML = now.steps.map((x, i) => `<i class="${i === now.i ? 'on' : i < now.i ? 'was' : ''}"></i>`).join('');
@@ -156,12 +165,12 @@ window.Tutorial = (function () {
   }
   function focusOn() { const d = (cur().do || [])[now.beat], n = !d ? el.next : d.act === 'press' ? el.hit.hidden ? el.box.querySelector('[data-tut-press]') : el.hit : d.act === 'tick' ? el.box.querySelector('.tick') : d.act === 'open' ? el.box.querySelector('.tk') : el.next; if (n) n.focus({ preventScroll: true }); }
   /* The person did something. Only what the step asks for counts; opening the card is also fine before it is ticked. */
-  function did(act, val) {
+  const did = safe((act, val) => {
     const s = cur(); if (!s) return; const l = s.do || [], d = l[now.beat]; if (act === 'tick' && l.some(x => x.act === 'tick')) { now.ticked = val ? new Date().toISOString() : ''; stageOf_(now.scene, true); const at = l.findIndex(x => x.act === 'tick'); if (val ? now.beat !== at : now.beat <= at) return; now.beat = val ? at + 1 : at; words(); if (l[now.beat]) focusOn(); else el.next.focus({ preventScroll: true }); return; }
     if (act === 'open' && l.some(x => x.act === 'open')) { go(1, el.box.querySelector('.tk')); return; } if (!d || d.act !== act) return;
     if (!Motion.calm() && act === 'press') { const n = things(s)[hitAt()][0]; if (n) n.animate([{ scale: 1 }, { scale: .95 }, { scale: 1 }], { duration: 260, easing: 'ease-out' }); }
     now.beat++; if (!d.done && now.beat >= l.length) { go(1); return; } if (d.then) { const from = SCENES[now.scene]; if (from && from.off) from.off(); now.scene = d.then; stageOf_(d.then); } words(); el.next.focus({ preventScroll: true });
-  }
+  });
   /* The card is carried to the other week by hand. */
   function grab(e) {
     const c = e.target.closest('.tut-drag'), d = cur() && (cur().do || [])[now.beat]; if (!c || !d || d.act !== 'drag' || e.button) return; e.preventDefault(); const to = el.box.querySelector('[data-tut-to]'), x0 = e.clientX, y0 = e.clientY; let hot = false;
@@ -171,30 +180,34 @@ window.Tutorial = (function () {
       const n = el.box.querySelector('.tut-drag'); if (n && !Motion.calm()) { const r = n.getBoundingClientRect(); n.animate([{ translate: `${was.left - r.left}px ${was.top - r.top}px` }, { translate: '0 0' }], { duration: 420, easing: 'cubic-bezier(.3,1.2,.4,1)' }); } if (yes) did('drag'); };
     c.addEventListener('pointermove', move); c.addEventListener('pointerup', drop); c.addEventListener('pointercancel', drop);
   }
-  function go(by, from) { if (!now) return; const i = now.i + by; if (i < 0) return; if (i >= now.steps.length) { complete(); return; } show(i, from); }
+  const go = safe((by, from) => { if (!now) return; const i = now.i + by; if (i < 0) return; if (i >= now.steps.length) { complete(); return; } show(i, from); });
 
   /* ---------- a lesson from its beginning to its end ---------- */
-  function play(id, o = {}) {
-    const l = TR.find(id); if (!l || now) return Promise.resolve(); return new Promise(done => {
-      now = { id, name: l.name, steps: [], i: -1, beat: 0, first: !!o.first, list: !!o.list, done, keep: { ui: { ...ui }, y: scrollY }, scene: '' }; begin(); last = {}; look({ view: 'schedule' });
-      now.steps = TR.stepsOf(id, kind(), have()).filter(s => !s.needs || findAll(s.needs).length); show(0);
+  async function play(id, o = {}) {
+    const l = TR.find(id); if (!l || now) return;
+    /* What was just changed is saved first. If that fails, the editor comes back with what was typed, and that is more important. */
+    if (inFlight.size) { toast(W.saving, 6000); await saveQueue; await wait(60); if (now || ed || busy()) return; $('#toast').classList.remove('show'); }
+    if (ed) return; await new Promise(done => {
+      now = { id, name: l.name, steps: [], i: -1, beat: 0, first: !!o.first, list: !!o.list, done, keep: { ui: { ...ui }, y: scrollY, x: aside() ? aside().scrollLeft : 0 }, scene: '' }; safe(() => { begin(); last = {}; look({ view: 'schedule' });
+      now.steps = TR.stepsOf(id, kind(), have()).filter(s => !s.needs || findAll(s.needs).length); show(0); })();
     });
   }
-  function put() { if (SCENES[now.scene] && SCENES[now.scene].off) SCENES[now.scene].off(); const { ui: was, y } = now.keep, moved = Object.keys(was).some(k => ui[k] !== was[k]); if (moved) { Object.assign(ui, was); render(); } if (scrollY !== y) scrollTo(0, y); }
+  const aside = () => document.querySelector('#viewRoot .mx-wrap');
+  function put() { const { ui: was, y, x } = now.keep; tidy(() => { if (SCENES[now.scene] && SCENES[now.scene].off) SCENES[now.scene].off(); }); tidy(() => { if (Object.keys(was).some(k => ui[k] !== was[k])) { Object.assign(ui, was); render(); } if (scrollY !== y) scrollTo(0, y); if (x && aside()) aside().scrollLeft = x; }); }
   /* Gone through to the end: that is kept with the account. */
   function complete() {
-    const { first, list, done, id } = now; put(); now = null; keep({ seen: true, done: { ...kept().done, [id]: true } }); el.classList.remove('tut-run', 'stagy'); el.hit.hidden = true;
-    if (first) { ending().then(v => { finish(); done(); if (v === 'list') open($('#meBtn')); }); return; } finish(); done(); if (list) open($('#meBtn'), id);
+    const { first, list, done, id } = now; put(); now = null; tidy(() => keep({ seen: true, done: { ...kept().done, [id]: true } })); el.classList.remove('tut-run', 'stagy'); el.hit.hidden = true;
+    if (first) { ending().catch(e => { stop(e); return 'later'; }).then(v => { finish(); done(); if (v === 'list') open($('#meBtn')); }); return; } finish(); done(); if (list) open($('#meBtn'), id);
   }
   /* Left on the way: nothing is kept, the next time it starts from the beginning. */
-  function leave() { if (card) { card.answer('later'); return; } if (!now) return; const { first, list, done, id } = now; put(); now = null; finish(); done(); if (first) toast(W.left, 4200); else if (list) open($('#meBtn'), id); }
-  /* The sign-in or the Notion screen came up: out of the way at once. */
-  function stop() { const c = card, n = now; if (n) put(); now = null; card = null; el.c.hidden = true; finish(); if (c) c.end('gone'); if (n) n.done(); }
+  function leave() { if (card) { card.answer('later'); return; } if (!now) return; const { first, list, done, id } = now; put(); now = null; finish(); done(); if (first && !held) toast(W.left, 4200); else if (list) open($('#meBtn'), id); }
+  /* The sign-in or the Notion screen came up, or something here went wrong (e): out of the way at once. */
+  function stop(e) { if (e) console.error(e); const c = card, n = now; if (n) put(); now = null; card = null; tidy(() => { el.c.hidden = true; }); finish(); if (c) c.end('gone'); if (n) n.done(); }
 
   /* ---------- the welcome card and the last one ---------- */
   function ask(id, title, text, foot, yes, no) {
     return new Promise(res => {
-      begin(); if (last.bx === undefined) el.shade.style.clipPath = 'none'; else spring.to(shut(last), .3, 0); el.c.innerHTML = `${fig ? `<img src="${esc(fig)}" alt="" width="132" height="132">` : '<img class="mk" src="' + document.querySelector('.ttl .mark').getAttribute('src') + '" alt="" width="64" height="64">'}<h2 id="tutH">${title}</h2><p>${text}</p><div class="tut-cb"><button type="button" class="btn ink wide" data-tc="yes">${yes[1]}</button><button type="button" class="btn wide" data-tc="no">${no[1]}</button></div>${foot ? `<small>${foot}</small>` : ''}`; el.c.hidden = false;
+      begin(); if (last.bx === undefined) el.shade.style.clipPath = 'none'; else spring.to(shut(last), .3, 0); el.c.innerHTML = `${fig ? `<img src="${esc(fig)}" alt="" width="132" height="132">` : '<img class="mk" src="' + document.querySelector('.ttl .mark').getAttribute('src') + '" alt="" width="64" height="64">'}<h2 id="tutH">${title}</h2><p>${text}</p><div class="tut-cb"><button type="button" class="btn ink wide" data-tc="yes">${yes[1]}</button><button type="button" class="btn wide" data-tc="no">${no[1]}</button></div>${foot ? `<small>${foot}</small>` : ''}`; el.c.hidden = false; el.setAttribute('aria-labelledby', 'tutH');
       if (!Motion.calm()) el.c.animate([{ opacity: 0, transform: 'translate(-50%,-50%) scale(.9)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)' }], { duration: 460, easing: 'cubic-bezier(.2,1.1,.3,1)' });
       const end = v => { el.c.hidden = true; res(v); };
       card = { id, end, answer: v => { if (!card) return; card = null; if (Motion.calm() || v === 'gone') { end(v); return; } const r = el.c.getBoundingClientRect(), m = $('#meBtn').getBoundingClientRect(), away = v === 'later' && m.width;
@@ -212,8 +225,8 @@ window.Tutorial = (function () {
   /* After signing in. there: the account said what it has. ready: what else may open a window by itself has done so. Resolves when nothing of the tutorial is to be
      seen any more: the buddies come out only then, and their greeting is not talked over. */
   async function hello(there, ready) {
-    const how = () => TR.greet({ there, seen: kept().seen, asked, used, busy: busy() }); if (how() === 'no') return; await Promise.race([Promise.resolve(ready).catch(() => {}), wait(10000)]);
-    for (let s = how(); s !== 'show'; s = how()) { if (s === 'no' || now) return; await wait(400); } if (now || card) return; await welcome();
+    const how = () => TR.greet({ there, seen: kept().seen, asked, used, busy: busy() }); if (there && kept().seen && !Look.get().tour.seen) keep({}); if (how() === 'no') return; await Promise.race([Promise.resolve(ready).catch(() => {}), wait(10000)]);
+    for (let s = how(); s !== 'show'; s = how()) { if (s === 'no' || now) return; await wait(400); } if (now || card) return; try { await welcome(); } catch (e) { stop(e); }
   }
 
   /* ---------- the list ---------- */
@@ -222,7 +235,7 @@ window.Tutorial = (function () {
     const k = kind(), d = kept().done, row = l => `<button type="button" class="gr nav" data-lesson="${l.id}"><span class="nt">${Look.pic(TILE[l.id])}</span><span class="two">${esc(l.name)}<small>${esc(l.about)}</small></span><span class="nv${d[l.id] ? ' tut-seen' : ''}">${d[l.id] ? `${CHECK}<span>${W.seen}</span>` : W.steps(TR.stepsOf(l.id, k, have()).length)}</span>${CHEV}</button>`;
     return TR.groups(k, have()).map(g => `<h4 class="gh">${g.name}</h4><div class="grp">${g.lessons.map(row).join('')}</div>`).join('');
   }
-  function open(from, at) { if (on()) return; $('#tutBody').innerHTML = list(); openOv('#tutOv', from); const n = at && $('#tutBody').querySelector(`[data-lesson="${at}"]`); if (n) { n.scrollIntoView({ block: 'nearest' }); setTimeout(() => n.focus({ preventScroll: true }), 40); } else $('#tutBody').scrollTop = 0; }
+  function open(from, at) { if (on()) return; $('#tutBody').innerHTML = list(); openOv('#tutOv', from); const n = at && $('#tutBody').querySelector(`[data-lesson="${at}"]`); if (n) { n.scrollIntoView({ block: 'nearest' }); [40, 160].forEach(ms => setTimeout(() => { if (!on() && document.activeElement !== n) n.focus({ preventScroll: true }); }, ms)); } else $('#tutBody').scrollTop = 0; }
   $('#tutBody').addEventListener('click', e => { const b = e.target.closest('[data-lesson]'); if (!b) return; closeOv('#tutOv'); play(b.dataset.lesson, { list: true }); });
 
   /* ---------- keys: while it runs, all of them are its own ---------- */
@@ -235,8 +248,6 @@ window.Tutorial = (function () {
   }, true);
   /* The frame around what has the focus is for whoever uses the keys. */
   addEventListener('pointerdown', e => { if (el) el.classList.remove('keys'); if (!on() && e.target.closest && e.target.closest('.page')) used = true; }, true);
-  /* Answered in another tab: the card here goes by itself. */
-  addEventListener('storage', e => { if (e.key !== KEY || !card || card.id !== 'hello') return; try { const c = JSON.parse(e.newValue); if (session && c.who === session.user.id && c.look.tour.seen) card.answer('gone'); } catch (x) { /* not ours to read */ } });
   thin.addEventListener('change', () => { if (now) words(); });
   return { hello, open, play, on };
 })();

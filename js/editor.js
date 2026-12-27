@@ -63,6 +63,8 @@ const filterPreset = () => ({ ...(ui.brand !== 'all' && { brand: ui.brand }), ..
 const firstBrand = p => p.brand || (state.settings.brands[0] || GENERAL).id;
 
 function startEditor(o, from) {
+  /* A sample never takes the place of what somebody is working on. */
+  if (o.practice && ed && !ed.practice) return;
   const rows = clone(o.rows).sort(byStage);
   ed = { isNew: false, cid: cidOf(), cur: rows[0].id, asset: false, picked: null, out: [], infoOpen: !!o.isNew, ...o, rows };
   ed.type = typeOf(ed.info.item);
