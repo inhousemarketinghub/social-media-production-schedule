@@ -47,7 +47,7 @@ export function makeMeta({ id, secret, config = '', fetch }) {
     let res; try { res = await fetch(u.href, { headers: token ? { Authorization: 'Bearer ' + token } : {}, signal: AbortSignal.timeout(20000) }); } catch { throw new MetaError('Meta did not answer. Try again in a moment.', { away: true }); }
     const d = await res.json().catch(() => ({})), e = d.error; if (res.ok && !e) return d; const code = Number(e && e.code), sub = Number(e && e.error_subcode), said = String((e && e.message) || 'error ' + res.status).slice(0, 200);
     if (code === 190 || code === 102) throw new MetaError('Meta does not let Schedule in any more. Connect it again.', { again: true });
-    if (code === 100 && sub === 33) throw new MetaError(said, { none: true }); if ([4, 17, 32, 613, 80001, 80002].includes(code)) throw new MetaError('Meta asks for a break. It goes on by itself later.', { away: true, busy: true });
+    if (code === 100 && sub === 33) throw new MetaError(said, { none: true }); if ([4, 17, 32, 613, 80001, 80002].includes(code)) throw new MetaError('Meta asks for a break. It goes on by itself later.', { away: true, busy: true, said: `Meta asks for a break (${code}: ${said})` });
     if (code === 10 || (code >= 200 && code < 300)) throw new MetaError('Meta does not allow this account to be read. Connect it again and agree to everything it asks for.', { shut: true, said });
     throw new MetaError('Meta said: ' + said, { what: code === 100, away: res.status >= 500 || code === 1 || code === 2 });
   }
@@ -107,23 +107,25 @@ export function makeMeta({ id, secret, config = '', fetch }) {
     async there(id, token) { try { await get('/' + id.slice(3), { fields: 'id' }, token); return true; } catch (e) { if (e.none) return false; throw e; } },
 
     /* ---------- the account, day by day ---------- */
-    async followers(account, token) { const [p, own] = account.split(':'), d = await get('/' + own, { fields: p === 'ig' ? 'followers_count,media_count,username,name,profile_picture_url' : 'followers_count,name,picture{url}' }, token); let posts = num(d.media_count); if (p === 'fb') try { posts = num(((await get(`/${own}/published_posts`, { summary: 'total_count', limit: '1', fields: 'id' }, token)).summary || {}).total_count); } catch (e) { if (!e.what && !e.shut) throw e; }
-      return { posts, followers: num(d.followers_count), name: d.name || d.username || '', handle: d.username || '', picture: d.profile_picture_url || (d.picture && d.picture.data && d.picture.data.url) || '' }; },
+    async followers(account, token) { const [p, own] = account.split(':'), d = await get('/' + own, { fields: p === 'ig' ? 'followers_count,media_count,username,name,profile_picture_url' : 'followers_count,name,picture{url}' }, token); /* How many posts a Page has it does not say: the number it gives beside its list was 25 for one with 180. */
+      return { posts: num(d.media_count), followers: num(d.followers_count), name: d.name || d.username || '', handle: d.username || '', picture: d.profile_picture_url || (d.picture && d.picture.data && d.picture.data.url) || '' }; },
     /* What a Page did on each of its days, from first to last, in few questions: a list of values, each with the moment its day ended. Interactions, seconds
        watched and followers come along; reach7 and reach28 are people counted once over that many days up to and with the day.
-       The newest first; since: so far back it came before the time was up. */
+       The newest first; since: so far back it came before the time was up. rest: Meta asked for a break, so the days before that wait.
+       Interactions are the reactions of each day. What Meta calls engagements has every click in it, twenty times what Business Suite shows; comments and shares by day it does not tell. */
     async pageDays(account, token, first, last, over = () => false) {
       const own = account.split(':')[1], out = new Map(), put = (day, n) => { const t = tidy(n); if (Object.keys(t).length) out.set(day, { ...(out.get(day) || {}), ...t }); }, ended = v => { const t = Date.parse(iso(v.end_time)); return Number.isNaN(t) ? '' : new Date(t - DAY / 2).toISOString().slice(0, 10); };
-      let since = addDays(last, 1); for (let b = last; b >= first && !over(); b = addDays(b, -85)) {
+      let since = addDays(last, 1), rest = null; for (let b = last; b >= first && !over(); b = addDays(b, -85)) try {
         const a = [addDays(b, -84), first].sort()[1], span = { since: String(dayStart(a) / 1000), until: String(dayStart(addDays(b, 1)) / 1000 + 3600) }, ask = (metrics, period, more = {}) => insights(`/${own}/insights`, metrics, { period, ...more, ...span }, token, account + ' ' + period + (more.breakdown ? ' split' : '')), each = (m, k, f = x => x) => ((m && m.values) || []).forEach(v => { const d = ended(v); if (d >= a && d <= b && num(v.value) !== undefined) put(d, { [k]: f(v.value) }); });
         const h = (await ask(['page_media_view'], 'day', { breakdown: 'is_from_ads' })).page_media_view, by = new Map(); ((h && h.values) || []).forEach(v => { const d = ended(v); if (d >= a && d <= b) by.set(d, [...(by.get(d) || []), v]); }); by.forEach((l, d) => put(d, halvesOf({ values: l }) || {}));
         /* Told as one sum for the whole stretch: then the last weeks are asked day by day. */
         if (h && h.total_value) for (let d = b; d >= a && d > addDays(last, -60); d = addDays(d, -1)) put(d, halvesOf((await insights(`/${own}/insights`, ['page_media_view'], { period: 'day', breakdown: 'is_from_ads', since: String(dayStart(d) / 1000), until: String(dayStart(addDays(d, 1)) / 1000) }, token, account + ' one split')).page_media_view) || {});
-        const m = await ask(['page_media_view', 'page_total_media_view_unique', 'page_post_engagements', 'page_video_view_time', 'page_follows'], 'day'); ((m.page_media_view && m.page_media_view.values) || []).forEach(v => { const d = ended(v); if (d >= a && d <= b && !('all' in (out.get(d) || {})) && num(v.value) !== undefined) put(d, { all: v.value }); });
-        each(m.page_total_media_view_unique, 'reach'); each(m.page_post_engagements, 'interactions'); each(m.page_video_view_time, 'watched', x => Math.round(x / 1000)); each(m.page_follows, 'followers');
+        const m = await ask(['page_media_view', 'page_total_media_view_unique', 'page_actions_post_reactions_total', 'page_video_view_time', 'page_follows'], 'day'); ((m.page_media_view && m.page_media_view.values) || []).forEach(v => { const d = ended(v); if (d >= a && d <= b && !('all' in (out.get(d) || {})) && num(v.value) !== undefined) put(d, { all: v.value }); });
+        each(m.page_total_media_view_unique, 'reach'); ((m.page_actions_post_reactions_total && m.page_actions_post_reactions_total.values) || []).forEach(v => { const d = ended(v); if (d >= a && d <= b) put(d, { interactions: Object.values(v.value && typeof v.value === 'object' ? v.value : {}).reduce((t, x) => t + (num(x) || 0), 0) }); }); each(m.page_video_view_time, 'watched', x => Math.round(x / 1000)); each(m.page_follows, 'followers');
         each((await ask(['page_total_media_view_unique'], 'week')).page_total_media_view_unique, 'reach7'); each((await ask(['page_total_media_view_unique'], 'days_28')).page_total_media_view_unique, 'reach28');
         since = a;
-      } return { days: out, since };
+      } catch (e) { if (!e.busy) throw e; rest = e; break; }
+      return { days: out, since, rest };
     },
     /* Instagram tells one stretch at a time. */
     async igDay(account, token, day) { const m = await insights(`/${account.split(':')[1]}/insights`, ['views', 'total_views', 'reach', 'total_interactions'], { period: 'day', metric_type: 'total_value', since: String(dayStart(day) / 1000), until: lastOf(day) }, token, account + ' day'), rest = { reach: plainOf(m.reach), interactions: plainOf(m.total_interactions) };

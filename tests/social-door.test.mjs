@@ -114,7 +114,7 @@ test('the formats of the cards: Reels, a single picture, a carousel', async () =
 });
 test('everything ever posted is listed once, with how many there are; what is old is looked at again once a month', async () => {
   const x = world(); x.g.media['900'].push({ id: 'old', media_type: 'IMAGE', media_product_type: 'FEED', timestamp: ago(500), like_count: 9, n: { views: 30, total_views: 30 } }, { id: 'older', media_type: 'IMAGE', media_product_type: 'FEED', timestamp: ago(900), like_count: 7, n: {} }); await x.link();
-  assert.equal(x.post('ig:old').numbers.all, 30); assert.deepEqual(x.post('ig:older').numbers, { likes: 7 }); assert.ok(!x.g.calls.some(c => c.path === '/older/insights'), 'Meta keeps numbers for two years'); assert.ok(x.acc('ig:900').read_at); assert.deepEqual([x.acc('ig:900').totals, x.acc('fb:100').totals], [{ posts: 340, more: 579 }, { posts: 212, more: 0 }]);
+  assert.equal(x.post('ig:old').numbers.all, 30); assert.deepEqual(x.post('ig:older').numbers, { likes: 7 }); assert.ok(!x.g.calls.some(c => c.path === '/older/insights'), 'Meta keeps numbers for two years'); assert.ok(x.acc('ig:900').read_at); assert.deepEqual([x.acc('ig:900').totals, x.acc('fb:100').totals], [{ posts: 340, more: 579 }, { posts: 1, more: 0 }]);
   x.g.calls.length = 0; await x.run(); assert.ok(!x.g.calls.some(c => c.path === '/old/insights')); x.t += 31 * 864e5; await x.run(); assert.ok(x.g.calls.some(c => c.path === '/old/insights'));
 });
 
@@ -165,4 +165,12 @@ test('several accounts connected at once: each gets its share of the first run, 
   const x = world(); x.g.page('300', 'Gamma', '901'); x.g.media['901'] = [{ id: 'g1', media_type: 'IMAGE', media_product_type: 'FEED', permalink: 'https://ig.test/p/g1', timestamp: ago(1), n: { views: 7, total_views: 7 } }]; x.slow = 400; await x.link(['ig:900', 'ig:901', 'fb:100']);
   for (const id of ['ig:900', 'ig:901', 'fb:100']) { assert.ok(x.acc(id).tried_at, id); assert.ok(x.s.tables.sm_social_days.some(d => d.account === id && 'all' in d.numbers), id + ' days'); assert.ok(x.s.tables.sm_social_posts.some(p => p.account === id && 'all' in p.numbers), id + ' posts'); }
   assert.ok(x.t - T0 < 13e4);
+});
+
+test('the interactions of a Page are what people did, not every click, and its posts are counted, not taken from the number Meta gives', async () => {
+  const x = world(); await x.link(['fb:100']); const l = x.s.tables.sm_social_days.filter(d => d.numbers.interactions !== undefined); assert.ok(l.length > 700); assert.ok(l.every(d => d.numbers.interactions === 3)); assert.ok(!x.g.calls.some(c => /page_post_engagements/.test(c.q.metric || ''))); assert.equal(x.acc('fb:100').totals.posts, 1);
+});
+test('Meta asks for a break in the middle of the days of a Page: what came is kept, the next run goes on from there, and the kind of break is noted', async () => {
+  const x = world(); let n = 0; x.g.fail = (p, q) => p === '/100/insights' && ++n > 8 ? Response.json({ error: { code: 80001, message: 'too many calls to this Page account' } }, { status: 400 }) : null; await x.link(['fb:100']);
+  const had = x.s.tables.sm_social_days.filter(d => 'all' in d.numbers).length; assert.ok(had >= 85 && had < 400, String(had)); assert.match(x.errors[0], /80001/); assert.ok(!x.acc('fb:100').read_at); x.g.fail = null; await x.run(); assert.equal(x.s.tables.sm_social_days.filter(d => 'all' in d.numbers).length, 729); assert.ok(x.acc('fb:100').read_at);
 });

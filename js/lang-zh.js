@@ -1443,7 +1443,7 @@
     'How many there were on each day.': '每一天有多少粉丝。',
     'How often it was shown or played. Paid also counts ads that are not posts of the account, so the posts below add up to less.': '被看到或播放的次数。广告也包括没有发在账号上的广告，所以下面的贴文加起来会比较少。',
     'Interactions': '互动',
-    'Likes, comments, shares, saves and what else people did.': '赞、留言、分享、收藏和其他动作。',
+    'Likes, comments, shares, saves and what else people did. By day Facebook only tells the likes and other reactions.': '赞、留言、分享、收藏和其他动作。Facebook 每天只提供赞和其他表情的数字。',
     'Most interactions': '最多互动',
     'Most organic views': '最多自然观看',
     'Most organic views: “{0}”.': '自然观看最多的是「{0}」。',
