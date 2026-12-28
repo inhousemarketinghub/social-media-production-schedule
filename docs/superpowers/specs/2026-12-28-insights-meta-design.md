@@ -103,3 +103,5 @@
 - 第一次会读两年的每日数字和全部贴文；旧贴文每月再看一次。每日数字很多，只在打开这一页时才读。
 - 日期选择器跟 Lead Gen OS 同一套（使用者要求统一）：Current period / Compare period、左边快捷选项、两个月并排、Apply 才生效；对比的那段可以自己选。只有两处不同：一周从星期一开始（Schedule 全部日历都是），多了 Last 28 days（跟 Business Suite 对照用）和 Last 12 months 等较长的选项。前后箭头拿掉。卡片用的单日小日历不变。
 - 第三次独立检查后：网络断了半分钟后才再试，页面上写明；一个账号超过一千条也读得完整；历史还没读完时写明并继续读；一个平台没有数字不会盖掉另一个；连到不同卡片的贴文不会并成一条；之后每次只读有变的部分。
+- 使用者定的快捷选项（2026-12-29）：This week、Last week、This month、Last month、Last 6 months、This year、Last year、Last 30 days、Last 90 days。默认 Last 30 days。还没有数字的（例如星期一的 This week）留在原位但不能按。Viewers 在一个月或 30 天时显示最后 28 天，并写明。
+- 「Without a card」是筛选，跟格式按钮放同一排；排序和导出在上面一排。进了项目，左上角有「‹ All projects」回去。

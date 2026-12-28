@@ -39,7 +39,9 @@ export function makeDoor({ env, fetch, now = Date.now, later = p => { const r = 
       if (a.id.startsWith('fb')) { const { days: l, since: far } = await m.pageDays(a.id, token, wanted.at(-1), wanted[0], over), of = []; waiting = wanted.filter(d => d < far).length; for (let d = far; d <= wanted[0]; d = addDays(d, 1)) of.push(d); for (let i = 0; i < of.length; i += 200) await upsert('sm_social_days', 'id', of.slice(i, i + 200).map(d => line(d, l.get(d) || {}, { read_at: stamp() }))); }
       else {
         waiting = Math.max(0, wanted.length - STEP); left += await each(wanted.slice(0, STEP), 4, over, async day => { const n = await m.igDay(a.id, token, day); await upsert('sm_social_days', 'id', [line(day, n, { read_at: stamp() })]); });
-        const last = addDays(today, -1), ends = [7, 28].flatMap(n => [[last, n], [addDays(last, -n), n]]).filter(([d, n]) => d === last || !(known.get(d) || {})['reach' + n]);
+        const last = addDays(today, -1), week = addDays(today, -((new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7) - 1), month = addDays(today.slice(0, 7) + '-01', -1), older = addDays(month.slice(0, 7) + '-01', -1),
+          /* For the last week and month, for thirty days, and for what each is held against. */
+          ends = [[last, 7], [addDays(last, -7), 7], [last, 28], [addDays(last, -28), 28], [addDays(last, -30), 28], [week, 7], [addDays(week, -7), 7], [month, 28], [older, 28], [addDays(month.slice(0, 7) + '-01', -1), 28]].filter((x, i, l) => l.findIndex(y => y[0] === x[0] && y[1] === x[1]) === i).filter(([d, n]) => d === last || !(known.get(d) || {})['reach' + n]);
         for (const [d, n] of ends) { if (over()) { left++; break; } const v = await m.igPeople(a.id, token, d, n); if (v !== undefined) await upsert('sm_social_days', 'id', [line(d, { ['reach' + n]: v })]); }
       }
     } catch (e) { if (!e.shut) throw e; shut = e.message; }
