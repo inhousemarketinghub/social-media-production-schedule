@@ -43,7 +43,7 @@ test('linked posts keep their card and take it from the others of the account; a
 test('a card without a Posting Date is found by the day it was ticked', () => { assert.equal(IR.suggest([P('a', '2026-12-02T06:00:00Z')], [C('Late one', '2026-12-02', { date: '', done: true, doneAt: '2026-12-02T05:00:00Z' })]).size, 1); });
 
 test('a month of an account: its posts, the sum of its days, and the month before for comparison', () => {
-  const day = (d, o) => ({ account: 'ig:1', day: d, numbers: o }), days = [day('2026-12-01', { organic: 10, all: 15, followers: 100 }), day('2026-12-02', { organic: 20, all: 20, followers: 104 }), day('2026-11-30', { organic: 5, all: 5, followers: 99 })];
+  const day = (d, o) => ({ account: 'ig:1', day: d, numbers: o }), days = [day('2026-12-01', { organic: 10, all: 15, followers: 100 }), day('2026-12-02', { organic: 20, all: 20, followers: 104 }), day('2026-11-01', { organic: 2, all: 2 }), day('2026-11-02', { organic: 3, all: 3 }), day('2026-11-30', { organic: 50, all: 50, followers: 99 })];
   const m = IR.month('ig:1', '2026-12', days, [P('a', '2026-12-01T17:00:00Z'), P('b', '2026-11-30T17:00:00Z'), P('c', '2026-11-30T10:00:00Z')]);
   assert.deepEqual(m.views, { total: 35, organic: 30, paid: 5 }); assert.equal(m.before.total, 5); assert.equal(m.followers, 104); assert.equal(m.gained, 5); assert.equal(m.posts, 2, 'by the day in Kuala Lumpur'); assert.equal(m.days, 2);
   const none = IR.month('ig:2', '2026-12', days, []); assert.deepEqual(none.views, { total: null, organic: null, paid: null }); assert.equal(none.followers, null); assert.equal(none.gained, null);
@@ -51,4 +51,11 @@ test('a month of an account: its posts, the sum of its days, and the month befor
 test('sorting: newest first, or by a number with what is not known last', () => {
   const l = [P('a', '2026-12-01T00:00:00Z', '', { numbers: { all: 5 } }), P('b', '2026-12-03T00:00:00Z'), P('c', '2026-12-02T00:00:00Z', '', { numbers: { all: 50, organic: 40 } })];
   assert.deepEqual(IR.sorted(l, 'date').map(x => x.id), ['b', 'c', 'a']); assert.deepEqual(IR.sorted(l, 'views').map(x => x.id), ['c', 'a', 'b']);
+});
+
+test('a month that is not over is held against the same days of the month before, and only when those were read', () => {
+  const D = (ym, n, v) => Array.from({ length: n }, (_, i) => ({ account: 'ig:1', day: `${ym}-${String(i + 1).padStart(2, '0')}`, numbers: { organic: v, all: v } }));
+  const half = IR.month('ig:1', '2026-12', [...D('2026-11', 30, 10), ...D('2026-12', 15, 10)], []); assert.equal(half.before.total, 150); assert.equal(half.same, true);
+  const whole = IR.month('ig:1', '2026-12', [...D('2026-11', 30, 10), ...D('2026-12', 31, 10)], []); assert.equal(whole.before.total, 300); assert.equal(whole.same, false);
+  const late = IR.month('ig:1', '2026-12', [...D('2026-11', 30, 10).slice(25), ...D('2026-12', 31, 10)], []); assert.equal(late.before.total, null, 'five days are not a month');
 });

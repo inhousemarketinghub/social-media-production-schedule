@@ -46,9 +46,11 @@
   /* ---------- a month ---------- */
   const inMonth = (d, ym) => d.slice(0, 7) === ym, last = ym => { const d = new Date(ym + '-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); };
   const total = (l, k) => { const v = l.map(d => num(d.numbers[k])).filter(x => x !== null); return v.length ? v.reduce((a, b) => a + b, 0) : undefined; }, sum = l => views({ organic: total(l, 'organic'), all: total(l, 'all') });
+  /* before: the month before, up to the same day while this one is not over (same: true). Left out when most of those days were never read. */
   function month(account, ym, days, posts) {
     const mine = (days || []).filter(d => d.account === account).sort((a, b) => a.day < b.day ? -1 : 1), now = mine.filter(d => inMonth(d.day, ym)), was = mine.filter(d => inMonth(d.day, last(ym))), f = l => l.map(d => num(d.numbers.followers)).filter(x => x !== null), at = f(now).pop() ?? null, from = f(was).pop() ?? null;
-    return { views: sum(now), before: sum(was), days: now.length, followers: at, gained: at === null || from === null ? null : at - from, posts: (posts || []).filter(p => p.account === account && !p.gone && inMonth(dayOf(p.posted_at), ym)).length };
+    const end = n => new Date(Date.UTC(+n.slice(0, 4), +n.slice(5), 0)).getUTCDate(), upTo = now.length ? +now[now.length - 1].day.slice(8) : 0, same = upTo > 0 && upTo < end(ym), then = same ? was.filter(d => +d.day.slice(8) <= upTo) : was, enough = then.length >= .9 * Math.min(same ? upTo : 31, end(last(ym)));
+    return { views: sum(now), before: sum(enough ? then : []), same, days: now.length, followers: at, gained: at === null || from === null ? null : at - from, posts: (posts || []).filter(p => p.account === account && !p.gone && inMonth(dayOf(p.posted_at), ym)).length };
   }
   const by = { date: p => Date.parse(p.posted_at) || 0, views: p => views(p.numbers).total, reach: p => num(p.numbers.reach), likes: p => num(p.numbers.likes) };
   const sorted = (l, how) => [...l].sort((a, b) => { const f = by[how] || by.date, x = f(a), y = f(b); return x === null || y === null ? (x === null) - (y === null) : y - x || by.date(b) - by.date(a); });
