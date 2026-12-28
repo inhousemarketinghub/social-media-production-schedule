@@ -79,7 +79,7 @@ test('two events that became one shoot day: one is changed, the other goes', asy
   assert.deepEqual(r.events.map(e => e.id), ['abc123']); assert.equal(x.event('def456').status, 'cancelled');
 });
 test('nobody reaches an event of somebody else, or one in a calendar that is not linked now', async () => {
-  const x = world(); await x.ask('editor', 'save', shoot()); x.links().push({ email: 'admin@x.test', google: 'boss@gmail.com', refresh: 'r:boss@gmail.com' });
+  const x = world(); await x.ask('editor', 'save', shoot()); x.links().push({ email: 'admin@x.test', google: 'boss@example.test', refresh: 'r:boss@example.test' });
   for (const [a, o] of [['remove', { id: 'abc123' }], ['get', { id: 'abc123' }], ['save', shoot({ id: 'abc123', fresh: 'zz' })]]) assert.equal((await x.ask('admin', a, o)).ok, false, a);
   await x.ask('admin', 'save', shoot({ fresh: 'def456', drop: ['abc123'], others: true })); assert.equal(x.event('abc123').status, 'confirmed'); assert.equal(x.rows().length, 2);
   x.links()[0].google = 'new@gmail.com'; assert.equal((await x.ask('editor', 'remove', { id: 'abc123' })).ok, false); assert.equal((await x.ask('editor', 'state')).events.some(e => e.id === 'abc123'), false);
@@ -96,7 +96,7 @@ test('the same shoot is never put in twice: another tab, a phone, or a window th
 });
 test('both at the same moment: one event at most', async () => { const x = world(); await Promise.all([x.ask('editor', 'save', shoot()), x.ask('editor', 'save', shoot({ fresh: 'def456' }))]); assert.ok(x.g.events.size <= 1, String(x.g.events.size)); });
 test('a colleague added it a moment ago: said first, and added all the same when pressed once more', async () => {
-  const x = world(); x.links().push({ email: 'admin@x.test', google: 'boss@gmail.com', refresh: 'r:boss@gmail.com' }); await x.ask('admin', 'save', shoot()); x.g.mails.length = 0; let r = await x.ask('editor', 'save', shoot({ fresh: 'def456' })); assert.equal(r.ok, false); assert.match(r.error, /colleague/i); assert.equal(x.g.mails.length, 0);
+  const x = world(); x.links().push({ email: 'admin@x.test', google: 'boss@example.test', refresh: 'r:boss@example.test' }); await x.ask('admin', 'save', shoot()); x.g.mails.length = 0; let r = await x.ask('editor', 'save', shoot({ fresh: 'def456' })); assert.equal(r.ok, false); assert.match(r.error, /colleague/i); assert.equal(x.g.mails.length, 0);
   r = await x.ask('editor', 'save', shoot({ fresh: 'def456', others: true })); assert.equal(r.ok, true); assert.equal(x.g.events.size, 2);
 });
 test('Google made it but the answer got lost: there is a trace, it is looked up, and no guest hears of it twice', async () => {
@@ -119,7 +119,7 @@ test('the extra event could not be deleted: pressing again does not mail everybo
   assert.equal((await x.ask('editor', 'save', both)).ok, false); assert.equal(x.g.mails.length, 2); x.g.fail = null; const r = await x.ask('editor', 'save', both); assert.deepEqual([r.ok, r.events.length], [true, 1]); assert.equal(x.g.mails.length, 2);
 });
 test('nobody takes over the event of a colleague by naming it as a new one', async () => {
-  const x = world(); await x.ask('editor', 'save', shoot()); x.links().push({ email: 'admin@x.test', google: 'boss@gmail.com', refresh: 'r:boss@gmail.com' }); const r = await x.ask('admin', 'save', shoot({ tasks: ['t9'], others: true })); assert.equal(r.ok, false); assert.equal(x.rows().length, 1); assert.equal(x.rows()[0].email, 'editor@x.test'); assert.equal(x.g.events.size, 1);
+  const x = world(); await x.ask('editor', 'save', shoot()); x.links().push({ email: 'admin@x.test', google: 'boss@example.test', refresh: 'r:boss@example.test' }); const r = await x.ask('admin', 'save', shoot({ tasks: ['t9'], others: true })); assert.equal(r.ok, false); assert.equal(x.rows().length, 1); assert.equal(x.rows()[0].email, 'editor@x.test'); assert.equal(x.g.events.size, 1);
 });
 test('what was written in Google by hand stays: a title, a text, an end after midnight, several days', async () => {
   const x = world(); await x.ask('editor', 'save', shoot()); const e = x.event('abc123'), again = o => x.ask('editor', 'save', shoot({ id: 'abc123', fresh: 'def456', ...o }));
@@ -156,6 +156,6 @@ test('moved in Google by hand, it is seen to be on other days; days that were ad
 });
 
 test('a colleague has the same shoot with another length: that is another event, and adding ours is not refused', async () => {
-  const x = world(); x.s.tables.sm_calendar_events.push({ id: 'theirs', email: 'admin@x.test', google: 'boss@gmail.com', day: '2026-12-24', tasks: ['t1'], value: { from: '10:00', to: '13:00' }, updated_at: new Date().toISOString() });
-  assert.equal((await x.ask('editor', 'save', shoot({ whole: true, until: '2026-12-26' }))).ok, true); const y = world(); y.s.tables.sm_calendar_events.push({ id: 'theirs', email: 'admin@x.test', google: 'boss@gmail.com', day: '2026-12-24', tasks: ['t1'], value: { from: '10:00', to: '13:00', until: '2026-12-26', day0: '2026-12-24' }, updated_at: new Date().toISOString() }); assert.match((await y.ask('editor', 'save', shoot({ whole: true, until: '2026-12-26' }))).error, /colleague/);
+  const x = world(); x.s.tables.sm_calendar_events.push({ id: 'theirs', email: 'admin@x.test', google: 'boss@example.test', day: '2026-12-24', tasks: ['t1'], value: { from: '10:00', to: '13:00' }, updated_at: new Date().toISOString() });
+  assert.equal((await x.ask('editor', 'save', shoot({ whole: true, until: '2026-12-26' }))).ok, true); const y = world(); y.s.tables.sm_calendar_events.push({ id: 'theirs', email: 'admin@x.test', google: 'boss@example.test', day: '2026-12-24', tasks: ['t1'], value: { from: '10:00', to: '13:00', until: '2026-12-26', day0: '2026-12-24' }, updated_at: new Date().toISOString() }); assert.match((await y.ask('editor', 'save', shoot({ whole: true, until: '2026-12-26' }))).error, /colleague/);
 });
