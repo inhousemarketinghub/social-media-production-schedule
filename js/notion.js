@@ -84,10 +84,11 @@ window.Notion = (function () {
      it is saved, null for a new one. */
   function job(r, l, now) {
     if (!on() || !jobs) return null; const why = SR.taskWait(r, l, specialist()), has = jobOf(r), j = jobs.get(r.id), at = v => { const d = new Date(v); return isNaN(d) ? '' : ' · ' + dayMonth(ymd(d)); }, key = t => JSON.stringify([SR.whoKeys(t, specialist()), t.workDate, SR.spanOf(t), t.workDate ? '' : [t.month, t.week], t.title]);
-    const typed = !now || key(now) !== key(r);
+    /* Also when the content was planned, or the step ticked, a moment ago. */
+    const typed = !now || key(now) !== key(r) || SR.taskWait(now, rowsOf(now.cid), specialist()) !== why;
     if (has) {
       const id = SR.notionId(has.page_id), names = has.who.map(personName).join(' + ') || _t('Nobody'), s = has.status;
-      if (typed && !SR.stageDone(r)) return { text: why === '' ? _t('Updated when you save') : _t('Archived in Notion when you save'), id }; if (s === 'Archive') return { text: why === 'planning' ? _t('Archived until the content is planned') : _t('Archived in Notion'), id };
+      if (typed) return { text: why === '' || why === 'done' ? _t('Updated when you save') : _t('Archived in Notion when you save'), id }; if (s === 'Archive') return { text: why === 'planning' ? _t('Archived until the content is planned') : _t('Archived in Notion'), id };
       if (s === 'Done') return SR.stageDone(r) || why === 'done' ? { text: _t`Done · ${names}`, id } : { text: _t('Marked done in Notion') + at(has.finished_at), cls: 'fin', id };
       return { text: _t`Sent to ${names}${at(has.sent_at)}` + (s && s !== 'Not started' ? ' · ' + _t(s) : ''), id };
     }
