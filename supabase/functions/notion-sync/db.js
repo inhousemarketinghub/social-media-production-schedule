@@ -22,6 +22,9 @@ export function makeDb({ url, key, fetch }) {
     addTasks: rows => upsert('sm_tasks', 'id', rows, 'ignore'),
     deleteContent: (cid, ids) => ask('DELETE', 'sm_tasks', { or: `(content_id.eq.${text(cid)},id.in.(${ids.map(text).join(',')}))` }, undefined, 'return=representation'),
     saveLink: link => upsert('sm_notion_links', 'content_id', [link]),
+    /* The tasks in Notion, one line for each step. null while the database does not have them yet: then none are sent. */
+    async jobs() { try { return await all('sm_notion_tasks', 'task_id'); } catch (e) { if (e.status === 404) return null; throw e; } },
+    addJobs: rows => upsert('sm_notion_tasks', 'task_id', rows, 'ignore'), saveJob: row => upsert('sm_notion_tasks', 'task_id', [row]),
     savePeople: list => upsert('sm_notion_people', 'id', list.map(p => ({ ...p, updated_at: new Date().toISOString() }))),
     saveState: patch => ask('PATCH', 'sm_notion_state', { id: 'eq.1' }, patch, 'return=minimal'),
     addLog: list => ask('POST', 'sm_notion_log', null, list, 'return=minimal'),

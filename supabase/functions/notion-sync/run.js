@@ -3,6 +3,7 @@
 import * as shared from './schedule-rules.js';
 import { SyncStop, planRun, resolveProps, peopleOf, missing, toNotion, unchanged } from './sync-rules.js';
 import { OutOfTime } from './notion.js';
+import { runJobs } from './jobs.js';
 const SR = globalThis.ScheduleRules || shared.default;
 
 const DAY = 864e5, titleOf = page => { const p = Object.values(page.properties || {}).find(x => x.type === 'title'); return p ? p.title.map(t => t.plain_text).join('').trim().slice(0, 200) : ''; };
@@ -18,8 +19,10 @@ export async function runSync({ db, notion, now = Date.now, sleep = ms => new Pr
 
   /* Chosen to come back, but Notion could not do it: they go on waiting, or the next run would delete them here. */
   const notBack = new Set();
+  /* What the last pass read, and whether it changed anything since: the tasks of the steps go on from there. */
+  let last = null, calendar = null, stale = false;
   async function pass(first) {
-    const { rows, settings, links, people, state, gone: deleted } = await db.read(), schema = (await notion.schema()).properties;
+    last = await db.read(); stale = false; const { rows, settings, links, people, state, gone: deleted } = last, schema = calendar = (await notion.schema()).properties;
     const props = resolveProps(schema, state.props), pages = await notion.queryAll(props), members = await notion.members(), gone = {};
     for (const id of missing(links.filter(l => l.page_id), pages)) { const r = await notion.lookUp(id); if (r.page) pages.push(r.page); else gone[id] = r.gone; }
     /* Whoever no page names any more stays known, or their old tasks would show no name. */
@@ -94,7 +97,7 @@ export async function runSync({ db, notion, now = Date.now, sleep = ms => new Pr
     }
     for (const [k, i] of plan.items.entries()) {
       if (late()) { sum.left = plan.items.length - k; break; }
-      try { await carryOut(i); } catch (e) {
+      stale = stale || !['note', 'remember'].includes(i.kind); try { await carryOut(i); } catch (e) {
         if (e instanceof SyncStop) throw e;
         if (e instanceof OutOfTime) { sum.left = plan.items.length - k; break; }
         const error = String(e.message || e).slice(0, 300); sum.problems.push({ content_id: i.content_id, title: title(i), error });
@@ -119,6 +122,11 @@ export async function runSync({ db, notion, now = Date.now, sleep = ms => new Pr
     /* Templates arrive a few seconds after a page is made and may write over what was filled in. So look once more. */
     const made = await pass(true);
     if (settle && made && !sum.left && now() - began < budgetMs / 2) { await sleep(6000); await pass(false); }
+    /* A task for each step that is planned. Time ran out: they come with the next sync, the contents come first. */
+    if (sum.left || late()) { if (last.state.tasks && !sum.left) sum.left = 1; } else {
+      const { plan, off, sent = 0, changed = 0, left = 0, resting = 0, problems = [] } = await runJobs({ db, notion, data: stale ? await db.read() : last, calendar, now, sleep, late, dry }) || {};
+      if (plan) sum.plan.push(...plan); Object.assign(sum, { sent, left, resting: sum.resting + resting }); sum.problems.push(...problems); if (off) sum.tasksOff = off; sum.updated += changed;
+    }
     if (!dry) await db.saveState({ last_ok_at: iso(), last_error: null, summary: { ...sum, at: iso() } });
     return { ok: true, ...sum };
   } catch (e) {

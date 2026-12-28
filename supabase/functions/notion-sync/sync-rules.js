@@ -27,7 +27,7 @@ const MANY = 5, MINUTE = 60e3, LATELY = 10 * MINUTE, REST = 90e3, PAUSE = 8e3;
 const deep = (a, b) => a === b || (!!a && !!b && typeof a === 'object' && typeof b === 'object' && Array.isArray(a) === Array.isArray(b) && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => deep(a[k], b[k])));
 const compact = s => String(s || '').replace(/-/g, '').toLowerCase();
 /* A Notion id the way Notion writes it, or '' for anything else. */
-const uuid = s => { const c = compact(s); return /^[0-9a-f]{32}$/.test(c) ? c.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5') : ''; };
+export const uuid = s => { const c = compact(s); return /^[0-9a-f]{32}$/.test(c) ? c.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5') : ''; };
 const uniq = l => [...new Set(l)].sort();
 const isDay = v => /^\d{4}-\d\d-\d\d$/.test(v), start = v => v.slice(0, 10);
 const weekFrom = mon => mon ? mon + '/' + SR.addDays(mon, 6) : '';
@@ -60,15 +60,15 @@ export function resolveProps(schema, saved) {
 /* ---------- what each side says ---------- */
 /* Notion can hold a time. The team is in Malaysia, eight hours ahead of UTC, all year. */
 const local = s => /T.*([zZ]|[+-]\d\d:?\d\d)$/.test(s) ? new Date(Date.parse(s) + 8 * 60 * MINUTE).toISOString() : s;
-const rawDate = d => { if (!d || !d.start) return ''; const a = start(local(d.start)), b = d.end ? start(local(d.end)) : a; return b > a ? a + '/' + b : a; };
-const words = l => (l || []).map(x => x.plain_text ?? (x.text && x.text.content) ?? '').join('').trim();
+export const dateOf = d => { if (!d || !d.start) return ''; const a = start(local(d.start)), b = d.end ? start(local(d.end)) : a; return b > a ? a + '/' + b : a; };
+export const words = l => (l || []).map(x => x.plain_text ?? (x.text && x.text.content) ?? '').join('').trim();
 export function notionSide(page, props) {
   const all = Object.values(page.properties || {}), at = k => { const p = all.find(x => x.id === props[k].id); return p ? p[props[k].type] : undefined; };
   const out = { pageId: page.id, url: page.url || '', removed: !!(page.in_trash || page.archived), edited: page.last_edited_time || '', created: page.created_time || '', hour: {} };
   out.title = words(at('title')); out.others = words(at('others')); out.scheduleId = words(at('scheduleId'));
   out.status = (at('status') || {}).name || ''; out.format = (at('format') || {}).name || ''; out.batch = (at('batch') || {}).name || '';
   out.project = (at('project') || []).map(x => compact(x.id));
-  DATES.filter(k => props[k]).forEach(k => { const d = at(k); out[k] = rawDate(d); if (d && d.start && d.start.length > 10) out.hour[k] = local(d.start).slice(11, 19); });
+  DATES.filter(k => props[k]).forEach(k => { const d = at(k); out[k] = dateOf(d); if (d && d.start && d.start.length > 10) out.hour[k] = local(d.start).slice(11, 19); });
   BYS.forEach(k => { out[k] = uniq((at(k) || []).map(x => uuid(x.id)).filter(Boolean)); });
   /* Of several names the first is the PIC. createdBy: who made the page, a person or a robot. */
   if (props.owner) out.owner = (at('owner') || []).filter(x => x.type !== 'bot').map(x => uuid(x.id)).filter(Boolean).slice(0, 1);
@@ -82,11 +82,13 @@ function span(list, day) {
   const a = l.map(start).sort()[0], b = l.map(v => v.slice(-10)).sort().pop(); return a === b ? a : a + '/' + b;
 }
 const monthShort = ym => { const m = Number(String(ym || '').slice(5, 7)); return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1] || ''; };
+/* What a content is called: its topic, or without one its month and kind. tasks: all of one content. */
+export const topicOf = tasks => { const head = tasks.find(t => t.stage === 'post') || tasks[0]; return head.title.trim() || [monthShort(head.cycle), head.item].filter(Boolean).join(' - '); };
 /* tasks: all of one content. */
 export function scheduleSide(tasks, settings) {
   const posts = tasks.filter(t => t.stage === 'post'), head = posts[0] || tasks[0], out = {}, others = [];
   const brand = (settings.brands || []).find(b => b.id === head.brand);
-  out.title = head.title.trim() || [monthShort(head.cycle), head.item].filter(Boolean).join(' - ');
+  out.title = topicOf(tasks);
   out.batch = head.cycle || ''; out.project = brand && brand.notion ? SR.notionId(brand.notion) : ''; out.type = typeOf(head.item); out.format = SR.formatOf([head, ...tasks]);
   out.post = span(posts, t => t.date);
   STAGES.forEach(([stage, date, by, label]) => {
@@ -247,7 +249,7 @@ function toWrite({ s, n, base, change, cid }) {
 const TO = {
   title: v => ({ title: [{ text: { content: v.slice(0, 2000) } }] }), rich_text: v => ({ rich_text: v ? [{ text: { content: v.slice(0, 2000) } }] : [] }),
   date: v => { if (!v) return { date: null }; const [a, b] = v.split('/'); return { date: b ? { start: a, end: b } : { start: a } }; },
-  people: v => ({ people: v.map(id => ({ id })) }), relation: v => ({ relation: v ? [{ id: v }] : [] }), select: v => ({ select: v ? { name: v } : null }), status: v => ({ status: { name: v } }),
+  people: v => ({ people: v.map(id => ({ id })) }), relation: v => ({ relation: v ? [v].flat().map(id => ({ id })) : [] }), checkbox: v => ({ checkbox: !!v }), select: v => ({ select: v ? { name: v } : null }), status: v => ({ status: { name: v } }),
 };
 export const toNotion = (fields, props) => Object.fromEntries(Object.entries(fields).map(([k, v]) => [props[k].name, TO[props[k].type](v)]));
 

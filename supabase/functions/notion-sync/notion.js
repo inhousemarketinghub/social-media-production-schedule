@@ -13,9 +13,10 @@ export class OutOfTime extends Error { constructor() { super('Out of time'); } }
 export function makeNotion({ key, dataSource, quiet = false, fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now, until = Infinity, api = API }) {
   let last = -Infinity;
   const clean = s => String(s || '').split(key).join('…').slice(0, 300), wait = async ms => { if (now() + ms > until) throw new OutOfTime(); if (ms > 0) await sleep(ms); };
-  const hush = quiet ? { notifications: { mode: 'silent' } } : {};
-  /* again: may the same request be sent twice? Reading and setting values, yes. Making a page, no. */
-  async function call(method, path, body, { again = true, optional = false } = {}) {
+  const SILENT = { notifications: { mode: 'silent' } }, hush = quiet ? SILENT : {};
+  /* soft: not being allowed is an answer like any other, and does not stop the whole sync.
+     again: may the same request be sent twice? Reading and setting values, yes. Making a page, no. */
+  async function call(method, path, body, { again = true, optional = false, soft = false } = {}) {
     for (let broken = 0, busy = 0; ;) {
       await wait(Math.max(0, last + GAP - now())); last = now();
       let res, data = {};
@@ -31,6 +32,7 @@ export function makeNotion({ key, dataSource, quiet = false, fetch, sleep = ms =
       if ((s === 429 || s === 529) && more.rate_limit_reason !== 'public_api_request_blocked' && ++busy <= 8) { await wait(Math.max(1, Number(res.headers.get('Retry-After')) || 2 ** busy) * 1000); continue; }
       if (s === 401) throw new SyncStop('Notion does not accept the key any more');
       if (s === 403 && optional) return null;
+      if (s === 403 && soft) throw new NotionError('Notion does not allow this: ' + clean(data.message), { status: s });
       if (s === 403) throw new SyncStop('Notion does not allow this: ' + clean(data.message));
       if (s >= 500 || s === 409) {
         /* Saved, but Notion had no time left to say so. It names the page it made. */
@@ -51,7 +53,8 @@ export function makeNotion({ key, dataSource, quiet = false, fetch, sleep = ms =
     } while (cursor);
     return out;
   }
-  const query = (body, names) => list(cursor => call('POST', `/data_sources/${dataSource}/query?` + names.map(n => 'filter_properties=' + encodeURIComponent(n)).join('&'), { page_size: 100, archive_status: 'all', result_type: 'page', ...body, ...(cursor ? { start_cursor: cursor } : {}) }));
+  const query = (body, names, source = dataSource, how) => list(cursor => call('POST', `/data_sources/${source}/query?` + names.map(n => 'filter_properties=' + encodeURIComponent(n)).join('&'), { page_size: 100, archive_status: 'all', result_type: 'page', ...body, ...(cursor ? { start_cursor: cursor } : {}) }, how));
+  const made = (source, { properties, template, silent }, how) => call('POST', '/pages', { parent: { type: 'data_source_id', data_source_id: source }, properties, ...(silent ? SILENT : hush), ...(template ? { template: { type: 'template_id', template_id: template, timezone: 'Asia/Kuala_Lumpur' } } : {}) }, { again: false, ...how });
   const page = c => '?page_size=100' + (c ? '&start_cursor=' + encodeURIComponent(c) : ''), same = (a, b) => String(a || '').replace(/-/g, '') === String(b || '').replace(/-/g, '');
   let extra = [];
 
@@ -78,10 +81,25 @@ export function makeNotion({ key, dataSource, quiet = false, fetch, sleep = ms =
       const up = p.parent || {}, at = up.data_source_id, MOVED = { gone: 'This page was moved out of the Content Calendar' }; if (at ? !same(at, dataSource) : up.page_id || up.block_id || up.workspace) return MOVED;
       return p.in_trash ? { gone: 'trash' } : at ? { page: p } : MOVED;
     },
-    createPage: ({ properties, template }) => call('POST', '/pages', { parent: { type: 'data_source_id', data_source_id: dataSource }, properties, ...hush, ...(template ? { template: { type: 'template_id', template_id: template, timezone: 'Asia/Kuala_Lumpur' } } : {}) }, { again: false }),
+    createPage: o => made(dataSource, o),
     /* silent: this one change is told to nobody, whatever the run is. */
-    updatePage: (id, properties, silent) => call('PATCH', '/pages/' + id, { properties, ...(silent ? { notifications: { mode: 'silent' } } : hush) }),
+    updatePage: (id, properties, silent) => call('PATCH', '/pages/' + id, { properties, ...(silent ? SILENT : hush) }),
     trashPage: id => call('PATCH', '/pages/' + id, { in_trash: true }),
     restorePage: id => call('PATCH', '/pages/' + id, { in_trash: false }),
+    /* The Task List, another list than the calendar. Only the tasks that hang on a content are read, and the newest ones: a template that arrives late may take the content off
+       a task that was just made. */
+    jobs(source) {
+      const soft = { soft: true }, names = props => Object.values(props).map(p => p.name), mine = props => ({ or: [{ property: props.link.name, relation: { is_not_empty: true } }, { timestamp: 'created_time', created_time: { on_or_after: new Date(now() - 15 * 60e3).toISOString() } }] }), read = (props, filter) => query({ filter }, names(props), source, soft);
+      return {
+        async schema() { const d = await call('GET', '/data_sources/' + source, null, soft); return d.in_trash ? null : d.properties; },
+        all: props => read(props, mine(props)),
+        edited: (props, since) => read(props, { and: [mine(props), { timestamp: 'last_edited_time', last_edited_time: { on_or_after: since } }] }),
+        /* Those that may have been made although no answer came, called by one of these names. Notion only knows the minute. */
+        find: async (props, titles, since) => { const out = []; for (const t of titles) out.push(...await read(props, { and: [{ property: props.title.name, title: { equals: t } }, { timestamp: 'created_time', created_time: { on_or_after: new Date(Date.parse(since) - 60e3).toISOString() } }] })); return out; },
+        async templates(wanted) { const l = await list(c => call('GET', `/data_sources/${source}/templates` + page(c), null, soft), 'templates'); return Object.fromEntries(l.filter(t => wanted.includes(t.name)).map(t => [t.name, t.id])); },
+        async get(id) { let p; try { p = await call('GET', '/pages/' + id, null, soft); } catch (e) { if (e.status === 404) return { gone: 'lost' }; throw e; } const at = (p.parent || {}).data_source_id; return p.in_trash ? { gone: 'trash' } : at && !same(at, source) ? { gone: 'moved' } : { page: p }; },
+        create: o => made(source, o, soft), update: (id, properties, silent) => call('PATCH', '/pages/' + id, { properties, ...(silent ? SILENT : hush) }, soft), restore: id => call('PATCH', '/pages/' + id, { in_trash: false }, soft),
+      };
+    },
   };
 }
