@@ -121,14 +121,12 @@ test('each side changed something else: both changes stay', () => {
 });
 
 /* ---------- dates ---------- */
-test('a range of a week or more: the whole week its middle is in, without a day, written back tidily', () => {
-  const r = sync({ notion: { 'Shoot Date': '2026-12-30/2027-01-08' } }), s = put(r, 's1'); /* the middle is Sunday 3 January */
-  assert.deepEqual([s.workDate, s.month, s.week], ['', '2026-12', 4]); assert.deepEqual(one(r).notion, { shootDate: W4 });
+test('a posting: a range of a week or more is the whole week its middle is in, without a day, written back tidily', () => {
   const d = sync({ notion: { 'Posting Date': '2027-01-05/2027-01-11' } }); assert.deepEqual([put(d, 'p1').date, put(d, 'p1').month, put(d, 'p1').week], ['', '2027-01', 1]); assert.deepEqual(one(d).notion, { post: J1 });
 });
-test('a range of 2 to 6 days: the first day, and Notion keeps the range', () => {
-  const r = sync({ notion: { 'Shoot Date': '2026-12-29/2026-12-31' } }); assert.equal(put(r, 's1').workDate, '2026-12-29'); assert.deepEqual(one(r).notion, {});
-  const after = reel(); Object.assign(after[0], { work_date: '2026-12-29', week: 4 }); quiet(sync({ before: after, notion: { 'Shoot Date': '2026-12-29/2026-12-31' } }));
+test('a posting: a range of 2 to 6 days means the first day, and Notion keeps the range', () => {
+  const r = sync({ notion: { 'Posting Date': '2026-12-29/2026-12-31' } }); assert.equal(put(r, 'p1').date, '2026-12-29'); assert.deepEqual(one(r).notion, {});
+  quiet(sync({ before: reel({ post_date: '2026-12-29' }), notion: { 'Posting Date': '2026-12-29/2026-12-31' } }));
 });
 test('the Schedule moves a day that Notion shows as a short range: Notion gets the new day', () => {
   const before = reel(); before[0].work_date = '2026-12-22'; const rows = structuredClone(before); rows[0].work_date = '2026-12-23';
@@ -539,4 +537,31 @@ test('the first time the names go into the field PIC, Notion tells nobody; a PIC
   const before = reel({ lead: YIWEN }), later = one(syncO({ before, rows: reel({ lead: BOON, updated_at: LATER }), owner: [YIWEN], link: linkO(before) })); assert.deepEqual([later.notion.owner, !!later.silent], [[BOON], false]);
   assert.equal(!!one(sync({ notion: { Topic: 'Another name' }, meta: { last_edited_time: LATER } })).silent, false);
   assert.match(read('../supabase/functions/notion-sync/run.js'), /notion\.updatePage\(i\.pageId, fields, i\.silent\)/);
+});
+
+/* ---------- a step of several days ---------- */
+const dated = (o = {}) => reel().map(r => r.id === 'e1' ? { ...r, work_date: '2026-12-22', ...o } : r), editOf = r => { const t = put(r, 'e1'); return [t.workDate, SR.endOf(t), t.month, t.week]; };
+test('a range on a step stands in Notion as a range, and the same one there is no change', () => {
+  assert.equal(Y.scheduleSide(tasks(dated({ work_span: 2 })), settings).editDate, '2026-12-22/2026-12-24'); quiet(sync({ before: dated({ work_span: 2 }) }));
+  assert.deepEqual(one(sync({ before: dated(), rows: dated({ work_span: 2, updated_at: LATER }) })).notion, { editDate: '2026-12-22/2026-12-24' }); assert.deepEqual(one(sync({ before: dated({ work_span: 2 }), rows: dated({ updated_at: LATER }) })).notion, { editDate: '2026-12-22' }, 'the end taken away');
+});
+test('a range chosen in Notion comes over whole: short, long, over two months; one day again takes the end away', () => {
+  const to = v => editOf(sync({ before: dated(), notion: { 'Edit Date': v } })); assert.deepEqual(to('2026-12-23/2026-12-25'), ['2026-12-23', '2026-12-25', '2026-12', 3]); assert.deepEqual(to('2026-12-30/2027-01-12'), ['2026-12-30', '2027-01-12', '2026-12', 4]);
+  assert.deepEqual(editOf(sync({ before: dated({ work_span: 4 }), notion: { 'Edit Date': '2026-12-23' } })), ['2026-12-23', '2026-12-23', '2026-12', 3]); const w = put(sync({ before: reel(), notion: { 'Edit Date': '2026-12-23/2026-12-25' } }), 'e1'); assert.equal(SR.endOf(w), '2026-12-25', 'also on a step that only had a week');
+});
+test('Monday to Sunday is a week and not seven days: a step that only has a week stays so', () => {
+  quiet(sync({})); const t = put(sync({ before: dated({ work_span: 2 }), notion: { 'Edit Date': W4 } }), 'e1'); assert.deepEqual([t.workDate, t.span, t.week], ['', undefined, 4]);
+  quiet(sync({ before: dated({ work_date: '2026-12-21', work_span: 6 }) }));
+});
+test('the bar of a whole week is dragged a few days in Notion\'s calendar: another week, tidied there; a real range that is moved stays what it is', () => {
+  const r = sync({ notion: { 'Edit Date': '2026-12-30/2027-01-05' } }), t = put(r, 'e1'); assert.deepEqual([t.workDate, t.month, t.week], ['', '2026-12', 4]); assert.deepEqual(one(r).notion, { editDate: W4 }); assert.deepEqual(editOf(sync({ before: dated({ work_span: 6 }), notion: { 'Edit Date': '2026-12-30/2027-01-05' } })), ['2026-12-30', '2027-01-05', '2026-12', 4]);
+});
+test('Posting Date stays one day: a range there means its first day, as before', () => { const r = sync({ before: reel({ post_date: '2026-12-29' }), notion: { 'Posting Date': '2026-12-30/2027-01-01' } }); assert.equal(put(r, 'p1').date, '2026-12-30'); });
+test('two shoots of one content, moved in Notion as one bar: both go along by as many days', () => {
+  const two = [row('s1', { stage: 'shoot', days: 1, work_date: '2026-12-22' }), row('s2', { stage: 'shoot', days: 1, work_date: '2026-12-24' }), row('p1', { week: 4 })], r = sync({ before: two, notion: { 'Shoot Date': '2026-12-23/2026-12-25' } }); assert.deepEqual([put(r, 's1').workDate, put(r, 's2').workDate], ['2026-12-23', '2026-12-25']); assert.deepEqual(one(r).notion, {});
+  const weeks = [row('e1', { stage: 'edit' }), row('e2', { stage: 'edit', week: 4 }), row('p1', { week: 4 })], w = sync({ before: weeks, notion: { 'Edit Date': '2026-12-28/2027-01-10' } }); assert.deepEqual([put(w, 'e1'), put(w, 'e2')].map(t => [t.workDate, t.month, t.week]), [['', '2026-12', 4], ['', '2027-01', 1]]);
+  const z = sync({ before: two, notion: { 'Shoot Date': '2026-12-23' } }); assert.deepEqual([put(z, 's1').workDate, put(z, 's2').workDate], ['2026-12-23', '2026-12-23']);
+});
+test('a page made in Notion with a range on a step brings it along', () => {
+  const p = page(5, { Topic: 'New', 'Posting Date': '2027-01-08', Project: [DC], Format: 'Meta Reels', 'Edit Date': '2026-12-29/2026-12-31', 'Shoot Date': W3 }, { created_time: '2026-12-21T00:00:00.000Z' }), r = run({ rows: reel(), pages: [pageOf(reel()), p], links: [linkOf(reel())], since: '2026-12-20T00:00:00.000Z' }), l = r.items.find(i => i.kind === 'import').writes; const e = l.find(t => t.stage === 'edit'), s = l.find(t => t.stage === 'shoot'); assert.deepEqual([e.workDate, SR.endOf(e), s.workDate, s.week], ['2026-12-29', '2026-12-31', '', 3]);
 });

@@ -33,8 +33,12 @@ const isDay = v => /^\d{4}-\d\d-\d\d$/.test(v), start = v => v.slice(0, 10);
 const weekFrom = mon => mon ? mon + '/' + SR.addDays(mon, 6) : '';
 const weekAt = ds => { const w = SR.weekOf(ds); return weekFrom(SR.weekStart(w.ym, w.w)); };
 const nights = v => { const [a, b] = v.split('/'); return b ? Math.round((Date.parse(b) - Date.parse(a)) / 864e5) : 0; };
-/* What a date in Notion means here: a day, or a whole week when it is a week or longer. A short range means its first day. */
+/* What the date of a posting or of the assets means here: a day, or a whole week when it is a week or longer. A short range means its first day. */
 const meaning = v => nights(v) >= 6 ? weekAt(SR.addDays(start(v), Math.floor(nights(v) / 2))) : start(v);
+/* A step can take several days, so a range means just that. Only Monday to Sunday is "some time that week", as the Schedule writes it for a step without a day; and when such a
+   week was dragged along in Notion's calendar, still seven days long but no longer from a Monday, it means the week most of it lies in. was: what it was before. */
+const isWeek = v => !!v && v.includes('/') && weekAt(start(v)) === v, STEP_DATES = STAGES.map(s => s[1]);
+const mean = (k, v, was) => !STEP_DATES.includes(k) ? meaning(v) : isWeek(v) ? v : nights(v) === 6 && isWeek(was) ? weekAt(SR.addDays(start(v), 3)) : v;
 const typeOf = item => { const s = String(item || '').toLowerCase(); return s.startsWith('reel') ? 'Reels' : s.startsWith('post') ? 'Post' : ''; };
 /* What a Format makes here. A Story is none of the Schedule's business. */
 const kindOf = f => !SR.FORMATS.includes(f) ? '' : f === SR.FORMATS[0] ? 'Reels' : 'Post';
@@ -77,6 +81,7 @@ export function notionSide(page, props) {
 }
 
 const weekOfTask = t => weekFrom(SR.weekStart(t.month, t.week));
+const daysOf = t => { const end = SR.endOf(t); return end > t.workDate ? t.workDate + '/' + end : t.workDate; };
 function span(list, day) {
   const l = list.map(t => day(t) || weekOfTask(t)).filter(Boolean); if (!l.length) return '';
   const a = l.map(start).sort()[0], b = l.map(v => v.slice(-10)).sort().pop(); return a === b ? a : a + '/' + b;
@@ -93,7 +98,7 @@ export function scheduleSide(tasks, settings) {
   out.post = span(posts, t => t.date);
   STAGES.forEach(([stage, date, by, label]) => {
     const l = tasks.filter(t => t.stage === stage), keys = l.flatMap(t => SR.whoKeys(t, settings.specialistId)), rest = [...new Set(keys.filter(k => !uuid(k)))];
-    out[date] = span(l, t => t.workDate); out[by] = l.length ? uniq(keys.map(uuid).filter(Boolean)) : null;
+    out[date] = span(l, daysOf); out[by] = l.length ? uniq(keys.map(uuid).filter(Boolean)) : null;
     if (rest.length) others.push(label + ': ' + rest.map(k => SR.personName([], k)).join(', '));
   });
   out.others = others.join('; '); out.owner = [uuid(SR.ownerOf(tasks) || settings.specialistId)].filter(Boolean);
@@ -117,7 +122,7 @@ export function baseOf(s, st, tasks) {
 const known = (l, settings) => l.find(x => (settings.brands || []).some(b => b.notion && SR.notionId(b.notion) === x)) || '';
 /* Does Notion's value say the same as a Schedule value? */
 function says(k, n, v, settings) {
-  if (DATES.includes(k)) return n === (v || '') || meaning(n) === (v || '');
+  if (DATES.includes(k)) return n === (v || '') || mean(k, n, v) === (v || '');
   if (BYS.includes(k) || k === 'owner') return deep(n, v || []);
   if (k === 'project') return v ? n.includes(v) : !known(n, settings);
   return n === (v || '');
@@ -145,7 +150,7 @@ function takeOver({ s, n, base, fresh, template, newer, settings, has, type }) {
     if (k === 'owner' && base && !('owner' in base)) { change[k] = n[k]; return; }
     /* Without a memory nobody knows which side changed it: the later one counts. */
     if ((!base || !deep(s[k], b[k])) && !newer) return;
-    change[k] = k === 'project' ? known(n[k], settings) : DATES.includes(k) ? n[k] && meaning(n[k]) : n[k];
+    change[k] = k === 'project' ? known(n[k], settings) : DATES.includes(k) ? n[k] && mean(k, n[k], b[k]) : n[k];
   });
   STAGES.forEach(([stage, date, by]) => {
     if (has(stage) || !(date in change || by in change)) return;
@@ -206,7 +211,13 @@ export function applyToSchedule(change, tasks, all, { settings, now, uid, auto =
   STAGES.forEach(([stage, date, by]) => {
     if (!(date in change || by in change)) return;
     if (!of(stage).length) add(stage, change[date]);
-    if (date in change) of(stage).forEach(t => set(t, isDay(change[date]) ? { workDate: change[date] } : { workDate: '', ...(change[date] ? at(change[date]) : {}) }));
+    if (date in change) {
+      const v = change[date], cards = of(stage), old = span(cards, daysOf), by = v && old ? Math.round((Date.parse(start(v)) - Date.parse(start(old))) / 864e5) : 0;
+      if (!v || isWeek(v)) cards.forEach(t => set(t, { workDate: '', ...(v ? at(v) : {}) }));
+      /* Several cards of one stage are one bar in Notion, from the first day to the last. Moved as it is, all of them go along; anything else gives them the same first day. */
+      else if (cards.length > 1 && nights(v) === nights(old)) cards.forEach(t => set(t, t.workDate ? { workDate: SR.addDays(t.workDate, by) } : at(SR.addDays(SR.weekStart(t.month, t.week), by + 3))));
+      else cards.forEach(t => set(t, { workDate: start(v), span: cards.length > 1 ? 0 : nights(v) }));
+    }
     if (by in change) of(stage).forEach(t => {
       const keys = [...change[by], ...t.people.filter(k => !uuid(k))], self = change[by].includes(uuid(t.lead || settings.specialistId));
       set(t, SR.applyWho(t, keys, settings.specialistId, { mates: SR.dayMates({ ...t, owner: self ? 'personal' : 'outsource' }, all.filter(x => x.id !== t.id)) }));
@@ -235,9 +246,9 @@ function toWrite({ s, n, base, change, cid }) {
     if (n[k] === s[k]) return;
     /* The content has no such stage: clear it when the Schedule had one, else it is none of our business. */
     if (!s[k]) { if (base && base[k]) out[k] = ''; return; }
-    /* Same meaning, other words: a long range is tidied, a short one stays unless the Schedule has moved. */
+    /* Same meaning, other words: a week is tidied, a short range of a posting stays unless the Schedule has moved. */
     const moved = base && !deep(s[k], base[k]) && !(k in change);
-    if (meaning(n[k]) === s[k] && nights(n[k]) < 6 && !moved) return;
+    if (mean(k, n[k], s[k]) === s[k] && nights(n[k]) < 6 && !moved) return;
     out[k] = isDay(s[k]) && n.hour[k] ? `${s[k]}T${n.hour[k]}+08:00` : s[k];
   });
   BYS.forEach(k => { if (s[k] ? !deep(n[k], s[k]) : n[k].length && base && base[k]) out[k] = s[k] || []; });
@@ -385,7 +396,7 @@ export function planRun({ rows, deleted = [], pages, links: allLinks, settings, 
     const change = { title: n.title, project, format: n.format, post: day, status: !n.status || strange(n.status) ? STATUS[0] : n.status, ...(usable('batch', n.batch, set) ? { batch: n.batch } : {}), ...(n.assetsDate ? { assetsDate: n.assetsDate } : {}) }, auto = {};
     /* Whose it is: the name in PIC, else whoever made the page, when that is somebody the sync knows. */
     const maker = n.owner && n.owner.length ? n.owner[0] : (people || []).some(p => p.id === n.createdBy) ? n.createdBy : ''; if (maker) change.owner = [maker];
-    STAGES.forEach(([stage, date, by]) => { if (stage === 'design' && kind === 'Reels') return; if (n[date]) change[date] = meaning(n[date]); if (n[by].length) change[by] = n[by]; });
+    STAGES.forEach(([stage, date, by]) => { if (stage === 'design' && kind === 'Reels') return; if (n[date]) change[date] = mean(date, n[date], ''); if (n[by].length) change[by] = n[by]; });
     const made = new Map(bare.map(t => [t.id, t])); applyToSchedule(change, bare, [...all(), ...bare], { settings: set, now, uid, auto }).forEach(t => made.set(t.id, t));
     const writes = [...made.values()], own = writes.filter(t => t.cid === cid).sort((a, b) => order(a) - order(b)), s = sideOf(own), notion = toWrite({ s, n, base: s, change, cid }); if (s.status !== n.status && !strange(n.status)) notion.status = s.status;
     add(item('import', cid, { pageId: page.id, title: s.title, notion, seen: n, took: Object.keys(change), writes, link: { ...ALIVE, page_id: page.id, url: n.url, base: baseOf(s, { status: s.status, ticks: s.status, auto: autoOf(own, auto) }, own) }, log: [{ field: 'title', side: 'schedule', was: '', now: s.title }] }));
