@@ -2,7 +2,7 @@
    that is made from it. Pure functions on top of js/schedule-rules.js, so Node can test them.
    A step stands in a column: 1 to 4 are the weeks of the month its content belongs to, 0 is W4 of the month before,
    5 and 6 are W1 and W2 of the month after. In the page this is window.TemplateRules (TR in js/template.js). */
-(function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./schedule-rules.js')); else root.TemplateRules = make(root.ScheduleRules); })(globalThis, function (SR) {
+(function (root, make) { if (typeof module === 'object' && module.exports) module.exports = (require('./lang.js'), make(require('./schedule-rules.js'))); else root.TemplateRules = make(root.ScheduleRules); })(globalThis, function (SR) {
   const ORDER = SR.STAGE_ORDER, KIND = { general: 0, reels: 1, post: 2 }, NEED = { reels: ['shoot', 'edit', 'post'], post: ['design', 'post'], general: ['pre'] }, CAN = { reels: ['shoot', 'edit', 'post'], post: ['shoot', 'design', 'post'], general: ORDER }, AT = { pre: 1, shoot: 1, edit: 2, design: 2, post: 3 };
   const typeOf = item => /^reel/i.test(item || '') ? 'reels' : /^post/i.test(item || '') ? 'post' : 'general', numOf = item => (String(item).match(/\d+/) || [''])[0];
   /* A template task says its week and which batch it belongs to, counted from the month it is done in. cycleNext: how that was stored first. */
@@ -52,7 +52,7 @@
   const fresh = (type, tasks, brands) => ({ ids: [], base: [], type, single: false, num: type === 'general' ? '' : String(nextNo(tasks, type)), name: '', brands: [...brands], steps: startSteps(type, brands) });
   /* What stands in the way of saving: a sentence, or { twice, item } when that brand has this content already. */
   function wrong(d, tasks) {
-    const item = itemOf(d); if (d.type !== 'general' && !Number(d.num)) return 'Give it a number, like 5 for Reels 5.'; if (!item) return 'Give it a name first.'; if (!d.brands.length) return 'Pick at least one project.'; if (!d.steps.length) return 'Add at least one step.';
+    const item = itemOf(d); if (d.type !== 'general' && !Number(d.num)) return _t('Give it a number, like 5 for Reels 5.'); if (!item) return _t('Give it a name first.'); if (!d.brands.length) return _t('Pick at least one project.'); if (!d.steps.length) return _t('Add at least one step.');
     const twice = d.brands.find(b => tasks.some(t => t.item === item && t.brand === b && !d.ids.includes(t.id))); return twice === undefined ? null : { twice, item };
   }
   const rows = d => d.steps.flatMap(s => d.brands.map(b => { const t = s.by[b], post = s.stage === 'post', out = !post && t.owner === 'outsource'; return { id: t.id, item: itemOf(d), brand: b, stage: s.stage, owner: out ? 'outsource' : 'personal', days: post || out ? 0 : Number(t.days) || 0, ...place(s.col), note: String(t.note || '').trim(), ...(post && dayOf(t) !== null ? { day: dayOf(t) } : {}), ...(d.single ? { format: SR.SINGLE } : {}) }; }));

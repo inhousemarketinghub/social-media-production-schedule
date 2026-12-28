@@ -25,7 +25,7 @@
     m.placeholder = draft.kind === 'bug' ? T.placeholderBug : T.placeholderIdea;
     if (m.value !== draft.message) m.value = draft.message;
     el('fbFiles').innerHTML = draft.files.map((f, i) =>
-      `<span class="fbchip"><span title="${R.esc(f.name)}">${R.esc(f.name)}</span><button type="button" data-fb-remove="${i}" aria-label="Remove"${busy ? ' disabled' : ''}>×</button></span>`).join('');
+      `<span class="fbchip"><span title="${R.esc(f.name)}">${R.esc(f.name)}</span><button type="button" data-fb-remove="${i}" aria-label="${_t('Remove')}"${busy ? ' disabled' : ''}>×</button></span>`).join('');
   }
 
   /* While sending, the form is locked so nothing changes under the upload. */

@@ -1,4 +1,5 @@
 /* Moving cards, with stand-ins for the page: what is said before, what is asked, what is written, and how it is taken back. */
+require('./words.js');
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const SR = require('../js/schedule-rules.js'), CR = require('../js/calendar-rules.js'), code = fs.readFileSync(path.join(__dirname, '../js/moves.js'), 'utf8'), plain = v => JSON.parse(JSON.stringify(v));
 const T = (id, stage, o = {}) => SR.normTask(SR.newRow(stage, { id, cid: 'c' + id, brand: 'dc', item: 'Reels', title: id, cycle: '2026-12', month: '2026-12', week: 3, date: '', days: stage === 'post' ? 0 : 1, ...o })), THU = '2026-12-24';

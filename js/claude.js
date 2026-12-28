@@ -12,32 +12,32 @@
   /* Only Claude's own address, letter by letter: a name can be made up, the address cannot. */
   const toClaude = u => { try { const x = new URL(u); return BACK.includes(x.origin + x.pathname) && !x.username; } catch (e) { return false; } };
   const asked = new URLSearchParams(location.search).get('authorization_id') || tab(s => s.getItem(KEEP)) || '', id = /^[\w-]{1,200}$/.test(asked) ? asked : '';
-  if (!id) { say('Nothing to allow here', 'Open Schedule, go to your Profile and press Link Claude.', '<a class="btn wide" href="./">Open Schedule</a>'); return; }
+  if (!id) { say(_t('Nothing to allow here'), _t('Open Schedule, go to your Profile and press Link Claude.'), `<a class="btn wide" href="./">${_t('Open Schedule')}</a>`); return; }
 
   const sb = supabase.createClient(SB_URL, SB_KEY), door = SB_URL + '/auth/v1/oauth/authorizations/' + id;
   const service = async (token, action) => fetch(door + (action ? '/consent' : ''), { method: action ? 'POST' : 'GET', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, ...(action ? { body: JSON.stringify({ action }) } : {}) });
-  const away = () => { say('Schedule could not be reached', 'Check your connection, then try again.', '<button class="btn wide" id="again">Try again</button>'); $('again').onclick = start; }, one = async q => { const { data, error } = await q; if (error) throw error; return data; };
+  const away = () => { say(_t('Schedule could not be reached'), _t('Check your connection, then try again.'), `<button class="btn wide" id="again">${_t('Try again')}</button>`); $('again').onclick = start; }, one = async q => { const { data, error } = await q; if (error) throw error; return data; };
 
   async function google() { tab(s => s.setItem(KEEP, id)); const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } }); if (error) away(); }
   function signIn() {
-    say('Sign in to Schedule first', 'Use the Google account that is on the access list.', `<button class="btn ink wide" id="google">${GOOGLE}Continue with Google</button><p class="al-foot" id="note" role="status"></p>`);
+    say(_t('Sign in to Schedule first'), _t('Use the Google account that is on the access list.'), `<button class="btn ink wide" id="google">${_t`${GOOGLE}Continue with Google`}</button><p class="al-foot" id="note" role="status"></p>`);
     $('google').onclick = google;
   }
   function question({ token, email, role, back }, wrong = '') {
-    const can = ['See the schedule and what is due', ...(role === 'viewer' ? [] : ['Add contents and change cards', 'Tick what is done'])]; let busy = false;
-    draw(`${PAIR}<h1>Let Claude use Schedule?</h1><p>You are signed in as ${esc(email)}.</p><ul class="al-can">${can.map(t => `<li>${YES}${t}</li>`).join('')}<li class="no">${NO}Delete anything, or change Settings</li></ul><button class="btn ink wide" id="allow">Allow</button><button class="btn wide" id="cancel">Cancel</button><p class="al-foot${wrong ? ' err' : ''}" role="status">${wrong || (role === 'admin' ? 'You can stop this in Profile at any time.' : 'It starts working once the admin approves you.')}</p>`);
+    const can = [_t('See the schedule and what is due'), ...(role === 'viewer' ? [] : [_t('Add contents and change cards'), _t('Tick what is done')])]; let busy = false;
+    draw(`${PAIR}<h1>${_t('Let Claude use Schedule?')}</h1><p>${_t`You are signed in as ${esc(email)}.`}</p><ul class="al-can">${can.map(t => `<li>${YES}${t}</li>`).join('')}<li class="no">${_t`${NO}Delete anything, or change Settings`}</li></ul><button class="btn ink wide" id="allow">${_t('Allow')}</button><button class="btn wide" id="cancel">${_t('Cancel')}</button><p class="al-foot${wrong ? ' err' : ''}" role="status">${wrong || (role === 'admin' ? _t('You can stop this in Profile at any time.') : _t('It starts working once the admin approves you.'))}</p>`);
     const answer = async (action, then) => {
       if (busy) return; busy = true; $('allow').disabled = $('cancel').disabled = true;
       try {
         let access = ''; if (action === 'approve') access = await one(sb.rpc('sm_claude_ask'));
         /* Allowed here before: the sign-in service has its answer already, and only the way back is left. */
         let to = back; if (!to || action === 'deny') { if (back) { location.assign('./'); return; } const r = await service(token, action); if (!r.ok) throw new Error('refused'); to = (await r.json()).redirect_url; } if (!toClaude(to)) throw new Error('not Claude'); tab(s => s.removeItem(KEEP)); then(to, access);
-      } catch (e) { question({ token, email, role, back }, 'That did not work. Try again, or press Connect in Claude once more.'); }
+      } catch (e) { question({ token, email, role, back }, _t('That did not work. Try again, or press Connect in Claude once more.')); }
     };
     $('allow').onclick = () => answer('approve', (to, access) => {
       /* Until Claude is reached it does not know that it was allowed, so nobody is told to close this page. */
-      let gone = false; const go = () => { if (gone) return; gone = true; location.assign(to); }, on = '<button class="btn ink wide" id="go">Back to Claude</button><p class="al-foot">Taking you back to Claude…</p>';
-      draw((access === 'ask' ? `<div class="al-big wait">${CLOCK}</div><h1>Waiting for approval</h1><p>The admin has been told. Claude starts working as soon as you are approved.</p>` : `<div class="al-big">${YES}</div><h1>You are connected</h1><p>Ask Claude what is due this week. You can stop this in Profile at any time.</p>`) + on); $('go').onclick = go;
+      let gone = false; const go = () => { if (gone) return; gone = true; location.assign(to); }, on = `<button class="btn ink wide" id="go">${_t('Back to Claude')}</button><p class="al-foot">${_t('Taking you back to Claude…')}</p>`;
+      draw((access === 'ask' ? `<div class="al-big wait">${CLOCK}</div><h1>${_t('Waiting for approval')}</h1><p>${_t('The admin has been told. Claude starts working as soon as you are approved.')}</p>` : `<div class="al-big">${YES}</div><h1>${_t('You are connected')}</h1><p>${_t('Ask Claude what is due this week. You can stop this in Profile at any time.')}</p>`) + on); $('go').onclick = go;
       setTimeout(go, 4000);
     });
     $('cancel').onclick = () => answer('deny', to => location.assign(to));
@@ -46,11 +46,11 @@
     try {
       const { data: { session } } = await sb.auth.getSession(); if (!session) { signIn(); return; }
       const token = session.access_token, email = String(session.user.email || '').toLowerCase(), r = await service(token);
-      if (!r.ok) { if (r.status >= 500 || r.status === 429) away(); else { tab(s => s.removeItem(KEEP)); say('This request has ended', 'Press Connect in Claude once more.'); } return; }
-      const d = await r.json(), back = d.authorization_id ? '' : d.redirect_url; if (!toClaude(back || d.redirect_uri)) { say('Only Claude can connect here', 'Another app asked to use Schedule. Nothing was allowed.'); return; }
+      if (!r.ok) { if (r.status >= 500 || r.status === 429) away(); else { tab(s => s.removeItem(KEEP)); say(_t('This request has ended'), _t('Press Connect in Claude once more.')); } return; }
+      const d = await r.json(), back = d.authorization_id ? '' : d.redirect_url; if (!toClaude(back || d.redirect_uri)) { say(_t('Only Claude can connect here'), _t('Another app asked to use Schedule. Nothing was allowed.')); return; }
       const [me, own] = await Promise.all([one(sb.from('sm_allowed_users').select('role').eq('email', email).maybeSingle()), one(sb.from('sm_claude_access').select('access').eq('email', email).maybeSingle())]);
       if (!me || !['admin', 'editor', 'viewer'].includes(me.role)) {
-        say('This account cannot open Schedule', `You signed in as ${esc(email)}, which is not on the access list. Use another account, or ask the admin to add this one.`, '<button class="btn ink wide" id="other">Use another account</button><p class="al-foot" role="status">If Claude is still not connected after that, press Connect in Claude once more.</p>');
+        say(_t('This account cannot open Schedule'), _t`You signed in as ${esc(email)}, which is not on the access list. Use another account, or ask the admin to add this one.`, `<button class="btn ink wide" id="other">${_t('Use another account')}</button><p class="al-foot" role="status">${_t('If Claude is still not connected after that, press Connect in Claude once more.')}</p>`);
         $('other').onclick = async () => { await sb.auth.signOut({ scope: 'local' }); google(); }; return;
       }
       if (back && own && own.access !== 'no') { tab(s => s.removeItem(KEEP)); location.assign(back); return; }

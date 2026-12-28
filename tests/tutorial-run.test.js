@@ -1,4 +1,5 @@
 /* The tutorial, run with stand-ins for the page: however it ends, also by a mistake of its own, the schedule can be used and saved again. */
+require('./words.js');
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const TR = require('../js/tutorial-rules.js'), SR = require('../js/schedule-rules.js'), code = fs.readFileSync(path.join(__dirname, '../js/tutorial.js'), 'utf8'), turn = (n = 3) => n ? new Promise(r => setImmediate(r)).then(() => turn(n - 1)) : undefined;
 /* A page that has just what the tutorial asks for. Everything exists, nothing is drawn. bad: which part of the page throws. */

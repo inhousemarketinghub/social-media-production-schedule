@@ -1,4 +1,5 @@
 /* Opening the editor from a day of the calendar, run with stand-ins for the page: what the new card starts with. */
+const { bare } = require('./words.js');
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const SR = require('../js/schedule-rules.js'), code = fs.readFileSync(path.join(__dirname, '../js/editor.js'), 'utf8');
 
@@ -167,7 +168,7 @@ test('an open content shows the PIC of its open cards, and a done card keeps its
   p.run("ed.info.lead = '" + BEN + "'"); assert.deepEqual(p.run('ed.rows.map(selfOf)'), [BEN, BEN], 'the open card follows the PIC chosen in the editor');
 });
 test('the form of the content has a row PIC after Posting Date with the people of Notion', () => {
-  const p = team([{ id: 'e', cid: 'x', stage: 'edit', month: '2026-12', week: 4, lead: BEN }]); p.edit('e'); const h = p.run('ownerLine()'); assert.match(code, /'Posting Date', i\.date\), 'eDate'\) \+ ownerLine\(\)/);
+  const p = team([{ id: 'e', cid: 'x', stage: 'edit', month: '2026-12', week: 4, lead: BEN }]); p.edit('e'); const h = p.run('ownerLine()'); assert.match(bare(code), /'Posting Date', i\.date\), 'eDate'\) \+ ownerLine\(\)/);
   assert.match(h, /<select id="eLead" data-i="lead"[^>]*>[\s\S]*<option value="1a1a1a1a-0000-4000-8000-000000000002" selected>Ben<\/option>[\s\S]*Ann/); assert.doesNotMatch(h, /id="eLead"[^>]*disabled/);
 });
 test('the PIC cannot be changed once every card is done: it is the name it was done under', () => {

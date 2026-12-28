@@ -1,4 +1,5 @@
 /* The search window (⌘K) with stand-ins for the page. */
+require('./words.js');
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const SR = require('../js/schedule-rules.js'), FR = require('../js/find-rules.js'), read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), code = read('js/find.js');
 function page(o = {}) {

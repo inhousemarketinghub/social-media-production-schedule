@@ -1,4 +1,5 @@
 /* My view, kept with the account: what is used after signing in, and that nothing chosen gets lost on the way. Run with stand-ins for the page and the database. */
+require('./words.js');
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const LR = require('../js/look-rules.js'), SR = require('../js/schedule-rules.js'), code = fs.readFileSync(path.join(__dirname, '../js/look.js'), 'utf8'), plain = v => JSON.parse(JSON.stringify(v));
 const turn = () => new Promise(r => setImmediate(r));

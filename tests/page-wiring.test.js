@@ -1,14 +1,15 @@
+const { bare } = require('./words.js');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+const read = f => { const s = fs.readFileSync(path.join(__dirname, '..', f), 'utf8'); return f.startsWith('js/') ? bare(s) : s; };
 const html = read('index.html'), app = read('js/app.js'), editor = read('js/editor.js'), feedback = read('js/feedback.js'), top = read('js/top.js'), notion = read('js/notion.js'), look = read('js/look.js'), calendar = read('js/calendar.js'), reminders = read('js/reminders.js'), template = read('js/template.js'), buddy = read('js/buddy.js'), profile = read('js/profile.js'), people = read('js/people.js'), settings = read('js/settings.js'), invite = read('js/invite.js');
 const local = [...html.matchAll(/(?:src|href)="((?:js|css)\/[^"?]+)(?:\?v=(\w+))?"/g)];
 
 test('scripts load in the order they need each other, and the app starts last', () => {
   const order = local.map(m => m[1]).filter(f => f.endsWith('.js'));
-  assert.deepEqual(order, ['js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/sea.js', 'js/buddy-rules.js', 'js/food-rules.js', 'js/profile-rules.js', 'js/invite-rules.js', 'js/numerals.js', 'js/festival.js', 'js/scenery.js', 'js/tutorial-rules.js', 'js/look-rules.js', 'js/look.js', 'js/dust.js', 'js/app.js', 'js/invite.js', 'js/profile.js', 'js/people.js', 'js/top.js', 'js/editor.js', 'js/notion.js', 'js/settings.js', 'js/calendar-rules.js', 'js/day-pick.js', 'js/moves.js', 'js/calendar.js', 'js/template-rules.js', 'js/template.js', 'js/reminders.js', 'js/dash-rules.js', 'js/dash.js', 'js/batch.js', 'js/find-rules.js', 'js/find.js', 'js/buddy-lines.js', 'js/buddy-moods.js', 'js/buddy-wear.js', 'js/buddy-chores.js', 'js/buddy-bodies.js', 'js/buddy-food.js', 'js/buddy.js', 'js/tutorial.js']);
+  assert.deepEqual(order, ['js/lang-zh.js', 'js/lang.js', 'js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/sea.js', 'js/buddy-rules.js', 'js/food-rules.js', 'js/profile-rules.js', 'js/invite-rules.js', 'js/numerals.js', 'js/festival.js', 'js/scenery.js', 'js/tutorial-rules.js', 'js/look-rules.js', 'js/look.js', 'js/dust.js', 'js/app.js', 'js/invite.js', 'js/profile.js', 'js/people.js', 'js/top.js', 'js/editor.js', 'js/notion.js', 'js/settings.js', 'js/calendar-rules.js', 'js/day-pick.js', 'js/moves.js', 'js/calendar.js', 'js/template-rules.js', 'js/template.js', 'js/reminders.js', 'js/dash-rules.js', 'js/dash.js', 'js/batch.js', 'js/find-rules.js', 'js/find.js', 'js/buddy-lines.js', 'js/buddy-moods.js', 'js/buddy-wear.js', 'js/buddy-chores.js', 'js/buddy-bodies.js', 'js/buddy-food.js', 'js/buddy.js', 'js/tutorial.js']);
   assert.ok(html.indexOf('<script>boot()</script>') > html.indexOf('js/buddy.js'));
 });
 
@@ -279,7 +280,7 @@ test('the names in the editor are the ones in Notion', async () => {
   const { FIELDS } = await import('../supabase/functions/notion-sync/sync-rules.js').then(m => ({ FIELDS: fs.readFileSync(path.join(__dirname, '../supabase/functions/notion-sync/sync-rules.js'), 'utf8') }));
   for (const n of ['Topic', 'Posting Date', 'Project', 'Format', 'Batch', 'Others']) { assert.ok(FIELDS.includes(`['${n}', `), n); assert.ok(editor.includes(`'${n}', `), n); }
   /* Made from the short name of the stage: Shoot Date, Shoot by. */
-  assert.match(editor, /stageOf\(r\.stage\)\.short \+ ' Date'/); assert.match(editor, /\$\{stageOf\(r\.stage\)\.short\} by</); for (const s of ['Shoot', 'Edit', 'Design']) { assert.ok(FIELDS.includes(`['${s} Date', `) && FIELDS.includes(`['${s} by', `)); assert.match(app, new RegExp(`short: '${s}'`)); }
+  assert.match(editor, /`\$\{stageOf\(r\.stage\)\.short\} Date`/); assert.match(editor, /\$\{stageOf\(r\.stage\)\.short\} by</); for (const s of ['Shoot', 'Edit', 'Design']) { assert.ok(FIELDS.includes(`['${s} Date', `) && FIELDS.includes(`['${s} by', `)); assert.match(app, new RegExp(`short: '${s}'`)); }
   for (const f of [html, app, editor, read('js/settings.js'), read('js/template.js'), read('js/dash.js')]) assert.doesNotMatch(f, /['">](Content Type|Done by|All brands|Brands?|Content batch|Posting date)\b/);
 });
 test('Assets have a page of their own in the editor: its circle is lit, not the one of Shoot', () => {
@@ -381,15 +382,15 @@ test('saving Content Drafting as done in the editor carries its batch too, and i
 test('the batch can be looked through once the tick of Content Drafting is saved: before that, Save would plan what was left out on purpose', () => { assert.match(editor, /f\.n && canWrite && !\(r\.done && !\(state\.tasks\[r\.id\] \|\| \{\}\)\.done\)/); const b = read('js/batch.js'); assert.match(b, /canWrite && !c\.fixed/); assert.match(b, /A step is done already/); });
 
 test('Settings reads like its sister product: Profile, Appearance and Buddy under You, Projects, Planning and Notion under Team, and every way in still lands', () => {
-  assert.match(settings, /const PAGES = \{ profile: \['Profile', '#proBody'\], appearance: \['Appearance', '#setMine'\], buddy: \['Buddy', '#setMine'\], brands: \['Projects', '#setBrands'\], plan: \['Planning', '#setPlan'\], notion: \['Notion', '#setNotion'\] \}/);
+  assert.match(settings, /const PAGES = \{ profile: \['Profile', '#proBody'\], appearance: \['Appearance', '#setMine'\], buddy: \['Buddy', '#setMine'\], notify: \['Notifications', '#remBody'\], phone: \['Add phone', '#remBody'\], brands: \['Projects', '#setBrands'\], plan: \['Planning', '#setPlan'\], notion: \['Notion', '#setNotion'\] \}/);
   assert.match(settings, /const SECTION = \{ bg: 'appearance', cards: 'appearance' \}/); assert.match(look, /const OWN = \{ buddy: [^\n]*, appearance \};/);
   /* Who sees which row is as it was. */
-  assert.match(settings, /may = p => p === 'profile' \? !!session : p === 'brands' \|\| p === 'plan' \? isAdmin : p !== 'notion' \|\| canWrite/);
+  assert.match(settings, /may = p => p === 'profile' \|\| p === 'notify' \|\| p === 'phone' \? !!session : p === 'brands' \|\| p === 'plan' \? isAdmin : p !== 'notion' \|\| canWrite/);
   /* The ways in from elsewhere. */
   assert.match(buddy, /openSettings\(null, 'buddy'\)/); assert.match(notion, /openSettings\(\$\('#meBtn'\), 'notion'\)/); assert.match(notion, /Settings\.go\('notion'\)/); assert.match(app, /Settings\.go\('brands'\)/); assert.match(top, /settings: \(\) => openSettings\(b\)/);
   const ways = [...(app + top + buddy + notion + profile + invite + look).matchAll(/(?:openSettings\([^,()]*(?:\([^)]*\))?, |Settings\.(?:go|show)\()'(\w+)'/g)].map(m => m[1]), PAGES = [...settings.match(/const PAGES = \{([^}]*)\}/)[1].matchAll(/(\w+): \[/g)].map(m => m[1]); assert.ok(ways.length >= 5); ways.forEach(w => assert.ok(PAGES.includes(w), w));
   /* The parts of the window. */
-  const boxes = settings.match(/const BOXES = \[([^\]]*)\]/)[1].match(/#\w+/g); assert.deepEqual(boxes, ['#setHome', '#proBody', '#setMine', '#setBrands', '#setPlan', '#setNotion']); boxes.forEach(b => assert.equal(html.split(`id="${b.slice(1)}"`).length, 2, b));
+  const boxes = settings.match(/const BOXES = \[([^\]]*)\]/)[1].match(/#\w+/g); assert.deepEqual(boxes, ['#setHome', '#proBody', '#setMine', '#remBody', '#setBrands', '#setPlan', '#setNotion']); boxes.forEach(b => assert.equal(html.split(`id="${b.slice(1)}"`).length, 2, b));
   assert.match(html, /<footer class="sh-f" id="setFootAll" hidden><span class="set-w">Not saved yet<\/span><span class="sp"><\/span><button class="btn" id="setDrop">Cancel<\/button><button class="btn ink" id="sSave">Save<\/button><\/footer>/);
 });
 test('Theme in Appearance and Dark mode in the account menu are one setting: light or dark, kept on the device', () => {

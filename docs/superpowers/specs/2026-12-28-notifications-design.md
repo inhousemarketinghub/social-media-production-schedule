@@ -7,6 +7,7 @@
 - 每种通知一行：彩色小图标、名字、一句说明、开关。整行都可以按。
 - 手机上是「Allow notifications」开关，关掉时下面的选择收起来，但会记住。
 - 加手机的步骤（二维码、验证码）收进「Add phone」自己的一页，平时看不到。
+- **位置**：Settings 列表里自己的一行，在 Language 下面。原本在 Profile 里，用户要求搬出来；「Add phone」是它后面的一页，返回先回到通知。
 - 名字从 Phone reminders 改成 **Notifications**，跟 iPhone 和 Lead Gen OS 一样。
 
 ## 没有照搬的
@@ -32,6 +33,10 @@
 - 关掉 At risk，今天到期的那一条会算进 Planned for today，不会整条不见。
 - 选择存在每个人自己的设定里（`sm_user_settings.value.notify`），**不需要动数据库**。只有明确的 `false` 才算关。
 - 还没更新的旧分页存设定时不会把选择洗掉（`LATER`，跟教程一样的保护）。
+
+## 语言
+
+每部手机收到的消息用主人选的 Language；没选过的是英文（以前一律中文）。
 
 ## 发布时要一起上
 

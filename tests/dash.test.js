@@ -1,4 +1,5 @@
 /* The dashboard as the page draws it. Run with stand-ins for the page. 2026-12-23 is a Wednesday in W3, the second-to-last week of December. */
+require('./words.js');
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const SR = require('../js/schedule-rules.js'), CR = require('../js/calendar-rules.js'), DR = require('../js/dash-rules.js'), code = fs.readFileSync(path.join(__dirname, '../js/dash.js'), 'utf8');
 

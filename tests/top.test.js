@@ -1,4 +1,5 @@
 /* The toolbar's menus, run with stand-ins for the page: what each choice opens. */
+const { bare } = require('./words.js');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -85,7 +86,7 @@ test('the search has a button of its own beside the account button, with its key
   const p = page(); p.press('#findBtn'); assert.deepEqual(p.said.map(x => x[0]), ['find']);
   /* top.js runs before find.js: it may name Find only inside what runs on a press, or the whole account button dies with it. */
   const early = page({ Find: undefined }); assert.ok(early.press('#meBtn'), 'the menu opens although the search is not loaded yet'); assert.doesNotMatch(code, /Find\.KEY/);
-  assert.match(fs.readFileSync(path.join(__dirname, '../js/find.js'), 'utf8'), /const btn = \$\('#findBtn'\); if \(btn\) btn\.title = 'Search contents' \+ \(KEY \? ' \(' \+ KEY \+ '\)' : ''\)/);
+  assert.match(bare(fs.readFileSync(path.join(__dirname, '../js/find.js'), 'utf8')), /const btn = \$\('#findBtn'\); if \(btn\) btn\.title = 'Search contents' \+ \(KEY \? ' \(' \+ KEY \+ '\)' : ''\)/);
   const h = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8'); assert.match(h, /<button class="round find-b" id="findBtn" type="button" aria-label="Search contents"[^>]*><svg[\s\S]*?<\/button><button class="me" id="meBtn"/);
   assert.doesNotMatch(code, /v: 'find'|v: 'phone'/);
 });

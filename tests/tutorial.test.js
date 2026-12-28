@@ -1,6 +1,7 @@
 /* The tutorial on the page: that it cannot change the schedule, where it stands, and that only one thing asks for attention at a time. How it looks and moves is
    checked in a browser; this is what must never break without anybody noticing. */
-const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+const { bare } = require('./words.js');
+const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), read = f => { const s = fs.readFileSync(path.join(__dirname, '..', f), 'utf8'); return f.startsWith('js/') ? bare(s) : s; };
 const app = read('js/app.js'), code = read('js/tutorial.js'), html = read('index.html'), css = read('css/app.css'), buddy = read('js/buddy.js'), sea = read('js/sea.js');
 
 test('while it runs nothing is saved, whoever asks for it: not a card, not the settings, not an undo', async () => {

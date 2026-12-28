@@ -1,4 +1,5 @@
 /* What the page says and leaves open when contents that were deleted in Notion are put back there, with a stand-in for the sync. */
+require('./words.js');
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), SR = require('../js/schedule-rules.js'), rest = async () => { for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r)); };
 

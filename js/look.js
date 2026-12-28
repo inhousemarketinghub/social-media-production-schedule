@@ -6,22 +6,22 @@ window.Look = (function () {
   const LR = window.LookRules, KEY = 'sm-look', line = d => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   /* name: [what it is called, how it is drawn] */
   const ICONS = {
-    list: ['List', '<path d="M3 4h10M3 8h10M3 12h6"/>'], bulb: ['Idea', '<path d="M5.6 10.2a4.2 4.2 0 114.8 0c-.5.4-.7.8-.7 1.5H6.3c0-.7-.2-1.1-.7-1.5zM6.6 14h2.8"/>'],
-    pencil: ['Pencil', '<path d="M10.8 2.9l2.3 2.3-7.6 7.6-3 .7.7-3zM9.2 4.5l2.3 2.3"/>'], note: ['Script', '<path d="M4 2.2h5.4L12.5 5v8.8H4zM9.2 2.4V5.2h3M6.2 8.2h4M6.2 10.8h4"/>'],
-    chat: ['Talk', '<path d="M2.5 3.5h11v7.2H7.4L4.6 13v-2.3H2.5z"/>'], camera: ['Camera', '<path d="M2.5 5.5h2l1-2h5l1 2h2v7h-11z"/><circle cx="8" cy="9" r="2.2"/>'],
-    video: ['Video', '<rect x="1.8" y="4.2" width="8.6" height="7.6" rx="1.8"/><path d="M10.4 7.2l3.8-2v5.6l-3.8-2"/>'], clapper: ['Clapper', '<path d="M2.5 6.6h11v6.6h-11zM2.5 6.6l-.4-2.2 10.7-2 .4 2.2zM5.4 3.8l1.4 2M8.7 3.2l1.4 2"/>'],
-    mic: ['Voice', '<rect x="6" y="1.8" width="4" height="7.4" rx="2"/><path d="M3.6 7.8a4.4 4.4 0 008.8 0M8 12.2v2"/>'], scissors: ['Scissors', '<circle cx="5" cy="4.5" r="2"/><circle cx="5" cy="11.5" r="2"/><path d="M6.5 6l7 5M6.5 10l7-5"/>'],
-    play: ['Play', '<circle cx="8" cy="8" r="5.9"/><path d="M6.7 5.7l3.7 2.3-3.7 2.3z"/>'], sliders: ['Adjust', '<path d="M2.5 5h5M11.5 5h2M2.5 11h2M8.5 11h5"/><circle cx="9.5" cy="5" r="1.8"/><circle cx="6.5" cy="11" r="1.8"/>'],
-    wand: ['Magic', '<path d="M2.8 13.2l6.6-6.6M11.4 2.2l.6 1.8 1.8.6-1.8.6-.6 1.8-.6-1.8-1.8-.6 1.8-.6zM5 2.8l.4 1.1 1.1.4-1.1.4L5 5.8l-.4-1.1-1.1-.4 1.1-.4z"/>'], picture: ['Picture', '<rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M3 12l3.5-3.5 2.5 2.5 2-2L13 12"/>'],
-    brush: ['Brush', '<path d="M13.4 2.6L7.6 8.9M5.2 9.3c1.5-.6 3.1.8 2.6 2.4-.5 1.7-3 2.2-5.2 1.4 1.4-.4 1.1-2.9 2.6-3.8z"/>'], layers: ['Layers', '<path d="M8 2.4l5.8 3L8 8.4l-5.8-3zM2.4 8.3L8 11.2l5.6-2.9M2.4 11L8 13.9l5.6-2.9"/>'],
-    crop: ['Crop', '<path d="M4.6 1.8v9.6h9.6M1.8 4.6h9.6v9.6"/>'], upload: ['Upload', '<path d="M8 13V4M4 8l4-4 4 4M3 13h10"/>'],
-    plane: ['Send', '<path d="M14 2L6.8 9.2M14 2L9.6 14 6.8 9.2 2 6.4z"/>'], horn: ['Announce', '<path d="M2.4 6.4v3.2h2.4l6.4 3V3.4l-6.4 3zM5.2 9.8l.8 3.6h1.6l-.6-2.8M13.4 6.6v2.8"/>'],
-    globe: ['Online', '<circle cx="8" cy="8" r="5.9"/><path d="M2.2 8h11.6M8 2.1c3.2 3.4 3.2 8.4 0 11.8M8 2.1c-3.2 3.4-3.2 8.4 0 11.8"/>'], heart: ['Heart', '<path d="M8 13.2S2.3 9.9 2.3 6.1c0-3.3 4.2-4 5.7-1.2 1.5-2.8 5.7-2.1 5.7 1.2 0 3.8-5.7 7.1-5.7 7.1z"/>'],
-    star: ['Star', '<path d="M8 2.1l1.8 3.7 4.1.6-3 2.9.7 4L8 11.4l-3.6 1.9.7-4-3-2.9 4.1-.6z"/>'], flag: ['Flag', '<path d="M4 14V2.6M4 3.2c3-1.6 5 1.6 8.4 0v6c-3.4 1.6-5.4-1.6-8.4 0"/>'],
-    folder: ['Folder', '<path d="M2.5 4.5h4l1.5 2h5.5v6h-11z"/>'], box: ['Box', '<path d="M8 2.2l5.4 2.9v5.8L8 13.8l-5.4-2.9V5.1zM2.8 5.2L8 8l5.2-2.8M8 8v5.6"/>'],
-    clip: ['Paper clip', '<path d="M12.8 7.4l-5 5a2.9 2.9 0 01-4.1-4.1l5.3-5.3a1.9 1.9 0 012.7 2.7L6.5 11a.9.9 0 01-1.3-1.3l4.7-4.7"/>'], calendar: ['Calendar', '<rect x="2.4" y="3.4" width="11.2" height="10" rx="2"/><path d="M2.6 6.8h10.8M5.4 1.9v2.6M10.6 1.9v2.6"/>'],
+    list: [_t('List'), '<path d="M3 4h10M3 8h10M3 12h6"/>'], bulb: [_t('Idea'), '<path d="M5.6 10.2a4.2 4.2 0 114.8 0c-.5.4-.7.8-.7 1.5H6.3c0-.7-.2-1.1-.7-1.5zM6.6 14h2.8"/>'],
+    pencil: [_t('Pencil'), '<path d="M10.8 2.9l2.3 2.3-7.6 7.6-3 .7.7-3zM9.2 4.5l2.3 2.3"/>'], note: [_t('Script'), '<path d="M4 2.2h5.4L12.5 5v8.8H4zM9.2 2.4V5.2h3M6.2 8.2h4M6.2 10.8h4"/>'],
+    chat: [_t('Talk'), '<path d="M2.5 3.5h11v7.2H7.4L4.6 13v-2.3H2.5z"/>'], camera: [_t('Camera'), '<path d="M2.5 5.5h2l1-2h5l1 2h2v7h-11z"/><circle cx="8" cy="9" r="2.2"/>'],
+    video: [_t('Video'), '<rect x="1.8" y="4.2" width="8.6" height="7.6" rx="1.8"/><path d="M10.4 7.2l3.8-2v5.6l-3.8-2"/>'], clapper: [_t('Clapper'), '<path d="M2.5 6.6h11v6.6h-11zM2.5 6.6l-.4-2.2 10.7-2 .4 2.2zM5.4 3.8l1.4 2M8.7 3.2l1.4 2"/>'],
+    mic: [_t('Voice'), '<rect x="6" y="1.8" width="4" height="7.4" rx="2"/><path d="M3.6 7.8a4.4 4.4 0 008.8 0M8 12.2v2"/>'], scissors: [_t('Scissors'), '<circle cx="5" cy="4.5" r="2"/><circle cx="5" cy="11.5" r="2"/><path d="M6.5 6l7 5M6.5 10l7-5"/>'],
+    play: [_t('Play'), '<circle cx="8" cy="8" r="5.9"/><path d="M6.7 5.7l3.7 2.3-3.7 2.3z"/>'], sliders: [_t('Adjust'), '<path d="M2.5 5h5M11.5 5h2M2.5 11h2M8.5 11h5"/><circle cx="9.5" cy="5" r="1.8"/><circle cx="6.5" cy="11" r="1.8"/>'],
+    wand: [_t('Magic'), '<path d="M2.8 13.2l6.6-6.6M11.4 2.2l.6 1.8 1.8.6-1.8.6-.6 1.8-.6-1.8-1.8-.6 1.8-.6zM5 2.8l.4 1.1 1.1.4-1.1.4L5 5.8l-.4-1.1-1.1-.4 1.1-.4z"/>'], picture: [_t('Picture'), '<rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M3 12l3.5-3.5 2.5 2.5 2-2L13 12"/>'],
+    brush: [_t('Brush'), '<path d="M13.4 2.6L7.6 8.9M5.2 9.3c1.5-.6 3.1.8 2.6 2.4-.5 1.7-3 2.2-5.2 1.4 1.4-.4 1.1-2.9 2.6-3.8z"/>'], layers: [_t('Layers'), '<path d="M8 2.4l5.8 3L8 8.4l-5.8-3zM2.4 8.3L8 11.2l5.6-2.9M2.4 11L8 13.9l5.6-2.9"/>'],
+    crop: [_t('Crop'), '<path d="M4.6 1.8v9.6h9.6M1.8 4.6h9.6v9.6"/>'], upload: [_t('Upload'), '<path d="M8 13V4M4 8l4-4 4 4M3 13h10"/>'],
+    plane: [_t('Send'), '<path d="M14 2L6.8 9.2M14 2L9.6 14 6.8 9.2 2 6.4z"/>'], horn: [_t('Announce'), '<path d="M2.4 6.4v3.2h2.4l6.4 3V3.4l-6.4 3zM5.2 9.8l.8 3.6h1.6l-.6-2.8M13.4 6.6v2.8"/>'],
+    globe: [_t('Online'), '<circle cx="8" cy="8" r="5.9"/><path d="M2.2 8h11.6M8 2.1c3.2 3.4 3.2 8.4 0 11.8M8 2.1c-3.2 3.4-3.2 8.4 0 11.8"/>'], heart: [_t('Heart'), '<path d="M8 13.2S2.3 9.9 2.3 6.1c0-3.3 4.2-4 5.7-1.2 1.5-2.8 5.7-2.1 5.7 1.2 0 3.8-5.7 7.1-5.7 7.1z"/>'],
+    star: [_t('Star'), '<path d="M8 2.1l1.8 3.7 4.1.6-3 2.9.7 4L8 11.4l-3.6 1.9.7-4-3-2.9 4.1-.6z"/>'], flag: [_t('Flag'), '<path d="M4 14V2.6M4 3.2c3-1.6 5 1.6 8.4 0v6c-3.4 1.6-5.4-1.6-8.4 0"/>'],
+    folder: [_t('Folder'), '<path d="M2.5 4.5h4l1.5 2h5.5v6h-11z"/>'], box: [_t('Box'), '<path d="M8 2.2l5.4 2.9v5.8L8 13.8l-5.4-2.9V5.1zM2.8 5.2L8 8l5.2-2.8M8 8v5.6"/>'],
+    clip: [_t('Paper clip'), '<path d="M12.8 7.4l-5 5a2.9 2.9 0 01-4.1-4.1l5.3-5.3a1.9 1.9 0 012.7 2.7L6.5 11a.9.9 0 01-1.3-1.3l4.7-4.7"/>'], calendar: [_t('Calendar'), '<rect x="2.4" y="3.4" width="11.2" height="10" rx="2"/><path d="M2.6 6.8h10.8M5.4 1.9v2.6M10.6 1.9v2.6"/>'],
   };
-  const NAMES = { reels: 'Reels', post: 'Post', general: 'General' }, STAGE = { pre: 'Pre-production', shoot: 'Shooting', edit: 'Editing', design: 'Designing', post: 'Posting', asset: 'Assets' }, SHORT = { ...STAGE, pre: 'Pre-prod', shoot: 'Shoot', edit: 'Edit', design: 'Design', post: 'Post' };
+  const NAMES = { reels: 'Reels', post: 'Post', general: _t('General') }, STAGE = { pre: _t('Pre-production'), shoot: _t('Shooting'), edit: _t('Editing'), design: _t('Designing'), post: _t('Posting'), asset: _t('Assets') }, SHORT = { ...STAGE, pre: _t('Pre-prod'), shoot: _t('Shoot'), edit: _t('Edit¦stage'), design: _t('Design'), post: _t('Post¦stage') };
   let look = LR.withDefaults(null, ICONS), open = '', timer = 0; const css = document.head.appendChild(document.createElement('style')), $ = s => document.querySelector(s);
 
   /* ---------- kept with the account ----------
@@ -40,7 +40,7 @@ window.Look = (function () {
      nothing and saves the part as nobody ever touched it. Neither means it was emptied: what was set by hand carries the time of
      that (IR.touch). So a copy that lacks the part, or has it untouched, leaves it as it is here, and it goes back to the account.
      LATER: the parts that came after the first release. Nothing set here, nothing to keep. */
-  const LATER = ['cal', 'tour', 'notify'], untouched = (v, k) => !(k in v) || same(LR.withDefaults({ [k]: v[k] }, ICONS)[k], LR.DEFAULT[k]);
+  const LATER = ['cal', 'tour', 'notify', 'lang'], untouched = (v, k) => !(k in v) || same(LR.withDefaults({ [k]: v[k] }, ICONS)[k], LR.DEFAULT[k]);
   /* The same for one choice inside a part that was always there: the language of the buddies, and whether they lend a hand (and, in the background, how opaque the panels are). A page from before it saves them without
      it; a page that knows it always writes it, also when it was set back. So only a copy without it leaves the choice as it is here. */
   const NEW = ['speak', 'help'], news = v => NEW.filter(k => look.buddy[k] !== LR.DEFAULT.buddy[k] && !Object.hasOwn(Object(v.buddy), k));
@@ -55,7 +55,7 @@ window.Look = (function () {
         const split = !!theirs && LR.apart(look, theirs); if (split) theirs = LR.rejoin(look, theirs); if (c !== cloud) continue; if (theirs) fresh(ScheduleRules.merge(base, look, theirs, !!chosen && Date.parse(v.at) > Date.parse(chosen)));
         const was = look; if (!theirs || short || split || !same(was, theirs)) await c.save(was, chosen || new Date().toISOString()); if (c !== cloud) continue; told = false; base = was; if (was === look) { saved = true; note(); }
       }
-    } catch (e) { if (!told) toast('Your view is on this device only for now. It is saved to your account as soon as that works.', 5000); told = true; }
+    } catch (e) { if (!told) toast(_t('Your view is on this device only for now. It is saved to your account as soon as that works.'), 5000); told = true; }
     busy = false;
   }
   function fresh(v) { const next = LR.withDefaults(v, ICONS); if (same(next, look)) return; look = next; draw(); if ($('#setOv.show')) panel(); render(); }
@@ -109,42 +109,42 @@ window.Look = (function () {
   const dot = v => v === LR.GLASS ? '<i class="swd gl0"></i>' : `<i class="swd" style="background:${v}"></i>`;
   function sample() {
     const card = (c, ic, name) => `<div class="tk ${c}"><div class="tk-top"><span class="ct">${icon(ic)}</span><span class="tk-name">${name}</span></div></div>`;
-    return `<div class="lk-now" data-key="now" aria-hidden="true">${look.by === 'stage' ? LR.STAGES.map(s => card(cls('stage', s), s, SHORT[s])).join('') : card(cls('type', 'reels'), 'shoot', 'Reels') + card(cls('type', 'post'), 'design', 'Post') + card(cls('type', 'general'), 'pre', 'General')}</div>`;
+    return `<div class="lk-now" data-key="now" aria-hidden="true">${look.by === 'stage' ? LR.STAGES.map(s => card(cls('stage', s), s, SHORT[s])).join('') : card(cls('type', 'reels'), 'shoot', 'Reels') + card(cls('type', 'post'), 'design', 'Post') + card(cls('type', 'general'), 'pre', _t('General'))}</div>`;
   }
   function picker(g, k) {
     const v = look[g][k], c = v === LR.GLASS ? '#FFFFFF' : v, h = LR.toHsl(c);
-    return `<div class="lk-pick" data-key="p:${g}.${k}" data-leave><div class="sws" role="group" aria-label="Colours">${LR.SWATCHES.map(s => `<button type="button" class="sw1${s === v ? ' on' : ''}" data-sw="${s}" aria-label="${s === LR.GLASS ? 'Clear glass' : s}" title="${s === LR.GLASS ? 'Clear glass' : s}">${dot(s)}</button>`).join('')}</div>`
-      + `<div class="pad" data-pad tabindex="0" role="slider" aria-label="Any colour" aria-valuetext="${c}"><i style="left:${h.h / 3.6}%;top:${(1 - h.l) * 100}%;background:${c}"></i></div>`
-      + `<div class="lk-code"><label for="lkHex">Colour code</label><input class="field" id="lkHex" data-hex value="${v === LR.GLASS ? '' : v}" placeholder="#70D4E5" maxlength="7" spellcheck="false" autocomplete="off">${window.EyeDropper ? '<button type="button" class="btn sm" data-drop>Pick from screen</button>' : ''}${v === LR.DEFAULT[g][k] ? '' : '<button type="button" class="link" data-back>Reset</button>'}</div></div>`;
+    return `<div class="lk-pick" data-key="p:${g}.${k}" data-leave><div class="sws" role="group" aria-label="${_t('Colours')}">${LR.SWATCHES.map(s => `<button type="button" class="sw1${s === v ? ' on' : ''}" data-sw="${s}" aria-label="${s === LR.GLASS ? _t('Clear glass') : s}" title="${s === LR.GLASS ? _t('Clear glass') : s}">${dot(s)}</button>`).join('')}</div>`
+      + `<div class="pad" data-pad tabindex="0" role="slider" aria-label="${_t('Any colour')}" aria-valuetext="${c}"><i style="left:${h.h / 3.6}%;top:${(1 - h.l) * 100}%;background:${c}"></i></div>`
+      + `<div class="lk-code"><label for="lkHex">${_t('Colour code')}</label><input class="field" id="lkHex" data-hex value="${v === LR.GLASS ? '' : v}" placeholder="#70D4E5" maxlength="7" spellcheck="false" autocomplete="off">${window.EyeDropper ? `<button type="button" class="btn sm" data-drop>${_t('Pick from screen')}</button>` : ''}${v === LR.DEFAULT[g][k] ? '' : `<button type="button" class="link" data-back>${_t('Reset')}</button>`}</div></div>`;
   }
-  const MODE = { waves: 'Waves', still: 'Still', clean: 'Clean' }, SPOT = { c1: 'Primary colour', c2: 'Secondary colour', c3: 'Tertiary colour' };
+  const MODE = { waves: _t('Waves'), still: _t('Still'), clean: _t('Clean') }, SPOT = { c1: _t('Primary colour'), c2: _t('Secondary colour'), c3: _t('Tertiary colour') };
   function backdrop() {
     const b = look.bg, on = s => ['c1', 'c2', 'c3'].every((k, i) => s[i + 1] === b[k]), card = (g, k, n) => `<div class="tk ${cls(g, k)}"><div class="tk-top"><span class="tk-name">${n}</span></div></div>`, chip = s => LR.water({ mode: 'still', c1: s[1], c2: s[2], c3: s[3] });
-    return `<div class="lk-bg" data-key="bgv" aria-hidden="true">${Sea.html(40, 20)}<b>W3<small>21 to 27 Dec</small></b>${look.by === 'stage' ? card('stage', 'shoot', 'Shoot') + card('stage', 'design', 'Design') : card('type', 'reels', 'Reels') + card('type', 'post', 'Post')}</div>
-      <div class="grp" data-key="bgg">${row('Style', `<div class="seg" role="group" aria-label="Background style"><i class="thumb" data-live></i>${LR.BG_MODES.map(m => `<button type="button" data-bgm="${m}" class="${b.mode === m ? 'on' : ''}" aria-pressed="${b.mode === m}">${MODE[m]}</button>`).join('')}</div>`)}${b.mode === 'waves' ? row('Speed', `<span class="sld"><small>Slow</small><input type="range" id="lkSpeed" min="0" max="${LR.FASTEST}" step="1" value="${b.speed}" style="--v:${b.speed / LR.FASTEST}"><small>Fast</small></span>`, 'lkSpeed') : ''}`
-      + (b.mode === 'clean' ? '' : `<div class="bgs" role="group" aria-label="Ready-made colours">${LR.SETS.map((s, i) => `<button type="button" data-bgs="${i}" class="${on(s) ? 'on' : ''}" aria-pressed="${on(s)}"><i style="background:${LR.rest(chip(s), document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light', 1.5)}"></i><small>${s[0]}</small></button>`).join('')}</div>`
-      + Object.keys(SPOT).map(k => { const id = 'bg.' + k, v = b[k]; return `<button type="button" class="gr act lk-c" data-key="r:${id}" data-row="${id}" aria-expanded="${open === id}"><span class="gl">${SPOT[k]}</span><span class="gv"><small>${v === LR.GLASS ? 'None' : v}</small>${dot(v)}</span></button>` + (open === id ? picker('bg', k).replaceAll('Clear glass', 'None') : ''); }).join(''))
-      + '</div><p class="gf" data-key="bgf">Applies to the calendar, board, to-do and workload. Colours are adjusted automatically to keep text readable.</p>'
-      + `<div class="grp" data-key="bgt">${row('Calendar opacity', `<span class="sld"><input type="range" id="lkOpacity" min="0" max="100" step="1" value="${b.opacity}" aria-valuetext="${b.opacity}%" style="--v:${b.opacity / 100}"><small class="pct">${b.opacity}%</small></span>`, 'lkOpacity')}</div><p class="gf" data-key="bgtf">Lower values let more of the page background show through the calendar.</p>`;
+    return `<div class="lk-bg" data-key="bgv" aria-hidden="true">${Sea.html(40, 20)}<b>W3<small>${_t('21 to 27 Dec')}</small></b>${look.by === 'stage' ? card('stage', 'shoot', _t('Shoot')) + card('stage', 'design', _t('Design')) : card('type', 'reels', 'Reels') + card('type', 'post', 'Post')}</div>
+      <div class="grp" data-key="bgg">${row(_t('Style'), `<div class="seg" role="group" aria-label="${_t('Background style')}"><i class="thumb" data-live></i>${LR.BG_MODES.map(m => `<button type="button" data-bgm="${m}" class="${b.mode === m ? 'on' : ''}" aria-pressed="${b.mode === m}">${MODE[m]}</button>`).join('')}</div>`)}${b.mode === 'waves' ? row(_t('Speed'), `<span class="sld"><small>${_t('Slow')}</small><input type="range" id="lkSpeed" min="0" max="${LR.FASTEST}" step="1" value="${b.speed}" style="--v:${b.speed / LR.FASTEST}"><small>${_t('Fast')}</small></span>`, 'lkSpeed') : ''}`
+      + (b.mode === 'clean' ? '' : `<div class="bgs" role="group" aria-label="${_t('Ready-made colours')}">${LR.SETS.map((s, i) => `<button type="button" data-bgs="${i}" class="${on(s) ? 'on' : ''}" aria-pressed="${on(s)}"><i style="background:${LR.rest(chip(s), document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light', 1.5)}"></i><small>${_t(s[0])}</small></button>`).join('')}</div>`
+      + Object.keys(SPOT).map(k => { const id = 'bg.' + k, v = b[k]; return `<button type="button" class="gr act lk-c" data-key="r:${id}" data-row="${id}" aria-expanded="${open === id}"><span class="gl">${SPOT[k]}</span><span class="gv"><small>${v === LR.GLASS ? _t('None') : v}</small>${dot(v)}</span></button>` + (open === id ? picker('bg', k).replaceAll(_t('Clear glass'), _t('None')) : ''); }).join(''))
+      + `</div><p class="gf" data-key="bgf">${_t('Applies to the calendar, board, to-do and workload. Colours are adjusted automatically to keep text readable.')}</p>`
+      + `<div class="grp" data-key="bgt">${row(_t('Calendar opacity'), `<span class="sld"><input type="range" id="lkOpacity" min="0" max="100" step="1" value="${b.opacity}" aria-valuetext="${b.opacity}%" style="--v:${b.opacity / 100}"><small class="pct">${b.opacity}%</small></span>`, 'lkOpacity')}</div><p class="gf" data-key="bgtf">${_t('Lower values let more of the page background show through the calendar.')}</p>`;
   }
-  const icons = k => `<div class="lk-pick" data-key="i:${k}" data-leave><div class="ics" role="group" aria-label="Icon of ${STAGE[k]}">${Object.entries(ICONS).map(([n, [l]]) => `<button type="button" class="ic1${look.icon[k] === n ? ' on' : ''}" data-ic="${n}" aria-label="${l}" title="${l}">${draws(n)}</button>`).join('')}</div><div class="lk-code">${LR.isPicture(look.icon[k]) ? `<span class="ic1 on">${draws(look.icon[k])}</span>` : ''}<button type="button" class="btn sm" data-up>Upload a picture</button><span class="hint">Square works best</span>${look.icon[k] === LR.DEFAULT.icon[k] ? '' : '<button type="button" class="link" data-iback>Reset</button>'}</div></div>`;
-  const WEEKS = [[0, 'Whole month'], ...Array.from({ length: LR.MAX_WEEKS }, (_, i) => [i + 1, i ? i + 1 + ' weeks' : '1 week'])], weeksText = () => WEEKS.find(w => w[0] === look.weeks)[1];
+  const icons = k => `<div class="lk-pick" data-key="i:${k}" data-leave><div class="ics" role="group" aria-label="${_t`Icon of ${STAGE[k]}`}">${Object.entries(ICONS).map(([n, [l]]) => `<button type="button" class="ic1${look.icon[k] === n ? ' on' : ''}" data-ic="${n}" aria-label="${l}" title="${l}">${draws(n)}</button>`).join('')}</div><div class="lk-code">${LR.isPicture(look.icon[k]) ? `<span class="ic1 on">${draws(look.icon[k])}</span>` : ''}<button type="button" class="btn sm" data-up>${_t('Upload a picture')}</button><span class="hint">${_t('Square works best')}</span>${look.icon[k] === LR.DEFAULT.icon[k] ? '' : `<button type="button" class="link" data-iback>${_t('Reset')}</button>`}</div></div>`;
+  const WEEKS = [[0, _t('Whole month')], ...Array.from({ length: LR.MAX_WEEKS }, (_, i) => [i + 1, i ? i + 1 + ` ${_t('weeks')}` : _t('1 week')])], weeksText = () => WEEKS.find(w => w[0] === look.weeks)[1];
   function cards() {
-    const g = look.by, seg = `<div class="seg" role="group" aria-label="Colour by"><i class="thumb" data-live></i>${[['type', 'Type'], ['stage', 'Stage']].map(([v, l]) => `<button type="button" data-by="${v}" class="${g === v ? 'on' : ''}" aria-pressed="${g === v}">${l}</button>`).join('')}</div>`;
-    const colours = Object.keys(look[g]).map(k => { const id = g + '.' + k, v = look[g][k]; return `<button type="button" class="gr act lk-c" data-key="r:${id}" data-row="${id}" aria-expanded="${open === id}"><span class="gl">${(g === 'stage' ? STAGE : NAMES)[k]}</span><span class="gv"><small>${v === LR.GLASS ? 'Clear glass' : v}</small>${dot(v)}</span></button>` + (open === id ? picker(g, k) : ''); }).join('');
-    return `${sample()}<div class="grp" data-key="cg">${row('Colour by', seg)}${colours}</div>
-      <div class="grp" data-key="ig">${row('Stage icons', '')}<div class="ict" role="group" aria-label="Stages">${LR.ICONS_FOR.map(k => `<button type="button" data-key="t:${k}" data-irow="${k}" class="${open === 'icon.' + k ? 'on' : ''}" aria-expanded="${open === 'icon.' + k}"><span>${icon(k)}</span><small>${SHORT[k]}</small></button>`).join('')}</div>${open.startsWith('icon.') ? icons(open.slice(5)) : ''}</div>`;
+    const g = look.by, seg = `<div class="seg" role="group" aria-label="${_t('Colour by')}"><i class="thumb" data-live></i>${[['type', _t('Type')], ['stage', _t('Stage')]].map(([v, l]) => `<button type="button" data-by="${v}" class="${g === v ? 'on' : ''}" aria-pressed="${g === v}">${l}</button>`).join('')}</div>`;
+    const colours = Object.keys(look[g]).map(k => { const id = g + '.' + k, v = look[g][k]; return `<button type="button" class="gr act lk-c" data-key="r:${id}" data-row="${id}" aria-expanded="${open === id}"><span class="gl">${(g === 'stage' ? STAGE : NAMES)[k]}</span><span class="gv"><small>${v === LR.GLASS ? _t('Clear glass') : v}</small>${dot(v)}</span></button>` + (open === id ? picker(g, k) : ''); }).join('');
+    return `${sample()}<div class="grp" data-key="cg">${row(_t('Colour by'), seg)}${colours}</div>
+      <div class="grp" data-key="ig">${row(_t('Stage icons'), '')}<div class="ict" role="group" aria-label="${_t('Stages')}">${LR.ICONS_FOR.map(k => `<button type="button" data-key="t:${k}" data-irow="${k}" class="${open === 'icon.' + k ? 'on' : ''}" aria-expanded="${open === 'icon.' + k}"><span>${icon(k)}</span><small>${SHORT[k]}</small></button>`).join('')}</div>${open.startsWith('icon.') ? icons(open.slice(5)) : ''}</div>`;
   }
   /* Appearance: one page of three sections, each under a heading. Theme is the same setting as Dark mode in the account menu: Light or Dark.
      Background and Cards were pages of their own; data-sec is where their old names still lead (settings.js). */
   const dark = () => document.documentElement.dataset.theme === 'dark', head = (k, t, sec) => `<h4 class="gh" data-key="${k}"${sec ? ` data-sec="${sec}"` : ''}>${t}</h4>`;
-  const theme = () => `${head('th', 'Theme')}<div class="grp" data-key="tg">${row('Theme', `<div class="seg" role="group" aria-label="Theme"><i class="thumb" data-live></i>${[['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => { const on = dark() === (v === 'dark'); return `<button type="button" data-thm="${v}" class="${on ? 'on' : ''}" aria-pressed="${on}">${l}</button>`; }).join('')}</div>`)}</div><p class="gf" data-key="tf">Kept on this device. The rest of this page goes with your account.</p>`;
-  const appearance = () => theme() + head('bh', 'Background', 'bg') + backdrop() + head('ch', 'Cards', 'cards') + cards();
+  const theme = () => `${head('th', _t('Theme'))}<div class="grp" data-key="tg">${row(_t('Theme'), `<div class="seg" role="group" aria-label="${_t('Theme')}"><i class="thumb" data-live></i>${[['light', _t('Light')], ['dark', _t('Dark')]].map(([v, l]) => { const on = dark() === (v === 'dark'); return `<button type="button" data-thm="${v}" class="${on ? 'on' : ''}" aria-pressed="${on}">${l}</button>`; }).join('')}</div>`)}</div><p class="gf" data-key="tf">${_t('Kept on this device. The rest of this page goes with your account.')}</p>`;
+  const appearance = () => theme() + head('bh', _t('Background'), 'bg') + backdrop() + head('ch', _t('Cards'), 'cards') + cards();
   /* The page of Settings that is open, when it is one of these. The list there shows a little of it. */
-  const OWN = { buddy: () => buddy('panel') || '<p class="gf first">Buddy did not load. Reload the page.</p>', appearance };
+  const OWN = { buddy: () => buddy('panel') || `<p class="gf first">${_t('Buddy did not load. Reload the page.')}</p>`, appearance };
   let drawnPage = '';
   function panel() { const p = Settings.page(); if (!OWN[p]) { Settings.draw(); return; } Motion.morph($('#setMine'), OWN[p](), p === drawnPage); drawnPage = p; Motion.thumbs($('#setMine')); }
-  const glance = () => `${dark() ? 'Dark' : 'Light'}<span class="nd">${Object.values(group()).map(dot).join('')}</span>`;
+  const glance = () => `${dark() ? _t('Dark') : _t('Light')}<span class="nd">${Object.values(group()).map(dot).join('')}</span>`;
   const at = () => open.split('.');
   function pad(el, e) { const r = el.getBoundingClientRect(), c = (v, m) => Math.max(0, Math.min(1, v / m)); put(...at(), LR.fromHsl(c(e.clientX - r.left, r.width) * 359.9, 1, 1 - c(e.clientY - r.top, r.height))); }
 
@@ -155,9 +155,9 @@ window.Look = (function () {
     const img = new Image(), url = URL.createObjectURL(f), k = at()[1], done = m => { URL.revokeObjectURL(url); if (m) toast(m); };
     img.onload = () => {
       const w = img.width || 96, h = img.height || 96, c = document.createElement('canvas'); c.width = c.height = 72; const r = 72 / Math.max(w, h); c.getContext('2d').drawImage(img, (72 - w * r) / 2, (72 - h * r) / 2, w * r, h * r);
-      const v = c.toDataURL('image/png'); if (LR.isPicture(v)) { put('icon', k, v); done(); } else done('That picture is too detailed for an icon. Try a simpler one.');
+      const v = c.toDataURL('image/png'); if (LR.isPicture(v)) { put('icon', k, v); done(); } else done(_t('That picture is too detailed for an icon. Try a simpler one.'));
     };
-    img.onerror = () => done('Could not read that picture'); img.src = url;
+    img.onerror = () => done(_t('Could not read that picture')); img.src = url;
   }
   function start() {
     const box = $('#setMine'); draw(); setInterval(midnight, 60000); document.body.append(file); file.onchange = () => { if (file.files[0]) take(file.files[0]); };

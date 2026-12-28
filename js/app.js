@@ -4,11 +4,11 @@ const SR = window.ScheduleRules, Motion = window.Motion, Sea = window.Sea;
 
 /* ================= constants ================= */
 const STAGES = [
-  { id: 'pre', name: 'Pre-production', short: 'Pre-prod' },
-  { id: 'shoot', name: 'Shooting', short: 'Shoot' },
-  { id: 'edit', name: 'Editing', short: 'Edit' },
-  { id: 'design', name: 'Designing', short: 'Design' },
-  { id: 'post', name: 'Posting', short: 'Post' },
+  { id: 'pre', name: _t('Pre-production'), short: _t('Pre-prod') },
+  { id: 'shoot', name: _t('Shooting'), short: _t('Shoot') },
+  { id: 'edit', name: _t('Editing'), short: _t('Edit¦stage') },
+  { id: 'design', name: _t('Designing'), short: _t('Design') },
+  { id: 'post', name: _t('Posting'), short: _t('Post¦stage') },
 ];
 const svg = (d, w = 2) => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 /* The stages' own icons come from js/look.js, because everyone can choose them. */
@@ -19,8 +19,8 @@ const ICON = {
 const BRAND_COLOR = { clay: '#9A3D25', olive: '#4A6010', sun: '#8A6400', sky: '#1F5F7A', plum: '#5B3D7A', stone: '#5C5952' };
 const COLOR_MIGRATE = { blue: 'sky', green: 'olive', peach: 'clay', yellow: 'sun', lilac: 'plum' };
 const STAGE_COLOR = { pre: '#E3B321', design: '#7B5EA7', shoot: '#BA4E33', edit: '#6B8A1E', post: '#2E8B74' };
-const GENERAL = { id: '', name: 'General', short: '', color: 'sun' };
-const ALLB = { id: 'all', name: 'All projects', short: '', color: 'stone' };
+const GENERAL = { id: '', name: _t('General'), short: '', color: 'sun' };
+const ALLB = { id: 'all', name: _t('All projects'), short: '', color: 'stone' };
 const DEFAULT_SETTINGS = {
   brands: [{ id: 'dc', name: 'Dream Crafter', short: 'DC', color: 'clay' }, { id: '2990', name: "2990's", short: "2990's", color: 'olive' }],
   workDays: 5, subtitle: '1 Social Media Specialist | 2 Projects',
@@ -30,8 +30,8 @@ const WEEKS_WEEK_DEFAULT = [1, 2, 3, 4].map(w => ({ dm: 0, w }));
 const WEEKS_MATRIX_DEFAULT = [{ dm: -1, w: 4 }, ...WEEKS_WEEK_DEFAULT, { dm: 1, w: 1 }, { dm: 1, w: 2 }];
 /* What a card can show besides its name. The preview always shows everything. */
 const FIELDS = [
-  ['day', 'Day', true], ['days', 'Number of days', true], ['who', 'People, when others take part', false], ['mo', 'Batch month', false],
-  ['rank', 'Place in the batch, like 2/5', false], ['date', 'Posting Date on every stage', false], ['note', 'Note', false],
+  ['day', _t('Day'), true], ['days', _t('Number of days'), true], ['who', _t('People, when others take part'), false], ['mo', _t('Batch month'), false],
+  ['rank', _t('Place in the batch, like 2/5'), false], ['date', _t('Posting Date on every stage'), false], ['note', _t('Note'), false],
 ];
 
 /* ================= helpers ================= */
@@ -46,14 +46,16 @@ const today = () => ymd(new Date());
 const nowWeek = () => SR.weekOf(today());
 function addMonths(ym, n) { const [y, m] = ym.split('-').map(Number); return ymd(new Date(y, m - 1 + n, 1)).slice(0, 7); }
 function monthDiff(a, b) { const [ay, am] = a.split('-').map(Number), [by, bm] = b.split('-').map(Number); return (by - ay) * 12 + (bm - am); }
-function monthShort(ym) { const [y, m] = ym.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleString('en', { month: 'short' }); }
-const monthLabel = ym => monthShort(ym) + ' ' + ym.slice(0, 4);
+function monthShort(ym) { if (Lang.zh) return Number(ym.slice(5, 7)) + '月'; const [y, m] = ym.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleString('en', { month: 'short' }); }
+/* So many work days, short: 1.5d. */
+const dd = n => n + (Lang.zh ? '天' : 'd');
+const monthLabel = ym => Lang.zh ? `${ym.slice(0, 4)}年${monthShort(ym)}` : monthShort(ym) + ' ' + ym.slice(0, 4);
 const weeksIn = ym => SR.weekStart(ym, 5) ? 5 : 4;
-const dayMonth = ds => Number(ds.slice(8)) + ' ' + monthShort(ds.slice(0, 7));
-function weekRange(ym, w) { const a = SR.weekStart(ym, w); if (!a) return ''; const b = SR.addDays(a, 6); return (a.slice(0, 7) === b.slice(0, 7) ? Number(a.slice(8)) : dayMonth(a)) + ' to ' + dayMonth(b); }
+const dayMonth = ds => Lang.zh ? `${monthShort(ds.slice(0, 7))}${Number(ds.slice(8))}日` : Number(ds.slice(8)) + ' ' + monthShort(ds.slice(0, 7));
+function weekRange(ym, w) { const a = SR.weekStart(ym, w); if (!a) return ''; const b = SR.addDays(a, 6); return Lang.zh ? `${dayMonth(a)}至${a.slice(0, 7) === b.slice(0, 7) ? Number(b.slice(8)) + '日' : dayMonth(b)}` : (a.slice(0, 7) === b.slice(0, 7) ? Number(a.slice(8)) : dayMonth(a)) + ' to ' + dayMonth(b); }
 const weekName = (ym, w) => monthShort(ym) + ' W' + w;
 function shiftDate(ds, n) { const [y, m, d] = ds.split('-').map(Number); return ymd(new Date(y, m - 1 + n, Math.min(d, new Date(y, m + n, 0).getDate()))); }
-function stampText(iso) { const d = new Date(iso); if (!iso || isNaN(d)) return ''; const h = d.getHours(); return `${d.getDate()} ${d.toLocaleString('en', { month: 'short' })} · ${h % 12 || 12}:${pad2(d.getMinutes())} ${h < 12 ? 'am' : 'pm'}`; }
+function stampText(iso) { const d = new Date(iso); if (!iso || isNaN(d)) return ''; const h = d.getHours(); if (Lang.zh) return `${d.getMonth() + 1}月${d.getDate()}日 · ${h}:${pad2(d.getMinutes())}`; return `${d.getDate()} ${d.toLocaleString('en', { month: 'short' })} · ${h % 12 || 12}:${pad2(d.getMinutes())} ${h < 12 ? 'am' : 'pm'}`; }
 const stageOf = id => STAGES.find(s => s.id === id) || STAGES[0];
 const stageIdx = id => STAGES.findIndex(s => s.id === id);
 
@@ -172,12 +174,12 @@ let undoBusy = false;
 function pushUndo(label, ops) { const e = { label, ops }; undoStack.push(e); if (undoStack.length > 60) undoStack.shift(); redoStack.length = 0; updateUndoBtn(); return e; }
 function dropStep(stack, e) { const i = stack.indexOf(e); if (i >= 0) stack.splice(i, 1); updateUndoBtn(); }
 function updateUndoBtn() {
-  [['#undoBtn', undoStack, 'Undo'], ['#redoBtn', redoStack, 'Redo']].forEach(([id, st, w]) => { const b = $(id); b.disabled = !st.length || !canWrite; b.title = st.length ? `${w}: ${st[st.length - 1].label}` : `Nothing to ${w.toLowerCase()}`; });
+  [['#undoBtn', undoStack, _t('Undo')], ['#redoBtn', redoStack, _t('Redo')]].forEach(([id, st, w]) => { const b = $(id); b.disabled = !st.length || !canWrite; b.title = st.length ? `${w}: ${st[st.length - 1].label}` : st === undoStack ? _t('Nothing to undo') : _t('Nothing to redo'); });
 }
 /* What is about to be taken away is looked at as it is now, not as it was when the laptop went to sleep. */
 async function fresh() {
   if (!sb) return true; await saveQueue; if (await reload()) return true;
-  toast('Could not reach the schedule, so nothing was changed. Try again.', 3500); return false;
+  toast(_t('Could not reach the schedule, so nothing was changed. Try again.'), 3500); return false;
 }
 /* Puts back only what that step changed: what someone else changed or deleted since stays as it is. */
 async function step(from, to, word) {
@@ -193,12 +195,12 @@ async function step(from, to, word) {
     if (next) writes.push(next); else dels.push(o.id);
     ops.push({ kind: 'task', id: o.id, was: cur ? clone(cur) : null, now: clone(next) });
   });
-  if (!ops.length) { updateUndoBtn(); toast('Someone else changed this since, so it was left as it is.', 3500); return; }
+  if (!ops.length) { updateUndoBtn(); toast(_t('Someone else changed this since, so it was left as it is.'), 3500); return; }
   if (writes.length || dels.length) jobs.push(() => write(writes, dels));
-  const back = { label: e.label, ops }; to.push(back); undoBusy = true; toast(`${word}: ${e.label}` + (stays.size ? '. What someone else changed since was left as it is.' : ''));
-  try { if (!(await Promise.all(jobs.map(j => j()))).every(ok => ok === true)) { dropStep(to, back); from.push(e); } else if (word === 'Undone') buddy('on', 'undo'); } finally { undoBusy = false; updateUndoBtn(); }
+  const back = { label: e.label, ops }; to.push(back); undoBusy = true; toast(`${word}: ${e.label}` + (stays.size ? _t('. What someone else changed since was left as it is.') : ''));
+  try { if (!(await Promise.all(jobs.map(j => j()))).every(ok => ok === true)) { dropStep(to, back); from.push(e); } else if (word === _t('Undone')) buddy('on', 'undo'); } finally { undoBusy = false; updateUndoBtn(); }
 }
-const undo = () => step(undoStack, redoStack, 'Undone'), redo = () => step(redoStack, undoStack, 'Redone');
+const undo = () => step(undoStack, redoStack, _t('Undone')), redo = () => step(redoStack, undoStack, _t('Redone'));
 
 /* One change of any size: shown at once, saved in one go, one undo step. Not saved means it is taken back on screen too. When the connection
    broke off halfway, the page shows what did arrive, and the step stays, so that Undo takes back just that. */
@@ -209,18 +211,18 @@ async function commit(label, writes, dels = [], held, own) {
   const old = allTasks(), saving = write(writes, dels, held), now = allTasks(), ok = await saving;
   if (ok === true) buddy('saw', old, now); else if (ok !== 'part') dropStep(undoStack, e);
   /* own: whoever asked keeps what was typed and says so itself. Otherwise the message offers the same change once more. */
-  if (ok === false && !own && broke) toast(broke, 12000, { label: 'Try again', run: () => again(label, base, writes, dels) });
+  if (ok === false && !own && broke) toast(broke, 12000, { label: _t('Try again'), run: () => again(label, base, writes, dels) });
   return ok === true;
 }
 /* The same change on top of what the schedule holds by now, which is read first. What someone else changed in the same place meanwhile, or
    deleted, stays: then nothing of this change is written, because half of it would fit nowhere. */
 async function again(label, base, writes, dels) {
-  if (sb) { await saveQueue; if (!await reload()) { toast('Still no connection, so nothing was changed.', 12000, { label: 'Try again', run: () => again(label, base, writes, dels) }); return; } }
+  if (sb) { await saveQueue; if (!await reload()) { toast(_t('Still no connection, so nothing was changed.'), 12000, { label: _t('Try again'), run: () => again(label, base, writes, dels) }); return; } }
   const cur = id => state.tasks[id], want = writes.map(w => { const was = base.get(w.id), now = cur(w.id); return !was ? now ? null : w : now ? SR.replay(was, w, now) : null; }), out = dels.filter(cur);
-  if (want.includes(undefined) || out.some(id => SR.touched(base.get(id), cur(id)))) { toast('Someone else changed this meanwhile, so it was left as it is. Look at it first.', 5000); return; }
+  if (want.includes(undefined) || out.some(id => SR.touched(base.get(id), cur(id)))) { toast(_t('Someone else changed this meanwhile, so it was left as it is. Look at it first.'), 5000); return; }
   const list = want.filter(Boolean); if (list.length || out.length) { commit(label, list, out); return; }
   /* The first try did arrive and only its answer got lost, or there is nothing left to change. */
-  toast(!writes.length || writes.some(w => cur(w.id)) ? 'It was saved after all.' : 'Someone else deleted this meanwhile.', 3500);
+  toast(!writes.length || writes.some(w => cur(w.id)) ? _t('It was saved after all.') : _t('Someone else deleted this meanwhile.'), 3500);
 }
 /* The template and the settings are one value each. */
 const META = ['settings', 'template'], metaVal = key => key === 'template' ? state.template.tasks : state.settings;
@@ -253,8 +255,8 @@ async function send(ids, job) {
 let saving = 0, signT = 0, broke = '';
 function saveSign(n, ok) {
   const s = $('#saveSign'), show = (t, cls) => { s.textContent = t; s.className = 'savesign show ' + cls; }; saving += n; clearTimeout(signT);
-  if (saving > 0) { if (n > 0) signT = setTimeout(() => { if (saving > 0) show('Saving…', 'busy'); }, 350); return; }
-  if (!ok) { s.className = 'savesign'; return; } show('Saved', 'ok'); signT = setTimeout(() => { s.className = 'savesign'; }, 1500);
+  if (saving > 0) { if (n > 0) signT = setTimeout(() => { if (saving > 0) show(_t('Saving…'), 'busy'); }, 350); return; }
+  if (!ok) { s.className = 'savesign'; return; } show(_t('Saved'), 'ok'); signT = setTimeout(() => { s.className = 'savesign'; }, 1500);
 }
 /* My own saves come back through the live channel. One that is older than my latest must not undo it on screen. */
 const mine = new Map();
@@ -301,15 +303,15 @@ async function storeMeta(key, base, value) {
     if (r.error && (row || r.error.code !== '23505')) throw r.error; if (!r.error && r.data.length) { hear(key, next); return; }
     seen = row ? row.updated_at : '';
   }
-  throw { message: 'Someone else was saving at the same moment. Try again.' };
+  throw { message: _t('Someone else was saving at the same moment. Try again.') };
 }
 function handleErr(e) {
   const m = (e && (e.message || e.code)) || '';
-  if (/row-level security|permission|42501/i.test(m)) { canWrite = false; setSync(); toast('You have view-only access. Changes were not saved.', 3500); }
-  else if (e && e.part) toast('Only part of this was saved. Press Undo to take that back, or do it again.', 6000);
-  else if (e && e.back) toast('Not saved. Someone else brought this back meanwhile, so look at it first.', 4500);
-  else if (e && e.lost) toast('Not saved. Someone else deleted this meanwhile.', 4500);
-  else { broke = 'Could not save, so the change was taken back. ' + (/fetch|network|load failed/i.test(m) || !m ? 'Check the internet.' : m.slice(0, 80)); toast(broke, 4500); }
+  if (/row-level security|permission|42501/i.test(m)) { canWrite = false; setSync(); toast(_t('You have view-only access. Changes were not saved.'), 3500); }
+  else if (e && e.part) toast(_t('Only part of this was saved. Press Undo to take that back, or do it again.'), 6000);
+  else if (e && e.back) toast(_t('Not saved. Someone else brought this back meanwhile, so look at it first.'), 4500);
+  else if (e && e.lost) toast(_t('Not saved. Someone else deleted this meanwhile.'), 4500);
+  else { broke = `${_t('Could not save, so the change was taken back.')} ` + (/fetch|network|load failed/i.test(m) || !m ? _t('Check the internet.') : m.slice(0, 80)); toast(broke, 4500); }
 }
 function loadLocal() {
   try {
@@ -320,7 +322,7 @@ function loadLocal() {
     if (o.people) state.people = o.people;
   } catch (e) { /* start empty */ }
 }
-function saveLocal() { try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) { toast('This browser could not keep the change.'); } }
+function saveLocal() { try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) { toast(_t('This browser could not keep the change.')); } }
 
 /* ================= sign in and live data ================= */
 const SB_URL = 'https://annzpzubmtrzmejgbqjk.supabase.co';
@@ -329,7 +331,7 @@ function setSync() {
   updateUndoBtn();
   /* All well: only the green dot on the account button. Words appear when something is different. */
   const live = mode === 'live', ok = live && canWrite;
-  $('#sync').hidden = ok; $('#syncText').textContent = live ? 'View only' : 'Connecting';
+  $('#sync').hidden = ok; $('#syncText').textContent = live ? _t('View only') : _t('Connecting');
   $('#meBtn').dataset.state = ok ? 'ok' : live ? 'warn' : '';
   $('#addBtn').disabled = !canWrite;
 }
@@ -377,7 +379,7 @@ async function leaveIfOff() { if ((await sb.auth.getSession()).data.session) loc
 async function signOut() { await Reminders.leave(); await sb.auth.signOut({ scope: 'local' }); location.reload(); }
 /* No answer is not a no: the sign-in stays, and it goes on by itself. */
 function tryLater() {
-  showGate(true, true); gateMsg('Could not reach the schedule. Check the internet. It tries again by itself.'); $('#gAgain').hidden = false; $('#gAgain').onclick = () => go();
+  showGate(true, true); gateMsg(_t('Could not reach the schedule. Check the internet. It tries again by itself.')); $('#gAgain').hidden = false; $('#gAgain').onclick = () => go();
   const go = () => { clearTimeout(t); removeEventListener('online', go); loadAll(true); }, t = setTimeout(go, 5000); addEventListener('online', go);
 }
 /* Does everyone have to be known in Notion, and is this account? null: no answer, or a database that does not have the rule yet. */
@@ -389,12 +391,12 @@ function needLink(admin) {
   const box = $('#needLink'), say = (t, cls) => { const m = $('#nlMsg'); m.textContent = t; m.className = 'msg ' + (cls || ''); };
   box.classList.toggle('under', admin); box.classList.add('show'); showGate(false); $('#nlPeople').hidden = !admin;
   $('#nlGo').onclick = () => Profile.link(); $('#nlOut').onclick = signOut; $('#nlPeople').onclick = e => People.open(e.currentTarget);
-  $('#nlAgain').onclick = async () => { say('Looking in Notion…'); if (await knownNow()) location.reload(); else say('Notion does not know this account yet. Link Notion, or ask to be invited to the team\'s Notion first.', 'err'); };
+  $('#nlAgain').onclick = async () => { say(_t('Looking in Notion…')); if (await knownNow()) location.reload(); else say(_t('Notion does not know this account yet. Link Notion, or ask to be invited to the team\'s Notion first.'), 'err'); };
 }
 async function loadAll(again) {
   const email = (session && session.user && session.user.email) || '';
   const role = await roleNow(); if (role === null) { tryLater(); return; }
-  if (!role) { $('#gAgain').hidden = true; showGate(true); gateMsg('This email is not on the access list. Ask Josiah to add you.', 'err'); await sb.auth.signOut({ scope: 'local' }); return; }
+  if (!role) { $('#gAgain').hidden = true; showGate(true); gateMsg(_t('This email is not on the access list. Ask Josiah to add you.'), 'err'); await sb.auth.signOut({ scope: 'local' }); return; }
   Profile.use(Profile.cloud(sb));
   const gate = await gateNow(); if (gate && gate.must && !gate.known && !(await knownNow())) { needLink(role === 'admin'); if (role !== 'admin') return; }
   const view = Look.use(Look.cloud(sb, email), session.user.id); Profile.look();
@@ -406,7 +408,7 @@ async function loadAll(again) {
   People.start(People.cloud(sb), { email: email.toLowerCase(), admin: role === 'admin', must: () => state.settings.mustLink === true, setMust: async v => { const ok = await saveMeta('settings', SR.withDefaults({ ...state.settings, mustLink: v })); /* Switched off from the screen that asks for Notion: that screen goes. */ if (ok && !v) $('#needLink').classList.remove('show'); return ok; } }); render(); const notion = Notion.use(Notion.cloud(sb)); Reminders.start(Reminders.cloud(sb)); Invite.use(Invite.cloud(sb), session.user.id);
   /* Only once it is known what the account has, nobody looks up something the person already chose. The welcome card of the tutorial comes before the buddies, and after the
      Profile that opens by itself on the way back from Notion: one thing at a time. */
-  view.then(async there => { const ready = (async () => { await notion; if (there) Profile.find(); })(); try { if (window.Tutorial) await Tutorial.hello(there, ready); } catch (e) { console.error(e); } buddy('start', session.user.id); await ready; });
+  view.then(async there => { if (Lang.kept() !== Lang.now) { location.reload(); return; } Settings.back(); const ready = (async () => { await notion; if (there) Profile.find(); })(); try { if (window.Tutorial) await Tutorial.hello(there, ready); } catch (e) { console.error(e); } buddy('start', session.user.id); await ready; });
   sb.channel('sm-live')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'sm_tasks' }, p => {
       const gone = p.eventType === 'DELETE', id = (gone ? p.old : p.new).id, m = mine.get(id);
@@ -414,22 +416,22 @@ async function loadAll(again) {
       hear(id, gone ? null : SR.rowToTask(p.new)); showServer(id); renderSoon();
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'sm_meta' }, p => { if (p.new && META.includes(p.new.key)) { hear(p.new.key, metaIn(p.new)); showServer(p.new.key); renderSoon(); } })
-    .subscribe(s => { if (s === 'SUBSCRIBED') catchUp(); if (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT') toast('Live sync lost. Trying again. If this keeps showing, reload the page.', 5000); });
+    .subscribe(s => { if (s === 'SUBSCRIBED') catchUp(); if (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT') toast(_t('Live sync lost. Trying again. If this keeps showing, reload the page.'), 5000); });
 }
 $('#gGoogle').onclick = async () => {
-  gateMsg('Opening Google…');
+  gateMsg(_t('Opening Google…'));
   const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } });
-  if (error) gateMsg('Could not start Google login: ' + error.message, 'err');
+  if (error) gateMsg(`${_t('Could not start Google login:')} ` + error.message, 'err');
 };
 $('#gSend').onclick = async () => {
   const email = $('#gEmail').value.trim().toLowerCase();
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { gateMsg('Enter a valid email.', 'err'); return; }
-  $('#gSend').disabled = true; gateMsg('Checking…');
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { gateMsg(_t('Enter a valid email.'), 'err'); return; }
+  $('#gSend').disabled = true; gateMsg(_t('Checking…'));
   const { data: ok, error: e0 } = await sb.rpc('sm_can_login', { p_email: email });
-  if (e0 || !ok) { gateMsg(e0 ? 'Could not check this email. Check the internet and try again.' : 'This email is not on the access list. Ask Josiah to add you.', 'err'); $('#gSend').disabled = false; return; }
+  if (e0 || !ok) { gateMsg(e0 ? _t('Could not check this email. Check the internet and try again.') : _t('This email is not on the access list. Ask Josiah to add you.'), 'err'); $('#gSend').disabled = false; return; }
   const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } });
   $('#gSend').disabled = false;
-  if (error) gateMsg('Could not send: ' + error.message, 'err'); else gateMsg('Link sent. Check your inbox and spam, then open it on this device.', 'ok');
+  if (error) gateMsg(`${_t('Could not send:')} ` + error.message, 'err'); else gateMsg(_t('Link sent. Check your inbox and spam, then open it on this device.'), 'ok');
 };
 $('#gEmail').addEventListener('keydown', e => { if (e.key === 'Enter') $('#gSend').click(); });
 
@@ -456,36 +458,36 @@ function buildEarly() {
   const by = new Map(); allTasks().forEach(t => { if (by.has(t.cid)) by.get(t.cid).push(t); else by.set(t.cid, [t]); });
   early = new Map([...by].map(([cid, rows]) => [cid, SR.postTooEarly(rows)]).filter(([, stage]) => stage));
 }
-const earlyText = stage => `⚠️ Posting is before ${stageOf(stage).name}`;
+const earlyText = stage => _t`⚠️ Posting is before ${stageOf(stage).name}`;
 const doneCls = on => on ? ' done' : '';
 /* of: whose tick it is, for somebody who hears the page instead of seeing it. */
 const tickHtml = (what, on, label, of) => `<input type="checkbox" class="tick" data-tick="${what}" ${on ? 'checked' : ''} ${canWrite ? '' : 'disabled'} aria-label="${of ? esc(of) + ': ' : ''}${label}" title="${label}">`;
 /* The same actions as a right-click, for whoever does not know about that. */
-const moreHtml = t => canWrite ? `<button type="button" class="more" data-more aria-label="More for ${esc(nameOf(t))}" title="More" aria-haspopup="menu"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.4" cy="8" r="1.35"/><circle cx="8" cy="8" r="1.35"/><circle cx="12.6" cy="8" r="1.35"/></svg></button>` : '';
+const moreHtml = t => canWrite ? `<button type="button" class="more" data-more aria-label="${_t`More for ${esc(nameOf(t))}`}" title="${_t('More')}" aria-haspopup="menu"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.4" cy="8" r="1.35"/><circle cx="8" cy="8" r="1.35"/><circle cx="12.6" cy="8" r="1.35"/></svg></button>` : '';
 /* A card holds a tick and a menu, so it is a group with a name, not one big button. Enter opens it. */
-const cardAttrs = (t, k = t.stage) => { const day = t.stage === 'post' ? t.date : t.workDate; return `role="group" tabindex="0" aria-label="${esc(nameOf(t))}, ${k === 'asset' ? 'Assets' : stageOf(t.stage).name}${day && k !== 'asset' ? ', ' + SR.dayLong(day) : ''}. Press Enter to open."`; };
-const daysTag = t => t.owner !== 'personal' || t.stage === 'post' ? '' : t.days > 0 ? (ui.card.days ? `<span class="tg">${t.days}d</span>` : '') : '<span class="tg ask" data-say="days" title="Nobody has said how many days this takes">Days?</span>';
+const cardAttrs = (t, k = t.stage) => { const day = t.stage === 'post' ? t.date : t.workDate; return `role="group" tabindex="0" aria-label="${_t`${esc(nameOf(t))}, ${k === 'asset' ? _t('Assets') : stageOf(t.stage).name}${day && k !== 'asset' ? ', ' + SR.dayLong(day) : ''}. Press Enter to open.`}"`; };
+const daysTag = t => t.owner !== 'personal' || t.stage === 'post' ? '' : t.days > 0 ? (ui.card.days ? `<span class="tg">${dd(t.days)}</span>` : '') : `<span class="tg ask" data-say="days" title="${_t('Nobody has said how many days this takes')}">${_t('Days?')}</span>`;
 /* Its batch is drafted, but this one is still Planning: a yellow dot under the circle of its first step that is open.
    Under its own key, or redrawing would turn the logo into it and leave its colour behind. */
-const waitTag = (circle, t, dot) => dot || WAITS.get(t.cid) === t.id ? `<span class="tw" data-key="tw">${circle}<i class="wd" role="img" aria-label="Not planned yet" data-say="plan"></i></span>` : circle;
+const waitTag = (circle, t, dot) => dot || WAITS.get(t.cid) === t.id ? `<span class="tw" data-key="tw">${circle}<i class="wd" role="img" aria-label="${_t('Not planned yet')}" data-say="plan"></i></span>` : circle;
 /* Content Planning and Drafting are about a whole batch, so they say which. */
-const batchTag = t => window.DashRules.isJob(t) && t.cycle && !ui.card.mo ? `<span class="bt">${monthShort(t.cycle)} batch</span>` : '';
+const batchTag = t => window.DashRules.isJob(t) && t.cycle && !ui.card.mo ? `<span class="bt">${_t`${monthShort(t.cycle)} batch`}</span>` : '';
 const whoTag = t => { const w = ui.card.who ? SR.whoLabel(t, specialist(), personName) : ''; return w ? `<span class="tg">${esc(w)}</span>` : ''; };
 function metaTags(t, o) {
   const F = ui.card, out = [];
   const cal = Invite.tag(t); if (cal) out.push(cal);
-  if (assets.missing.has(t.id)) out.push('<span class="tg late" data-say="asset">No assets yet</span>');
+  if (assets.missing.has(t.id)) out.push(`<span class="tg late" data-say="asset">${_t('No assets yet')}</span>`);
   const d = t.stage === 'post' ? t.date : t.workDate, due = OUT.has(t.cid) && t.stage !== 'post' ? '' : window.CalendarRules.dueText(t, today()), late = due.endsWith('late');
   if (o.late) out.push(`<span class="lt">${d ? SR.dayShort(d) : weekName(t.month, t.week)}</span>`); else if (F.day && d && !o.noDay) out.push(`<span>${SR.dayShort(d)}</span>`);
   if (due && (late || !o.noDay)) out.push(`<span class="tg ${late ? 'late' : 'soon'}" data-say="${late ? 'late' : 'soon'}">${due}</span>`);
-  if (t.stage === 'post' && early.has(t.cid)) out.push(`<span class="tg late" data-say="early">⚠️ Before ${stageOf(early.get(t.cid)).name}</span>`);
+  if (t.stage === 'post' && early.has(t.cid)) out.push(`<span class="tg late" data-say="early">${_t`⚠️ Before ${stageOf(early.get(t.cid)).name}`}</span>`);
   out.push(daysTag(t), batchTag(t), whoTag(t));
-  if (F.date && t.date && t.stage !== 'post') out.push(`<span>Posts ${dayMonth(t.date)}</span>`);
+  if (F.date && t.date && t.stage !== 'post') out.push(`<span>${_t`Posts ${dayMonth(t.date)}`}</span>`);
   if (F.mo && t.cycle) out.push(`<span class="tg">${monthShort(t.cycle)}</span>`);
   if (F.rank && rankMap[t.cid]) out.push(`<span class="tg">${rankMap[t.cid]}</span>`);
   return out.join('');
 }
-const tickWord = t => t.stage === 'shoot' ? 'Shot' : stageOf(t.stage).name + ' done';
+const tickWord = t => t.stage === 'shoot' ? _t('Shot') : _t`${stageOf(t.stage).name} done`;
 /* Every card is drawn the same way: the circle in front of the name, the day below it. dot: with the yellow dot in any case (a sample of the tutorial). */
 function cardHtml(t, dot) {
   const done = SR.stageDone(t), meta = metaTags(t, {}), note = ui.card.note && t.note ? `<div class="tk-note">${esc(t.note)}</div>` : '';
@@ -494,24 +496,24 @@ function cardHtml(t, dot) {
 /* Shoots of one day: one box, one line per content. The title acts for the whole day, hidden lines included. */
 function dayHtml(b) {
   const f = b.all[0], one = b.all.every(x => x.brand === f.brand);
-  return `<div class="day${f.owner === 'outsource' ? ' out' : ''}" data-key="d:${b.key}" data-leave><div class="hd" data-day="${b.key}" title="Drag to move the whole day">${tickHtml('day', b.all.every(SR.isShot), 'All shot', 'Shoot on ' + SR.dayLong(b.date))}${dayLogo(one, f)}${dayBtn(b, SR.dayShort(b.date))}${dayTags(b)}</div>`
-    + Moves.show(b).members.map((t, i) => `<div class="ditem ${Look.of(itemType(t.item), 'shoot')}${doneCls(SR.isShot(t))}" style="--n:${i}" data-key="t:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="shoot" data-c="${esc(t.cid)}" ${cardAttrs(t)}>${waitTag(tickHtml('stage', SR.isShot(t), 'Shot', nameOf(t)), t)}${one ? '' : logoHtml(brandOf(t.brand))}<b><span class="tx">${esc(nameOf(t))}</span></b>${moreHtml(t)}</div>`).join('') + '</div>';
+  return `<div class="day${f.owner === 'outsource' ? ' out' : ''}" data-key="d:${b.key}" data-leave><div class="hd" data-day="${b.key}" title="${_t('Drag to move the whole day')}">${tickHtml('day', b.all.every(SR.isShot), _t('All shot'), `${_t('Shoot on')} ` + SR.dayLong(b.date))}${dayLogo(one, f)}${dayBtn(b, SR.dayShort(b.date))}${dayTags(b)}</div>`
+    + Moves.show(b).members.map((t, i) => `<div class="ditem ${Look.of(itemType(t.item), 'shoot')}${doneCls(SR.isShot(t))}" style="--n:${i}" data-key="t:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="shoot" data-c="${esc(t.cid)}" ${cardAttrs(t)}>${waitTag(tickHtml('stage', SR.isShot(t), _t('Shot'), nameOf(t)), t)}${one ? '' : logoHtml(brandOf(t.brand))}<b><span class="tx">${esc(nameOf(t))}</span></b>${moreHtml(t)}</div>`).join('') + '</div>';
 }
 /* The title of a shoot day: its day can be pressed to choose another one. Then how long it takes, how late it is, and what a filter hides. */
-const dayBtn = (b, word) => canWrite ? `<button type="button" class="dayb" data-dayb="${esc(b.all[0].id)}" title="Change the day" aria-label="Shoot on ${SR.dayLong(b.date)}, change the day">${word}</button>` : `<b>${word}</b>`;
+const dayBtn = (b, word) => canWrite ? `<button type="button" class="dayb" data-dayb="${esc(b.all[0].id)}" title="${_t('Change the day')}" aria-label="${_t`Shoot on ${SR.dayLong(b.date)}, change the day`}">${word}</button>` : `<b>${word}</b>`;
 /* Under its own key: redrawn without a logo, its colour must not stay behind on what takes its place. */
 const dayLogo = (one, f) => `<span class="dlg" data-key="lg">${one ? logoHtml(brandOf(f.brand)) : ''}</span>`;
-const dayTags = b => { const f = b.all[0], over = b.all.find(isOver); return (b.all.map(Invite.tag).find(Boolean) || '') + (SR.dayUnsure(b.all) && f.owner === 'personal' ? '<span class="tg ask" data-say="days" title="The shoots of this day do not agree on how long it takes. Open one and say it.">Days?</span>' : daysTag({ ...f, days: SR.dayTotal(b.all) })) + (over ? `<span class="tg late" data-say="late">${window.CalendarRules.dueText(over, today())}</span>` : '') + Moves.tag(b) + whoTag(f); };
+const dayTags = b => { const f = b.all[0], over = b.all.find(isOver); return (b.all.map(Invite.tag).find(Boolean) || '') + (SR.dayUnsure(b.all) && f.owner === 'personal' ? `<span class="tg ask" data-say="days" title="${_t('The shoots of this day do not agree on how long it takes. Open one and say it.')}">${_t('Days?')}</span>` : daysTag({ ...f, days: SR.dayTotal(b.all) })) + (over ? `<span class="tg late" data-say="late">${window.CalendarRules.dueText(over, today())}</span>` : '') + Moves.tag(b) + whoTag(f); };
 /* One content to hand over is a card like any other, only lighter. Two or more share the day, so it stands on top of a box.
    title: instead of the day it is due, always in a box. */
 function assetHtml(b, title) {
-  const one = b.items.every(i => i.shoot.brand === b.items[0].shoot.brand), when = (b.late ? 'Late · Was due ' : 'Due ') + SR.dayShort(b.due);
+  const one = b.items.every(i => i.shoot.brand === b.items[0].shoot.brand), when = (b.late ? `${_t('Late · Was due')} ` : `${_t('Due')} `) + SR.dayShort(b.due);
   if (!title && b.items.length === 1) {
     const t = b.items[0].shoot, on = !!state.tasks[t.id] && state.tasks[t.id].done;
-    return `<div class="tk due ${Look.of(itemType(t.item), 'shoot')}${doneCls(on)}" data-key="a:${b.key}" data-leave data-id="${esc(t.id)}" data-k="asset" data-c="${esc(t.cid)}" ${cardAttrs(t, 'asset')}><div class="tk-top">${tickHtml('asset', on, 'Assets handed over', nameOf(t))}${logoHtml(brandOf(t.brand))}<span class="tk-name"><span class="tx">${esc(nameOf(t))}</span></span></div><div class="tk-meta"><span${b.late ? ' class="tg late" data-say="asset"' : ''}>${when}</span></div>${moreHtml(t)}</div>`;
+    return `<div class="tk due ${Look.of(itemType(t.item), 'shoot')}${doneCls(on)}" data-key="a:${b.key}" data-leave data-id="${esc(t.id)}" data-k="asset" data-c="${esc(t.cid)}" ${cardAttrs(t, 'asset')}><div class="tk-top">${tickHtml('asset', on, _t('Assets handed over'), nameOf(t))}${logoHtml(brandOf(t.brand))}<span class="tk-name"><span class="tx">${esc(nameOf(t))}</span></span></div><div class="tk-meta"><span${b.late ? ' class="tg late" data-say="asset"' : ''}>${when}</span></div>${moreHtml(t)}</div>`;
   }
   return `<div class="abox${b.late ? ' late' : ''}" data-key="a:${b.key}" data-leave><div class="hd"${b.late ? ' data-say="asset"' : ''}>${one ? logoHtml(brandOf(b.items[0].shoot.brand)) : ''}${title || when}</div>`
-    + b.items.map(({ shoot: t }) => { const on = !!state.tasks[t.id] && state.tasks[t.id].done; return `<div class="aitem ${Look.of(itemType(t.item), 'shoot')}${doneCls(on)}" data-key="s:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="asset" data-c="${esc(t.cid)}" ${cardAttrs(t, 'asset')}>${tickHtml('asset', on, 'Assets handed over', nameOf(t))}${one ? '' : logoHtml(brandOf(t.brand))}<b><span class="tx">${esc(nameOf(t))}</span></b>${moreHtml(t)}</div>`; }).join('') + '</div>';
+    + b.items.map(({ shoot: t }) => { const on = !!state.tasks[t.id] && state.tasks[t.id].done; return `<div class="aitem ${Look.of(itemType(t.item), 'shoot')}${doneCls(on)}" data-key="s:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="asset" data-c="${esc(t.cid)}" ${cardAttrs(t, 'asset')}>${tickHtml('asset', on, _t('Assets handed over'), nameOf(t))}${one ? '' : logoHtml(brandOf(t.brand))}<b><span class="tx">${esc(nameOf(t))}</span></b>${moreHtml(t)}</div>`; }).join('') + '</div>';
 }
 const assetsIn = (ym, w) => assets.boxes.filter(b => b.ym === ym && b.w === w && (ui.status !== 'late' || b.late)).map(b => ({ ...b, items: b.items.filter(i => visible(i.shoot, true)) })).filter(b => b.items.length).map(b => assetHtml(b)).join('');
 const cardsHtml = list => SR.dayBoxes(list, allTasks()).map(e => e.t ? cardHtml(e.t) : dayHtml(e)).join('');
@@ -526,13 +528,13 @@ function render(move, held) {
   NOW = nowWeek(); OUT = SR.outOf(allTasks()); buildRanks(); buildAssets(); buildEarly(); WAITS = window.DashRules.unplanned(allTasks());
   const tpl = ui.view === 'template';
   $('#subtitle').textContent = state.settings.subtitle || '';
-  Motion.morph($('#viewSeg'), segHtml([{ v: 'schedule', l: 'Schedule' }, { v: 'template', l: 'Template' }], ui.view, 'view'));
+  Motion.morph($('#viewSeg'), segHtml([{ v: 'schedule', l: _t('Schedule¦tab') }, { v: 'template', l: _t('Template') }], ui.view, 'view'));
   renderFilters();
   ['#prevBtn', '#nextBtn', '#todayBtn', '#viewBtn'].forEach(id => { $(id).hidden = tpl; });
-  const word = tpl ? 'Add content' : 'Add task', add = $('#addBtn'); add.querySelector('.tx').textContent = add.title = word; add.setAttribute('aria-label', word);
+  const word = tpl ? _t('Add content') : _t('Add task'), add = $('#addBtn'); add.querySelector('.tx').textContent = add.title = word; add.setAttribute('aria-label', word);
   const v = tpl ? Template.view() : scheduleView();
   $('#navTitle').textContent = v.title; $('#navHint').textContent = v.hint;
-  Motion.morph($('#navExtra'), v.extra); Motion.morph($('#batchSum'), tpl ? `<button class="btn sm" id="copyOpen" ${canWrite ? '' : 'disabled'}>Copy a month</button><button class="btn sm ink" id="applyBtn" ${canWrite ? '' : 'disabled'}>Generate a month</button>` : batchSum());
+  Motion.morph($('#navExtra'), v.extra); Motion.morph($('#batchSum'), tpl ? `<button class="btn sm" id="copyOpen" ${canWrite ? '' : 'disabled'}>${_t('Copy a month')}</button><button class="btn sm ink" id="applyBtn" ${canWrite ? '' : 'disabled'}>${_t('Generate a month')}</button>` : batchSum());
   Motion.morph($('#dash'), tpl ? '' : dashHtml(), move, held); Motion.morph($('#viewRoot'), v.html, move, held);
   Motion.morph($('#legend'), legendHtml()); showWeek();
   Motion.thumbs(); refreshPop(); Sea.wake(); Dust.wake(); Notion.draw(); if (window.Batch) Batch.look();
@@ -540,51 +542,51 @@ function render(move, held) {
 const availMonths = () => [...new Set(allTasks().map(t => t.cycle || t.month))].filter(Boolean).sort();
 function renderFilters() {
   const S = (id, items, key) => Motion.morph($(id), segHtml(items, ui[key], key));
-  S('#fOwner', [{ v: 'all', l: 'All' }, { v: 'personal', l: 'Self' }, { v: 'outsource', l: 'Outsource' }], 'owner');
-  S('#fBrand', [{ v: 'all', l: 'All' }, ...state.settings.brands.map(b => ({ v: b.id, l: b.name, logo: logoHtml(b) }))], 'brand');
+  S('#fOwner', [{ v: 'all', l: _t('All') }, { v: 'personal', l: _t('Self') }, { v: 'outsource', l: _t('Outsource') }], 'owner');
+  S('#fBrand', [{ v: 'all', l: _t('All') }, ...state.settings.brands.map(b => ({ v: b.id, l: b.name, logo: logoHtml(b) }))], 'brand');
   /* Made once: written again, the open list would close whenever somebody else changes something. */
-  if (!$('#fType').options.length) $('#fType').append(...Object.entries({ all: 'All', ...FORMAT_NAME }).map(([v, l]) => new Option(l, v))); $('#fType').value = ui.type;
-  S('#fStatus', [{ v: 'all', l: 'All' }, { v: 'open', l: 'Hide done' }, { v: 'late', l: 'Late only' }], 'status');
+  if (!$('#fType').options.length) $('#fType').append(...Object.entries({ all: _t('All'), ...FORMAT_NAME }).map(([v, l]) => new Option(l, v))); $('#fType').value = ui.type;
+  S('#fStatus', [{ v: 'all', l: _t('All') }, { v: 'open', l: _t('Hide done') }, { v: 'late', l: _t('Late only') }], 'status');
   /* Workload counts everything, done or not, so there is nothing to choose there. */
   const counts = ui.view === 'schedule' && ui.sub === 'capacity', onBoard = ui.view !== 'template' && !counts; $('#rowStatus').hidden = !onBoard;
   const avail = availMonths(), n = (ui.months = ui.months.filter(m => avail.includes(m))).length;
-  Motion.morph($('#fMonth'), `<i class="thumb" data-live></i><button type="button" id="mAll" class="${n ? '' : 'on'}">All</button><button type="button" id="mPick" class="${n ? 'on' : ''}">${n === 0 ? 'Choose…' : n < 3 ? ui.months.map(monthLabel).join(' + ') : n + ' months'}</button>`);
+  Motion.morph($('#fMonth'), `<i class="thumb" data-live></i><button type="button" id="mAll" class="${n ? '' : 'on'}">${_t('All')}</button><button type="button" id="mPick" class="${n ? 'on' : ''}">${n === 0 ? _t('Choose…') : n < 3 ? ui.months.map(monthLabel).join(' + ') : n + ` ${_t('months')}`}</button>`);
   $('#rowMonth').hidden = ui.view === 'template';
   /* Whose work: part of the profile, so it goes with the account. The template belongs to everyone. */
-  const who = Profile.known() && ui.view !== 'template', mineOnly = who && Profile.only(); $('#rowWho').hidden = !who; if (who) Motion.morph($('#fWho'), segHtml([{ v: 'all', l: 'Everyone' }, { v: 'me', l: 'Me', logo: Profile.face() }], mineOnly ? 'me' : 'all', 'who'));
+  const who = Profile.known() && ui.view !== 'template', mineOnly = who && Profile.only(); $('#rowWho').hidden = !who; if (who) Motion.morph($('#fWho'), segHtml([{ v: 'all', l: _t('Everyone') }, { v: 'me', l: _t('Me'), logo: Profile.face() }], mineOnly ? 'me' : 'all', 'who'));
   /* What is on shows as labels under the toolbar, each with its own ×. Hiding finished work is how the page opens, so it is not counted. */
   const b = state.settings.brands.find(x => x.id === ui.brand), on = [
-    mineOnly && ['who', Profile.face() + 'Only my work'], b && ['brand', logoHtml(b) + esc(b.name)], ui.type !== 'all' && ['type', FORMAT_NAME[ui.type]], ui.owner !== 'all' && ['owner', ui.owner === 'personal' ? 'Self' : 'Outsource'],
-    n && ui.view !== 'template' && ['months', (n < 3 ? ui.months.map(monthLabel).join(' + ') : n + ' months') + ' batch'], ui.status === 'late' && onBoard && ['status', 'Late only'],
-  ].filter(Boolean), late = onBoard && ui.status !== 'late' ? lateCount() : 0, tok = ([k, l]) => `<button type="button" class="tok" data-key="k:${k}" data-tok="${k}" title="${k === 'status' && ui.status === 'open' ? 'Show finished work' : 'Remove this filter'}"><span>${l}</span><i>×</i></button>`;
+    mineOnly && ['who', Profile.face() + _t('Only my work')], b && ['brand', logoHtml(b) + esc(b.name)], ui.type !== 'all' && ['type', FORMAT_NAME[ui.type]], ui.owner !== 'all' && ['owner', ui.owner === 'personal' ? _t('Self') : _t('Outsource')],
+    n && ui.view !== 'template' && ['months', _t`${n < 3 ? ui.months.map(monthLabel).join(' + ') : n + ` ${_t('months')}`} batch`], ui.status === 'late' && onBoard && ['status', _t('Late only')],
+  ].filter(Boolean), late = onBoard && ui.status !== 'late' ? lateCount() : 0, tok = ([k, l]) => `<button type="button" class="tok" data-key="k:${k}" data-tok="${k}" title="${k === 'status' && ui.status === 'open' ? _t('Show finished work') : _t('Remove this filter')}"><span>${l}</span><i>×</i></button>`;
   $('#fCnt').hidden = $('#fClear').hidden = !on.length; $('#fCnt').textContent = on.length || ''; $('#filterBtn').classList.toggle('on', on.length > 0); $('#navHint').hidden = on.length > 0;
-  Motion.morph($('#fToks'), on.map(tok).join('') + (on.length > 1 ? '<button type="button" class="link" data-key="k:all" data-tok="all">Clear</button>' : '') + (ui.status === 'open' && onBoard ? tok(['status', 'Done hidden']) : '') + (late ? `<button type="button" class="tok over" data-key="k:late" data-late data-say="late" title="Show only what is late"><span>${late} late</span></button>` : ''));
+  Motion.morph($('#fToks'), on.map(tok).join('') + (on.length > 1 ? `<button type="button" class="link" data-key="k:all" data-tok="all">${_t('Clear')}</button>` : '') + (ui.status === 'open' && onBoard ? tok(['status', _t('Done hidden')]) : '') + (late ? `<button type="button" class="tok over" data-key="k:late" data-late data-say="late" title="${_t('Show only what is late')}"><span>${_t`${late} late`}</span></button>` : ''));
 }
 function legendHtml() {
   const k = (cls, l) => `<span class="k"><span class="box ${cls}"></span>${l}</span>`;
-  return state.settings.brands.map(b => `<span class="k">${logoHtml(b)}${esc(b.name)}</span>`).join('') + Look.legend().map(x => k(x.cls, x.name)).join('') + (ui.view === 'schedule' && ui.sub === 'cal' ? STAGES.map(s => `<span class="k ik">${Look.icon(s.id)}${s.name}</span>`).join('') : '') + (ui.view === 'schedule' && allTasks().some(isOver) ? '<span class="k"><span class="tg late">Late</span>Its day is over</span>' : '') + k('', `Solid = ${esc(specialistName())} takes part`) + k('dash', 'Dashed = Outsourced') + (ui.view === 'schedule' && ui.sub !== 'cal' ? k('today', 'This week') : '');
+  return state.settings.brands.map(b => `<span class="k">${logoHtml(b)}${esc(b.name)}</span>`).join('') + Look.legend().map(x => k(x.cls, x.name)).join('') + (ui.view === 'schedule' && ui.sub === 'cal' ? STAGES.map(s => `<span class="k ik">${Look.icon(s.id)}${s.name}</span>`).join('') : '') + (ui.view === 'schedule' && allTasks().some(isOver) ? `<span class="k"><span class="tg late">${_t('Late')}</span>${_t('Its day is over')}</span>` : '') + k('', _t`Solid = ${esc(specialistName())} takes part`) + k('dash', _t('Dashed = Outsourced')) + (ui.view === 'schedule' && ui.sub !== 'cal' ? k('today', _t('This week')) : '');
 }
 /* How many Reels and Posts each brand has in this month's batch. */
 function batchSum() {
   const seen = {};
   allTasks().filter(t => (t.cycle || t.month) === ui.month && t.brand && t.brand !== 'all').forEach(t => { const ty = itemType(t.item); if (ty === 'general') return; const s = seen[t.brand] = seen[t.brand] || { reels: new Set(), post: new Set() }; s[ty].add(t.cid); });
-  const parts = state.settings.brands.filter(b => seen[b.id]).map(b => `<span class="k">${logoHtml(b)}<span><b>${seen[b.id].reels.size}</b> Reels · <b>${seen[b.id].post.size}</b> Posts</span></span>`);
-  return parts.length ? `<span class="lb">${monthShort(ui.month)} batch</span>${parts.join('')}` : '';
+  const parts = state.settings.brands.filter(b => seen[b.id]).map(b => `<span class="k">${logoHtml(b)}<span><b>${seen[b.id].reels.size}</b> Reels · <b>${seen[b.id].post.size}</b> ${_t('Posts¦unit')}</span></span>`);
+  return parts.length ? `<span class="lb">${_t`${monthShort(ui.month)} batch`}</span>${parts.join('')}` : '';
 }
-const SUBS = [{ v: 'week', l: 'To-do' }, { v: 'matrix', l: 'Board' }, { v: 'cal', l: 'Calendar' }, { v: 'capacity', l: 'Workload' }];
+const SUBS = [{ v: 'week', l: _t('To-do') }, { v: 'matrix', l: _t('Board') }, { v: 'cal', l: _t('Calendar') }, { v: 'capacity', l: _t('Workload') }];
 const emptyHtml = (t, msg, btn) => `<div class="card empty" data-key="v:empty"><b>${t}</b>${msg}${btn || ''}</div>`;
 /* Nothing to show has four different reasons, and each has its own way out. */
 let loading = false;
 const filtered = () => ui.brand !== 'all' || ui.type !== 'all' || ui.owner !== 'all' || ui.months.length > 0 || Profile.only();
 function whyEmpty(pool) {
-  if (loading) return '<div class="card empty wait" data-key="v:wait" role="status"><span class="spin" aria-hidden="true"></span><b>Loading your schedule…</b></div>';
-  if (!allTasks().length) return emptyHtml('No tasks planned yet', 'Add the first one, or generate a month from the Template tab.', canWrite ? '<br><button type="button" class="btn ink" data-go="add">Add task</button>' : '');
+  if (loading) return `<div class="card empty wait" data-key="v:wait" role="status"><span class="spin" aria-hidden="true"></span><b>${_t('Loading your schedule…')}</b></div>`;
+  if (!allTasks().length) return emptyHtml(_t('No tasks planned yet'), _t('Add the first one, or generate a month from the Template tab.'), canWrite ? `<br><button type="button" class="btn ink" data-go="add">${_t('Add task')}</button>` : '');
   if (pool.length || ui.sub === 'capacity' || assets.boxes.some(b => (ui.status !== 'late' || b.late) && b.items.some(i => visible(i.shoot, true)))) return '';
-  if (ui.status === 'late') return emptyHtml(filtered() ? 'Nothing late matches these filters' : 'Nothing is late', filtered() ? 'Other work may still be late.' : 'Everything is on time.', `<br><button type="button" class="btn" data-go="${filtered() ? 'clear' : 'open'}">${filtered() ? 'Clear filters' : 'Show all work'}</button>`);
-  if (filtered() && allTasks().some(t => visible(t, true))) return ui.status === 'open' ? emptyHtml('Only finished work matches these filters', 'It is hidden.', '<br><button type="button" class="btn" data-go="all">Show finished work</button>') : '';
-  return filtered() ? emptyHtml('No tasks match these filters', 'They are still there, only hidden.', '<br><button type="button" class="btn" data-go="clear">Clear filters</button>') : '';
+  if (ui.status === 'late') return emptyHtml(filtered() ? _t('Nothing late matches these filters') : _t('Nothing is late'), filtered() ? _t('Other work may still be late.') : _t('Everything is on time.'), `<br><button type="button" class="btn" data-go="${filtered() ? 'clear' : 'open'}">${filtered() ? _t('Clear filters') : _t('Show all work')}</button>`);
+  if (filtered() && allTasks().some(t => visible(t, true))) return ui.status === 'open' ? emptyHtml(_t('Only finished work matches these filters'), _t('It is hidden.'), `<br><button type="button" class="btn" data-go="all">${_t('Show finished work')}</button>`) : '';
+  return filtered() ? emptyHtml(_t('No tasks match these filters'), _t('They are still there, only hidden.'), `<br><button type="button" class="btn" data-go="clear">${_t('Clear filters')}</button>`) : '';
 }
-const NO_WEEKS = () => emptyHtml('No weeks chosen', 'Pick at least one week with View, Weeks to show.');
+const NO_WEEKS = () => emptyHtml(_t('No weeks chosen'), _t('Pick at least one week with View, Weeks to show.'));
 function toSpecs(sel) {
   /* Only what is late: the weeks it is in, however long ago. */
   if (ui.status === 'late') { const ks = new Map(); allTasks().filter(t => visible(t)).forEach(t => ks.set(t.month + '|' + t.week, { m: t.month, w: t.week, grp: t.month })); lateBoxes().filter(b => b.items.some(i => visible(i.shoot, true))).forEach(b => ks.set(b.ym + '|' + b.w, { m: b.ym, w: b.w, grp: b.ym })); return [...ks.values()].sort((a, b) => a.m.localeCompare(b.m) || a.w - b.w); }
@@ -592,22 +594,22 @@ function toSpecs(sel) {
   sel.slice().sort((a, b) => a.dm - b.dm || a.w - b.w).forEach(x => { const m = addMonths(ui.month, x.dm), grp = x.dm < 0 ? 'last' : x.dm > 0 ? 'next' : 'this'; out.push({ m, w: x.w, grp }); if (x.w === 4 && weeksIn(m) === 5) out.push({ m, w: 5, grp }); });
   return out;
 }
-const weeksLabel = sel => !sel.length ? 'None' : sel.length === 4 && sel.every(x => x.dm === 0) ? 'This month' : sel.length + ' chosen';
+const weeksLabel = sel => !sel.length ? _t('None') : sel.length === 4 && sel.every(x => x.dm === 0) ? _t('This month') : _t`${sel.length} chosen`;
 
 function scheduleView() {
-  const cap = capDays(), extra = `<div class="seg" role="group" aria-label="Layout">${segHtml(SUBS, ui.sub, 'sub')}</div>`;
+  const cap = capDays(), extra = `<div class="seg" role="group" aria-label="${_t('Layout')}">${segHtml(SUBS, ui.sub, 'sub')}</div>`;
   const v = { title: monthLabel(ui.month), extra }, none = whyEmpty(allTasks().filter(t => visible(t)));
   if (none) { v.hint = ''; v.html = none; return v; }
   if (ui.sub === 'capacity') {
     const l = allTasks().filter(t => t.month === ui.month);
-    v.hint = `Where ${specialistName()}'s time goes this month, stage by stage. Finished work counts too. Posting is counted, not timed.`;
-    v.html = l.length ? capacityHtml(l.filter(t => visible(t, true)), cap) : emptyHtml('Nothing here yet', 'Add a task, or generate this month from the Template tab.');
+    v.hint = _t`Where ${specialistName()}'s time goes this month, stage by stage. Finished work counts too. Posting is counted, not timed.`;
+    v.html = l.length ? capacityHtml(l.filter(t => visible(t, true)), cap) : emptyHtml(_t('Nothing here yet'), _t('Add a task, or generate this month from the Template tab.'));
     return v;
   }
   if (ui.sub === 'cal') { v.hint = Calendar.hint(); v.html = Calendar.html(allTasks().filter(t => visible(t)), ui.month); return v; }
   const pool = allTasks().filter(t => visible(t)), specs = toSpecs(ui.sub === 'week' ? ui.weeksWeek : ui.weeksMatrix);
-  v.hint = ui.sub === 'week' ? 'What gets done each week. Tick a task when it is finished.' : matchMedia('(hover:none)').matches ? 'Week by stage. Tap a card to open it, hold it to drag.' : 'Week by stage. Drag a card to another week to move it. Point at a card to see the whole content.';
-  v.html = !specs.length ? NO_WEEKS() : ui.sub === 'week' ? weeksHtml(specs, pool, allTasks(), cap) : narrow.matches && !ui.wide ? stackHtml(specs, pool) : (narrow.matches ? '<button type="button" class="btn sm bs-t" data-key="v:one" data-go="narrow">One week at a time</button>' : '') + matrixHtml(specs, pool);
+  v.hint = ui.sub === 'week' ? _t('What gets done each week. Tick a task when it is finished.') : matchMedia('(hover:none)').matches ? _t('Week by stage. Tap a card to open it, hold it to drag.') : _t('Week by stage. Drag a card to another week to move it. Point at a card to see the whole content.');
+  v.html = !specs.length ? NO_WEEKS() : ui.sub === 'week' ? weeksHtml(specs, pool, allTasks(), cap) : narrow.matches && !ui.wide ? stackHtml(specs, pool) : (narrow.matches ? `<button type="button" class="btn sm bs-t" data-key="v:one" data-go="narrow">${_t('One week at a time')}</button>` : '') + matrixHtml(specs, pool);
   return v;
 }
 /* ---------- the Board on a phone: one week, its stages below one another ---------- */
@@ -617,14 +619,14 @@ function showWeek() { const l = document.querySelector('#viewRoot .bwk'), n = l 
 const narrow = matchMedia('(max-width:600px)'); narrow.addEventListener('change', () => render());
 function stackHtml(rows, pool) {
   const at = r => r.m + '|' + r.w, now = NOW.ym + '|' + NOW.w, r = rows.find(x => at(x) === ui.bweek) || rows.find(x => at(x) === now) || rows.find(x => x.grp === 'this') || rows[0], here = pool.filter(t => t.month === r.m && t.week === r.w);
-  const cols = STAGES.flatMap(s => s.id === 'shoot' ? [s, { id: 'asset', name: 'Assets', short: 'Assets' }] : [s]).map(s => { const l = s.id === 'asset' ? [] : here.filter(t => t.stage === s.id).sort(cardSort); return { ...s, l, html: s.id === 'asset' ? assetsIn(r.m, r.w) : cardsHtml(l), n: s.id === 'asset' ? assets.boxes.filter(b => b.ym === r.m && b.w === r.w && (ui.status !== 'late' || b.late)).reduce((n, b) => n + b.items.filter(i => visible(i.shoot, true)).length, 0) : l.length }; });
-  return `<div class="agl bsk" data-key="v:stack">${Sea.html(48, 96)}<div class="bwk" role="group" aria-label="Week">${rows.map(x => `<button type="button" class="drop${at(x) === at(r) ? ' on' : ''}${at(x) === now ? ' now' : ''}" data-key="bw:${at(x)}" data-m="${x.m}" data-w="${x.w}" data-bweek="${at(x)}" aria-pressed="${at(x) === at(r)}"><b>${x.m === ui.month ? '' : monthShort(x.m) + ' '}W${x.w}</b><small>${weekRange(x.m, x.w)}</small></button>`).join('')}</div>`
-    + `<div class="bjump" role="group" aria-label="Stages">${cols.map(s => `<button type="button" data-bjump="${s.id}" ${s.n ? '' : 'disabled'}>${s.short}${s.n ? `<b>${s.n}</b>` : ''}</button>`).join('')}</div>`
-    + cols.map(s => `<section class="bs${s.id === 'asset' ? '' : ' drop'}${s.html ? '' : ' nil'}" data-key="bs:${s.id}" id="bs-${s.id}"${s.id === 'asset' ? '' : ` data-m="${r.m}" data-w="${r.w}" data-s="${s.id}"`}><h3>${Look.icon(s.id)}${s.name}${s.html ? '' : '<small>Nothing this week</small>'}</h3>${s.id === 'asset' ? '' : addHtml(r.m, r.w, s.id)}<div class="stack">${s.html}</div></section>`).join('')
-    + '<button type="button" class="btn sm" data-key="wide" data-go="wide">Show the full table</button></div>';
+  const cols = STAGES.flatMap(s => s.id === 'shoot' ? [s, { id: 'asset', name: _t('Assets'), short: _t('Assets') }] : [s]).map(s => { const l = s.id === 'asset' ? [] : here.filter(t => t.stage === s.id).sort(cardSort); return { ...s, l, html: s.id === 'asset' ? assetsIn(r.m, r.w) : cardsHtml(l), n: s.id === 'asset' ? assets.boxes.filter(b => b.ym === r.m && b.w === r.w && (ui.status !== 'late' || b.late)).reduce((n, b) => n + b.items.filter(i => visible(i.shoot, true)).length, 0) : l.length }; });
+  return `<div class="agl bsk" data-key="v:stack">${Sea.html(48, 96)}<div class="bwk" role="group" aria-label="${_t('Week')}">${rows.map(x => `<button type="button" class="drop${at(x) === at(r) ? ' on' : ''}${at(x) === now ? ' now' : ''}" data-key="bw:${at(x)}" data-m="${x.m}" data-w="${x.w}" data-bweek="${at(x)}" aria-pressed="${at(x) === at(r)}"><b>${x.m === ui.month ? '' : monthShort(x.m) + ' '}W${x.w}</b><small>${weekRange(x.m, x.w)}</small></button>`).join('')}</div>`
+    + `<div class="bjump" role="group" aria-label="${_t('Stages')}">${cols.map(s => `<button type="button" data-bjump="${s.id}" ${s.n ? '' : 'disabled'}>${s.short}${s.n ? `<b>${s.n}</b>` : ''}</button>`).join('')}</div>`
+    + cols.map(s => `<section class="bs${s.id === 'asset' ? '' : ' drop'}${s.html ? '' : ' nil'}" data-key="bs:${s.id}" id="bs-${s.id}"${s.id === 'asset' ? '' : ` data-m="${r.m}" data-w="${r.w}" data-s="${s.id}"`}><h3>${Look.icon(s.id)}${s.name}${s.html ? '' : `<small>${_t('Nothing this week')}</small>`}</h3>${s.id === 'asset' ? '' : addHtml(r.m, r.w, s.id)}<div class="stack">${s.html}</div></section>`).join('')
+    + `<button type="button" class="btn sm" data-key="wide" data-go="wide">${_t('Show the full table')}</button></div>`;
 }
 
-const addHtml = (m, w, s) => canWrite ? `<button class="addc" data-add-m="${m}" data-add-w="${w}" data-add-s="${s || ''}" aria-label="Add a task here" title="Add a task here">+</button>` : '';
+const addHtml = (m, w, s) => canWrite ? `<button class="addc" data-add-m="${m}" data-add-w="${w}" data-add-s="${s || ''}" aria-label="${_t('Add a task here')}" title="${_t('Add a task here')}">+</button>` : '';
 function weeksHtml(specs, pool, all, cap) {
   const at = (l, sp) => l.filter(t => t.month === sp.m && t.week === sp.w);
   return `<div class="wks" data-key="v:week" style="--cols:${Math.min(specs.length, 6)}">` + specs.map(sp => {
@@ -634,23 +636,23 @@ function weeksHtml(specs, pool, all, cap) {
     const secs = STAGES.map(st => {
       const l = list.filter(t => t.stage === st.id).sort((a, b) => settled(a) - settled(b) || cardSort(a, b));
       const as = st.id === 'shoot' ? assetsIn(sp.m, sp.w) : '', d = SR.selfDays(l);
-      return (l.length ? `<div class="st" data-key="st:${st.id}"><h5>${Look.icon(st.id)}${st.name}<span class="dd">${st.id === 'post' ? l.length + ' to post' : d ? d + 'd' : ''}</span></h5><div class="stack">${cardsHtml(l)}</div></div>` : '')
-        + (as ? `<div class="st" data-key="st:asset"><h5>${Look.icon('asset')}Assets</h5><div class="stack">${as}</div></div>` : '');
+      return (l.length ? `<div class="st" data-key="st:${st.id}"><h5>${Look.icon(st.id)}${st.name}<span class="dd">${st.id === 'post' ? l.length + ` ${_t('to post')}` : d ? dd(d) : ''}</span></h5><div class="stack">${cardsHtml(l)}</div></div>` : '')
+        + (as ? `<div class="st" data-key="st:asset"><h5>${Look.icon('asset')}${_t('Assets')}</h5><div class="stack">${as}</div></div>` : '');
     }).join('');
-    return `<section class="wk drop${now ? ' now' : ''}${gone ? ' gone' : ''}" data-key="w:${sp.m}:${sp.w}" data-m="${sp.m}" data-w="${sp.w}">${Sea.html(24, 48)}${addHtml(sp.m, sp.w)}<h3>${sp.grp !== 'this' ? monthShort(sp.m) + ' ' : ''}W${sp.w}<small>${weekRange(sp.m, sp.w)}</small>${now ? '<span class="tag-now">This week</span>' : ''}</h3><div class="load"><i class="${over ? 'over' : used >= cap * .9 ? 'warn' : ''}" style="width:${Math.min(100, used / cap * 100)}%"></i></div><div class="cap"><b class="${over ? 'over' : ''}">${used}</b> of ${cap} days${over ? `, <b class="over" data-say="full">${SR.halfRound(used - cap)} over</b>` : ''}${part !== used ? ` · ${part} with this filter` : ''}${every.length ? ` · ${every.filter(SR.stageDone).length}/${every.length} done` : ''}</div>${secs || `<div class="none">${every.length ? 'All done' : 'Nothing this week'}</div>`}</section>`;
+    return `<section class="wk drop${now ? ' now' : ''}${gone ? ' gone' : ''}" data-key="w:${sp.m}:${sp.w}" data-m="${sp.m}" data-w="${sp.w}">${Sea.html(24, 48)}${addHtml(sp.m, sp.w)}<h3>${sp.grp !== 'this' ? monthShort(sp.m) + ' ' : ''}W${sp.w}<small>${weekRange(sp.m, sp.w)}</small>${now ? `<span class="tag-now">${_t('This week')}</span>` : ''}</h3><div class="load"><i class="${over ? 'over' : used >= cap * .9 ? 'warn' : ''}" style="width:${Math.min(100, used / cap * 100)}%"></i></div><div class="cap"><b class="${over ? 'over' : ''}">${used}</b> ${_t`of ${cap} days${over ? `, <b class="over" data-say="full">${_t`${SR.halfRound(used - cap)} over`}</b>` : ''}${part !== used ? ` ${_t`· ${part} with this filter`}` : ''}${every.length ? ` ${_t`· ${every.filter(SR.stageDone).length}/${every.length} done`}` : ''}`}</div>${secs || `<div class="none">${every.length ? _t('All done') : _t('Nothing this week')}</div>`}</section>`;
   }).join('') + '</div>';
 }
 function matrixHtml(rows, pool) {
-  const cols = STAGES.flatMap(s => s.id === 'shoot' ? [s, { id: 'asset', name: 'Assets' }] : [s]); let grp = null;
-  return `<div class="mx-box" data-key="v:matrix">${Sea.html(48, 96)}<div class="mx-wrap"><table class="mx"><thead><tr><th>Week</th>${cols.map(s => `<th>${s.name}</th>`).join('')}</tr></thead><tbody>` + rows.map(r => {
+  const cols = STAGES.flatMap(s => s.id === 'shoot' ? [s, { id: 'asset', name: _t('Assets') }] : [s]); let grp = null;
+  return `<div class="mx-box" data-key="v:matrix">${Sea.html(48, 96)}<div class="mx-wrap"><table class="mx"><thead><tr><th>${_t('Week')}</th>${cols.map(s => `<th>${s.name}</th>`).join('')}</tr></thead><tbody>` + rows.map(r => {
     let h = ''; const now = r.m === NOW.ym && r.w === NOW.w;
-    if (r.grp !== grp) { grp = r.grp; h = `<tr class="mgrp ${grp}" data-key="g:${r.m}"><td colspan="${cols.length + 1}">${{ last: 'Last month · ', next: 'Next month · ', this: 'This month · ' }[grp] || ''}${monthLabel(r.m)}</td></tr>`; }
+    if (r.grp !== grp) { grp = r.grp; h = `<tr class="mgrp ${grp}" data-key="g:${r.m}"><td colspan="${cols.length + 1}">${{ last: `${_t('Last month ·')} `, next: `${_t('Next month ·')} `, this: `${_t('This month ·')} ` }[grp] || ''}${monthLabel(r.m)}</td></tr>`; }
     /* A week that is over and shows nothing takes one thin line, so the weeks that matter stand higher. */
     const gone = r.m + r.w < NOW.ym + NOW.w && !pool.some(t => t.month === r.m && t.week === r.w) && !assetsIn(r.m, r.w);
     return h + `<tr class="${now ? 'now' : ''}${r.grp !== 'this' ? ' other' : ''}${gone ? ' gone' : ''}" data-key="r:${r.m}:${r.w}"><td>W${r.w}<span class="r">${weekRange(r.m, r.w)}</span></td>` + cols.map(s => {
       if (s.id === 'asset') return `<td class="as"><div class="dsum"></div><div class="stack">${assetsIn(r.m, r.w)}</div></td>`;
       const l = pool.filter(t => t.month === r.m && t.week === r.w && t.stage === s.id).sort(cardSort), d = SR.selfDays(l);
-      return `<td class="drop" data-m="${r.m}" data-w="${r.w}" data-s="${s.id}">${addHtml(r.m, r.w, s.id)}<div class="dsum">${d ? `<b>${d}</b> day(s)` : ''}</div><div class="stack">${cardsHtml(l)}</div></td>`;
+      return `<td class="drop" data-m="${r.m}" data-w="${r.w}" data-s="${s.id}">${addHtml(r.m, r.w, s.id)}<div class="dsum">${d ? `<b>${d}</b> ${_t('day(s)')}` : ''}</div><div class="stack">${cardsHtml(l)}</div></td>`;
     }).join('') + '</tr>';
   }).join('') + '</tbody></table></div></div>';
 }
@@ -664,23 +666,23 @@ function capacityHtml(tasks, cap) {
   const byW = wks.map(w => sum(STAGES.map(s => at[s.id][w]))), byS = STAGES.map(s => sum(wks.map(w => at[s.id][w]))), tot = sum(byS), room = cap * wks.length, max = Math.max(cap, ...byW.map(x => x.d));
   const heavy = STAGES.map((s, i) => ({ s, d: byS[i].d })).sort((a, b) => b.d - a.d)[0], timed = STAGES.filter(s => s.id !== 'post');
   const big = (b, small, cls) => `<div class="cp ${cls || ''}"><b>${b}</b><small>${small}</small></div>`, dot = s => `<i class="dotc" style="background:${Look.stageColor(s.id, STAGE_COLOR[s.id])}"></i>`;
-  const outs = c => c.out ? ` · ${c.out} outsourced` : '';
-  const one = (s, c) => !c.n ? big('·', '', 'nil') : s.id === 'post' ? big(c.n, 'to post') : big(c.d + 'd', `${c.n - c.out} self${outs(c)}`);
-  const total = (s, c) => s.id === 'post' ? big(c.n, 'to post') : big(c.d + 'd', `${c.n} task(s)${outs(c)}`);
+  const outs = c => c.out ? ` ${_t`· ${c.out} outsourced`}` : '';
+  const one = (s, c) => !c.n ? big('·', '', 'nil') : s.id === 'post' ? big(c.n, _t('to post')) : big(dd(c.d), _t`${c.n - c.out} self${outs(c)}`);
+  const total = (s, c) => s.id === 'post' ? big(c.n, _t('to post')) : big(dd(c.d), _t`${c.n} task(s)${outs(c)}`);
   const kpi = (l, n, u, hint) => `<div class="card kpi"><span class="l">${l}</span><span class="n">${n}<span>${u}</span></span><span class="hint">${hint}</span></div>`;
   /* What to do about it comes first: which weeks hold more than fits, and what fills them. */
   const who = esc(specialistName()), fulls = wks.map((w, i) => ({ w, i, by: SR.halfRound(byW[i].d - cap) })).filter(x => x.by > 0), most = x => timed.map(s => ({ s, d: at[s.id][x.w].d })).sort((a, b) => b.d - a.d)[0];
-  const say = filtered() ? '<div class="capsay calm"><p><b>Only what the filter shows</b><small>Clear it to see whether a week is too full.</small></p></div>'
-    : fulls.map(x => `<div class="capsay"><p data-say="full"><b>W${x.w} is ${x.by} day${x.by === 1 ? '' : 's'} over</b><small>${byW[x.i].d} planned, ${cap} available. Most of it is ${most(x).s.name}, ${most(x).d} days.</small></p><button type="button" class="btn sm ink" data-review="${x.w}">Review W${x.w}</button></div>`).join('') || (tot.d ? `<div class="capsay calm"><p data-say="fine"><b>No week is too full</b><small>Every week fits in ${who}'s ${cap} days.</small></p></div>` : '');
-  let h = `<div data-key="v:capacity">${say ? `<div class="capsays">${say}</div>` : ''}<div class="capgrid">${kpi(`${who}'s days this month`, tot.d, ' of ' + room, `${pct(tot.d, room)}% of the days available. Finished work counts too.`)}${kpi('Heaviest stage', heavy.d ? heavy.s.name : '·', '', heavy.d ? `${heavy.d} days, ${pct(heavy.d, tot.d)}% of ${who}'s time.` : 'No timed tasks.')}${kpi('Outsourced', tot.out, ' task(s)', STAGES.map((s, i) => byS[i].out ? `${s.name} ${byS[i].out}` : '').filter(Boolean).join(', ') || 'Nothing outsourced')}`
-    + `<div class="card wide kpi"><span class="l">${who}'s days per week</span><div class="sbars">${wks.map((w, i) => `<div class="sbar"><span>W${w}</span><div class="tr">${timed.map(s => `<i style="width:${at[s.id][w].d / max * 100}%;background:${Look.stageColor(s.id, STAGE_COLOR[s.id])}" title="${s.name} ${at[s.id][w].d}d"></i>`).join('')}<span class="capline" style="left:calc(${cap / max * 100}% - 2px)"></span></div><span class="tot${byW[i].d > cap ? ' over" data-say="full' : ''}">${byW[i].d} of ${cap}d</span></div>`).join('')}</div><div class="slegend">${timed.map(s => `<span class="k">${dot(s)}${s.name}</span>`).join('')}<span class="k">Line = ${cap} days a week</span></div></div></div>`;
+  const say = filtered() ? `<div class="capsay calm"><p><b>${_t('Only what the filter shows')}</b><small>${_t('Clear it to see whether a week is too full.')}</small></p></div>`
+    : fulls.map(x => `<div class="capsay"><p data-say="full"><b>${_t`W${x.w} is ${x.by} day${x.by === 1 ? '' : 's'} over`}</b><small>${_t`${byW[x.i].d} planned, ${cap} available. Most of it is ${most(x).s.name}, ${most(x).d} days.`}</small></p><button type="button" class="btn sm ink" data-review="${x.w}">${_t`Review W${x.w}`}</button></div>`).join('') || (tot.d ? `<div class="capsay calm"><p data-say="fine"><b>${_t('No week is too full')}</b><small>${_t`Every week fits in ${who}'s ${cap} days.`}</small></p></div>` : '');
+  let h = `<div data-key="v:capacity">${say ? `<div class="capsays">${say}</div>` : ''}<div class="capgrid">${kpi(_t`${who}'s days this month`, tot.d, ' ' + _t`of ${room}`, _t`${pct(tot.d, room)}% of the days available. Finished work counts too.`)}${kpi(_t('Heaviest stage'), heavy.d ? heavy.s.name : '·', '', heavy.d ? _t`${heavy.d} days, ${pct(heavy.d, tot.d)}% of ${who}'s time.` : _t('No timed tasks.'))}${kpi(_t('Outsourced'), tot.out, ` ${_t('task(s)')}`, STAGES.map((s, i) => byS[i].out ? `${s.name} ${byS[i].out}` : '').filter(Boolean).join(', ') || _t('Nothing outsourced'))}`
+    + `<div class="card wide kpi"><span class="l">${_t`${who}'s days per week`}</span><div class="sbars">${wks.map((w, i) => `<div class="sbar"><span>W${w}</span><div class="tr">${timed.map(s => `<i style="width:${at[s.id][w].d / max * 100}%;background:${Look.stageColor(s.id, STAGE_COLOR[s.id])}" title="${s.name} ${dd(at[s.id][w].d)}"></i>`).join('')}<span class="capline" style="left:calc(${cap / max * 100}% - 2px)"></span></div><span class="tot${byW[i].d > cap ? ' over" data-say="full' : ''}">${_t`${byW[i].d} of ${dd(cap)}`}</span></div>`).join('')}</div><div class="slegend">${timed.map(s => `<span class="k">${dot(s)}${s.name}</span>`).join('')}<span class="k">${_t`Line = ${cap} days a week`}</span></div></div></div>`;
   h += `<div class="mx-box">${Sea.html(48, 48)}<div class="mx-wrap"><table class="cap-t">`;
   if (ui.capAxis === 'stage') {
-    h += `<thead><tr><th>Stage</th>${wks.map(w => `<th>W${w}</th>`).join('')}<th class="tot">Month</th><th class="tot">Share</th></tr></thead><tbody>${STAGES.map((s, i) => `<tr><td>${dot(s)}${s.name}</td>${wks.map(w => `<td>${one(s, at[s.id][w])}</td>`).join('')}<td class="tot">${total(s, byS[i])}</td><td class="tot">${s.id === 'post' || !tot.d ? '·' : pct(byS[i].d, tot.d) + '%'}</td></tr>`).join('')}`
-      + `<tr class="foot"><td>Week total</td>${byW.map(c => `<td>${big(c.d + 'd', 'of ' + cap, c.d > cap ? 'over' : '')}</td>`).join('')}<td class="tot">${big(tot.d + 'd', 'of ' + room)}</td><td class="tot"></td></tr>`;
+    h += `<thead><tr><th>${_t('Stage')}</th>${wks.map(w => `<th>W${w}</th>`).join('')}<th class="tot">${_t('Month')}</th><th class="tot">${_t('Share')}</th></tr></thead><tbody>${STAGES.map((s, i) => `<tr><td>${dot(s)}${s.name}</td>${wks.map(w => `<td>${one(s, at[s.id][w])}</td>`).join('')}<td class="tot">${total(s, byS[i])}</td><td class="tot">${s.id === 'post' || !tot.d ? '·' : pct(byS[i].d, tot.d) + '%'}</td></tr>`).join('')}`
+      + `<tr class="foot"><td>${_t('Week total')}</td>${byW.map(c => `<td>${big(dd(c.d), _t`of ${cap}`, c.d > cap ? 'over' : '')}</td>`).join('')}<td class="tot">${big(dd(tot.d), _t`of ${room}`)}</td><td class="tot"></td></tr>`;
   } else {
-    h += `<thead><tr><th>Week</th>${STAGES.map(s => `<th>${dot(s)}${s.name}</th>`).join('')}<th class="tot">Week total</th></tr></thead><tbody>${wks.map((w, i) => `<tr><td>W${w}<small>${weekRange(ui.month, w)}</small></td>${STAGES.map(s => `<td>${one(s, at[s.id][w])}</td>`).join('')}<td class="tot">${big(byW[i].d + 'd', 'of ' + cap, byW[i].d > cap ? 'over' : '')}</td></tr>`).join('')}`
-      + `<tr class="foot"><td>Month</td>${STAGES.map((s, i) => `<td>${total(s, byS[i])}</td>`).join('')}<td class="tot">${big(tot.d + 'd', 'of ' + room)}</td></tr>`;
+    h += `<thead><tr><th>${_t('Week')}</th>${STAGES.map(s => `<th>${dot(s)}${s.name}</th>`).join('')}<th class="tot">${_t('Week total')}</th></tr></thead><tbody>${wks.map((w, i) => `<tr><td>W${w}<small>${weekRange(ui.month, w)}</small></td>${STAGES.map(s => `<td>${one(s, at[s.id][w])}</td>`).join('')}<td class="tot">${big(dd(byW[i].d), _t`of ${cap}`, byW[i].d > cap ? 'over' : '')}</td></tr>`).join('')}`
+      + `<tr class="foot"><td>${_t('Month')}</td>${STAGES.map((s, i) => `<td>${total(s, byS[i])}</td>`).join('')}<td class="tot">${big(dd(tot.d), _t`of ${room}`)}</td></tr>`;
   }
   return h + '</tbody></table></div></div></div>';
 }
@@ -688,7 +690,7 @@ function capacityHtml(tasks, cap) {
 /* ================= preview ================= */
 const pop = $('#pop'), PW = 352, PR = 24;
 let popFrom = null, popAt = null, tShow = 0, tHide = 0, dragging = false, quiet = false;
-const metaLine = t => [brandOf(t.brand).name, typeLabel(t.item) + (rankMap[t.cid] ? ' ' + rankMap[t.cid] : ''), t.cycle ? monthShort(t.cycle) + ' batch' : ''].filter(Boolean).join(' · ');
+const metaLine = t => [brandOf(t.brand).name, typeLabel(t.item) + (rankMap[t.cid] ? ' ' + rankMap[t.cid] : ''), t.cycle ? _t`${monthShort(t.cycle)} batch` : ''].filter(Boolean).join(' · ');
 /* When the assets of a shoot are due, also after it was ticked, so the row stays in the preview. */
 const assetInfo = (shoot, sibs) => SR.assetDue(shoot, sibs, assetOpt());
 /* When a stage was finished, or else its day, or the days of its week. Posting always shows its posting date. */
@@ -697,14 +699,14 @@ function popHtml(t, k) {
   const all = [t, ...siblings(t)].sort((a, b) => stageIdx(a.stage) - stageIdx(b.stage) || a.id.localeCompare(b.id)), tk = (what, on, l) => tickHtml(what, on, l);
   const rows = all.map(x => {
     const st = stageOf(x.stage), done = SR.stageDone(x), mates = SR.dayMates(x, allTasks()), over = isOver(x) ? ` <span class="late" data-say="late">${window.CalendarRules.dueText(x, today())}</span>` : '';
-    let h = `<div class="prow${doneCls(done)}${x.id === t.id && k !== 'asset' ? ' cur' : ''}" data-id="${esc(x.id)}" data-k="${x.stage}" data-open="${esc(x.id)}">${tk('stage', done, tickWord(x))}<span class="nm">${st.short}</span><span class="wh">${whenText(x)}${over}</span><span class="who">${esc(SR.whoLabel(x, specialist(), personName))}</span>${mates.length ? `<span class="with">${ICON.link}<span>Same day: ${esc(mates.slice(0, 3).map(tinyName).join(', '))}${mates.length > 3 ? ' +' + (mates.length - 3) : ''}</span></span>` : ''}${x.stage === 'post' && early.has(x.cid) ? `<span class="with"><span class="late" data-say="early">${earlyText(early.get(x.cid))}</span></span>` : ''}</div>`;
+    let h = `<div class="prow${doneCls(done)}${x.id === t.id && k !== 'asset' ? ' cur' : ''}" data-id="${esc(x.id)}" data-k="${x.stage}" data-open="${esc(x.id)}">${tk('stage', done, tickWord(x))}<span class="nm">${st.short}</span><span class="wh">${whenText(x)}${over}</span><span class="who">${esc(SR.whoLabel(x, specialist(), personName))}</span>${mates.length ? `<span class="with">${ICON.link}<span>${_t`Same day: ${esc(mates.slice(0, 3).map(tinyName).join(', '))}${mates.length > 3 ? ' +' + (mates.length - 3) : ''}`}</span></span>` : ''}${x.stage === 'post' && early.has(x.cid) ? `<span class="with"><span class="late" data-say="early">${earlyText(early.get(x.cid))}</span></span>` : ''}</div>`;
     if (x.stage === 'shoot') {
       const p = assetInfo(x, all);
-      if (p) h += `<div class="prow asset${doneCls(x.done)}${x.id === t.id && k === 'asset' ? ' cur' : ''}" data-id="${esc(x.id)}" data-k="asset" data-open="${esc(x.id)}">${tk('asset', x.done, 'Assets handed over')}<span class="nm">Assets</span><span class="wh">${x.done ? stampText(x.doneAt) || 'Handed over' : today() > p.due ? `<span class="late" data-say="asset">Was due ${SR.dayLong(p.due)}</span>` : 'By ' + SR.dayLong(p.due)}</span><span class="who">For ${stageOf(p.use.stage).short.toLowerCase()}</span></div>`;
+      if (p) h += `<div class="prow asset${doneCls(x.done)}${x.id === t.id && k === 'asset' ? ' cur' : ''}" data-id="${esc(x.id)}" data-k="asset" data-open="${esc(x.id)}">${tk('asset', x.done, _t('Assets handed over'))}<span class="nm">${_t('Assets')}</span><span class="wh">${x.done ? stampText(x.doneAt) || _t('Handed over') : today() > p.due ? `<span class="late" data-say="asset">${_t`Was due ${SR.dayLong(p.due)}`}</span>` : `${_t('By')} ` + SR.dayLong(p.due)}</span><span class="who">${_t`For ${stageOf(p.use.stage).short.toLowerCase()}`}</span></div>`;
     }
     return h;
   }).join('');
-  return `<div class="pop-h"><h4>${esc(t.title || t.item)}</h4><button class="link" data-open="${esc(t.id)}">Open ›</button></div><div class="sub pop-m"><span>${esc(metaLine(t))}</span>${SR.hasStatus(all) ? `<span class="stp s-${SR.stateOf(all)}" data-key="stp" title="Status">${SR.STATUS[SR.stateOf(all)]}</span>` : ''}</div>${t.note ? `<div class="sub">${esc(t.note)}</div>` : ''}${rows}${Notion.has(t.cid) ? `<div class="pop-f">${Notion.link(t.cid)}</div>` : ''}`;
+  return `<div class="pop-h"><h4>${esc(t.title || t.item)}</h4><button class="link" data-open="${esc(t.id)}">${_t('Open ›')}</button></div><div class="sub pop-m"><span>${esc(metaLine(t))}</span>${SR.hasStatus(all) ? `<span class="stp s-${SR.stateOf(all)}" data-key="stp" title="${_t('Status')}">${SR.STATUS[SR.stateOf(all)]}</span>` : ''}</div>${t.note ? `<div class="sub">${esc(t.note)}</div>` : ''}${rows}${Notion.has(t.cid) ? `<div class="pop-f">${Notion.link(t.cid)}</div>` : ''}`;
 }
 /* The preview grows out of the card and goes back into it. Moving to another card, it flows there. */
 const popSpring = Motion.spring(p => {
@@ -780,20 +782,20 @@ function setTick(list, what, on) {
   writes.forEach(w => stay(w.id));
   /* One tick can carry another along: what was handed over was shot, and what was not shot was not handed over. The words say both. */
   const st = stageOf(list[0].stage).name, too = what === 'asset' ? on && list.some(t => !SR.isShot(t)) : !on && list.some(t => t.stage === 'shoot' && t.done);
-  const word = what === 'asset' ? on ? too ? 'Shot, and assets handed over' : 'Assets handed over' : 'Assets not handed over' : list[0].stage === 'shoot' ? on ? 'Shot' : too ? 'Back to shoot, assets too' : 'Back to shoot' : on ? st + ' done' : st + ' not done';
+  const word = what === 'asset' ? on ? too ? _t('Shot, and assets handed over') : _t('Assets handed over') : _t('Assets not handed over') : list[0].stage === 'shoot' ? on ? _t('Shot') : too ? _t('Back to shoot, assets too') : _t('Back to shoot') : on ? _t`${st} done` : _t`${st} not done`;
   /* Content Drafting takes the contents of its batch along. */
   const more = window.DashRules.carry(allTasks(), writes), say = more.n ? Batch.say(more, on) : `${word} · ${labelOf(list)}`;
   commit(say, [...writes, ...more.writes]); Moves.undoToast(say, more.n ? 9000 : 4000, undefined, more.n && on ? Batch.offer(writes[0].id) : undefined);
 }
 /* That a content is planned stands on all of its cards. quiet: where it was pressed it can be pressed again, so no message. */
 function setPlan(t, on, quiet) {
-  const now = new Date().toISOString(), word = `${on ? 'Planned' : 'Not planned'} · ${nameOf(t)}`; commit(word, allTasks().filter(x => x.cid === t.cid).map(x => SR.setPhase(x, on ? 'planned' : '', now))); if (!quiet) Moves.undoToast(word, 4000);
+  const now = new Date().toISOString(), word = `${on ? _t('Planned') : _t('Not planned')} · ${nameOf(t)}`; commit(word, allTasks().filter(x => x.cid === t.cid).map(x => SR.setPhase(x, on ? 'planned' : '', now))); if (!quiet) Moves.undoToast(word, 4000);
 }
 function onTick(e) {
   const i = e.target.closest('[data-tick]'); if (!i) return;
   if (i.dataset.tick === 'day') {
     const box = i.closest('.day'), on = i.checked, all = dayTasks(i.closest('[data-day]').dataset.day), ids = all.filter(t => SR.isShot(t) !== on).map(t => t.id);
-    Moves.whole(ids, on ? 'Tick' : 'Untick', l => { box.classList.add('cas'); setTimeout(() => box.classList.remove('cas'), 900); bin(box, on); setTick(l.map(id => state.tasks[id]).filter(Boolean), 'stage', on); }); return;
+    Moves.whole(ids, on ? _t('Tick') : _t('Untick'), l => { box.classList.add('cas'); setTimeout(() => box.classList.remove('cas'), 900); bin(box, on); setTick(l.map(id => state.tasks[id]).filter(Boolean), 'stage', on); }); return;
   }
   const t = state.tasks[i.closest('[data-id]').dataset.id], keys = !still && root.contains(i), at = keys ? openTicks().indexOf(i) : -1; if (!t) return;
   if (i.dataset.tick === 'plan') { setPlan(t, i.checked); return; }
@@ -821,10 +823,10 @@ function cardMenu(el, x, y) {
   if (!canWrite) return; if (el.dataset.line) { Template.menu(el, x, y); return; }
   const { id } = el.dataset, t = state.tasks[id]; if (!t) return;
   const n = allTasks().filter(o => o.cid === t.cid).length, own = el.dataset.k !== 'asset', day = own && (t.stage === 'post' || (SR.WORK_DAY_STAGES.includes(t.stage) && t.brand !== 'all')); hidePop(true);
-  const copy = n > 1 ? [{ v: 'all', l: `Duplicate all ${n} stages` }, { v: 'one', l: `Duplicate only ${stageOf(t.stage).short}` }] : [{ v: 'all', l: 'Duplicate' }];
-  const move = [{ v: 'edit', l: 'Edit' }, ...(own ? [{ v: 'week', l: 'Move to…' }] : []), ...(day ? [{ v: 'day', l: t.stage === 'post' ? 'Change posting day…' : 'Change day…' }] : [])], first = Notion.has(t.cid) ? { v: 'notion', l: 'Open in Notion', cls: 'sep' } : null, cal = own ? Invite.menu(t) : []; if (!first) copy[0].cls = 'sep';
+  const copy = n > 1 ? [{ v: 'all', l: _t`Duplicate all ${n} stages` }, { v: 'one', l: _t`Duplicate only ${stageOf(t.stage).short}` }] : [{ v: 'all', l: _t('Duplicate') }];
+  const move = [{ v: 'edit', l: _t('Edit') }, ...(own ? [{ v: 'week', l: _t('Move to…') }] : []), ...(day ? [{ v: 'day', l: t.stage === 'post' ? _t('Change posting day…') : _t('Change day…') }] : [])], first = Notion.has(t.cid) ? { v: 'notion', l: _t('Open in Notion'), cls: 'sep' } : null, cal = own ? Invite.menu(t) : []; if (!first) copy[0].cls = 'sep';
   const go = { edit: () => openCard(id, el), week: () => Moves.pickWeek(id, el, { x, y }), day: () => Moves.pickDay(id, { x, y }), notion: () => Notion.go(t.cid), cal: () => Invite.open(t, el), del: () => deleteTask(id, !own) };
-  openMenu(el, [...move, ...cal, ...(first ? [first] : []), ...copy, { v: 'del', l: 'Delete…', cls: 'del' }, ...Calendar.weekItems(el.closest('[data-mon]'))], { at: { x, y }, pick: v => v.startsWith('wk-') ? Calendar.pickWeek(v, el.closest('[data-mon]'), { x, y }) : go[v] ? go[v]() : duplicateTask(id, v === 'one', el) });
+  openMenu(el, [...move, ...cal, ...(first ? [first] : []), ...copy, { v: 'del', l: _t('Delete…'), cls: 'del' }, ...Calendar.weekItems(el.closest('[data-mon]'))], { at: { x, y }, pick: v => v.startsWith('wk-') ? Calendar.pickWeek(v, el.closest('[data-mon]'), { x, y }) : go[v] ? go[v]() : duplicateTask(id, v === 'one', el) });
 }
 [root, $('#dash'), pop].forEach(n => n.addEventListener('contextmenu', e => {
   const el = e.target.closest('[data-id]'); if (!el || !canWrite) return; e.preventDefault();
@@ -886,10 +888,10 @@ root.addEventListener('pointerdown', e => {
     /* Let go faster than the last picture was drawn: where the pointer is now counts, not where it was. */
     if (ev && ev.type === 'pointerup') { x = ev.clientX; y = ev.clientY; aim(); }
     const d = ev && ev.type === 'pointerup' ? spot() : null, to = hot; if (hot) hot.classList.remove('hot'); const words = fly.querySelector('.fly-say'); if (words) words.remove();
-    if (d && !fits(d)) toast(line ? 'A step moves within its own line' : 'Cards move between weeks, not between stages'); else if (d && moved && !to && !line && onCal(d)) Calendar.stays(ids, d);
+    if (d && !fits(d)) toast(line ? _t('A step moves within its own line') : _t('Cards move between weeks, not between stages')); else if (d && moved && !to && !line && onCal(d)) Calendar.stays(ids, d);
     let land = el; if (touch && !moved && ev && ev.type === 'pointerup' && el.dataset.id) cardMenu(el, x, y);
     if (d && to) {
-      if (line) Template.move(line, src.stage, col, Number(to.dataset.w)); else { const put = l => onCal(to) ? Calendar.drop(l, to, !!head) : Moves.toWeek(l, to.dataset.m, Number(to.dataset.w), !!head); if (!head) put(ids); else { const l = ids.filter(id => state.tasks[id] && SR.dayKey(state.tasks[id]) === key0); if (l.length) Moves.whole(l, 'Move', put); } }
+      if (line) Template.move(line, src.stage, col, Number(to.dataset.w)); else { const put = l => onCal(to) ? Calendar.drop(l, to, !!head) : Moves.toWeek(l, to.dataset.m, Number(to.dataset.w), !!head); if (!head) put(ids); else { const l = ids.filter(id => state.tasks[id] && SR.dayKey(state.tasks[id]) === key0); if (l.length) Moves.whole(l, _t('Move'), put); } }
       const at = liveEl(ids); if (at) { land = head ? at.closest('.day') || at : at; land.classList.add('lifted'); }
     }
     const done = () => { cancelAnimationFrame(pan); land.classList.remove('lifted'); el.classList.remove('lifted'); fly.remove(); };
@@ -997,7 +999,7 @@ function openMonths(from) {
 $('#monthsOv').addEventListener('click', e => { const p = e.target.dataset.mpreset; if (p) $('#monthsGrid').querySelectorAll('input').forEach(i => { i.checked = p === 'this' && i.dataset.m === nowWeek().ym && !i.disabled; }); });
 $('#mApply').onclick = () => { ui.months = [...$('#monthsGrid').querySelectorAll('input:checked')].map(i => i.dataset.m); closeOv('#monthsOv'); render(); };
 
-const onTop = async (to, msg) => !allTasks().some(t => t.month === to) || await ask(monthLabel(to) + ' already has tasks', msg, [{ label: 'Cancel', value: null }, { label: 'Add on top', value: 'go', cls: 'ink' }]) === 'go';
+const onTop = async (to, msg) => !allTasks().some(t => t.month === to) || await ask(monthLabel(to) + ` ${_t('already has tasks')}`, msg, [{ label: _t('Cancel'), value: null }, { label: _t('Add on top'), value: 'go', cls: 'ink' }]) === 'go';
 
 /* ---------- settings ---------- */
 let sBrands = [], sBase = null;
@@ -1010,9 +1012,9 @@ function openSettings(from, where) {
 }
 /* What is typed in there now, and how it is said in short on the first page. */
 const sForm = () => { const days = parseFloat($('#sDays').value); return { brands: sBrands.filter(b => b.name.trim()).map(b => ({ ...b, name: b.name.trim(), short: b.short.trim() || b.name.trim().slice(0, 4) })), specialistId: $('#sSpec').value === SR.DEFAULT_SPECIALIST ? '' : $('#sSpec').value, assetLead: Number($('#sLead').value), workDays: days > 0 ? Math.min(7, days) : 5, subtitle: $('#sSub').value.trim() }; };
-const sFacts = () => { const f = sForm(), o = $('#sSpec').selectedOptions[0]; return { brands: f.brands.length > 3 ? String(f.brands.length) : f.brands.map(b => logoHtml(b)).join(''), plan: `${o ? o.text + ', ' : ''}${f.workDays} ${f.workDays === 1 ? 'day' : 'days'}` }; };
+const sFacts = () => { const f = sForm(), o = $('#sSpec').selectedOptions[0]; return { brands: f.brands.length > 3 ? String(f.brands.length) : f.brands.map(b => logoHtml(b)).join(''), plan: `${o ? o.text + ', ' : ''}${f.workDays} ${f.workDays === 1 ? 'day' : _t('days')}` }; };
 function brandRows() {
-  $('#brandRows').innerHTML = sBrands.map((b, i) => `<div class="gr brow"><button class="logo-btn" data-logo="${i}" title="Upload a logo">${b.logo ? `<img src="${esc(b.logo)}" alt="Logo">` : 'Add logo'}</button><input class="plain" data-i="${i}" data-k="name" value="${esc(b.name)}" placeholder="Project name" aria-label="Project name"><input class="plain short" data-i="${i}" data-k="short" value="${esc(b.short)}" placeholder="Short" maxlength="8" aria-label="Short name">${b.logo ? `<button class="link rm-logo" data-rmlogo="${i}">Remove logo</button>` : ''}<button class="round x" data-rm="${i}" aria-label="Remove project" title="Remove project"></button></div>`).join('') + '<button class="gr act" id="addBrand">Add project</button>';
+  $('#brandRows').innerHTML = sBrands.map((b, i) => `<div class="gr brow"><button class="logo-btn" data-logo="${i}" title="${_t('Upload a logo')}">${b.logo ? `<img src="${esc(b.logo)}" alt="${_t('Logo')}">` : _t('Add logo')}</button><input class="plain" data-i="${i}" data-k="name" value="${esc(b.name)}" placeholder="${_t('Project name')}" aria-label="${_t('Project name')}"><input class="plain short" data-i="${i}" data-k="short" value="${esc(b.short)}" placeholder="${_t('Short')}" maxlength="8" aria-label="${_t('Short name')}">${b.logo ? `<button class="link rm-logo" data-rmlogo="${i}">${_t('Remove logo')}</button>` : ''}<button class="round x" data-rm="${i}" aria-label="${_t('Remove project')}" title="${_t('Remove project')}"></button></div>`).join('') + `<button class="gr act" id="addBrand">${_t('Add project')}</button>`;
   Notion.projects(sBrands);
 }
 $('#setOv').addEventListener('input', e => { const { i, k } = e.target.dataset; if (k) sBrands[i][k] = e.target.value; });
@@ -1021,7 +1023,7 @@ $('#setOv').addEventListener('click', e => {
   if (b.id === 'addBrand') { sBrands.push({ id: 'b' + Date.now().toString(36), name: '', short: '', color: Object.keys(BRAND_COLOR)[sBrands.length % 6] }); brandRows(); $('#brandRows').querySelectorAll('.brow input[data-k=name]')[sBrands.length - 1].focus(); }
   if (d.logo) { logoTarget = Number(d.logo); logoInput.value = ''; logoInput.click(); }
   if (d.rmlogo) { delete sBrands[d.rmlogo].logo; brandRows(); }
-  if (d.rm) { if (allTasks().some(t => t.brand === sBrands[d.rm].id)) toast('This project still has tasks. Delete or move them first.', 3200); else { sBrands.splice(d.rm, 1); Notion.forget(); brandRows(); } }
+  if (d.rm) { if (allTasks().some(t => t.brand === sBrands[d.rm].id)) toast(_t('This project still has tasks. Delete or move them first.'), 3200); else { sBrands.splice(d.rm, 1); Notion.forget(); brandRows(); } }
 });
 const logoInput = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', hidden: true }); document.body.append(logoInput);
 let logoTarget = null;
@@ -1029,7 +1031,7 @@ logoInput.onchange = () => {
   const f = logoInput.files[0]; if (!f || logoTarget === null) return;
   const img = new Image(), url = URL.createObjectURL(f);
   img.onload = () => { const r = Math.min(320 / img.width, 96 / img.height, 1), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * r)); c.height = Math.max(1, Math.round(img.height * r)); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); sBrands[logoTarget].logo = c.toDataURL('image/png'); URL.revokeObjectURL(url); brandRows(); Settings.foot(); };
-  img.onerror = () => { toast('Could not read that image'); URL.revokeObjectURL(url); };
+  img.onerror = () => { toast(_t('Could not read that image')); URL.revokeObjectURL(url); };
   img.src = url;
 };
 $('#sSave').onclick = async () => {
@@ -1038,16 +1040,16 @@ $('#sSave').onclick = async () => {
   /* What someone else changed while this window was open stays. */
   const next = SR.withDefaults(SR.merge(sBase, SR.withDefaults({ ...sBase, ...sForm() }), state.settings));
   /* It stays open until it is saved, so nothing typed is lost. */
-  $('#sSave').disabled = true; const ok = await commitMeta('Settings', 'settings', next); $('#sSave').disabled = !isAdmin;
-  if (ok) { closeOv('#setOv'); toast('Settings saved'); }
+  $('#sSave').disabled = true; const ok = await commitMeta(_t('Settings'), 'settings', next); $('#sSave').disabled = !isAdmin;
+  if (ok) { closeOv('#setOv'); toast(_t('Settings saved')); }
 };
 $('#copyBtn').onclick = async () => {
-  const from = $('#cFrom').value, to = $('#cTo').value; if (from === to) { toast('Pick two different months'); return; }
-  const src = allTasks().filter(t => t.month === from), shift = monthDiff(from, to); if (!src.length) { toast('Nothing to copy in ' + monthLabel(from)); return; }
-  if (!await onTop(to, 'Add the copies on top of them?')) return;
+  const from = $('#cFrom').value, to = $('#cTo').value; if (from === to) { toast(_t('Pick two different months')); return; }
+  const src = allTasks().filter(t => t.month === from), shift = monthDiff(from, to); if (!src.length) { toast(`${_t('Nothing to copy in')} ` + monthLabel(from)); return; }
+  if (!await onTop(to, _t('Add the copies on top of them?'))) return;
   /* Days belong to the old month, so copies have none. A shoot day's total goes to its first shoot, so the copy adds up to the same. */
   const cids = {}, seen = new Set(), writes = src.map(t => { cids[t.cid] = cids[t.cid] || cidOf(); const k = SR.dayKey(t), again = k && seen.has(k), days = k ? SR.dayTotal(src.filter(x => SR.dayKey(x) === k)) : t.days; if (k) seen.add(k); return SR.postWeek(SR.normTask({ ...t, id: uid(), cid: cids[t.cid], month: to, week: Math.min(t.week, weeksIn(to)), cycle: addMonths(t.cycle || t.month, shift), date: t.date ? shiftDate(t.date, shift) : '', workDate: '', assetDate: '', days: again ? 0 : days, done: false, shot: false, doneAt: '', shotAt: '', phase: '', plannedAt: '' })); });
-  if (await commit('Copy to ' + monthLabel(to), writes)) { closeOv('#copyOv'); toast(`Copied ${writes.length} task(s) to ${monthLabel(to)}`); }
+  if (await commit(`${_t('Copy to')} ` + monthLabel(to), writes)) { closeOv('#copyOv'); toast(_t`Copied ${writes.length} task(s) to ${monthLabel(to)}`); }
 };
 
 /* ================= menu ================= */
@@ -1058,8 +1060,8 @@ const menu = $('#menu'); let menuFor = null, menuOpt = null;
 function openMenu(btn, items, opt) {
   if (menuFor === btn && !opt.at) { closeMenu(); return; }
   menuFor = btn; menuOpt = opt; menu.classList.toggle('tall', !!opt.tall); menu.scrollTop = 0;
-  menu.innerHTML = (opt.find ? `<label class="menu-q"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.3"/><path d="M10.3 10.3L14 14"/></svg><input type="text" id="menuQ" placeholder="${esc(opt.find)}" aria-label="${esc(opt.find)}" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></label><div class="none" id="menuNone" hidden>Nobody by that name</div>` : '')
-    + (items.length ? items.map(i => `<button type="button" role="option"${i.cls ? ` class="${i.cls}"` : ''}${i.keep ? ' data-keep' : ''} data-pick="${esc(i.v)}">${i.html || `${i.ic || ''}<span>${esc(i.l)}</span>`}${i.hint ? `<small>${esc(i.hint)}</small>` : ''}${i.n ? `<b class="fbn">${i.n}</b>` : ''}</button>`).join('') : `<div class="none">${esc(opt.none || 'Nothing to add')}</div>`);
+  menu.innerHTML = (opt.find ? `<label class="menu-q"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.3"/><path d="M10.3 10.3L14 14"/></svg><input type="text" id="menuQ" placeholder="${esc(opt.find)}" aria-label="${esc(opt.find)}" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></label><div class="none" id="menuNone" hidden>${_t('Nobody by that name')}</div>` : '')
+    + (items.length ? items.map(i => `<button type="button" role="option"${i.cls ? ` class="${i.cls}"` : ''}${i.keep ? ' data-keep' : ''} data-pick="${esc(i.v)}">${i.html || `${i.ic || ''}<span>${esc(i.l)}</span>`}${i.hint ? `<small>${esc(i.hint)}</small>` : ''}${i.n ? `<b class="fbn">${i.n}</b>` : ''}</button>`).join('') : `<div class="none">${esc(opt.none || _t('Nothing to add'))}</div>`);
   const at = opt.at, r = at ? { left: at.x, right: at.x + menu.offsetWidth, top: at.y, bottom: at.y, width: 0 } : btn.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight, up = r.bottom + 6 + h > innerHeight - 10 && r.top - 6 - h > 10, x = Math.max(12, Math.min(r.right - w, innerWidth - w - 12));
   Object.assign(menu.style, { left: x + 'px', top: (up ? r.top - 6 - h : Math.min(r.bottom + 6, Math.max(10, innerHeight - h - 10))) + 'px', transformOrigin: `${r.left + r.width / 2 - x}px ${up ? '100%' : '0'}` });
   /* With a mouse the field is ready to type in. A phone would open its keyboard over the list, so there it waits for a tap. */
@@ -1101,7 +1103,7 @@ document.addEventListener('keydown', e => {
   if (composing(e)) return;
   const ov = topOv(), tag = (document.activeElement && document.activeElement.tagName) || '', typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) && document.activeElement.type !== 'checkbox', k = e.key.toLowerCase();
   if ((e.metaKey || e.ctrlKey) && (k === 'z' || k === 'y')) {
-    const fwd = k === 'y' || e.shiftKey, none = fwd ? 'Nothing to redo' : 'Nothing to undo';
+    const fwd = k === 'y' || e.shiftKey, none = fwd ? _t('Nothing to redo') : _t('Nothing to undo');
     /* In the editor they step through the draft, also while typing. */
     if (ov && ov.id === 'taskOv' && !menuFor) { e.preventDefault(); if (canWrite && !stepEditor(fwd)) toast(none); return; }
     if (typing || ov) return; e.preventDefault();
@@ -1120,4 +1122,4 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && Da
 let seenDay = today();
 
 /* ================= start ================= */
-function boot() { Look.start(); loading = SB_URL.startsWith('http'); if (!loading) loadLocal(); render(); setSync(); initDb(); }
+function boot() { Lang.rules(); Look.start(); loading = SB_URL.startsWith('http'); if (!loading) loadLocal(); render(); setSync(); if (!loading) Settings.back(); initDb(); }

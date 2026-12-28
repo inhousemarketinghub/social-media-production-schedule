@@ -1,4 +1,5 @@
 /* Two people at the same card, a connection that breaks off, a page that slept: nothing somebody typed may get lost, and the page says what really happened. */
+require('./words.js');
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const SR = require('../js/schedule-rules.js'), read = f => fs.readFileSync(path.join(__dirname, '../js', f), 'utf8'), app = read('app.js');
 const T = (id, o) => SR.normTask(SR.newRow('edit', { id, cid: 'c1', brand: 'dc', item: 'Reels', title: 'A', cycle: '2027-01', month: '2027-01', week: 1, date: '', ...o })), infoOf = t => ({ item: t.item, brand: t.brand, title: t.title, cycle: t.cycle, date: t.date });

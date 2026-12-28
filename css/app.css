@@ -694,7 +694,7 @@ body.drag,body.drag *{cursor:grabbing!important;user-select:none;-webkit-user-se
 .rcode output{font-size:24px;font-weight:700;letter-spacing:.06em;font-variant-numeric:tabular-nums}
 .rbad{color:var(--red)}
 .gl{flex:none}
-#remBody .gh{margin-top:22px}#remBody [data-key=here]>.gh:first-child{margin-top:2px}#remTitle{margin-right:auto}#remBack{margin-left:-8px}#remBack svg{margin-left:-1px}
+#remBody .gh{margin-top:22px}#remBody [data-key=here]>.gh:first-child{margin-top:2px}
 /* What the phone tells: a coloured tile, the name with a few words, a switch. The whole row is the switch. */
 .gr.nk{min-height:60px;gap:12px;padding:9px 14px 9px 14px;cursor:pointer}.gr.nk+.gr.nk::before{left:56px}.gr.nk .two{line-height:1.3}
 .nk-i{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:9px;color:#fff}.nk-i svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}

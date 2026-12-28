@@ -39,14 +39,14 @@ const WORDS = {
   en: {
     stage: { pre: 'Plan', shoot: 'Shoot', edit: 'Edit', design: 'Design', post: 'Post' }, assets: 'Assets', risk: 'Risk', chase: 'Chase', late: 'Late', plan: 'Plan', week: 'Week', and: ', ', more: ' and more',
     title: { today: n => `${n} today`, risk: n => `${n} at risk`, late: n => `${n} late`, week: n => `${n} this week` }, when: (d, today) => d === today ? 'today' : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][weekday(d)],
-    early: (when, open) => ` · no ${open}, posts ${when}`, brief: when => ` · Planning, shoots ${when}`, due: (stage, when) => ` · ${stage} due ${when}`, feedback: kind => `New feedback: ${kind}`, 
+    early: (when, open) => ` · no ${open}, posts ${when}`, brief: when => ` · Planning, shoots ${when}`, due: (stage, when) => ` · ${stage} due ${when}`, feedback: bug => `New feedback: ${bug ? 'Bug' : 'Idea'}`, 
     month: ym => new Date(ym + '-15T00:00:00Z').toLocaleString('en', { month: 'long', timeZone: 'UTC' }), unplanned: 'Not planned', open: n => `${n} not planned yet`, going: n => `${n} in the works`, far: { planned: 'planned', going: 'producing', ready: 'ready to post' }, tally: (n, s) => `${n} ${s}`, content: m => `${m} content`, only: (m, l) => `${m}, ${l}`, time: m => `Time to plan ${m}`, works: 'Reminders work', nothing: 'There is nothing to remind you of today.',
   },
   zh: {
-    stage: { pre: '前期', shoot: '拍摄', edit: '剪辑', design: '设计', post: '发布' }, assets: '素材', risk: '注意', chase: '催交', late: '迟了', plan: '计划', week: '这周', and: '、', more: ' 等',
-    title: { today: n => `今天 ${n} 件`, risk: n => `注意 ${n} 件`, late: n => `迟了 ${n} 件`, week: n => `这周 ${n} 件` }, when: (d, today) => d === today ? '今天' : d === SR.addDays(today, 1) ? '明天' : '后天',
-    early: (when, open) => ` ${when}发，${open}没好`, brief: when => ` ${when}拍，还在 Planning`, due: (stage, when) => ` · ${stage}${when}交`, feedback: kind => `新反馈：${kind}`, 
-    month: ym => `${Number(ym.slice(5))} 月`, unplanned: '没计划', open: n => `还有 ${n} 条没计划`, going: n => `${n} 条在做`, far: { planned: '已计划', going: '制作中', ready: '等发布' }, tally: (n, s) => `${s} ${n}`, content: m => `${m}的内容`, only: (m, l) => `${m}，${l}`, time: m => `该计划 ${m}了`, works: '提醒开好了', nothing: '今天没有要提醒的事。',
+    stage: { pre: '前期', shoot: '拍摄', edit: '剪辑', design: '设计', post: '发布' }, assets: '素材', risk: '注意', chase: '催交', late: '延迟', plan: '计划', week: '本周', and: '、', more: ' 等',
+    title: { today: n => `今天 ${n} 件`, risk: n => `注意 ${n} 件`, late: n => `延迟 ${n} 件`, week: n => `本周 ${n} 件` }, when: (d, today) => d === today ? '今天' : d === SR.addDays(today, 1) ? '明天' : '后天',
+    early: (when, open) => ` ${when}发，${open}没好`, brief: when => ` ${when}拍，还在计划`, due: (stage, when) => ` · ${stage}${when}交`, feedback: bug => `新反馈：${bug ? '问题' : '建议'}`, 
+    month: ym => `${Number(ym.slice(5))} 月`, unplanned: '没计划', open: n => `还有 ${n} 条没计划`, going: n => `${n} 条在做`, far: { planned: '已计划', going: '制作中', ready: '制作完成' }, tally: (n, s) => `${s} ${n}`, content: m => `${m}的内容`, only: (m, l) => `${m}，${l}`, time: m => `该计划 ${m}了`, works: '提醒开好了', nothing: '今天没有要提醒的事。',
   },
 };
 
@@ -98,6 +98,6 @@ export function morning({ tasks, today, people, settings, lang = 'en', kinds }) 
   return title ? { title, body: [...start, ...all.flat().filter(x => show.has(x)).map(x => x.text)].join('\n'), ...(to ? { open: '?open=' + to } : {}) } : null;
 }
 
-export const feedbackNote = (f, lang = 'en') => ({ title: WORDS[lang].feedback(f.kind === 'bug' ? 'Bug' : 'Idea'), body: cut(String(f.message).replace(/\s+/g, ' ').trim(), 160) });
+export const feedbackNote = (f, lang = 'en') => ({ title: WORDS[lang].feedback(f.kind === 'bug'), body: cut(String(f.message).replace(/\s+/g, ' ').trim(), 160) });
 /* What "Send one now" says on a day with nothing to say. */
 export const quietNote = (lang = 'en') => ({ title: WORDS[lang].works, body: WORDS[lang].nothing });

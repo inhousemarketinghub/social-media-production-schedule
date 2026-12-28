@@ -6,7 +6,9 @@ import { morning, feedbackNote, quietNote, todayIn, timeIn } from './rules.js';
 import * as sr from './schedule-rules.js';
 const SR = globalThis.ScheduleRules || sr.default;
 
-const SITE = 'https://inhousemarketinghub.github.io/social-media-production-schedule/', LANG = 'zh';
+const SITE = 'https://inhousemarketinghub.github.io/social-media-production-schedule/';
+/* The language somebody chose in Settings; English for who never did, as on the page. */
+const langOf = o => o && o.lang === 'zh' ? 'zh' : 'en';
 const isId = v => typeof v === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v), eq = v => 'eq.' + v, REFUSED = [403, { ok: false, error: 'Not allowed' }];
 
 /* "09:30" -> 570. Anything else is 8:00. */
@@ -28,10 +30,10 @@ export function makeDoor({ env, fetch, sleep = ms => new Promise(r => setTimeout
   /* The message of the day for one person, by the kinds they chose, or null when there is nothing to say to them. The schedule is read once for all. */
   async function ofToday() {
     const [rows, people, [meta]] = await Promise.all([all('sm_tasks', 'id'), all('sm_notion_people', 'id'), ask('GET', 'sm_meta', { select: 'value', key: 'eq.settings' })]);
-    const base = { tasks: rows.map(SR.rowToTask), today: todayIn(now()), people, settings: SR.withDefaults(meta ? meta.value : null), lang: LANG }; return kinds => morning({ ...base, kinds });
+    const base = { tasks: rows.map(SR.rowToTask), today: todayIn(now()), people, settings: SR.withDefaults(meta ? meta.value : null) }; return own => morning({ ...base, kinds: own && own.kinds, lang: langOf(own) });
   }
-  /* What each person chose: { email, remind, kinds }. */
-  const chosen = q => ask('GET', 'sm_user_settings', { select: 'email,remind:value->>remind,kinds:value->notify', ...q });
+  /* What each person chose: { email, remind, kinds, lang }. */
+  const chosen = q => ask('GET', 'sm_user_settings', { select: 'email,remind:value->>remind,kinds:value->notify,lang:value->>lang', ...q });
   /* note: the message, or what makes the one for a phone. missed: what else to write down for a phone that could not be reached. */
   async function deliver(phones, note, open, missed = () => ({}), had) {
     const k = had || await keys(), out = { sent: 0, gone: 0, failed: 0 };
@@ -62,7 +64,7 @@ export function makeDoor({ env, fetch, sleep = ms => new Promise(r => setTimeout
       if (!l.email_otp) throw new Error('Could not make a code. Try again in a minute.'); return { code: String(l.email_otp) };
     },
     async test(b, me) {
-      if (!isId(b.id)) return null; const phones = (await phonesOf(me)).filter(p => p.id === b.id), [own] = await chosen({ email: eq(me) }), r = phones.length ? await deliver(phones, (await ofToday())(own && own.kinds) || quietNote(LANG), '?open=today') : { gone: 1 };
+      if (!isId(b.id)) return null; const phones = (await phonesOf(me)).filter(p => p.id === b.id), [own] = await chosen({ email: eq(me) }), r = phones.length ? await deliver(phones, (await ofToday())(own) || quietNote(langOf(own)), '?open=today') : { gone: 1 };
       return r.sent ? {} : { ok: false, error: r.gone ? 'This phone is not switched on any more. Turn it off and on again.' : 'The phone could not be reached. Try again in a minute.' };
     },
   };
@@ -72,14 +74,14 @@ export function makeDoor({ env, fetch, sleep = ms => new Promise(r => setTimeout
     async daily() {
       const today = todayIn(now()), at = minutes(timeIn(now())), [phones, own] = await Promise.all([phonesFor(), chosen()]), of = new Map(own.map(o => [o.email, o]));
       const late = p => at - minutes((of.get(p.email) || {}).remind), near = phones.filter(p => late(p) >= 0 && late(p) <= 30 && !(p.said_on >= today)); if (!near.length) return { quiet: true };
-      const say = await ofToday(), notes = new Map([...new Set(near.map(p => p.email))].map(e => [e, say((of.get(e) || {}).kinds)])), ready = near.filter(p => notes.get(p.email)); if (!ready.length) return { quiet: true };
+      const say = await ofToday(), notes = new Map([...new Set(near.map(p => p.email))].map(e => [e, say(of.get(e))])), ready = near.filter(p => notes.get(p.email)); if (!ready.length) return { quiet: true };
       /* Read before anybody is marked: without the key nobody gets anything, and the next round tries again. */
       const k = await keys();
       const mark = p => ask('PATCH', PHONES, { id: eq(p.id), said_on: 'lt.' + today }, { said_on: today }, 'return=representation');
       const due = await Promise.all(ready.map(async p => { try { return (await mark(p)).length ? p : null; } catch { return null; } })); return deliver(due.filter(Boolean), p => ({ ...notes.get(p.email), tag: dayTag(now()) }), '?open=today', p => ({ said_on: p.said_on }), k);
     },
     async feedback(b) { if (!isId(b.id)) return null; const [f] = await ask('GET', 'sm_feedback', { select: 'kind,message', id: eq(b.id) }); if (!f) return { quiet: true };
-      const off = new Set((await chosen()).filter(o => o.kinds && o.kinds.feedback === false).map(o => o.email)); return deliver((await phonesFor(['admin'])).filter(p => !off.has(p.email)), { ...feedbackNote(f, LANG), tag: feedbackTag(b.id) }, '?open=feedback'); },
+      const own = new Map((await chosen()).map(o => [o.email, o])), wants = p => ((own.get(p.email) || {}).kinds || {}).feedback !== false; return deliver((await phonesFor(['admin'])).filter(wants), p => ({ ...feedbackNote(f, langOf(own.get(p.email))), tag: feedbackTag(b.id) }), '?open=feedback'); },
   };
   return doorway(async req => {
     const word = req.headers.get('x-cron-key'), timer = word !== null, me = timer ? null : await who(tokenOf(req));

@@ -1,4 +1,5 @@
 /* The batch of a Content Drafting card (js/batch.js), with stand-ins for the page. */
+require('./words.js');
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const SR = require('../js/schedule-rules.js'), DR = require('../js/dash-rules.js'), code = fs.readFileSync(path.join(__dirname, '../js/batch.js'), 'utf8');
 const T = (cid, stage, o = {}) => SR.normTask({ id: cid + stage, cid, stage, item: 'Reels', title: cid, brand: 'dc', month: '2027-01', week: 2, cycle: '2027-01', ...o });

@@ -1,4 +1,5 @@
 /* The moving gradient behind the schedule. */
+require('./words.js');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

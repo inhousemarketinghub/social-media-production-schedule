@@ -1,4 +1,5 @@
 /* People, with stand-ins for the page and the cloud: who sees it, what each choice writes, what is taken back when it could not be saved. */
+require('./words.js');
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const code = fs.readFileSync(path.join(__dirname, '../js/people.js'), 'utf8'), plain = v => JSON.parse(JSON.stringify(v)), rest = () => new Promise(r => setImmediate(r));
 const row = (email, role, claude = 'no', name = '', signed_in = !!name) => ({ email, role, name, signed_in, claude });

@@ -1,5 +1,6 @@
 /* The profile on the page, with stand-ins for the page around it: when it asks who somebody is in Notion, whose cards it hides, and what it shows of a picture.
    It is a page of Settings (js/settings.js): openSettings and Settings.go stand in for that window, and show the page the way it does. */
+require('./words.js');
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const PR = require('../js/profile-rules.js'), SR = require('../js/schedule-rules.js'), BR = require('../js/buddy-rules.js'), code = fs.readFileSync(path.join(__dirname, '../js/profile.js'), 'utf8');
 const DAY = 864e5, SPEC = 'spec';
@@ -114,9 +115,7 @@ test('Sign out on the page closes Settings and signs out', async () => { const p
 test('the list of Settings shows the name, as text', () => { assert.equal(page().P.glance(), 'Lim Mei Ling'); assert.equal(page({ me: { name: 'A<b>' } }).P.glance(), 'A&lt;b&gt;'); assert.equal(page({ user: { id: 'u1', email: 'x@example.com', user_metadata: {} } }).P.glance(), ''); });
 
 /* ---------- the phone reminders and the year of birth ---------- */
-test('the notifications are opened from the profile, where everything of one person is', async () => {
-  const p = page(); p.ctx.Reminders = { open: from => p.did.push('reminders') }; p.P.show(); assert.match(p.drawn(), /<button type="button" class="gr act pr-lk" data-p="phone">[\s\S]*?<span>Notifications<\/span><\/button>/); await p.press('phone'); assert.deepEqual(p.did, ['reminders']);
-});
+test('the notifications have a row of their own in Settings, so the profile does not have them as well', () => { const p = page(); p.P.show(); assert.doesNotMatch(p.drawn(), /Notifications|data-p="phone"/); });
 test('the birthday can have its year: Day, Month, Year, and the year is not needed', () => {
   const p = page({ me: { day: 14, month: 8, year: 1996 } }); p.P.show(); const h = p.drawn(); assert.match(h, /id="pDay"[\s\S]*id="pMon"[\s\S]*<select id="pYear" aria-label="Year"><option value="0">Year<\/option>/); assert.match(h, /<option value="1996" selected>1996<\/option>/);
   const q = page({ me: { day: 14, month: 8 } }); q.P.show(); assert.match(q.drawn(), /<option value="0" selected>Year<\/option>/);

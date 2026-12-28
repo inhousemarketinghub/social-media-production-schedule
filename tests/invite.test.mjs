@@ -1,5 +1,6 @@
 /* A shoot day into Google Calendar, from the button to Google: the page with stand-ins around it, the real cloud function behind it, and a
    pretend Google (fake-google.mjs) behind that. */
+import './words.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

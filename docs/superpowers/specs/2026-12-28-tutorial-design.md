@@ -29,7 +29,7 @@
 | 其他课 | **Cards and Status、Changing the schedule、Planning a month、Working with Notion、Shoots in your calendar、Notifications、People and access** | 一看就知道讲哪件事 |
 | 按钮 | **Start、Not now、Back、Next、Skip、End、Done** | 每个按钮只说它会做的事 |
 
-规则：**教程的字全部英文**，跟整个 Schedule 一样。第一版写了中文，用户 2026-12-28 指出「整个 schedule 是英文，tutorial 是中文」，当天改掉。提到画面上的东西，一个字母都不差（Add task、PIC、Filter），有测试守着。
+规则：**教程跟着 Language 的选择**，英文或中文（见 2026-12-28-language-design.md）。提到画面上的东西，一个字都不差，两种语言都有测试守着。
 下面用中文叫这些课，只是为了这份笔记好读：入门导览 = Getting started，卡片标记与 Status = Cards and Status，排期调整 = Changing the schedule，月度规划 = Planning a month，Notion 同步 = Working with Notion，拍摄日历 = Shoots in your calendar，手机提醒 = Notifications，成员与权限 = People and access。
 
 ## 放在哪里
@@ -120,6 +120,5 @@
 
 ## 没做的
 
-- 中文版。整个 Schedule 是英文，只有教程一处可以选中文会很奇怪。
 - 数据库和 Notion 都没有动。
 - 使用手册还没加「Tutorial」这一段：手册讲的是正式网站，发布那天才改。

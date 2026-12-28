@@ -1,4 +1,5 @@
 /* The page that asks before Claude may use Schedule, with stand-ins for the sign-in service: who sees what, and where it goes afterwards. */
+require('./words.js');
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), code = read('js/claude.js'), CB = 'https://claude.ai/api/mcp/auth_callback';
 

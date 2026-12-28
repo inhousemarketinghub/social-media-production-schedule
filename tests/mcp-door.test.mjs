@@ -1,4 +1,6 @@
 /* The door for Claude: who gets in, what it may see and change, and what it is told. The database is a stand-in; its own rules are tested in sm_people.sql. */
+import { createRequire } from 'node:module';
+const { bare } = createRequire(import.meta.url)('./words.js');
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -138,7 +140,7 @@ test('only half of it was saved: asking for the same again does the rest', async
 /* ---------- files ---------- */
 test('its copies are the same as the originals, and the stages are called what the page calls them', () => {
   const f = p => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8'), fn = 'supabase/functions/'; for (const n of ['schedule-rules.js', 'calendar-rules.js', 'dash-rules.js']) assert.equal(f(fn + 'mcp/' + n), f('js/' + n), n); assert.equal(f(fn + 'mcp/rest.js'), f(fn + 'reminders/rest.js'));
-  const page = [...f('js/app.js').matchAll(/\{ id: '(pre|shoot|edit|design|post)', name: '([^']+)'/g)].map(m => `${m[1]}: '${m[2]}'`).join(', '); assert.ok(page && f(fn + 'mcp/tools.js').includes(page), page); assert.match(f('supabase/config.toml'), /\[functions\.mcp\]\nverify_jwt = false/);
+  const page = [...bare(f('js/app.js')).matchAll(/\{ id: '(pre|shoot|edit|design|post)', name: '([^']+)'/g)].map(m => `${m[1]}: '${m[2]}'`).join(', '); assert.ok(page && f(fn + 'mcp/tools.js').includes(page), page); assert.match(f('supabase/config.toml'), /\[functions\.mcp\]\nverify_jwt = false/);
 });
 const deno = ['deno', '/opt/homebrew/bin/deno'].find(p => spawnSync(p, ['--version']).status === 0);
 test('it runs in Deno', { skip: !deno && 'Deno is not installed', timeout: 40000 }, async t => {

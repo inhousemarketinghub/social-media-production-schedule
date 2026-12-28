@@ -11,15 +11,15 @@ const SITE = 'https://inhousemarketinghub.github.io', T8 = Date.parse('2026-12-2
 const SUB = n => ({ endpoint: 'https://web.push.apple.com/' + n, keys: { p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', auth: 'BTBZMqHH6r4Tts7J_aSIgg' } });
 const phone = (id, email, n = id) => ({ id: `00000000-0000-4000-8000-00000000000${id}`, email, label: 'iPhone', endpoint: SUB(n).endpoint, ...SUB(n).keys, created_at: '2026-12-20T01:00:00Z', said_on: '2026-01-01', last_ok_at: null, last_error: null });
 const task = (id, stage, o = {}) => ({ id, content_id: 'c1', month: '2026-12', week: 3, stage, brand: 'dc', item: 'Reels 1', title: 'Hello', owner: 'personal', people: [], days: 1, cycle: '2026-12', post_date: '2026-12-24', work_date: null, note: '', done: stage !== 'post', done_at: null, shot: false, shot_at: null, updated_at: '2026-12-20T00:00:00Z', ...o });
-function world({ remind = {}, off = {}, phones = [], tasks = [task('p', 'post')], links = [], now = T8, clock = () => now, push = () => 201 } = {}) {
-  const s = server({ sm_push_phones: phones, sm_user_settings: [...new Set([...Object.keys(remind), ...Object.keys(off)])].map(who => ({ email: who + '@x.test', value: { ...(who in remind ? { remind: remind[who] } : {}), ...(off[who] ? { notify: Object.fromEntries(off[who].map(k => [k, false])) } : {}) } })), sm_push_keys: [], sm_tasks: tasks, sm_notion_people: [], sm_notion_links: links, sm_meta: [{ key: 'settings', value: { brands: [{ id: 'dc', name: 'Dream Crafter' }] } }], sm_allowed_users: ['admin', 'editor', 'viewer'].map(role => ({ email: role + '@x.test', role })), sm_feedback: [{ id: '11111111-0000-4000-8000-000000000001', kind: 'bug', message: 'It jumps', submitted_by: 'editor@x.test' }] });
+function world({ remind = {}, off = {}, lang = {}, phones = [], tasks = [task('p', 'post')], links = [], now = T8, clock = () => now, push = () => 201 } = {}) {
+  const s = server({ sm_push_phones: phones, sm_user_settings: [...new Set([...Object.keys(remind), ...Object.keys(off), ...Object.keys(lang)])].map(who => ({ email: who + '@x.test', value: { ...(lang[who] ? { lang: lang[who] } : {}), ...(who in remind ? { remind: remind[who] } : {}), ...(off[who] ? { notify: Object.fromEntries(off[who].map(k => [k, false])) } : {}) } })), sm_push_keys: [], sm_tasks: tasks, sm_notion_people: [], sm_notion_links: links, sm_meta: [{ key: 'settings', value: { brands: [{ id: 'dc', name: 'Dream Crafter' }] } }], sm_allowed_users: ['admin', 'editor', 'viewer'].map(role => ({ email: role + '@x.test', role })), sm_feedback: [{ id: '11111111-0000-4000-8000-000000000001', kind: 'bug', message: 'It jumps', submitted_by: 'editor@x.test' }] });
   s.users = { admin: 'admin@x.test', editor: 'Editor@x.test', viewer: 'viewer@x.test', other: 'other@x.test' }; s.rpc = (name, a) => name === 'sm_push_cron_ok' && a.key === 'word';
-  const pushed = [], links2 = []; let codes = '481205';
+  const pushed = [], bodies = new Map(), links2 = []; let codes = '481205';
   const door = makeDoor({ env: { SUPABASE_URL: 'https://x.supabase.co', SUPABASE_SECRET_KEYS: '{"default":"sb_secret_x"}' }, now: clock, sleep: async () => {}, fetch: async (u, i) => {
-    if (String(u).startsWith('https://web.push.apple.com/')) { const n = String(u).split('/').pop(); pushed.push(n); return new Response(null, { status: push(n) }); }
+    if (String(u).startsWith('https://web.push.apple.com/')) { const n = String(u).split('/').pop(); pushed.push(n); bodies.set(n, Buffer.from(i.body)); return new Response(null, { status: push(n) }); }
     if (String(u).endsWith('/auth/v1/admin/generate_link')) { links2.push({ body: JSON.parse(i.body), headers: i.headers }); return codes ? Response.json({ email_otp: codes, action_link: 'https://secret.example' }) : new Response('{}', { status: 422 }); } return s.fetch(u, i); } });
   const ask = async (who, body, headers = {}) => { const r = await door(new Request('https://x.supabase.co/functions/v1/reminders', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(who ? { Authorization: 'Bearer ' + who } : {}), ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) })), text = await r.text(); return { status: r.status, headers: r.headers, text, data: text ? JSON.parse(text) : null }; };
-  return { s, pushed, codes: links2, noCode() { codes = ''; }, ask, door, timer: (body, key = 'word') => ask(null, body, { 'x-cron-key': key }) };
+  return { s, pushed, bodies, codes: links2, noCode() { codes = ''; }, ask, door, timer: (body, key = 'word') => ask(null, body, { 'x-cron-key': key }) };
 }
 const id = n => `00000000-0000-4000-8000-00000000000${n}`;
 
@@ -135,4 +135,21 @@ test('one phone that cannot be marked, or written down afterwards, does not stop
 test('a phone switched on after the time of the day: today is over for it; before that time it still gets today', async () => {
   let at = KL('08:10'); const x = world({ clock: () => at }), save = () => x.ask('admin', { action: 'save', label: 'iPhone', subscription: SUB(1) }); await save(); await x.timer({ action: 'daily' }); assert.deepEqual(x.pushed, []); at += 864e5; await x.timer({ action: 'daily' }); assert.deepEqual(x.pushed, ['1']);
   let to = KL('08:10'); const y = world({ remind: { admin: '09:00' }, clock: () => to }); await y.ask('admin', { action: 'save', label: 'iPhone', subscription: SUB(1) }); to = KL('09:00'); await y.timer({ action: 'daily' }); assert.deepEqual(y.pushed, ['1']);
+});
+
+/* ---------- the language ---------- */
+/* A phone with keys of its own, which can read what it gets. */
+async function reader() {
+  const c = globalThis.crypto.subtle, b64 = b => Buffer.from(b).toString('base64url'), curve = { name: 'ECDH', namedCurve: 'P-256' }, pair = await c.generateKey(curve, true, ['deriveBits']), pub = Buffer.from(await c.exportKey('raw', pair.publicKey)), auth = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  const hk = async (salt, key, info, n) => Buffer.from(await c.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, await c.importKey('raw', key, 'HKDF', false, ['deriveBits']), n * 8));
+  return { keys: { p256dh: b64(pub), auth: b64(auth) }, async read(body) {
+    const salt = body.subarray(0, 16), from = body.subarray(21, 86), shared = await c.deriveBits({ name: 'ECDH', public: await c.importKey('raw', from, curve, false, []) }, pair.privateKey, 256), ikm = await hk(auth, shared, Buffer.concat([Buffer.from('WebPush: info\0'), pub, from]), 32);
+    const key = await c.importKey('raw', await hk(salt, ikm, Buffer.from('Content-Encoding: aes128gcm\0'), 16), 'AES-GCM', false, ['decrypt']); return JSON.parse(Buffer.from(await c.decrypt({ name: 'AES-GCM', iv: await hk(salt, ikm, Buffer.from('Content-Encoding: nonce\0'), 12) }, key, body.subarray(86))).subarray(0, -1)).notification; } };
+}
+test('each phone is told in the language its owner chose; English for who never chose', async () => {
+  const r = await reader(), on = (n, who) => ({ ...phone(n, who + '@x.test'), ...r.keys }), x = world({ phones: [on(1, 'admin'), on(2, 'editor'), on(3, 'viewer')], lang: { editor: 'zh', viewer: 'fr' } }), title = async n => (await r.read(x.bodies.get(n))).title;
+  await x.timer({ action: 'daily' }); assert.deepEqual([await title('1'), await title('2'), await title('3')], ['1 today', '今天 1 件', '1 today']);
+  await x.ask('editor', { action: 'test', id: id(2) }); assert.equal(await title('2'), '今天 1 件');
+  const f = world({ phones: [on(1, 'admin')], lang: { admin: 'zh' } }); await f.timer({ action: 'feedback', id: '11111111-0000-4000-8000-000000000001' }); assert.equal((await r.read(f.bodies.get('1'))).title, '新反馈：问题');
+  const q = world({ phones: [on(1, 'admin')], lang: { admin: 'zh' }, off: { admin: ['today', 'risk', 'late', 'week', 'plan'] } }); await q.ask('admin', { action: 'test', id: id(1) }); assert.equal((await r.read(q.bodies.get('1'))).title, '提醒开好了');
 });

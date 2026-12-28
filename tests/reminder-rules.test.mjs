@@ -71,7 +71,7 @@ test('a very long name does not make the message too big', () => assert.ok(new T
 test('a content without a name is called what it is', () => assert.deepEqual(lines(say([T('edit', '', { title: '', workDate: '2026-12-23' })])), [`✂️ Edit${G}Reels 1`]));
 test('in Chinese', () => {
   const P = { cid: 'c1', date: '2026-12-24' }, m = say([T('post', 'A', P), T('edit', 'A', P), T('design', 'B', { workDate: '2026-12-22' }), T('post', 'Z', { date: '2026-12-23' })], '2026-12-23', { lang: 'zh' });
-  assert.equal(m.title, '今天 1 件 · 注意 1 件 · 迟了 1 件'); assert.deepEqual(lines(m), [`⚠️ 注意${G}A 明天发，剪辑没好`, `📤 发布${G}Z`, `🔴 迟了${G}B · 设计`]);
+  assert.equal(m.title, '今天 1 件 · 注意 1 件 · 延迟 1 件'); assert.deepEqual(lines(m), [`⚠️ 注意${G}A 明天发，剪辑没好`, `📤 发布${G}Z`, `🔴 延迟${G}B · 设计`]);
 });
 const plan = (tasks, today, o = {}) => say(tasks, today, { settings: { specialistId: ME, brands: [{ id: 'dc', name: 'Dream Crafter' }, { id: '2990', name: "2990's" }], assetLead: 1, workDays: 5, ...o.settings }, lang: o.lang || 'en' });
 test('planning: on the Monday of the second-to-last week and a week later, even when there is nothing else', () => {
@@ -113,7 +113,7 @@ const C = (name, at = 'none', o = {}) => { const x = { cid: 'k-' + name, month: 
 test('Monday starts with the contents that are not planned yet, by name, and how many of the others there are', () => {
   const l = [...C('B', 'none', { date: '2027-01-20' }), ...C('A', 'none', { date: '2027-01-12' }), ...C('P1', 'planned'), ...C('P2', 'planned'), ...C('G', 'going'), ...C('R', 'ready'), ...C('X', 'posted')], m = say(l, '2026-12-21');
   assert.deepEqual(m, { title: '2 not planned yet', body: `📝 Not planned${G}A, B\n📊 2 planned · 1 producing · 1 ready to post`, open: '?open=status' }); assert.equal(say(l, '2026-12-22'), null, 'on a Monday only'); assert.equal(say(l, '2026-12-24'), null);
-  assert.deepEqual(say(l, '2026-12-21', { lang: 'zh' }), { title: '还有 2 条没计划', body: `📝 没计划${G}A、B\n📊 已计划 2 · 制作中 1 · 等发布 1`, open: '?open=status' });
+  assert.deepEqual(say(l, '2026-12-21', { lang: 'zh' }), { title: '还有 2 条没计划', body: `📝 没计划${G}A、B\n📊 已计划 2 · 制作中 1 · 制作完成 1`, open: '?open=status' });
 });
 test('Monday: what there is none of is left out', () => {
   assert.equal(say(C('Greeting', 'none', { item: 'Festive' }), '2026-12-21').title, '1 not planned yet', 'neither Reels nor Post, but it goes out');

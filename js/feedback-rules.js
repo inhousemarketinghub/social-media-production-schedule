@@ -1,35 +1,35 @@
 /* Feedback rules: limits, wording, safe storage names and the list's HTML.
    Pure functions, no page or network access, so Node can test them.
    In the page this is window.FeedbackRules; js/feedback.js does the I/O. */
-(function (root, make) { const m = make(); if (typeof module === 'object' && module.exports) module.exports = m; else root.FeedbackRules = m; })(this, function () {
+(function (root, make) { if (typeof module === 'object' && module.exports) require('./lang.js'); const m = make(); if (typeof module === 'object' && module.exports) module.exports = m; else root.FeedbackRules = m; })(this, function () {
   const KINDS = ['bug', 'idea'];
   const STATUSES = ['new', 'in_progress', 'done', 'wont_do'];
-  const KIND_LABEL = { bug: 'Bug', idea: 'Feature idea' };
-  const STATUS_LABEL = { new: 'New', in_progress: 'In progress', done: 'Done', wont_do: "Won't do" };
+  const KIND_LABEL = { bug: _t('Bug'), idea: _t('Feature idea') };
+  const STATUS_LABEL = { new: _t('New'), in_progress: _t('In progress'), done: _t('Done'), wont_do: _t("Won't do") };
   const MAX_FILES = 5;
   const MAX_FILE_BYTES = 52428800;
   const MAX_MESSAGE = 5000;
   const BUCKET = 'sm-feedback';
   const TEXT = {
-    title: 'Feedback',
-    subtitle: 'Found a bug or have an idea? Tell us here — screenshots and videos help.',
-    placeholderBug: 'What happened, and what did you expect? Which page?',
-    placeholderIdea: 'What would you like it to do, and why would it help?',
-    attach: 'Attach files',
-    attachHint: 'Images, videos or any file · up to 5 files, 50 MB each · you can also paste a screenshot',
-    send: 'Send',
-    sending: 'Sending…',
-    uploading: 'Uploading {i} of {n}…',
-    sent: 'Thank you — sent.',
-    failed: 'Could not send. Please try again.',
-    loadFailed: 'Could not load feedback. Reload the page.',
-    from: 'Sent from',
-    all: 'All submissions',
-    mine: 'What you sent',
-    none: 'Nothing yet.',
-    filterAll: 'All',
+    title: _t('Feedback'),
+    subtitle: _t('Found a bug or have an idea? Tell us here — screenshots and videos help.'),
+    placeholderBug: _t('What happened, and what did you expect? Which page?'),
+    placeholderIdea: _t('What would you like it to do, and why would it help?'),
+    attach: _t('Attach files'),
+    attachHint: _t('Images, videos or any file · up to 5 files, 50 MB each · you can also paste a screenshot'),
+    send: _t('Send'),
+    sending: _t('Sending…'),
+    uploading: _t('Uploading {i} of {n}…'),
+    sent: _t('Thank you — sent.'),
+    failed: _t('Could not send. Please try again.'),
+    loadFailed: _t('Could not load feedback. Reload the page.'),
+    from: _t('Sent from'),
+    all: _t('All submissions'),
+    mine: _t('What you sent'),
+    none: _t('Nothing yet.'),
+    filterAll: _t('All'),
   };
-  const SUB_LABEL = { week: 'To-do', matrix: 'Board', cal: 'Calendar', capacity: 'Workload' };
+  const SUB_LABEL = { week: _t('To-do'), matrix: _t('Board'), cal: _t('Calendar'), capacity: _t('Workload') };
 
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const pad = n => String(n).padStart(2, '0');
@@ -87,8 +87,8 @@
   function pickFiles(current, incoming) {
     const files = [...current], errors = [];
     for (const f of incoming) {
-      if (f.size > MAX_FILE_BYTES) { errors.push(`${f.name} is larger than 50 MB.`); continue; }
-      if (files.length >= MAX_FILES) { errors.push(`Up to ${MAX_FILES} files.`); break; }
+      if (f.size > MAX_FILE_BYTES) { errors.push(_t`${f.name} is larger than 50 MB.`); continue; }
+      if (files.length >= MAX_FILES) { errors.push(_t`Up to ${MAX_FILES} files.`); break; }
       files.push(f);
     }
     return { files, errors };
@@ -96,8 +96,8 @@
 
   function checkMessage(text) {
     const t = String(text ?? '').trim();
-    if (!t) return 'Please write a few words first.';
-    if (t.length > MAX_MESSAGE) return `Up to ${MAX_MESSAGE} characters.`;
+    if (!t) return _t('Please write a few words first.');
+    if (t.length > MAX_MESSAGE) return _t`Up to ${MAX_MESSAGE} characters.`;
     return null;
   }
 
@@ -107,7 +107,7 @@
     return new Date(y, m - 1, 1).toLocaleString('en', { month: 'short' }) + ' ' + y;
   }
   function contextLabel(ui) {
-    if (ui.view === 'template') return 'Template';
+    if (ui.view === 'template') return _t('Template');
     const month = monthLabel(ui.month);
     return 'Schedule · ' + (SUB_LABEL[ui.sub] || ui.sub) + (month ? ' · ' + month : '');
   }
@@ -147,7 +147,7 @@
   function itemHtml(item, opt) {
     const admin = !!(opt && opt.admin), st = String(item.status);
     const status = admin
-      ? `<select class="fbst s-${esc(st)}" data-fb-status="${esc(item.id)}" aria-label="Status">${STATUSES.map(s => `<option value="${s}"${s === st ? ' selected' : ''}>${esc(STATUS_LABEL[s])}</option>`).join('')}</select>`
+      ? `<select class="fbst s-${esc(st)}" data-fb-status="${esc(item.id)}" aria-label="${_t('Status')}">${STATUSES.map(s => `<option value="${s}"${s === st ? ' selected' : ''}>${esc(STATUS_LABEL[s])}</option>`).join('')}</select>`
       : `<span class="fbst s-${esc(st)}">${esc(STATUS_LABEL[st] || st)}</span>`;
     const who = admin ? ` · ${esc(item.submitted_by)}` : '';
     const files = (item.files || []).length ? `<div class="fbatt">${item.files.map(fileHtml).join('')}</div>` : '';
