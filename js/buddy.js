@@ -70,7 +70,8 @@ window.Buddy = (function () {
        twice, lies flat in front of the chest, palm down, and sinks slowly while the chest shakes, fast, all the way; three pumps at the belt; round to the front, arms flung wide, and there it stands.
        flick = one arm stays open to the side, its hand hanging; the other hand goes dot, dot, dot along it, from the wrist over the middle to its own shoulder, and rests there while the hips bounce; both
        scoop low past the knees and the same goes to the other side; then both arms are thrown up and open. swing = one arm flung high and the other low, then a deep lean with a hand
-       shaking at the forehead and one at the belly, and high knees. A hand's place is [out, up, front, elbow out, elbow up], see `reach` in the bodies. A beat is .4 s. No music: they dance in somebody's office. */
+       shaking at the forehead and one at the belly, and high knees. fan = the joke among them ("so fond of you, and you smell"): both hands on the heart, a curious sniff, it starts back; then one hand lies
+       flat over nose and mouth and the other fans the air away beside it, three times a side, eyes laughing, while it steps left and right: over on one beat, down into the knees on the next; and at the end it shoos you off. A hand's place is [out, up, front, elbow out, elbow up], see `reach` in the bodies. A beat is .4 s. No music: they dance in somebody's office. */
     pop: { d: 8.8, run: (b, s, u, g) => {
       const n = Math.floor(s / .4 + 1e-6), f = s / .4 - n, pump = Math.sin(Math.min(1, f * 1.5) * Math.PI), snap = lim(f * 3.2), side = () => { g.yaw = -1.25; g.face = .72; place(g, 'L', [.6, .3, -.05, .1]); };
       if (n !== b.beat) { b.beat = n; b.vsq -= n > 16 ? 1.3 : .25; if (n === 0 || n === 4 || n === 12 || n === 20) { puff(b); vein(b); } }
@@ -101,11 +102,29 @@ window.Buddy = (function () {
       else if (t < .5) { place(g, 'R', [1.2, 2.05, .4, .05]); place(g, 'L', [1.3, .42, .3, 0]); g.tip -= .16; b.side = -.04; g.wideL = g.wideR = .7; g.sq += .08; g.lean -= .12; b.lift = .1 * Math.sin(t / .5 * Math.PI); }
       else { place(g, 'R', [.86 + .1 * k, 1.62 + .12 * k, .92, .62]); place(g, 'L', [-.04, .44 + .06 * k, .7, .55]); g.tip += .25 + .05 * k; g.yaw = -.34; b.side = -.2 + .03 * k; g.wideR = 1.1; g.legL = .4; g.sq += -.07 + .07 * k; g.lean += .05; }
     } },
+    fan: { d: 8.64, run: (b, s, u, g) => {
+      const B = .48, n = Math.floor(s / B + 1e-6), mixed = (p, q, k) => p.map((v, i) => v + (q[i] - v) * lim(k)), hump = (v, a, z) => v > a && v < z ? Math.sin((v - a) / (z - a) * Math.PI) : 0, COVER = [-.1, 1.42, 1.26, .95, .66];
+      if (n !== b.beat) { b.beat = n; if (n === 1 || n === 3) love(b, n > 1 ? .5 : -.5); if (n >= 6 && n < 16 && n % 2 === 0) whiff(b, 1); if (n === 16) whiff(b, 1, 1.6); }
+      /* The groove, measured on somebody who dances it: two beats a side. On the first it goes over, quickly; on the second it sits down into the knees there and drifts back a little while the other
+         foot closes and taps. It never stops, and the hips go first, the body follows and the head comes last. */
+      const over = t => { const k = Math.floor(t / (2 * B)), v = t - k * 2 * B, to = k % 2 ? -1 : 1; return to * (v < .44 ? -.65 + 1.7 * ease(v / .44) : 1.05 - .4 * ease((v - .44) / .52)); };
+      const groove = far => {
+        const v = s % (2 * B), to = Math.floor(s / (2 * B)) % 2 ? -1 : 1, lead = to > 0 ? 'R' : 'L', rear = to > 0 ? 'L' : 'R', out = hump(v, 0, .3), close = hump(v, .3, .72), down = Math.cos((v - .1) / B * TAU);
+        b.side = far * over(s) / 1.05 * ease(lim(s / .35)); b.lift = .07 * hump(v, .06, .46); g.hip = .17 * over(s + .07); g.tip += .2 * over(s - .06); g.face = -.05 * over(s - .14); g.lean += .04 * down;
+        g.sq += -.05 * down - .05 * hump(v, .42, .86); g.feet = .35 + .75 * hump(v, .02, .62); g['wide' + lead] = 1.3 * out; g['leg' + lead] = .7 * out; g['wide' + rear] = .9 * close; g['leg' + rear] = 1.5 * close;
+      };
+      /* It laughs, however cross it was a moment ago. */
+      Object.assign(g, { arc: 1, wink: 0, lid: 0, low: 0, grit: 0, brow: -.2, browY: .05, mc: 1, mo: .3, mw: .7, blush: 1 });
+      if (s < 4 * B) { const push = hump(s % (2 * B), .4, .9); groove(.34); ['L', 'R'].forEach(k => place(g, k, [.1, .8 + .04 * push, 1.02 + .2 * push, .55, .25])); }
+      else if (s < 6 * B) { const v = s - 4 * B, near = lim(v / .22), back = lim((v - .64) / .12), at = over(4 * B) / 1.05 * .34; g.arc = 0; g.sniff = 1 - back; g.lid = -.12 - .14 * back; g.mc = .1; g.mo = .12 + .5 * back; g.mw = .34; g.brow = -.35 * back; g.browY = .04 + .1 * back; g.lean += .3 * ease(near) - .52 * ease(back); g.yaw = .3 * Math.sin(v * 10) * (1 - back); g.sq += .1 * back; b.side = at * (1 - ease(near)) + over(6 * B) / 1.05 * .37 * ease(lim((v - .64) / .32)); b.lift = .1 * Math.sin(back * Math.PI); ['L', 'R'].forEach(k => place(g, k, mixed([.62, .5, .5, .2], [1.05, 1.1, .5, .1], back))); }
+      else if (s < 16 * B) { const away = .5 - .5 * Math.cos((s - 6 * B) / .32 * TAU); groove(.37); place(g, 'L', COVER); place(g, 'R', mixed([.3, .92, 1.36, .6, .35], [1.45, 1.5, .8, .3, 0], away)); g.mo = 0; g.mw = .4; g.yaw = .06; g.lean += .03 * away + .1 * lim((s - 12 * B) / .5); }
+      else { const v = s - 16 * B, k = lim(v / .18), hit = Math.exp(-v * 5), laugh = Math.sin(s * 34) * (1 - lim((v - .55) / .35)); place(g, 'L', COVER); place(g, 'R', mixed([.3, .92, 1.36, .6, .35], [1.45, 1.7 + .05 * laugh, .5, .12, 0], k)); g.mo = 0; g.mw = .4; g.tip += -.2 * k + .03 * laugh; g.yaw = .16 * k; g.lean -= .1 * k; g.sq += -.08 * hit + .02 * laugh; g.feet = .8 * k; g.legR = .5 * k; g.wideR = .9 * k; b.side = .37 * over(16 * B) / 1.05 * (1 - ease(k)) - .1 * ease(k); }
+    } },
   };
   /* Puts a hand somewhere: [out, up, front, elbow out, elbow down: 0 = hanging between the two, .6 = level with the hand]. */
   const place = (g, n, [x, y, z, e, d = 0]) => { g.reach = 1; g['hx' + n] = x; g['hy' + n] = y; g['hz' + n] = z; g['ex' + n] = e; g['hd' + n] = d; };
-  /* Which dance comes next: all three before one comes again, and never the same twice in a row. */
-  const DANCES = ['pop', 'flick', 'swing'], dances = b => DANCES.includes(b.move) || b.moves.some(m => DANCES.includes(m)); let bag = [], danced = '';
+  /* Which dance comes next: all of them before one comes again, and never the same twice in a row. */
+  const DANCES = ['pop', 'flick', 'swing', 'fan'], dances = b => DANCES.includes(b.move) || b.moves.some(m => DANCES.includes(m)); let bag = [], danced = '';
   const nextDance = () => { if (!bag.length) { bag = DANCES.filter(d => d !== danced); bag.sort(() => Math.random() - .5); if (danced) bag.splice(1 + Math.floor(Math.random() * bag.length), 0, danced); } return danced = bag.shift(); };
   /* It blows up in its own way, for a good two seconds, and then it dances. */
   const tantrum = l => { const out = []; let s = 0; for (const m of l) if (s < 2.2) { out.push(m); s += MOVE[m].d; } return [...out, nextDance()]; };
@@ -217,6 +236,9 @@ window.Buddy = (function () {
   function bit(kind, x, y, z, o) { if (bits.length > 160) return; const T = B.T, m = new T.Mesh(GEO[kind], new T.MeshBasicMaterial({ color: o.color, side: T.DoubleSide, transparent: true, opacity: o.a ?? 1 })); m.position.set(x, y, z); scene.add(m); bits.push({ m, vx: 0, vy: 0, g: 0, spin: 0, grow: 0, life: 1, a: 1, t: 0, ...o }); }
   const paper = (b, n, wide = 1) => { if (Motion.calm()) return; for (let i = 0; i < n; i++) bit('paper', b.x / P.s, b.y + 1.6, 1.4, { color: any(fest() ? Festival.THEMES[fest().id].c : PAPER), vx: between(-3.4, 3.4) * wide, vy: between(4, 8.6), g: 9.5, drag: 1.5, spin: between(4, 12), life: between(1.5, 2.5) }); };
   const hearts = b => { if (Motion.calm()) return; for (let i = 0; i < 5; i++) setTimeout(() => bit('heart', b.x / P.s + between(-.7, .7), b.y + between(1.5, 2.1), 1.5, { color: any(['#FF6F91', '#FF9BB3']), vy: between(.9, 1.5), vx: between(-.2, .2), sway: 1, life: 1.5 }), i * 130); };
+  const love = (b, x) => { if (!Motion.calm()) bit('heart', b.x / P.s + x, b.y + 1.7, 1.6, { color: '#FF6F91', vy: 1.1, vx: x * .3, sway: 1, life: 1.2 }); };
+  /* The smell in that dance, on its way out: to the side `s` where the hand fans it. */
+  const whiff = (b, s, big = 1) => { if (!Motion.calm()) [[0, 0, 1], [.2, .13, .7], [-.16, .16, .6]].forEach(([x, y, k]) => bit('puff', b.x / P.s + s * (1 + x), b.y + 1.4 + y, 1.5, { color: '#C9DC9A', a: .5, vx: s * (1.5 + .5 * k) * big, vy: .5 + .3 * k, grow: 2.2 * k * big, life: .75 })); };
   /* The sign of anger from the comics: four bent strokes. */
   const vein = b => { if (!Motion.calm()) bit('vein', b.x / P.s + any([-.72, .72]), b.y + b.r.h * .84, 1.8, { color: '#E5322D', vy: .3, grow: .7, life: .8 }); };
   const tear = b => { if (!Motion.calm()) bit('drop', b.x / P.s + any([-.64, .64]), b.y + 1.24, 1.3, { color: '#7CC7F2', a: .9, vx: between(-.25, .25), g: 5, vy: .4, life: .75 }); };
@@ -231,7 +253,7 @@ window.Buddy = (function () {
   const hush = () => { if (!say) return; if (caring && !caring.till) caring = null; clearInterval(typed); clearTimeout(off); say.classList.remove('show'); speaker = null; };
   function talk(b, e, o = {}) {
     /* What it asks or counts stays until it is answered. */
-    if (caring) return; const W = lines(b.kind), all = e.startsWith('care-') ? W.care[e.slice(5)] : e.startsWith('tip-') ? W.tip[e.slice(4)] : e === 'bin' || BR.MOODS.includes(e) ? BM.moodLines(tongue(), b.kind, e, (fest() || {}).id || null, (fest() || {}).animal !== b.kind ? null : b.kind === visitor() ? 'guest' : 'own', fest()) : W[e]; if (!all || !all.length || !crew.includes(b)) return; const key = b.kind + e + (e === 'fest' ? fest().id + (fest().animal || '') + (fest().year || '') + (fest().eve || '') + (visitor() || '') : ''), me = short(Profile.called()), { line: raw, had } = BR.pick(all, told[key] || [], !!o.t, Math.random, !me ? '' : o.me || !told[key] ? 'first' : 'any'); told[key] = had; hush(); speaker = b;
+    if (caring) return; const W = lines(b.kind), all = e.startsWith('care-') ? W.care[e.slice(5)] : e.startsWith('tip-') ? W.tip[e.slice(4)] : e === 'bin' || e === 'fan' || BR.MOODS.includes(e) ? BM.moodLines(tongue(), b.kind, e, (fest() || {}).id || null, (fest() || {}).animal !== b.kind ? null : b.kind === visitor() ? 'guest' : 'own', fest()) : W[e]; if (!all || !all.length || !crew.includes(b)) return; const key = b.kind + e + (e === 'fest' ? fest().id + (fest().animal || '') + (fest().year || '') + (fest().eve || '') + (visitor() || '') : ''), me = short(Profile.called()), { line: raw, had } = BR.pick(all, told[key] || [], !!o.t, Math.random, !me ? '' : o.me || !told[key] ? 'first' : 'any'); told[key] = had; hush(); speaker = b;
     const text = BR.withName(raw, me).replace('{n}', () => o.t ? short(nameOf(o.t)) : '').replace('{d}', o.d || ''), w = [...text]; heardBy.textContent = called(b.kind) + ': ' + text; say.className = 'bd-say show'; say.innerHTML = (crew.length > 1 ? `<small>${esc(called(b.kind))}</small>` : '') + '<span></span><i></i>' + (o.ask || ''); const [on, rest] = say.querySelectorAll('span,i'); let n = Motion.calm() ? w.length : 1;
     const put = () => { on.textContent = w.slice(0, n).join(''); rest.textContent = w.slice(n).join(''); }; put(); if (n < w.length) typed = setInterval(() => { n++; put(); if (n >= w.length) clearInterval(typed); }, 42);
     /* As wide as its text, not wider. */
@@ -531,10 +553,10 @@ window.Buddy = (function () {
   function live(b, dt) {
     const calm = Motion.calm(), r = b.r; if (clock > b.until) { b.face = 'calm'; b.until = 1e9; } const g = { ...B.REST, ...r.base, ...FACE[b.face] }; b.lift = b.side = 0;
     /* one movement after the other */
-    if (!b.move && b.moves.length && !b.held) { b.move = b.moves.shift(); b.since = clock; b.shot = false; b.drip = .3; b.beat = -1; b.spin = b.flip = b.roll = 0; const m = MOVE[b.move]; if (m.at) m.at(b); if (DANCES.includes(b.move)) { b.path = []; b.tx = null; talk(b, 'dance'); } }
+    if (!b.move && b.moves.length && !b.held) { b.move = b.moves.shift(); b.since = clock; b.shot = false; b.drip = .3; b.beat = -1; b.spin = b.flip = b.roll = 0; const m = MOVE[b.move]; if (m.at) m.at(b); if (DANCES.includes(b.move)) { b.path = []; b.tx = null; talk(b, b.move === 'fan' ? 'fan' : 'dance'); } }
     if (b.move) { const m = MOVE[b.move], s = clock - b.since; if (s >= m.d) { b.move = null; b.spin = b.flip = b.roll = 0; } else if (m.run) m.run(b, s, s / m.d, g); }
     if (b.job) { const m = b.job.step(dt, g); b.face = m.face; b.until = 1e9; b.x = m.x; b.y = m.y; b.vx = b.vy = 0; if (m.done) finish(b); }
-    const cooling = !!b.temper.mad && here(b), heat = b.temper.mad ? 1 : b.temper.n >= BR.CROSS && Date.now() - b.temper.at < 4000 ? .45 : 0;
+    const cooling = !!b.temper.mad && here(b), heat = b.temper.mad ? (b.move === 'fan' ? .25 : 1) : b.temper.n >= BR.CROSS && Date.now() - b.temper.at < 4000 ? .45 : 0;
     if (cooling && Date.now() >= b.temper.mad) feel(b, 'peace', {}, !speaker || speaker === b); else if (cooling) sulk(b, g);
     if (Math.abs(heat - b.heat) > .004) { b.heat += (heat - b.heat) * (1 - Math.exp(-dt * (heat > b.heat ? 6 : 2))); r.heat(b.heat); }
     /* on its own: a few steps, or something it likes to do. While one of them dances the others stay where they are and watch. */

@@ -100,12 +100,18 @@
   };
   /** The same buddy when nobody chose it: it says why it is there. */
   const VISIT_LINE = ["今年是我的年，来拜年！", "It is my year. Just visiting!"];
+  /** While it holds its nose and fans you away (the dance "fan"): it is fond of you, and that finger smells. */
+  const FAN_LINES = {
+    rat: ["芝士都没你这么臭！", "Even cheese smells better!"], ox: ["哞……谁没洗手？", "Moo... who skipped the soap?"], tiger: ["臭臭的手指，走开！", "Stinky finger, go away!"], rabbit: ["咦？哪里臭臭的？", "Huh? What is that smell?"],
+    dragon: ["恕我直言，有点味道。", "Pardon me, but that smell."], snake: ["爱你归爱你，好臭。", "I love you. You stink."], horse: ["好臭好臭！快通风！！", "So stinky! Open a window!!"], goat: ["咩……被你熏醒了……", "Baa... the smell woke me."],
+    monkey: ["本星闻到了……是你！", "The star smells it... you!"], rooster: ["空气警报！快去洗手！！", "Air alarm! Wash your hands!"], dog: ["汪！爱你，可是你臭！", "Woof! Love you, but stinky!"], pig: ["连我都觉得臭诶！", "Even I think it stinks!"],
+  };
   /** What this buddy says for one of these (`e`), in that language. `fest`: the festival that is on. `year`: it is the animal of the year, one of the person's own or a guest. `begins`: at New Year, the year that begins, and whether it has yet to. */
   function moodLines(lang, kind, e, fest, year = null, begins) {
-    const l = e === "fest" ? (!fest ? [] : year === "guest" ? [VISIT_LINE] : year === "own" ? [YEAR_LINES[kind]] : [(fest === "newyear" && begins?.eve ? EVE_LINES : FEST_LINES[fest])[kind]]) : e === "off" || e === "on" || e === "bin" ? HAND_LINES[kind][e] : TEMPER_LINES[kind][e];
+    const l = e === "fan" ? [FAN_LINES[kind]] : e === "fest" ? (!fest ? [] : year === "guest" ? [VISIT_LINE] : year === "own" ? [YEAR_LINES[kind]] : [(fest === "newyear" && begins?.eve ? EVE_LINES : FEST_LINES[fest])[kind]]) : e === "off" || e === "on" || e === "bin" ? HAND_LINES[kind][e] : TEMPER_LINES[kind][e];
     const y = begins?.year ?? new Date().getFullYear();
     return l.map((p) => p[lang === "zh" ? 0 : 1].replace("{x}", String(y - 1)).replace("{y}", String(y)));
   }
 
-  return { TEMPERS, TEMPER_LINES, FEST_LINES, EVE_LINES, YEAR_LINES, VISIT_LINE, moodLines };
+  return { TEMPERS, TEMPER_LINES, FAN_LINES, FEST_LINES, EVE_LINES, YEAR_LINES, VISIT_LINE, moodLines };
 });

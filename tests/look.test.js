@@ -7,11 +7,11 @@ const turn = () => new Promise(r => setImmediate(r));
 /* An ordinary day, unless a test says otherwise. */
 const FE = require('../js/festival.js'); let DAY = null;
 function page(kept, broken) {
-  const box = new Map(kept === undefined ? [] : [['sm-look', typeof kept === 'string' ? kept : JSON.stringify(kept)]]), timers = [], said = [], water = [], root = { dataset: {} }; let drawn = 0;
+  const box = new Map(kept === undefined ? [] : [['sm-look', typeof kept === 'string' ? kept : JSON.stringify(kept)]]), timers = [], said = [], water = [], root = { dataset: {} }; let drawn = 0, sheet = null;
   const ctx = { Festival: { ...FE, festivalOn: () => DAY }, location: { hostname: 'example.org', search: '' }, setInterval() {}, LookRules: LR, ScheduleRules: SR, Sea: { use: (w, moves, tempo) => { water.push([!!w, moves]); ctx.tempo = tempo; }, html: () => '', wake() {} }, Motion: { morph() {}, thumbs() {} }, Settings: { page: () => 'buddy', draw() {} }, toast: t => said.push(t), render: () => { drawn++; }, setTimeout: f => timers.push(f), clearTimeout: n => { timers[n - 1] = null; },
-    document: { documentElement: root, head: { appendChild: n => n }, createElement: () => ({}), querySelector: () => null }, localStorage: { getItem: k => { if (broken) throw new Error('private'); return box.get(k) ?? null; }, setItem: (k, v) => { if (broken) throw new Error('private'); box.set(k, v); } } };
+    document: { documentElement: root, head: { appendChild: n => (sheet = n) }, createElement: () => ({}), querySelector: () => null }, localStorage: { getItem: k => { if (broken) throw new Error('private'); return box.get(k) ?? null; }, setItem: (k, v) => { if (broken) throw new Error('private'); box.set(k, v); } } };
   ctx.window = ctx; vm.runInNewContext(code, ctx); const L = ctx.Look;
-  return { L, ctx, said, water, root, drawn: () => drawn, weeks: () => L.get().weeks, kept: () => JSON.parse(box.get('sm-look')), wait: async () => { timers.splice(0).forEach(f => f && f()); await turn(); await turn(); } };
+  return { L, ctx, said, water, root, css: () => sheet.textContent, drawn: () => drawn, weeks: () => L.get().weeks, kept: () => JSON.parse(box.get('sm-look')), wait: async () => { timers.splice(0).forEach(f => f && f()); await turn(); await turn(); } };
 }
 /* The account's row in the database. */
 const cloud = (value = null, o = {}) => { const c = { value, at: '2026-12-01T00:00:00+00:00', saves: 0, down: false, load: async () => { if (c.down) throw new Error('offline'); if (o.gate) await o.gate; return c.value && { value: plain(c.value), at: c.at }; }, save: async (v, at) => { c.saves++; if (c.down) throw new Error('offline'); if (c.slow) await c.slow; c.value = plain(v); c.at = at; } }; return c; };
@@ -197,6 +197,11 @@ const on = async (id, f) => { DAY = { id, hello: true, until: new Date(2026, 11,
 test('on a festival the background dresses up by itself: its water, its drawings, which way they drift; the day after it is as it was', async () => {
   await on('christmas', () => { const p = page(); p.L.draw(); assert.equal(p.root.dataset.fest, 'christmas'); assert.equal(p.root.dataset.bg, 'waves'); assert.equal(p.L.fest().id, 'christmas'); });
   const p = page(); p.L.draw(); assert.equal(p.root.dataset.fest, ''); assert.equal(p.L.fest(), null);
+});
+test('at New Year more of the gold comes through a light panel; not in the dark, not on another day, and the ends of the slider mean what they say', async () => {
+  const css = o => { const p = page(); p.L.set({ bg: { ...LR.DEFAULT.bg, opacity: o } }); return p.css(); }, day = s => (s.match(/:root:not\(\[data-theme=dark\]\)\{--fest:([\d.]+)\}/) || [])[1];
+  await on('newyear', () => { assert.ok(+day(css(70)) > LR.sheer(70).fest); assert.equal(+day(css(40)), 1); assert.equal(+day(css(100)), 0); });
+  await on('christmas', () => assert.equal(day(css(70)), undefined));
 });
 test('it cannot be switched off, whatever was stored; with a clean background the motion is all there is', async () => {
   await on('cny', async () => {

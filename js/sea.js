@@ -56,14 +56,18 @@
     whole = whole || document.createElement('canvas'); if (whole.width !== W || whole.height !== H) { whole.width = W; whole.height = H; }
     if (falls()) time2 += (seen2 ? Math.min(100, now - seen2) : 0) / 1000; seen2 = now;
     const g = whole.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, h); Scenery.paintScene(g, fest, theme === 'dark', time2, w, h, animal, year, eve);
-    for (const cv of sky) {
+    /* The page comes last and leaves out what lies behind a panel: the panel shows that itself, and drawn twice a soft light would be stronger there and end in an edge. */
+    const holes = []; for (const cv of [...sky].sort((a, b) => (a.parentElement === document.body) - (b.parentElement === document.body))) {
       const page = cv.parentElement === document.body; if (solid && !page) continue;
       const box = page ? { left: 0, top: 0, bottom: h, width: w } : cv.parentElement.getBoundingClientRect(), top = Math.max(0, -box.top), high = Math.round(Math.min(h, box.bottom) - Math.max(0, box.top)), wide = Math.round(box.width); if (high <= 0 || !wide) continue;
       const cw = Math.round(wide * k), ch = Math.round(high * k); if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
       /* Asked for itself: when the browser is zoomed the size on the page changes and the number of dots does not. */
-      if (cv._wide !== wide || cv._high !== high) { cv._wide = wide; cv._high = high; cv.style.width = wide + 'px'; cv.style.height = high + 'px'; }
+      if (cv._wide !== wide || cv._high !== high) { cv._wide = wide; cv._high = high; cv._round = page ? 0 : parseFloat(getComputedStyle(cv).borderTopLeftRadius) || 0; cv.style.width = wide + 'px'; cv.style.height = high + 'px'; }
       if (cv._top !== top) { cv._top = top; cv.style.top = top + 'px'; }
       const c = cv.getContext('2d'); c.clearRect(0, 0, cw, ch); c.drawImage(whole, Math.round(-box.left * k), Math.round(-Math.max(0, box.top) * k));
+      /* A panel in the settings window lies over the page, not in it. */
+      if (!page) { if (!cv.parentElement.matches('.lk-bg')) holes.push([Math.round(box.left * k), Math.round(Math.max(0, box.top) * k), cw, ch, cv._round * k]); continue; }
+      c.fillStyle = '#000'; c.globalCompositeOperation = 'destination-out'; for (const o of holes) { c.beginPath(); if (c.roundRect) c.roundRect(...o); else c.rect(...o.slice(0, 4)); c.fill(); } c.globalCompositeOperation = 'source-over';
     }
   }
   /* Thirty pictures a second are plenty for something this slow. It rests when there is nothing to see. */
