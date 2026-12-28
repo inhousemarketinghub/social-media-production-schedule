@@ -14,7 +14,7 @@ test('the database files run in order on top of the live tables, and the open on
   db = await PGlite.create(); await db.exec(read('tests/base.sql'));
   const tasks = async () => (await db.query('select id, content_id, month, week, stage, brand, item, title, owner, days, post_date, updated_at from public.sm_tasks order by id')).rows, before = await tasks();
   await db.exec(read('migrations/20261221_sm_feedback.sql'));
-  for (const f of ['20261222_sm_tasks_foundation.sql', '20261223_sm_notion.sql', '20261224_sm_reminders.sql', '20261225_sm_user_settings.sql', '20261226_sm_people.sql', '20261227_sm_notion_look.sql', '20261228_sm_settings_admin.sql', '20261229_sm_calendar.sql', '20261230_sm_asset_date.sql', '20261231_sm_plan_log.sql', '20270101_sm_status_format.sql', '20270102_sm_team.sql', '20270103_sm_notion_tasks.sql', '20270104_sm_people_avatar.sql']) { await db.exec(read('migrations/' + f)); await db.exec(read('migrations/' + f)); }
+  for (const f of ['20261222_sm_tasks_foundation.sql', '20261223_sm_notion.sql', '20261224_sm_reminders.sql', '20261225_sm_user_settings.sql', '20261226_sm_people.sql', '20261227_sm_notion_look.sql', '20261228_sm_settings_admin.sql', '20261229_sm_calendar.sql', '20261230_sm_asset_date.sql', '20261231_sm_plan_log.sql', '20270101_sm_status_format.sql', '20270102_sm_team.sql', '20270103_sm_notion_tasks.sql', '20270104_sm_people_avatar.sql', '20270105_sm_social.sql']) { await db.exec(read('migrations/' + f)); await db.exec(read('migrations/' + f)); }
   assert.equal(before.length, 2); assert.deepEqual(await tasks(), before);
   assert.deepEqual((await db.query('select id, enabled, running_since from public.sm_notion_state')).rows, [{ id: 1, enabled: false, running_since: null }]);
 });
@@ -142,4 +142,37 @@ test('the tasks in Notion: everyone on the list reads them, nobody writes them f
     for (const q of ["insert into public.sm_notion_tasks(task_id, content_id) values ('x', 'c')", "update public.sm_notion_tasks set status = 'Done'", 'delete from public.sm_notion_tasks']) { await db.exec('savepoint s'); await assert.rejects(db.query(q), /permission denied/); await db.exec('rollback to s'); } await db.exec('reset role');
   }
   await db.exec('savepoint s'); await db.exec("insert into public.sm_notion_tasks(task_id, content_id, page_id) values ('nt-2', 'c', 'page')"); await assert.rejects(db.query("insert into public.sm_notion_tasks(task_id, content_id, page_id) values ('nt-3', 'c', 'page')"), /unique|duplicate/, 'one task in Notion belongs to one step'); await db.exec('rollback');
+});
+
+/* ---------- Insights ---------- */
+test('Insights: everybody on the list reads accounts, posts and numbers; what lets us in at Meta is read by nobody, and nobody writes from the page', { skip }, async () => {
+  await db.exec(`rollback; begin; insert into public.sm_allowed_users(email, role) values ('v@example.test', 'viewer'), ('a@example.test', 'admin'); insert into public.sm_social_accounts(id, platform, brand) values ('ig:1', 'ig', 'ab'); insert into public.sm_social_posts(id, account, posted_at) values ('ig:p1', 'ig:1', now()); insert into public.sm_social_days(id, account, day) values ('ig:1 2026-12-01', 'ig:1', '2026-12-01');
+    insert into public.sm_social_keys(account, token, email) values ('ig:1', 'secret', 'a@example.test'); insert into public.sm_social_doors(email, token) values ('a@example.test', 'secret')`);
+  const refused = async q => { await db.exec('savepoint s'); await assert.rejects(db.query(q), /permission denied/, q); await db.exec('rollback to s'); };
+  for (const who of ['v@example.test', 'a@example.test']) {
+    await db.exec(`reset role; ${as(who)}`); for (const t of ['accounts', 'posts', 'days', 'state']) assert.equal((await db.query(`select count(*)::int as n from public.sm_social_${t}`)).rows[0].n, 1, t);
+    for (const t of ['keys', 'doors']) await refused(`select * from public.sm_social_${t}`); await refused("update public.sm_social_posts set numbers = '{}'"); await refused("delete from public.sm_social_accounts"); await refused("select public.sm_social_lock()"); await refused("select public.sm_social_cron_ok('x')");
+  }
+  await db.exec(`reset role; ${as('stranger@example.test')}`); assert.equal((await db.query('select count(*)::int as n from public.sm_social_posts')).rows[0].n, 0); await db.exec('rollback');
+});
+test('Insights: whoever may edit links a post to a card that is there, takes it off, or says it is another one; a viewer does not', { skip }, async () => {
+  await db.exec(`rollback; begin; insert into public.sm_allowed_users(email, role) values ('v@example.test', 'viewer'), ('e@example.test', 'editor'); insert into public.sm_tasks(id, content_id, month, week, stage, item) values ('soc-1', 'c-soc', '2026-12', 3, 'post', 'Reels 1');
+    insert into public.sm_social_accounts(id, platform, brand) values ('ig:1', 'ig', 'ab'); insert into public.sm_social_posts(id, account, posted_at, numbers) values ('ig:p1', 'ig:1', now(), '{"organic":5}')`);
+  const link = (...a) => db.query('select public.sm_social_card($1, $2, $3)', a), row = async () => (await db.query("select cid, nots, numbers from public.sm_social_posts where id = 'ig:p1'")).rows[0], no = async (re, ...a) => { await db.exec('savepoint s'); await assert.rejects(link(...a), re); await db.exec('rollback to s'); };
+  await db.exec(as('v@example.test')); await no(/Not allowed/, 'ig:p1', 'c-soc', '');
+  await db.exec(`reset role; ${as('e@example.test')}`); await link('ig:p1', 'c-soc', ''); assert.deepEqual(await row(), { cid: 'c-soc', nots: [], numbers: { organic: 5 } });
+  await no(/not there any more/, 'ig:p1', 'c-none', ''); await no(/not there any more/, 'ig:zz', 'c-soc', '');
+  await link('ig:p1', '', 'c-soc'); assert.deepEqual(await row(), { cid: '', nots: ['c-soc'], numbers: { organic: 5 } }); await link('ig:p1', 'c-soc', ''); assert.deepEqual((await row()).nots, [], 'linked by hand after all');
+  for (let i = 0; i < 30; i++) await link('ig:p1', '', 'c-' + i); assert.ok((await row()).nots.length <= 20); assert.equal((await row()).nots.at(-1), 'c-29'); await db.exec('rollback');
+});
+test('Insights: an account that is taken away takes its key along; one run at a time', { skip }, async () => {
+  await db.exec(`rollback; begin; insert into public.sm_social_accounts(id, platform, brand) values ('fb:1', 'fb', 'ab'); insert into public.sm_social_keys(account, token, email) values ('fb:1', 's', 'a@example.test'); delete from public.sm_social_accounts`);
+  assert.equal((await db.query('select count(*)::int as n from public.sm_social_keys')).rows[0].n, 0); const lock = async () => (await db.query('select public.sm_social_lock() as l')).rows[0].l, st = async () => (await db.query('select running_since is null as free, last_ok_at is not null as ok, last_error from public.sm_social_state')).rows[0];
+  assert.equal(await lock(), true); assert.equal(await lock(), false); await db.query("select public.sm_social_unlock('Meta was away')"); assert.deepEqual(await st(), { free: true, ok: false, last_error: 'Meta was away' });
+  assert.equal(await lock(), true); await db.query("select public.sm_social_unlock('')"); assert.deepEqual(await st(), { free: true, ok: true, last_error: null }); await db.exec('rollback');
+});
+test('Insights: somebody who is no admin any more loses the way to their accounts at Meta; the linked accounts stay', { skip }, async () => {
+  await db.exec(`rollback; begin; insert into public.sm_allowed_users(email, role) values ('a@example.test', 'admin'); insert into public.sm_social_doors(email, token) values ('a@example.test', 's'); insert into public.sm_social_accounts(id, platform, brand) values ('fb:1', 'fb', 'ab'); insert into public.sm_social_keys(account, token, email) values ('fb:1', 's', 'a@example.test')`);
+  const n = async t => (await db.query(`select count(*)::int as n from public.sm_social_${t}`)).rows[0].n; await db.exec("update public.sm_allowed_users set role = 'admin' where email = 'a@example.test'"); assert.equal(await n('doors'), 1);
+  await db.exec("update public.sm_allowed_users set role = 'off' where email = 'a@example.test'"); assert.deepEqual([await n('doors'), await n('keys'), await n('accounts')], [0, 1, 1]); await db.exec('rollback');
 });
