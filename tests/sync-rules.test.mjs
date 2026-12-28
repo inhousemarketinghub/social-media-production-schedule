@@ -570,3 +570,7 @@ test('two cards of one stage, and a range is typed in Notion that is not just mo
   const two = [row('e1', { stage: 'edit', week: 4, work_date: '2026-12-29' }), row('e2', { stage: 'edit', week: 4, work_date: '2026-12-31' }), row('p1', { week: 4 })], r = sync({ before: two, notion: { 'Edit Date': '2026-12-28/2026-12-31' } }); assert.deepEqual([put(r, 'e1').workDate, put(r, 'e2').workDate], ['2026-12-28', '2026-12-28']); assert.deepEqual(one(r).notion, {});
   const now = two.map(t => t.stage === 'edit' ? { ...t, work_date: '2026-12-28' } : t); quiet(sync({ before: now, notion: { 'Edit Date': '2026-12-28/2026-12-31' } }));
 });
+
+test('the picture of a person comes along as Notion has it, and only a real web address', () => {
+  const l = Y.peopleOf([], [{ id: YIWEN, name: 'yiwen', type: 'person', avatar_url: 'https://pics.example/y.png' }, { id: BOON, name: 'Boon', type: 'person', avatar_url: null }, { id: IZZUL, name: 'Izzul', type: 'person', avatar_url: 'javascript:alert(1)' }]); assert.deepEqual(l.map(p => p.avatar), ['https://pics.example/y.png', undefined, undefined]);
+});

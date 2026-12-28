@@ -261,3 +261,8 @@ test('Done Production in Notion and back: the steps are as they were', async () 
   const x = await settled(), set = async name => { edit(x, 'c1', { Status: { status: { name } } }); x.later(3); await x.go(); return x.d.rows.map(t => t.done || t.shot); }; assert.deepEqual(await set('Done Production'), [true, true, false]); assert.deepEqual(await set('Producing'), [false, false, false]);
   assert.equal(x.w.value(x.page('c1'), 'Status'), 'Producing'); x.later(3); x.w.calls.length = 0; await x.go(); assert.equal(x.w.count('PATCH', PAGE), 0); assert.deepEqual(await set('Planning'), [false, false, false]); assert.ok(x.d.rows.every(t => !t.phase));
 });
+
+test('pictures of people: kept when the database has a place for them, renewed when they change, and gone when Notion has none', async () => {
+  const x = await settled({ people: [{ id: BOON, name: 'Boon', uses: 0, avatar: '' }] }), pic = v => { x.w.users[0].avatar_url = v; }, mine = () => x.d.people.find(p => p.id === YIWEN).avatar; pic('https://pics.example/1.png'); await x.go(); assert.equal(mine(), 'https://pics.example/1.png'); pic('https://pics.example/2.png'); await x.go(); assert.equal(mine(), 'https://pics.example/2.png'); x.d.writes = 0; await x.go(); assert.equal(x.d.writes, 1, 'the same picture is not written again'); pic(null); await x.go(); assert.equal(mine(), '');
+  const old = await settled({ people: [{ id: BOON, name: 'Boon', uses: 0 }] }); old.w.users[0].avatar_url = 'https://pics.example/1.png'; assert.equal((await old.go()).ok, true); assert.ok(old.d.people.every(p => !('avatar' in p)), 'a database from before');
+});

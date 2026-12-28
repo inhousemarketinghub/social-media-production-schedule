@@ -195,8 +195,8 @@ function whoHtml(r) {
 const othersHtml = r => r.people.map((k, n) => k.startsWith(SR.OTHER) ? line('r:oth' + n, _t('Others'), `<input class="plain" id="eOth${n}" data-r="oth" data-n="${n}" value="${esc(k.slice(SR.OTHER.length))}" placeholder="${_t('Name (optional)')}" maxlength="${SR.MAX_NAME}" autocomplete="off">`, 'eOth' + n) : '').join('');
 function openWho(b, r) {
   const now = SR.whoKeys(asSelf(r), specialist()), inNotion = new Set(state.people.map(p => p.id)), hint = id => id === selfOf(r) ? 'PIC' : inNotion.has(id) ? '' : _t('Not in Notion');
-  const list = SR.teamOptions(state.people, allTasks(), selfOf(r)).filter(p => !now.includes(p.id)).map(p => ({ v: p.id, l: p.name, hint: hint(p.id) }));
-  openMenu(b, [...list, ...(now.includes(SR.OTHER) ? [] : [{ v: SR.OTHER, l: _t('Others'), hint: _t('Not in Notion'), keep: true, cls: list.length ? 'sep' : '' }])], { tall: true, find: _t('Search a name'), pick: k => {
+  const list = SR.teamOptions(state.people, allTasks(), selfOf(r)).filter(p => !now.includes(p.id)).map(p => ({ v: p.id, l: p.name, ic: personPic(p.id), hint: hint(p.id) }));
+  openMenu(b, [...list, ...(now.includes(SR.OTHER) ? [] : [{ v: SR.OTHER, l: _t('Others'), ic: '<i class="pav none" aria-hidden="true">+</i>', hint: _t('Not in Notion'), keep: true, cls: list.length ? 'sep' : '' }])], { tall: true, find: _t('Search a name'), pick: k => {
     setWho(r, [...now, k]); drawEditor(); const f = k === SR.OTHER && matchMedia('(pointer:fine)').matches && sheet.querySelector('#eOth' + r.people.indexOf(k)); if (f) setTimeout(() => f.focus(), 40);
   } });
 }

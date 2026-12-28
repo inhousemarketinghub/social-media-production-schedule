@@ -173,6 +173,9 @@ function visible(t, anyStatus) {
   return ui.type === 'all' || formatKey(t) === ui.type;
 }
 
+/* The picture of a person as Notion has it, over the first letter of their name: that is what Notion shows for somebody without one, and what is left when it does not load. */
+function personPic(k) { const p = state.people.find(x => x.id === k), pic = p && /^https:\/\//.test(p.avatar || '') ? p.avatar : ''; return `<i class="pav" aria-hidden="true">${esc(([...personName(k)][0] || '').toUpperCase())}${pic ? `<img src="${esc(pic)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ''}</i>`; }
+
 /* ================= saving ================= */
 /* While the tutorial runs nothing is written, wherever it comes from. */
 const practising = () => !!(window.Tutorial && Tutorial.on());
@@ -1084,6 +1087,7 @@ function sieveMenu() {
   l.forEach((b, i) => { b.hidden = !b.hasAttribute('data-keep') && !hit.has(i); }); menu.querySelector('#menuNone').hidden = !q.value.trim() || l.some(b => !b.hidden && !b.hasAttribute('data-keep'));
 }
 menu.addEventListener('input', e => { if (e.target.id === 'menuQ') sieveMenu(); });
+menu.addEventListener('error', e => { if (e.target.matches('.pav img')) e.target.remove(); }, true);
 function closeMenu(back) { if (!menuFor) return; const b = menuFor; menuFor = null; menu.classList.remove('show'); if (back && b.isConnected) b.focus({ preventScroll: true }); }
 const pickMenu = v => { const p = menuOpt.pick; closeMenu(); p(v); };
 menu.addEventListener('click', e => { const b = e.target.closest('[data-pick]'); if (b) pickMenu(b.dataset.pick); });
