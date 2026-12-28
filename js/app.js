@@ -100,6 +100,8 @@ function toast(msg, ms = 2400, ...acts) {
   clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms);
 }
 
+/* What a buddy brings as notifications (js/notice.js). own: this person is changing something right now, so what comes of it is no surprise. */
+const notice = f => { try { if (window.Notice) Notice[f](); } catch (e) { /* the schedule works without them */ } };
 /* The buddies hear what was done. They are company: a mistake of theirs never reaches the schedule. */
 /* The schedule must be there even when the dashboard above it cannot be drawn. */
 const dashHtml = () => { try { return Dash.html(); } catch (e) { console.error(e); return ''; } };
@@ -219,7 +221,7 @@ async function commit(label, writes, dels = [], held, own) {
   if (!canWrite || practising() || (!writes.length && !dels.length)) return false;
   const base = new Map([...writes.map(w => w.id), ...dels].map(id => [id, clone(state.tasks[id])]));
   const was = id => clone(state.tasks[id]) || null, e = pushUndo(label, [...writes.map(w => ({ kind: 'task', id: w.id, was: was(w.id), now: clone(w) })), ...dels.map(id => ({ kind: 'task', id, was: was(id), now: null }))]);
-  const old = allTasks(), saving = write(writes, dels, held), now = allTasks(), ok = await saving;
+  notice('own'); const old = allTasks(), saving = write(writes, dels, held), now = allTasks(), ok = await saving;
   if (ok === true) buddy('saw', old, now); else if (ok !== 'part') dropStep(undoStack, e);
   /* own: whoever asked keeps what was typed and says so itself. Otherwise the message offers the same change once more. */
   if (ok === false && !own && broke) toast(broke, 12000, { label: _t('Try again'), run: () => again(label, base, writes, dels) });
@@ -553,7 +555,7 @@ function render(move, held) {
   Motion.morph($('#navExtra'), v.extra); Motion.morph($('#batchSum'), tpl ? `<button class="btn sm" id="copyOpen" ${canWrite ? '' : 'disabled'}>${_t('Copy a month')}</button><button class="btn sm ink" id="applyBtn" ${canWrite ? '' : 'disabled'}>${_t('Generate a month')}</button>` : ins ? Insights.bar() : batchSum());
   Motion.morph($('#dash'), tpl || ins ? '' : dashHtml(), move, held); Motion.morph($('#viewRoot'), v.html, move, held);
   Motion.morph($('#legend'), legendHtml()); showWeek();
-  Motion.thumbs(); refreshPop(); Sea.wake(); Dust.wake(); Notion.draw(); if (window.Batch) Batch.look();
+  Motion.thumbs(); refreshPop(); Sea.wake(); Dust.wake(); Notion.draw(); if (window.Batch) Batch.look(); notice('look');
 }
 const availMonths = () => [...new Set(allTasks().map(t => t.cycle || t.month))].filter(Boolean).sort();
 function renderFilters() {

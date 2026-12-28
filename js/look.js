@@ -40,7 +40,7 @@ window.Look = (function () {
      nothing and saves the part as nobody ever touched it. Neither means it was emptied: what was set by hand carries the time of
      that (IR.touch). So a copy that lacks the part, or has it untouched, leaves it as it is here, and it goes back to the account.
      LATER: the parts that came after the first release. Nothing set here, nothing to keep. */
-  const LATER = ['cal', 'tour', 'notify', 'lang'], untouched = (v, k) => !(k in v) || same(LR.withDefaults({ [k]: v[k] }, ICONS)[k], LR.DEFAULT[k]);
+  const LATER = ['cal', 'tour', 'notify', 'lang', 'bell'], untouched = (v, k) => !(k in v) || same(LR.withDefaults({ [k]: v[k] }, ICONS)[k], LR.DEFAULT[k]);
   /* The same for one choice inside a part that was always there: the language of the buddies, and whether they lend a hand (and, in the background, how opaque the panels are). A page from before it saves them without
      it; a page that knows it always writes it, also when it was set back. So only a copy without it leaves the choice as it is here. */
   const NEW = ['speak', 'help'], news = v => NEW.filter(k => look.buddy[k] !== LR.DEFAULT.buddy[k] && !Object.hasOwn(Object(v.buddy), k));
@@ -143,7 +143,8 @@ window.Look = (function () {
   const theme = () => `${head('th', _t('Theme'))}<div class="grp" data-key="tg">${row(_t('Theme'), `<div class="seg" role="group" aria-label="${_t('Theme')}"><i class="thumb" data-live></i>${[['light', _t('Light')], ['dark', _t('Dark')]].map(([v, l]) => { const on = dark() === (v === 'dark'); return `<button type="button" data-thm="${v}" class="${on ? 'on' : ''}" aria-pressed="${on}">${l}</button>`; }).join('')}</div>`)}</div><p class="gf" data-key="tf">${_t('Kept on this device. The rest of this page goes with your account.')}</p>`;
   const appearance = () => theme() + head('bh', _t('Background'), 'bg') + backdrop() + head('ch', _t('Cards'), 'cards') + cards();
   /* The page of Settings that is open, when it is one of these. The list there shows a little of it. */
-  const OWN = { buddy: () => buddy('panel') || `<p class="gf first">${_t('Buddy did not load. Reload the page.')}</p>`, appearance };
+  const bell = () => { try { return (window.Notice && Notice.panel()) || ''; } catch (e) { return ''; } };
+  const OWN = { buddy: () => { const p = buddy('panel'); return p ? p + bell() : `<p class="gf first">${_t('Buddy did not load. Reload the page.')}</p>`; }, appearance };
   let drawnPage = '';
   function panel() { const p = Settings.page(); if (!OWN[p]) { Settings.draw(); return; } Motion.morph($('#setMine'), OWN[p](), p === drawnPage); drawnPage = p; Motion.thumbs($('#setMine')); }
   const glance = () => `${dark() ? _t('Dark') : _t('Light')}<span class="nd">${Object.values(group()).map(dot).join('')}</span>`;

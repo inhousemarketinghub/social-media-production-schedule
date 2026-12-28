@@ -199,7 +199,7 @@ window.Buddy = (function () {
   let tab = null; const keys = matchMedia('(hover:hover)');
   function flap() {
     if (!tab) { tab = document.createElement('button'); tab.type = 'button'; tab.className = 'bd-tab'; tab.setAttribute('aria-label', _t('Call your buddies back')); tab.title = _t('Call your buddies back (B)'); tab.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><ellipse cx="4.4" cy="9.4" rx="1.9" ry="2.4"/><ellipse cx="8" cy="5.4" rx="1.9" ry="2.5"/><ellipse cx="12.4" cy="5.4" rx="1.9" ry="2.5"/><ellipse cx="15.9" cy="9.4" rx="1.9" ry="2.4"/><path d="M10.2 9.4c2.4 0 4.9 2.7 4.9 5.1 0 1.6-1.2 2.4-2.6 2.2-.9-.1-1.5-.4-2.3-.4s-1.4.3-2.3.4c-1.4.2-2.6-.6-2.6-2.2 0-2.4 2.5-5.1 4.9-5.1z"/></svg>'; tab.onclick = back; document.body.append(tab); }
-    tab.classList.toggle('show', set.on && chosen().length > 0 && !team().length);
+    tab.classList.toggle('show', set.on && chosen().length > 0 && !team().length); if (bell('follow')) Notice.follow();
   }
   function back() { const t = document.querySelector('#toast.act'); if (t && t.textContent.includes(_t('went home'))) t.classList.remove('show'); away = []; store(); sync(); }
   function send(l) {
@@ -219,7 +219,7 @@ window.Buddy = (function () {
   let guest = null;
   async function sync(quiet) {
     guest = visitor();
-    const none = () => !me || !set.on || !team().length; flap(); if (none()) { document.body.classList.remove('has-bd'); if (caring) rested(true); crew.slice().forEach(leave); if (ren) ren.clear(); cancelAnimationFrame(raf); raf = 0; return; }
+    const none = () => !me || !set.on || !team().length; flap(); if (none()) { document.body.classList.remove('has-bd'); if (caring) rested(true); crew.slice().forEach(leave); if (ren) ren.clear(); cancelAnimationFrame(raf); raf = 0; if (bell('follow')) Notice.follow(); return; }
     try { await (starting = starting || stage()); failed = false; } catch (e) { starting = null; failed = true; document.body.classList.remove('has-bd'); return; }
     const was = crew.map(b => b.kind).join(); crew.slice().forEach(b => { if (!team().includes(b.kind)) leave(b); }); try { await B.load(team()); } catch (e) { if (!missed) toast(_t('Could not fetch your buddy. Check your connection.'), 3200); missed = true; }
     /* Settings may have changed while they were on their way. */
@@ -362,7 +362,7 @@ window.Buddy = (function () {
   const WAIT = { idle: 300, chat: [600, 1200], look: 5 }; let touched = Date.now(), still = touched, wrote = 0, elsewhere = false, nudged = false, joke = 0; const awake = () => crew.filter(b => !b.asleep && !b.temper.mad && here(b));
   ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(n => addEventListener(n, () => { touched = still = Date.now(); nudged = false; if (n === 'keydown' && inField()) wrote = touched; }, { passive: true, capture: true }));
   addEventListener('blur', () => { elsewhere = true; });
-  const busy = now => !!(tutored() || topOv() || menuFor || document.querySelector('#fPanel.show') || speaker || now - wrote < 15000 || document.body.classList.contains('drag'));
+  const busy = now => !!(tutored() || document.body.classList.contains('nt-open') || topOv() || menuFor || document.querySelector('#fPanel.show') || speaker || now - wrote < 15000 || document.body.classList.contains('drag'));
   /* This week holds more than fits. */
   const full = () => { const n = nowWeek(); return SR.selfDays(allTasks().filter(t => t.month === n.ym && t.week === n.w)) > capDays(); };
   function idle() { const l = awake(), b = any(l); if (b) l.forEach(x => feel(x, 'idle', {}, x === b)); }
@@ -393,6 +393,8 @@ window.Buddy = (function () {
     }
     if (['grr', 'hmph', 'cross'].includes(what)) { vein(b); b.vsq -= 1.6; b.until = Math.max(b.until, clock + 2); }
   }
+  /* The one with the notifications opens them (notice.js). Whoever goes on poking means the buddy: from cross on it is about that again. */
+  const bell = f => { try { return window.Notice && Notice[f] ? Notice[f] : null; } catch (e) { return null; } }, ring = (b, key) => { const n = bell('tap'); if (!n) return; if (b.temper.mad || b.temper.n >= BR.CROSS) Notice.leave(); else n(b.kind, key); };
   /* How it stands there meanwhile: its back to the person, arms folded, one foot tapping, and now and then a look over the shoulder. */
   function sulk(b, g) {
     b.face = 'angry'; b.until = clock + 1; b.next = clock + 2; if (b.move || b.moves.length || b.tx !== null) return;
@@ -412,9 +414,9 @@ window.Buddy = (function () {
       /* A finger cannot right-click: twice in a row opens the menu, a moment later, because somebody who goes on tapping means something else. */
       else if (e.type === 'pointerup') {
         const now = Date.now(), twice = e.pointerType === 'touch' && now - tapped < 400 && !opening && b.temper.n < 2, { clientX, clientY } = e; clearTimeout(opening); opening = 0; tapped = now;
-        if (twice) opening = setTimeout(() => { opening = 0; tapped = 0; b.temper = BR.EVEN; menu(b, clientX, clientY); }, 320); if (!b.fly) prod(b);
+        if (twice) opening = setTimeout(() => { opening = 0; tapped = 0; b.temper = BR.EVEN; menu(b, clientX, clientY); }, 320); if (!b.fly) { prod(b); ring(b); }
       } };
-    h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end); h.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); prod(b); } });
+    h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end); h.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); prod(b); ring(b, true); } });
     h.addEventListener('contextmenu', e => { e.preventDefault(); if (e.pointerType !== 'touch') { const r = h.getBoundingClientRect(); menu(b, e.clientX || r.left + 20, e.clientY || r.top + 20); } });
   }
   /* Held down it gets ready, let go it takes off, and a parachute brings it back to its corner. Not while somebody rests their eyes, and not for people who asked for less motion. */
@@ -424,7 +426,7 @@ window.Buddy = (function () {
     crew.forEach(x => { if (x !== b && here(x) && !x.asleep && !x.move) { x.face = 'surprised'; x.until = clock + 1.6; } });
   }
   function rename(k) { openSettings(null, 'buddy'); setTimeout(() => { const n = document.getElementById('bdn-' + k); if (n) { n.scrollIntoView({ block: 'center' }); n.focus(); n.select(); } }, 450); }
-  function menu(b, x, y) { openMenu(b.hit, [{ v: 'name', l: _t('Rename') }, { v: 'who', l: _t('Choose buddies') }, { v: 'nap', l: b.asleep ? _t('Wake up') : _t('Take a nap') }, ...(away.some(k => chosen().includes(k)) ? [{ v: 'back', l: _t('Call the others back'), hint: 'B', cls: 'sep' }, { v: 'home', l: _t('Send home') }] : crew.length > 1 ? [{ v: 'home', l: _t('Send home'), cls: 'sep' }, { v: 'all', l: _t('Send everyone home'), hint: 'B' }] : [{ v: 'home', l: _t('Send home'), hint: 'B', cls: 'sep' }])], { at: { x, y }, pick: v => { if (v === 'name') rename(b.kind); if (v === 'who') { openSettings(null, 'buddy'); setTimeout(() => { const n = document.querySelector('.bd-who'); if (n) n.scrollIntoView({ block: 'center' }); }, 450); } if (v === 'nap') { if (b.asleep) feel(b, 'wake', {}, true); else nap(b); } if (v === 'home') send([b.kind]); if (v === 'all') send(chosen()); if (v === 'back') back(); } }); }
+  function menu(b, x, y) { openMenu(b.hit, [{ v: 'name', l: _t('Rename') }, { v: 'who', l: _t('Choose buddies') }, { v: 'nap', l: b.asleep ? _t('Wake up') : _t('Take a nap') }, ...(away.some(k => chosen().includes(k)) ? [{ v: 'back', l: _t('Call the others back'), hint: 'B', cls: 'sep' }, { v: 'home', l: _t('Send home') }] : crew.length > 1 ? [{ v: 'home', l: _t('Send home'), cls: 'sep' }, { v: 'all', l: _t('Send everyone home'), hint: 'B' }] : [{ v: 'home', l: _t('Send home'), hint: 'B', cls: 'sep' }]), ...(bell('lines') ? Notice.lines(b.kind) : [])], { at: { x, y }, pick: v => { if (bell('picked') && Notice.picked(v)) return; if (v === 'name') rename(b.kind); if (v === 'who') { openSettings(null, 'buddy'); setTimeout(() => { const n = document.querySelector('.bd-who'); if (n) n.scrollIntoView({ block: 'center' }); }, 450); } if (v === 'nap') { if (b.asleep) feel(b, 'wake', {}, true); else nap(b); } if (v === 'home') send([b.kind]); if (v === 'all') send(chosen()); if (v === 'back') back(); } }); }
   const nap = b => { b.asleep = true; b.temper = BR.EVEN; b.face = 'sleepy'; b.until = 1e9; b.moves = []; b.move = null; b.path = []; b.tx = null; if (speaker === b && !(caring && caring.till)) hush(); };
 
   /* ---------- snacks ----------
@@ -590,12 +592,12 @@ window.Buddy = (function () {
     // Near the edge of the window a dance steps in first, or an arm would be cut off.
     b.room += ((DANCES.includes(b.move) ? Math.max(0, b.x - P.w + 2.1 * P.s) : 0) - b.room) * (1 - Math.exp(-dt * 14)); b.side -= b.room / P.s;
     r.root.position.x = b.x / P.s + b.side; r.pose({ ...c, y: b.y + b.lift, yaw: c.yaw + b.spin, flip: b.flip, roll: b.roll, flash: b.flash, pop: bang }, clock, w); const up = b.y + b.lift; b.shade.position.set(b.x / P.s + b.side, .03, -2); b.shade.scale.set(2.3 * r.w / (1 + up * .16), .5 / (1 + up * .16), 1); b.shade.material.opacity = 1 / (1 + up * .9);
-    const hw = r.w * 1.7 * P.s, hh = r.h * P.s; b.hit.style.cssText = `width:${hw}px;height:${hh}px;transform:translate(${b.x - hw / 2}px,${-(P.floor + up * P.s)}px)${b.job ? ';pointer-events:none' : ''}`;
+    const hw = r.w * 1.7 * P.s, hh = r.h * P.s; b.hit.style.cssText = `width:${hw}px;height:${hh}px;transform:translate(${b.x - hw / 2}px,${-(P.floor + up * P.s)}px)${b.job ? ';pointer-events:none' : ''}`; b.headAt = P.floor + up * P.s + hh; b.hitW = hw;
   }
   function tick(now) {
     raf = requestAnimationFrame(tick); if (document.hidden || tutored()) { last = 0; return; } const dt = last ? Math.min(.05, (now - last) / 1000) : .016; frame++;
     /* Nothing much going on: every second frame is enough. */
-    if (frame % 2 && !bits.length && !cooking() && crew.every(b => !b.move && here(b) && !b.chute && b.tx === null && b.y === 0)) return; last = now; clock += dt; crew.forEach(b => live(b, dt)); if (bins.length) early(); kitchen(dt); drift(dt); follow(); { const at = crew.map(b => b.x / P.s); if (at.length) scene.userData.cover(Math.min(...at), Math.max(...at)); } ren.render(scene, cam);
+    if (frame % 2 && !bits.length && !cooking() && crew.every(b => !b.move && here(b) && !b.chute && b.tx === null && b.y === 0)) return; last = now; clock += dt; crew.forEach(b => live(b, dt)); if (bins.length) early(); kitchen(dt); drift(dt); follow(); if (bell('follow')) Notice.follow(); { const at = crew.map(b => b.x / P.s); if (at.length) scene.userData.cover(Math.min(...at), Math.max(...at)); } ren.render(scene, cam);
   }
 
   /* ---------- their page in Settings, and their faces in its list ---------- */
@@ -608,5 +610,7 @@ window.Buddy = (function () {
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-bd]'); if (!b) return; const k = b.dataset.bd, has = set.who.includes(k); if (!has && set.who.length >= MAX) { toast(_t('Three at a time. Tap one of them to send it home first.'), 3200); return; } away = away.filter(x => x !== k); store(); change({ on: true, who: has ? set.who.filter(x => x !== k) : [...set.who, k] }); });
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-bdk]'); if (!b) return; const k = b.dataset.bdk; change({ skip: set.skip.includes(k) ? set.skip.filter(x => x !== k) : [...set.skip, k] }); });
   document.addEventListener('change', e => { const n = e.target.dataset && e.target.dataset.bdn; if (n) { const v = e.target.value.trim(), names = { ...set.names }; if (v && v !== given(n)) names[n] = v; else delete names[n]; change({ names }); } if (e.target.id === 'bdCare') change({ care: e.target.value }); if (e.target.id === 'bdOn') { away = []; store(); change({ on: e.target.checked, who: set.who.length ? set.who : BR.DEFAULT.who }); } if (e.target.id === 'bdTalk') change({ talk: e.target.value }); if (e.target.id === 'bdSpeak') change({ speak: e.target.value }); if (e.target.id === 'bdHelp') change({ help: e.target.checked }); });
-  return { share: k => share(crew.find(b => b.kind === k)), plate: () => served.map(p => p.food), start, look, on, saw, bin, part, dress, wish, panel, glance, toggle, care, idle, chat, watch, WAIT, get: () => ({ ...set, away, mem }), crew: () => crew.map(b => ({ kind: b.kind, x: Math.round(b.x), y: +b.y.toFixed(2), face: b.face, move: b.move, asleep: !!b.asleep, fly: !!b.fly, job: b.job ? b.job.way : '', home: Math.round(home(b)) })), says: () => speaker ? say.innerText : '' };
+  /* For the notifications (notice.js): where the one that brings them stands. kind: the one that was chosen; when it is not here, whoever stands furthest right. home: its place, wherever it is walking now. */
+  const bearer = kind => { const l = crew.slice(), b = l.find(x => x.kind === kind) || l.sort((x, y) => home(y) - home(x))[0]; return b ? { kind: b.kind, name: called(b.kind), hit: b.hit, x: b.x, home: home(b), top: b.headAt || 0, wide: b.hitW || 0, up: !!(b.fly || b.held) } : null; };
+  return { bearer, stage: () => el, tab: () => tab && tab.classList.contains('show') ? tab : null, faces: () => set.on ? set.who.map(k => ({ kind: k, name: set.names[k] || L[k].name, pic: B.picture(k) })) : [], quiet: () => hush(), share: k => share(crew.find(b => b.kind === k)), plate: () => served.map(p => p.food), start, look, on, saw, bin, part, dress, wish, panel, glance, toggle, care, idle, chat, watch, WAIT, get: () => ({ ...set, away, mem }), crew: () => crew.map(b => ({ kind: b.kind, x: Math.round(b.x), y: +b.y.toFixed(2), face: b.face, move: b.move, asleep: !!b.asleep, fly: !!b.fly, job: b.job ? b.job.way : '', home: Math.round(home(b)) })), says: () => speaker ? say.innerText : '' };
 })();
