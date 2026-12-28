@@ -546,7 +546,7 @@ function render(move, held) {
   renderFilters();
   ['#prevBtn', '#nextBtn', '#todayBtn', '#viewBtn'].forEach(id => { $(id).hidden = tpl; });
   /* Insights only looks: nothing there is added, filtered by step or undone. */
-  $('#page').classList.toggle('looking', ins);
+  $('#page').classList.toggle('looking', ins); $('#nextBtn').disabled = ins && Insights.latest(); if (ins) $('#todayBtn').hidden = Insights.latest(); [['#prevBtn', _t('Previous month'), _t('Earlier')], ['#nextBtn', _t('Next month'), _t('Later')]].forEach(([id, a, b]) => $(id).setAttribute('aria-label', ins ? b : a));
   const word = tpl ? _t('Add content') : _t('Add task'), add = $('#addBtn'); add.querySelector('.tx').textContent = add.title = word; add.setAttribute('aria-label', word);
   const v = tpl ? Template.view() : ins ? Insights.view() : scheduleView();
   $('#navTitle').textContent = v.title; $('#navHint').textContent = v.hint;
@@ -957,8 +957,8 @@ document.addEventListener('click', e => {
   else if (n) { const i = n.parentElement.querySelector('input'), v = Math.max(0, SR.halfRound((parseFloat(i.value) || 0) + Number(n.dataset.step))); i.value = v || ''; i.dispatchEvent(new Event('input', { bubbles: true })); }
   if (e.target.closest('.seg')) requestAnimationFrame(() => Motion.thumbs());
 });
-$('#prevBtn').onclick = () => { ui.month = addMonths(ui.month, -1); ui.bweek = ''; render(); };
-$('#nextBtn').onclick = () => { ui.month = addMonths(ui.month, 1); ui.bweek = ''; render(); };
+$('#prevBtn').onclick = () => { if (ui.view === 'insights' && Insights.step(-1)) return; ui.month = addMonths(ui.month, -1); ui.bweek = ''; render(); };
+$('#nextBtn').onclick = () => { if (ui.view === 'insights' && Insights.step(1)) return; ui.month = addMonths(ui.month, 1); ui.bweek = ''; render(); };
 /* Not only the month: this week comes into view, or today in the Calendar. */
 function goToday() {
   const { ym, w } = nowWeek(), key = { week: 'weeksWeek', matrix: 'weeksMatrix' }[ui.sub], at = Math.min(4, w); ui.month = ym; ui.bweek = '';
@@ -968,7 +968,7 @@ function goToday() {
   const n = root.querySelector('.mx tr.now,.wk.now,.bsk'); if (!n) return; n.scrollIntoView({ block: 'start', behavior: Motion.calm() ? 'auto' : 'smooth' });
   if (!Motion.calm()) n.animate([{ filter: 'brightness(1)' }, { filter: 'brightness(1.07) saturate(1.25)' }, { filter: 'brightness(1)' }], { duration: 900, delay: 350 });
 }
-$('#todayBtn').onclick = goToday;
+$('#todayBtn').onclick = () => { if (ui.view === 'insights' && Insights.step(0)) return; goToday(); };
 /* The ways out of an empty page, the week a warning is about, and the Board on a phone. */
 root.addEventListener('click', e => {
   const g = e.target.closest('[data-go]'), v = e.target.closest('[data-review]'), w = e.target.closest('[data-bweek]'), j = e.target.closest('[data-bjump]');

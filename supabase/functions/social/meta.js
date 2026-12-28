@@ -11,6 +11,10 @@ const num = v => typeof v === 'number' && Number.isFinite(v) ? v : undefined, ti
 const iso = s => { const t = Date.parse(String(s || '').replace(/([+-]\d\d)(\d\d)$/, '$1:$2')); return Number.isNaN(t) ? '' : new Date(t).toISOString(); };
 /* Never through the middle of a sign: the database refuses half an emoji, and everything that came with it. */
 const cut = s => Array.from(String(s || '').replace(/\u0000/g, '')).slice(0, 1000).join('').toWellFormed();
+/* Meta's day is the day in California, for Pages and for Instagram: that is how Business Suite shows it. dayStart: the moment it begins, in summer an hour earlier. */
+const LA = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' });
+export const metaDay = ms => LA.format(new Date(ms)), addDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * DAY).toISOString().slice(0, 10);
+export const dayStart = d => { const t = Date.parse(d + 'T07:00:00Z'); return metaDay(t) === d ? t : t + 36e5; };
 const hex = b => Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, '0')).join('');
 
 /* The number of one metric, whichever way Meta writes it: total_value, or the last of values. */
@@ -78,22 +82,34 @@ export function makeMeta({ id, secret, config = '', fetch }) {
     async numbers(post, token) {
       const [platform, own] = [post.id.slice(0, 2), post.id.slice(3)];
       if (platform === 'ig') {
-        const m = await insights(`/${own}/insights`, ['views', 'total_views', 'reach', 'saved', 'shares', ...(post.kind === 'reel' ? ['ig_reels_avg_watch_time'] : [])], {}, token, post.account + ' ' + post.kind), w = plainOf(m.ig_reels_avg_watch_time);
-        return tidy({ organic: plainOf(m.views), all: plainOf(m.total_views), reach: plainOf(m.reach), saves: plainOf(m.saved), shares: plainOf(m.shares), watch: w === undefined ? undefined : Math.round(w / 100) / 10 });
+        const m = await insights(`/${own}/insights`, ['views', 'total_views', 'reach', 'saved', 'shares', 'total_interactions', ...(post.kind === 'reel' ? ['ig_reels_avg_watch_time', 'ig_reels_video_view_total_time'] : [])], {}, token, post.account + ' ' + post.kind), w = plainOf(m.ig_reels_avg_watch_time), all = plainOf(m.ig_reels_video_view_total_time);
+        return tidy({ organic: plainOf(m.views), all: plainOf(m.total_views), reach: plainOf(m.reach), saves: plainOf(m.saved), shares: plainOf(m.shares), interactions: plainOf(m.total_interactions), watch: w === undefined ? undefined : Math.round(w / 100) / 10, watched: all === undefined ? undefined : Math.round(all / 1000) });
       }
-      const h = await insights(`/${own}/insights`, ['post_media_view'], { breakdown: 'is_from_ads', period: 'lifetime' }, token, post.account + ' split'), split = halvesOf(h.post_media_view), m = await insights(`/${own}/insights`, [...(split ? [] : ['post_media_view']), 'post_total_media_view_unique', 'post_clicks'], { period: 'lifetime' }, token, post.account);
-      return tidy({ ...(split || { all: plainOf(m.post_media_view) }), reach: plainOf(m.post_total_media_view_unique), clicks: plainOf(m.post_clicks) });
+      const h = await insights(`/${own}/insights`, ['post_media_view'], { breakdown: 'is_from_ads', period: 'lifetime' }, token, post.account + ' split'), split = halvesOf(h.post_media_view), m = await insights(`/${own}/insights`, [...(split ? [] : ['post_media_view']), 'post_total_media_view_unique', 'post_clicks', ...(post.kind === 'post' ? [] : ['post_video_avg_time_watched', 'post_video_view_time'])], { period: 'lifetime' }, token, post.account + ' ' + post.kind);
+      const w = plainOf(m.post_video_avg_time_watched), all = plainOf(m.post_video_view_time);
+      return tidy({ ...(split || { all: plainOf(m.post_media_view) }), reach: plainOf(m.post_total_media_view_unique), clicks: plainOf(m.post_clicks), watch: w ? Math.round(w / 100) / 10 : undefined, watched: all ? Math.round(all / 1000) : undefined });
     },
     /* Is a post that is not in the list any more really gone? */
     async there(id, token) { try { await get('/' + id.slice(3), { fields: 'id' }, token); return true; } catch (e) { if (e.none) return false; throw e; } },
 
     /* ---------- the account, day by day ---------- */
     async followers(account, token) { const [p, own] = account.split(':'), d = await get('/' + own, { fields: p === 'ig' ? 'followers_count,username,name,profile_picture_url' : 'followers_count,name,picture{url}' }, token); return { followers: num(d.followers_count), name: d.name || d.username || '', handle: d.username || '', picture: d.profile_picture_url || (d.picture && d.picture.data && d.picture.data.url) || '' }; },
-    async day(account, token, day) {
-      const [p, own] = account.split(':'), from = Date.parse(day + 'T00:00:00+08:00') / 1000, span = { since: String(from), until: String(from + DAY / 1000) };
-      if (p === 'ig') { const m = await insights(`/${own}/insights`, ['views', 'total_views', 'reach'], { period: 'day', metric_type: 'total_value', ...span }, token, account + ' day'); return tidy({ organic: plainOf(m.views), all: plainOf(m.total_views), reach: plainOf(m.reach) }); }
-      const h = await insights(`/${own}/insights`, ['page_media_view'], { breakdown: 'is_from_ads', period: 'day', ...span }, token, account + ' day split'), split = halvesOf(h.page_media_view), m = await insights(`/${own}/insights`, [...(split ? [] : ['page_media_view']), 'page_total_media_view_unique'], { period: 'day', ...span }, token, account + ' day');
-      return tidy({ ...(split || { all: plainOf(m.page_media_view) }), reach: plainOf(m.page_total_media_view_unique) });
+    /* What a Page did on each of its days, from first to last, in few questions: a list of values, each with the moment its day ended. Interactions, seconds
+       watched and followers come along; reach7 and reach28 are people counted once over that many days up to and with the day. */
+    async pageDays(account, token, first, last) {
+      const own = account.split(':')[1], out = new Map(), put = (day, n) => { const t = tidy(n); if (Object.keys(t).length) out.set(day, { ...(out.get(day) || {}), ...t }); }, ended = v => { const t = Date.parse(iso(v.end_time)); return Number.isNaN(t) ? '' : new Date(t - DAY / 2).toISOString().slice(0, 10); };
+      for (let a = first; a <= last; a = addDays(a, 85)) {
+        const b = [addDays(a, 84), last].sort()[0], span = { since: String(dayStart(a) / 1000), until: String(dayStart(addDays(b, 1)) / 1000 + 3600) }, ask = (metrics, period, more = {}) => insights(`/${own}/insights`, metrics, { period, ...more, ...span }, token, account + ' ' + period + (more.breakdown ? ' split' : '')), each = (m, k, f = x => x) => ((m && m.values) || []).forEach(v => { const d = ended(v); if (d >= a && d <= b && num(v.value) !== undefined) put(d, { [k]: f(v.value) }); });
+        const h = (await ask(['page_media_view'], 'day', { breakdown: 'is_from_ads' })).page_media_view, by = new Map(); ((h && h.values) || []).forEach(v => { const d = ended(v); if (d >= a && d <= b) by.set(d, [...(by.get(d) || []), v]); }); by.forEach((l, d) => put(d, halvesOf({ values: l }) || {}));
+        /* Told as one sum for the whole stretch: then the last weeks are asked day by day. */
+        if (h && h.total_value) for (let d = b; d >= a && d > addDays(last, -60); d = addDays(d, -1)) put(d, halvesOf((await insights(`/${own}/insights`, ['page_media_view'], { period: 'day', breakdown: 'is_from_ads', since: String(dayStart(d) / 1000), until: String(dayStart(addDays(d, 1)) / 1000) }, token, account + ' one split')).page_media_view) || {});
+        const m = await ask(['page_media_view', 'page_total_media_view_unique', 'page_post_engagements', 'page_video_view_time', 'page_follows'], 'day'); ((m.page_media_view && m.page_media_view.values) || []).forEach(v => { const d = ended(v); if (d >= a && d <= b && !('all' in (out.get(d) || {})) && num(v.value) !== undefined) put(d, { all: v.value }); });
+        each(m.page_total_media_view_unique, 'reach'); each(m.page_post_engagements, 'interactions'); each(m.page_video_view_time, 'watched', x => Math.round(x / 1000)); each(m.page_follows, 'followers');
+        each((await ask(['page_total_media_view_unique'], 'week')).page_total_media_view_unique, 'reach7'); each((await ask(['page_total_media_view_unique'], 'days_28')).page_total_media_view_unique, 'reach28');
+      } return out;
     },
+    /* Instagram tells one stretch at a time. */
+    async igDay(account, token, day) { const m = await insights(`/${account.split(':')[1]}/insights`, ['views', 'total_views', 'reach', 'total_interactions'], { period: 'day', metric_type: 'total_value', since: String(dayStart(day) / 1000), until: String(dayStart(addDays(day, 1)) / 1000) }, token, account + ' day'); return tidy({ organic: plainOf(m.views), all: plainOf(m.total_views), reach: plainOf(m.reach), interactions: plainOf(m.total_interactions) }); },
+    async igPeople(account, token, last, n) { const m = await insights(`/${account.split(':')[1]}/insights`, ['reach'], { period: 'day', metric_type: 'total_value', since: String(dayStart(addDays(last, 1 - n)) / 1000), until: String(dayStart(addDays(last, 1)) / 1000) }, token, account + ' people ' + n); return plainOf(m.reach); },
   };
 }

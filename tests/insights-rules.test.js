@@ -42,23 +42,32 @@ test('linked posts keep their card and take it from the others of the account; a
 });
 test('a card without a Posting Date is found by the day it was ticked', () => { assert.equal(IR.suggest([P('a', '2026-12-02T06:00:00Z')], [C('Late one', '2026-12-02', { date: '', done: true, doneAt: '2026-12-02T05:00:00Z' })]).size, 1); });
 
-const line = (d, o) => ({ account: 'ig:1', day: d, numbers: o }), D = (ym, a, b, o) => Array.from({ length: b - a + 1 }, (_, i) => line(`${ym}-${String(a + i).padStart(2, '0')}`, typeof o === 'object' ? o : { organic: o, all: o }));
-test('a month of an account: its posts, the sum of its days, and the followers since the month before', () => {
-  const days = [line('2026-12-01', { organic: 10, all: 15, followers: 100 }), line('2026-12-02', { organic: 20, all: 20, followers: 104 }), line('2026-11-30', { organic: 50, all: 50, followers: 99 })];
-  const m = IR.month('ig:1', '2026-12', days, [P('a', '2026-12-01T17:00:00Z'), P('b', '2026-11-30T17:00:00Z'), P('c', '2026-11-30T10:00:00Z')], '2026-12-04');
-  assert.deepEqual(m.views, { total: 35, organic: 30, paid: 5 }); assert.equal(m.followers, 104); assert.equal(m.gained, 5); assert.equal(m.posts, 2, 'by the day in Kuala Lumpur');
-  const none = IR.month('ig:2', '2026-12', days, [], '2026-12-04'); assert.deepEqual(none.views, { total: null, organic: null, paid: null }); assert.equal(none.followers, null); assert.equal(none.gained, null); assert.equal(none.change, null);
+const NOW = Date.parse('2026-12-28T10:00:00Z'), line = (d, o) => ({ account: 'ig:1', day: d, numbers: o }), put = (l, v) => l.map((d, i) => line(d, typeof v === 'function' ? v(i) : typeof v === 'object' ? v : { organic: v, all: v }));
+test('Meta counts in the day of California: at six in the evening here its yesterday is the 27th, and so are the last 28 days in Business Suite', () => {
+  assert.equal(IR.metaDay(NOW), '2026-12-28'); assert.equal(IR.metaDay(Date.parse('2026-12-28T07:59:00Z')), '2026-12-27'); assert.equal(IR.metaDay(Date.parse('2026-07-01T07:00:00Z')), '2026-07-01', 'and in summer');
+  const s = IR.span('28', {}, NOW); assert.deepEqual([s.from, s.to, s.was[0], s.was.at(-1)], ['2026-11-30', '2026-12-27', '2026-11-02', '2026-11-29']); assert.deepEqual([IR.span('7', { back: 1 }, NOW).from, IR.span('7', { back: 1 }, NOW).to], ['2026-12-14', '2026-12-20']);
 });
-test('the same views every day are no change, on whichever day of the month it is looked at', () => {
-  for (const now of [10, 15, 20, 31]) { const l = [...D('2026-11', 1, 30, 100), ...D('2026-12', 1, now - 2, 100), line(`2026-12-${now}`, { followers: 5 })], m = IR.month('ig:1', '2026-12', l, [], `2026-12-${now}`); assert.equal(m.change, 0, String(now)); assert.equal(m.same, true); }
-  const over = IR.month('ig:1', '2026-12', [...D('2026-11', 1, 30, 100), ...D('2026-12', 1, 31, 200)], [], '2027-01-20'); assert.equal(over.same, false); assert.equal(over.change, 107, 'the whole month against the whole month');
+test('a month: the whole of it against the whole before, and while it runs the same days', () => {
+  const nov = IR.span('month', { ym: '2026-11' }, NOW), dec = IR.span('month', { ym: '2026-12' }, NOW), jan = IR.span('month', { ym: '2027-01' }, NOW); assert.deepEqual([nov.days.length, nov.was.length], [30, 31]); assert.deepEqual([dec.days.length, dec.was.at(-1)], [27, '2026-11-27']); assert.equal(jan.days.length, 0);
 });
-test('no comparison in the first week, when days are missing, or when only one of the two months knows its ads', () => {
-  const nov = D('2026-11', 1, 30, 100); assert.equal(IR.month('ig:1', '2026-12', [...nov, ...D('2026-12', 1, 4, 100)], [], '2026-12-07').change, null); assert.equal(IR.month('ig:1', '2026-12', [...nov.slice(25), ...D('2026-12', 1, 18, 100)], [], '2026-12-20').change, null);
-  assert.equal(IR.month('ig:1', '2026-12', [...D('2026-11', 1, 30, { organic: 100 }), ...D('2026-12', 1, 18, 100)], [], '2026-12-20').change, null);
+test('the views of a stretch, told apart, with the change of each on its own', () => {
+  const s = IR.span('28', {}, NOW), l = [...put(s.days, { organic: 11, all: 100 }), ...put(s.was, { organic: 10, all: 200 })], m = k => IR.measure('ig:1', k, s, l); assert.deepEqual([m('all').total, m('organic').total, m('paid').total], [2800, 308, 2492]); assert.deepEqual([m('all').change, m('organic').change, m('paid').change], [-50, 10, -53.2]); assert.equal(m('all').line.length, 28);
 });
-test('a month that was read in part says so; the two days Meta still counts are not held against it', () => {
-  const half = IR.month('ig:1', '2026-11', [...D('2026-11', 23, 30, 100), line('2026-11-02', { followers: 3 })], [], '2026-12-20'); assert.deepEqual([half.days, half.of], [8, 30]);
-  const now = IR.month('ig:1', '2026-12', D('2026-12', 1, 17, 100), [], '2026-12-20'); assert.deepEqual([now.days, now.of], [17, 17]);
+test('a day that was not read is a gap, not a zero: left out on both sides, and too many gaps give no comparison', () => {
+  const s = IR.span('28', {}, NOW), full = [...put(s.days, 100), ...put(s.was, 100)], one = full.filter(d => d.day !== s.days[27]), m = IR.measure('ig:1', 'all', s, one); assert.equal(m.line[27], null); assert.equal(m.days, 27); assert.equal(m.change, 0); assert.equal(IR.measure('ig:1', 'all', s, full.slice(0, 40)).change, null); assert.equal(IR.measure('ig:2', 'all', s, full).total, null);
 });
-test('paid is claimed for a month only when every day knows it', () => { const m = IR.month('ig:1', '2026-12', [line('2026-12-01', { organic: 50, all: 100 }), line('2026-12-02', { organic: 100 })], [], '2026-12-20'); assert.deepEqual(m.views, { total: 200, organic: 150, paid: null }); });
+test('organic is claimed only when every day knows it', () => { const s = IR.span('7', {}, NOW), l = put(s.days, i => i ? { organic: 5, all: 9 } : { all: 9 }); assert.equal(IR.measure('ig:1', 'organic', s, l).total, null); assert.equal(IR.measure('ig:1', 'paid', s, l).total, null); assert.equal(IR.measure('ig:1', 'all', s, l).total, 63); });
+test('people are never added up over the days: only what Meta tells for 7 and 28 days', () => {
+  const s = IR.span('28', {}, NOW), l = [...put(s.days, { reach: 50 }), line(s.was.at(-1), { reach28: 400 })]; l[27].numbers.reach28 = 300; const m = IR.measure('ig:1', 'reach', s, l); assert.deepEqual([m.total, m.change, m.line[0]], [300, -25, 50]); assert.equal(IR.measure('ig:1', 'reach', IR.span('90', {}, NOW), l).total, null);
+});
+test('followers: how many at the end, and how many more than before', () => { const s = IR.span('7', {}, NOW), m = IR.measure('ig:1', 'followers', s, [line(s.was.at(-1), { followers: 90 }), ...put(s.days, i => ({ followers: 100 + i }))]); assert.deepEqual([m.total, m.gained], [106, 16]); assert.equal(IR.measure('ig:1', 'followers', s, [line(s.days[3], { followers: 100 })]).gained, null); });
+const Q = (id, organic, o = {}) => ({ id, account: 'ig:1', kind: 'reel', posted_at: '2026-12-01T04:00:00Z', numbers: { organic, all: organic + 1000 }, ...o });
+test('how a post did against the usual: by organic views, its own kind, not in its first days', () => {
+  const l = [100, 200, 300, 400, 500].map((v, i) => Q('p' + i, v)); assert.equal(IR.usual(Q('x', 750), l, NOW), 2.5); assert.equal(IR.usual(Q('x', 750, { posted_at: '2026-12-27T04:00:00Z' }), l, NOW), null); assert.equal(IR.usual(Q('x', 750, { kind: 'post' }), l, NOW), null); assert.equal(IR.usual(Q('x', 750), l.slice(1), NOW), null);
+});
+test('formats are compared by one post, not by how many there were; interactions are what is known of them', () => {
+  assert.deepEqual(IR.formats([Q('a', 100), Q('b', 300), Q('c', 50, { kind: 'post', numbers: { organic: 50, likes: 3, comments: 1 } })]), [{ kind: 'reel', posts: 2, organic: 200, acts: null }, { kind: 'post', posts: 1, organic: 50, acts: 4 }]); assert.equal(IR.acts({ interactions: 9, likes: 3 }), 9); assert.equal(IR.acts({}), null);
+});
+test('the posts of a stretch, by the day here; those of today belong to the last days as well', () => { const s = IR.span('7', {}, NOW), on = at => IR.inside({ posted_at: at }, s); assert.ok(on('2026-12-28T03:00:00Z')); assert.ok(on('2026-12-20T17:00:00Z')); assert.ok(!on('2026-12-20T15:00:00Z')); });
+test('the file for a spreadsheet: commas and quotes are safe, and a caption cannot be a formula', () => { assert.equal(IR.csv([['a,b', 'say "hi"', 5, null], ['=1+1', '-x', -5]]), '\ufeff"a,b","say ""hi""",5,\r\n\'=1+1,\'-x,-5'); });
+test('a round top for the chart, and lengths of time in words', () => { assert.deepEqual([IR.top(175956), IR.top(3322), IR.top(0), IR.top(10)], [200000, 4000, 1, 10]); assert.deepEqual([IR.length(60780), IR.length(95), IR.length(6.2), IR.length(null)], ['16h 53m', '1m 35s', '6.2s', '—']); });
