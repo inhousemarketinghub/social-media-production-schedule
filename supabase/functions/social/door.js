@@ -4,9 +4,9 @@
 import { makeRest, databaseKey, doorway, tokenOf } from './rest.js';
 import { makeMeta, MetaError, metaDay, addDays, dayStart } from './meta.js';
 
-/* The timer comes often and reads what is due: six hours after the last time, or what was not finished. LENGTH: how many days back, enough for ninety and the
-   ninety before. STEP: how many of them Instagram is asked for in one turn. */
-const DAY = 864e5, LIMIT = 115000, BREAK = 10 * 6e4, DUE = 5.5 * 36e5, AGAIN = 20 * 6e4, LENGTH = 182, STEP = 70, REFUSED = [403, { ok: false, error: 'Not allowed' }], WRONG = [400, { ok: false, error: 'Something is missing. Reload the page and try again.' }];
+/* The timer comes often and reads what is due: six hours after the last time, or what was not finished. LENGTH: how many days back. STEP: how many of
+   them Instagram is asked for in one turn. KEPT: so long Meta keeps the numbers of a post. MONTH: so often an old post is looked at again. */
+const DAY = 864e5, LIMIT = 115000, BREAK = 10 * 6e4, DUE = 5.5 * 36e5, AGAIN = 20 * 6e4, LENGTH = 729, STEP = 150, KEPT = 730 * 864e5, MONTH = 30 * 864e5, REFUSED = [403, { ok: false, error: 'Not allowed' }], WRONG = [400, { ok: false, error: 'Something is missing. Reload the page and try again.' }];
 const eq = v => 'eq.' + v, str = (v, min, max) => typeof v === 'string' && v.length >= min && v.length <= max, plain = msg => Object.assign(new Error(msg), { plain: true });
 
 export function makeDoor({ env, fetch, now = Date.now, later = p => { const r = globalThis.EdgeRuntime; if (r) r.waitUntil(p); return p; } }) {
@@ -14,16 +14,16 @@ export function makeDoor({ env, fetch, now = Date.now, later = p => { const r = 
   const meta = () => makeMeta({ id, secret, config: (env.META_CONFIG_ID || '').trim(), fetch }), upsert = (table, on, rows) => rows.length ? ask('POST', table, { on_conflict: on }, rows, 'resolution=merge-duplicates,return=minimal') : null, stamp = () => new Date(now()).toISOString();
   const doorOf = async email => (await ask('GET', 'sm_social_doors', { select: 'token,name,until', email: eq(email) }))[0] || null, tell = (account, patch) => ask('PATCH', 'sm_social_accounts', { id: eq(account) }, patch, 'return=minimal'), note = (account, patch) => ask('PATCH', 'sm_social_accounts', { id: eq(account), state: 'neq.off' }, patch, 'return=minimal');
   /* Organic and all belong together: when one comes anew, the other of before is not of the same moment. */
-  const fresh = (was, n) => { const { organic, all: every, ...rest } = was || {}; return 'organic' in n || 'all' in n ? { ...rest, ...n } : { ...(was || {}), ...n }; }, counted = n => !!n && ('all' in n || 'organic' in n);
+  const fresh = (was, n) => { const { organic, all: every, mixed, ...rest } = was || {}; return 'organic' in n || 'all' in n ? { ...rest, ...n } : { ...(was || {}), ...n }; }, counted = n => !!n && ('all' in n || 'organic' in n);
 
   /* ---------- reading ---------- */
   /* So many at a time, and none is begun once the time is up. */
   async function each(list, many, over, f) { const q = [...list]; await Promise.all(Array.from({ length: many }, async () => { while (q.length && !over()) await f(q.shift()); })); return q.length; }
   async function readAccount(m, a, token, over) {
     const had = new Map((await ask('GET', 'sm_social_posts', { select: 'id,account,kind,numbers,read_at,gone,posted_at', account: eq(a.id) })).map(p => [p.id, p]));
-    /* The first time a year, after that ninety days: what is older hardly moves any more. */
-    const since = now() - (a.listed_at ? 90 : 365) * DAY, is = await m.followers(a.id, token), posts = await m.posts(a.id, token, since, over), whole = !over(), here = new Set(posts.map(p => p.id));
-    await note(a.id, { note: '', ...(is.name ? { name: is.name } : {}), ...(is.handle ? { handle: is.handle } : {}), ...(is.picture ? { picture: is.picture } : {}) });
+    /* The first time everything there is, after that ninety days: what is older hardly moves any more. */
+    const since = a.listed_at ? now() - 90 * DAY : 0, is = await m.followers(a.id, token), posts = await m.posts(a.id, token, since, over), whole = !over(), here = new Set(posts.map(p => p.id));
+    await note(a.id, { note: '', ...(is.posts === undefined ? {} : { totals: { posts: is.posts } }), ...(is.name ? { name: is.name } : {}), ...(is.handle ? { handle: is.handle } : {}), ...(is.picture ? { picture: is.picture } : {}) });
     for (let i = 0; i < posts.length; i += 100) await upsert('sm_social_posts', 'id', posts.slice(i, i + 100).map(p => ({ ...p, gone: false, numbers: { ...((had.get(p.id) || {}).numbers || {}), ...p.numbers } })));
     if (whole && !a.listed_at) await note(a.id, { listed_at: stamp() });
     /* The days as Meta counts them, half a year back, the newest first. A day is read until it was read three days after it ended: Meta needs up to two for its
@@ -43,10 +43,11 @@ export function makeDoor({ env, fetch, now = Date.now, later = p => { const r = 
     } catch (e) { if (!e.shut) throw e; shut = e.message; }
     const some = [...known.values()].some(counted);
     if (!some && !shut) await note(a.id, { note: a.id.startsWith('fb') ? 'Meta gives no totals for this Page. It needs 100 likes for that.' : 'Meta gives no totals for this account yet.' });
-    /* The numbers of each post, those that waited longest first; and those a run before listed and did not get to. */
-    const late = [...had.values()].filter(p => !p.gone && !p.read_at && !here.has(p.id)).map(p => ({ ...p, numbers: {} }));
+    /* The numbers of each post, those that waited longest first; those a run before listed and did not get
+       to; and a few of the old ones, so that what they add up to stays true. Of what is older than two years Meta says nothing any more. */
+    const kept = p => now() - Date.parse(p.posted_at) < KEPT, rest = [...had.values()].filter(p => !p.gone && !here.has(p.id) && kept(p)).map(p => ({ ...p, numbers: {} })), late = [...rest.filter(p => !p.read_at), ...rest.filter(p => p.read_at && now() - Date.parse(p.read_at) > MONTH).sort((x, y) => x.read_at < y.read_at ? -1 : 1).slice(0, 80)];
     const wait = p => { const h = had.get(p.id); return h && h.read_at ? Date.parse(h.read_at) : 0; };
-    left += await each([...posts, ...late].sort((x, y) => wait(x) - wait(y)), 5, over, async p => {
+    left += await each([...posts.filter(kept), ...late].sort((x, y) => wait(x) - wait(y)), 5, over, async p => {
       let n; try { n = await m.numbers(p, token); } catch (e) { if (e.again || e.away) throw e; if (e.shut) shut = e.message; return; }
       await ask('PATCH', 'sm_social_posts', { id: eq(p.id) }, { numbers: fresh({ ...((had.get(p.id) || {}).numbers || {}), ...p.numbers }, n), read_at: stamp() }, 'return=minimal');
     });

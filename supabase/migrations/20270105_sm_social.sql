@@ -14,12 +14,13 @@ create table if not exists public.sm_social_accounts (
   added_at timestamptz not null default now(),
   read_at timestamptz,                          -- when everything of it was read
   tried_at timestamptz,                         -- when it had its last turn, whatever came of it
-  listed_at timestamptz                         -- when its posts of a whole year were listed; from then on ninety days are enough
+  listed_at timestamptz,                        -- when everything it ever posted was listed; from then on ninety days are enough
+  totals jsonb not null default '{}'::jsonb check (jsonb_typeof(totals) = 'object' and octet_length(totals::text) <= 2000)   -- posts: how many there are, as the platform counts them
 );
 create table if not exists public.sm_social_posts (
   id text primary key,                          -- the platform and its own number: ig:1789…
   account text not null references public.sm_social_accounts(id) on delete cascade,
-  kind text not null default 'post' check (kind in ('reel', 'post', 'video')),
+  kind text not null default 'single' check (kind in ('reel', 'single', 'carousel', 'video')),   -- the formats of the cards; video: one that is no Reels
   text text not null default '',
   url text not null default '',
   thumb text not null default '',

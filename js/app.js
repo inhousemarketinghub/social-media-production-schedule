@@ -546,7 +546,7 @@ function render(move, held) {
   renderFilters();
   ['#prevBtn', '#nextBtn', '#todayBtn', '#viewBtn'].forEach(id => { $(id).hidden = tpl; });
   /* Insights only looks: nothing there is added, filtered by step or undone. */
-  $('#page').classList.toggle('looking', ins); $('#nextBtn').disabled = ins && Insights.latest(); if (ins) $('#todayBtn').hidden = Insights.latest(); [['#prevBtn', _t('Previous month'), _t('Earlier')], ['#nextBtn', _t('Next month'), _t('Later')]].forEach(([id, a, b]) => $(id).setAttribute('aria-label', ins ? b : a));
+  $('#page').classList.toggle('looking', ins);
   const word = tpl ? _t('Add content') : _t('Add task'), add = $('#addBtn'); add.querySelector('.tx').textContent = add.title = word; add.setAttribute('aria-label', word);
   const v = tpl ? Template.view() : ins ? Insights.view() : scheduleView();
   $('#navTitle').textContent = v.title; $('#navHint').textContent = v.hint;
@@ -957,8 +957,8 @@ document.addEventListener('click', e => {
   else if (n) { const i = n.parentElement.querySelector('input'), v = Math.max(0, SR.halfRound((parseFloat(i.value) || 0) + Number(n.dataset.step))); i.value = v || ''; i.dispatchEvent(new Event('input', { bubbles: true })); }
   if (e.target.closest('.seg')) requestAnimationFrame(() => Motion.thumbs());
 });
-$('#prevBtn').onclick = () => { if (ui.view === 'insights' && Insights.step(-1)) return; ui.month = addMonths(ui.month, -1); ui.bweek = ''; render(); };
-$('#nextBtn').onclick = () => { if (ui.view === 'insights' && Insights.step(1)) return; ui.month = addMonths(ui.month, 1); ui.bweek = ''; render(); };
+$('#prevBtn').onclick = () => { ui.month = addMonths(ui.month, -1); ui.bweek = ''; render(); };
+$('#nextBtn').onclick = () => { ui.month = addMonths(ui.month, 1); ui.bweek = ''; render(); };
 /* Not only the month: this week comes into view, or today in the Calendar. */
 function goToday() {
   const { ym, w } = nowWeek(), key = { week: 'weeksWeek', matrix: 'weeksMatrix' }[ui.sub], at = Math.min(4, w); ui.month = ym; ui.bweek = '';
@@ -968,7 +968,7 @@ function goToday() {
   const n = root.querySelector('.mx tr.now,.wk.now,.bsk'); if (!n) return; n.scrollIntoView({ block: 'start', behavior: Motion.calm() ? 'auto' : 'smooth' });
   if (!Motion.calm()) n.animate([{ filter: 'brightness(1)' }, { filter: 'brightness(1.07) saturate(1.25)' }, { filter: 'brightness(1)' }], { duration: 900, delay: 350 });
 }
-$('#todayBtn').onclick = () => { if (ui.view === 'insights' && Insights.step(0)) return; goToday(); };
+$('#todayBtn').onclick = goToday;
 /* The ways out of an empty page, the week a warning is about, and the Board on a phone. */
 root.addEventListener('click', e => {
   const g = e.target.closest('[data-go]'), v = e.target.closest('[data-review]'), w = e.target.closest('[data-bweek]'), j = e.target.closest('[data-bjump]');
@@ -1076,7 +1076,7 @@ const menu = $('#menu'); let menuFor = null, menuOpt = null;
 function openMenu(btn, items, opt) {
   if (menuFor === btn && !opt.at) { closeMenu(); return; }
   menuFor = btn; menuOpt = opt; menu.classList.toggle('tall', !!opt.tall); menu.scrollTop = 0;
-  menu.innerHTML = (opt.find ? `<label class="menu-q"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.3"/><path d="M10.3 10.3L14 14"/></svg><input type="text" id="menuQ" placeholder="${esc(opt.find)}" aria-label="${esc(opt.find)}" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></label><div class="none" id="menuNone" hidden>${_t('Nobody by that name')}</div>` : '')
+  menu.innerHTML = (opt.find ? `<label class="menu-q"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.3"/><path d="M10.3 10.3L14 14"/></svg><input type="text" id="menuQ" placeholder="${esc(opt.find)}" aria-label="${esc(opt.find)}" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></label><div class="none" id="menuNone" hidden>${opt.lost || _t('Nobody by that name')}</div>` : '')
     + (items.length ? items.map(i => `<button type="button" role="option"${i.cls ? ` class="${i.cls}"` : ''}${i.keep ? ' data-keep' : ''} data-pick="${esc(i.v)}">${i.html || `${i.ic || ''}<span>${esc(i.l)}</span>`}${i.hint ? `<small>${esc(i.hint)}</small>` : ''}${i.n ? `<b class="fbn">${i.n}</b>` : ''}</button>`).join('') : `<div class="none">${esc(opt.none || _t('Nothing to add'))}</div>`);
   const at = opt.at, r = at ? { left: at.x, right: at.x + menu.offsetWidth, top: at.y, bottom: at.y, width: 0 } : btn.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight, up = r.bottom + 6 + h > innerHeight - 10 && r.top - 6 - h > 10, x = Math.max(12, Math.min(r.right - w, innerWidth - w - 12));
   Object.assign(menu.style, { left: x + 'px', top: (up ? r.top - 6 - h : Math.min(r.bottom + 6, Math.max(10, innerHeight - h - 10))) + 'px', transformOrigin: `${r.left + r.width / 2 - x}px ${up ? '100%' : '0'}` });
@@ -1086,7 +1086,7 @@ function openMenu(btn, items, opt) {
 /* What was typed in the field of a list: the lines that have it stay. */
 const menuLines = () => [...menu.querySelectorAll('button[data-pick]')].filter(b => !b.hidden);
 function sieveMenu() {
-  const q = menu.querySelector('#menuQ'), l = [...menu.querySelectorAll('button[data-pick]')], hit = new Set(window.FindRules.names(l.map(b => (b.querySelector('span') || b).textContent), q.value));
+  const q = menu.querySelector('#menuQ'), l = [...menu.querySelectorAll('button[data-pick]')], hit = new Set(window.FindRules.names(l.map(b => (b.querySelector('span:not(.logo)') || b).textContent), q.value));
   l.forEach((b, i) => { b.hidden = !b.hasAttribute('data-keep') && !hit.has(i); }); menu.querySelector('#menuNone').hidden = !q.value.trim() || l.some(b => !b.hidden && !b.hasAttribute('data-keep'));
 }
 menu.addEventListener('input', e => { if (e.target.id === 'menuQ') sieveMenu(); });
