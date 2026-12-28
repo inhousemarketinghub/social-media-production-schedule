@@ -2,11 +2,13 @@
 require('./words.js');
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const SR = require('../js/schedule-rules.js'), CR = require('../js/calendar-rules.js'), code = fs.readFileSync(path.join(__dirname, '../js/moves.js'), 'utf8'), plain = v => JSON.parse(JSON.stringify(v));
+/* The two helpers of app.js that say the days of a step. */
+const app = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8'), days = new Function('SR', 'Lang', 'dayMonth', app.slice(app.indexOf('function daysText('), app.indexOf('const weekName =')) + '; return { daysText, stepDays };')(SR, {}, String);
 const T = (id, stage, o = {}) => SR.normTask(SR.newRow(stage, { id, cid: 'c' + id, brand: 'dc', item: 'Reels', title: id, cycle: '2026-12', month: '2026-12', week: 3, date: '', days: stage === 'post' ? 0 : 1, ...o })), THU = '2026-12-24';
 
 function page(tasks, { cap = 5, hide = () => false, answer = null } = {}) {
   const state = { tasks: Object.fromEntries(tasks.map(t => [t.id, t])) }, did = [], asked = [], toasts = [], undoStack = [], tips = []; let pick = null;
-  const ctx = { SR, CalendarRules: CR, state, allTasks: () => Object.values(state.tasks), siblings: t => Object.values(state.tasks).filter(x => x.cid === t.cid && x.id !== t.id), visible: t => !hide(t), capDays: () => cap, canWrite: true, esc: String, nameOf: t => t.title, labelOf: l => l[0].title + (l.length > 1 ? ' +' + (l.length - 1) : ''), stageOf: s => ({ name: s, short: s }), weekName: (m, w) => ({ '2026-12': 'Dec', '2027-01': 'Jan' })[m] + ' W' + w,
+  const ctx = { SR, CalendarRules: CR, ...days, canSpan: true, state, allTasks: () => Object.values(state.tasks), siblings: t => Object.values(state.tasks).filter(x => x.cid === t.cid && x.id !== t.id), visible: t => !hide(t), capDays: () => cap, canWrite: true, esc: String, nameOf: t => t.title, labelOf: l => l[0].title + (l.length > 1 ? ' +' + (l.length - 1) : ''), stageOf: s => ({ name: s, short: s }), weekName: (m, w) => ({ '2026-12': 'Dec', '2027-01': 'Jan' })[m] + ' W' + w,
     assetInfo: () => null, undoStack, undo: () => { did.push('undo'); undoStack.pop(); }, toast: (m, ms, ...acts) => toasts.push({ m, act: acts.filter(Boolean)[0] }), render: () => did.push('render'), innerWidth: 1000, innerHeight: 800, DayPick: { open: a => { pick = a; } },
     ask: async (title, msg, btns) => { asked.push({ title, msg, btns: plain(btns.map(b => b.label)) }); return typeof answer === 'function' ? answer(asked.length) : answer; }, Invite: { tip: e => { tips.push(e); return null; } }, willOvertime: async () => { asked.push('overtime'); return answer; },
     commit: (label, writes, dels, held) => { undoStack.push({ label }); writes.forEach(w => { state.tasks[w.id] = w; }); did.push({ label, ids: writes.map(w => w.id).sort(), held: plain(held) }); }, Calendar: { leaves: () => false, planAt: (ids, d) => d.on ? CR.planDay(ids, d.on, Object.values(state.tasks)) : CR.planLoose(ids, d.m, Number(d.w), Object.values(state.tasks)) } };
@@ -59,4 +61,12 @@ test('somebody moves a shoot out of the day while the question is open: it is le
 });
 test('moved to another week, then no day after all: it still goes to that week', async () => {
   const p = page([T('P', 'post', { date: THU })], { answer: 'pick' }); p.M.toWeek(['P'], '2026-12', 4); await p.turn(); assert.equal(p.picked().none, 'No day'); p.picked().pick('', ''); assert.deepEqual([p.state.tasks.P.date, p.state.tasks.P.week], ['', 4]);
+});
+
+/* ---------- several days ---------- */
+test('a step of several days that is dragged keeps its length, and both days are said', () => {
+  const p = page([T('A', 'edit', { workDate: THU, span: 2 })]); assert.deepEqual(plain(p.M.tell(['A'], { on: '2026-12-29' })), ['Thu 24 – Sat 26 Dec → Tue 29 – Thu 31 Dec']); p.M.toDay(['A'], '2026-12-31'); assert.equal(SR.endOf(p.state.tasks.A), '2027-01-02'); assert.match(p.toasts[0].m, /Thu 31 Dec – Sat 2 Jan/);
+});
+test('the small month of a card: an end can be chosen and taken away; a posting has none, and neither has a database without a place for it', () => {
+  const p = page([T('A', 'edit', { workDate: THU }), T('P', 'post', { date: '2026-12-29', week: 4 })]); p.M.pickDay('A', null); assert.deepEqual([p.picked().range, p.picked().end], [true, '']); p.picked().pick(THU, '', '2026-12-28'); assert.equal(SR.endOf(p.state.tasks.A), '2026-12-28'); p.M.pickDay('A', null); assert.equal(p.picked().end, '2026-12-28'); p.picked().pick(THU, '', ''); assert.equal(SR.endOf(p.state.tasks.A), THU); p.M.pickDay('P', null); assert.equal(p.picked().range, undefined);
 });

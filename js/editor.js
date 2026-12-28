@@ -57,7 +57,7 @@ function follow(r) {
   if (!ed.flow || !ed.isNew) return; if (r !== ed.rows[0]) { ed.own = [...(ed.own || []), r.id]; return; }
   /* The first one here need not be the first of its type: that one may have been taken out. */
   const f = SR.flow(ed.type, r.month, r.week), k = f.findIndex(x => x.stage === r.stage); if (k < 0) return;
-  f.slice(k + 1).forEach(({ stage }, i) => { const to = f[i + 1], x = ed.rows.find(y => y.stage === stage); if (x && !(ed.own || []).includes(x.id) && !(x.stage === 'post' && ed.info.date)) { x.month = to.month; x.week = to.week; x.workDate = ''; } });
+  f.slice(k + 1).forEach(({ stage }, i) => { const to = f[i + 1], x = ed.rows.find(y => y.stage === stage); if (x && !(ed.own || []).includes(x.id) && !(x.stage === 'post' && ed.info.date)) { x.month = to.month; x.week = to.week; x.workDate = ''; delete x.span; } });
 }
 const filterPreset = () => ({ ...(ui.brand !== 'all' && { brand: ui.brand }), ...(ui.owner !== 'all' && { owner: ui.owner }), ...(ui.type !== 'all' && { type: ui.type }), ...(ui.months.length === 1 && { cycle: ui.months[0] }) });
 const firstBrand = p => p.brand || (state.settings.brands[0] || GENERAL).id;
@@ -95,7 +95,8 @@ function recount(r) {
   const now = crewOf(r); if (key === ed.crew0.key && (key || SR.dayKey(r) === ed.crew0.on || !ed.crew0.key)) r.days = ed.crew0.days; else if (![r, ...now].every(SR.isShot)) r.days = 0;
   else if (SR.dayKey(r) !== ed.crew0.on) r.days = (now.find(x => x.days > 0) || { days: 0 }).days;
 }
-function setDay(r, ds) { r.workDate = ds; if (ds) { const w = SR.weekOf(ds); r.month = w.ym; r.week = w.w; } if (r.stage === 'shoot') { asSaved(); recount(r); } }
+/* span: how many days follow it, for what takes several. */
+function setDay(r, ds, span) { r.workDate = ds; if (ds && span > 0) r.span = span; else delete r.span; if (ds) { const w = SR.weekOf(ds); r.month = w.ym; r.week = w.w; } if (r.stage === 'shoot') { asSaved(); recount(r); } }
 /* The days wait here while a stage is outsourced, so putting the Specialist back brings them back too. */
 function setWho(r, keys) {
   const was = r.owner, kept = ed.kept = ed.kept || {}; if (was === 'personal') kept[r.id] = r.days;
@@ -105,7 +106,7 @@ function setWho(r, keys) {
 function joinShoot(r, id) {
   const x = state.tasks[id]; if (!x) return;
   /* No day here yet: this shoot joins the other one, with its day and its people. */
-  if (!r.workDate) { r.owner = x.owner; r.people = x.people.slice(); setDay(r, x.workDate); follow(r); }
+  if (!r.workDate) { r.owner = x.owner; r.people = x.people.slice(); setDay(r, x.workDate, SR.spanOf(x)); follow(r); }
   else { ed.picked = [...(ed.picked || []), id]; ed.out = ed.out.filter(o => o !== id); recount(r); }
 }
 function setPostDate(ds) { ed.info.date = ds; const p = ed.rows.find(r => r.stage === 'post'); if (p && ds) { const w = SR.weekOf(ds); p.month = w.ym; p.week = w.w; } }
@@ -120,9 +121,9 @@ const opt = (v, l, cur) => `<option value="${esc(v)}"${String(v) === String(cur)
 const line = (key, label, body, id) => `<div class="gr" data-key="${key}" data-leave>${id ? `<label for="${id}">${label}</label>` : `<span class="gl">${label}</span>`}<div class="gv">${body}</div></div>`;
 const seg = (what, items, cur, label) => `<div class="seg" role="group" aria-label="${label}"><i class="thumb" data-live></i>${items.map(([v, l]) => `<button type="button" data-e="${what}" data-v="${v}" class="${String(v) === String(cur) ? 'on' : ''}" aria-pressed="${String(v) === String(cur)}">${esc(l)}</button>`).join('')}</div>`;
 /* A day in words, like on the cards. Pressing it opens the small month (day-pick.js). The year only when it is far away. */
-const dayWords = v => !v ? _t('Choose a day') : SR.dayLong(v) + (Math.abs(Date.parse(v) - Date.parse(today())) > 180 * 864e5 ? ' ' + v.slice(0, 4) : '');
-const dayPill = (id, name, v) => `<button type="button" class="plain dpill${v ? '' : ' none'}" id="${id}" data-e="pickday" data-v="${id}" aria-haspopup="dialog" aria-label="${name}, ${dayWords(v)}">${dayWords(v)}</button>`;
-const dateField = (id, name, v) => `${dayPill(id, name, v)}${v ? `<button type="button" class="round x sm" data-e="nodate" data-v="${id}" aria-label="${_t('Clear the date')}" title="${_t('Clear the date')}"></button>` : ''}`;
+const dayWords = (v, end) => !v ? _t('Choose a day') : daysText(v, end, true) + (Math.abs(Date.parse(v) - Date.parse(today())) > 180 * 864e5 ? ' ' + v.slice(0, 4) : '');
+const dayPill = (id, name, v, end) => `<button type="button" class="plain dpill${v ? '' : ' none'}" id="${id}" data-e="pickday" data-v="${id}" aria-haspopup="dialog" aria-label="${name}, ${dayWords(v, end)}">${dayWords(v, end)}</button>`;
+const dateField = (id, name, v, end) => `${dayPill(id, name, v, end)}${v ? `<button type="button" class="round x sm" data-e="nodate" data-v="${id}" aria-label="${_t('Clear the date')}" title="${_t('Clear the date')}"></button>` : ''}`;
 function weekOpts(ym, w) {
   const months = new Set([ym]); for (let m = addMonths(NOW.ym, -4), end = addMonths(NOW.ym, 9); m <= end; m = addMonths(m, 1)) months.add(m);
   return [...months].sort().map(m => `<optgroup label="${monthLabel(m)}">${Array.from({ length: weeksIn(m) }, (_, i) => opt(m + '|' + (i + 1), `${weekName(m, i + 1)} · ${weekRange(m, i + 1)}`, ym + '|' + w)).join('')}</optgroup>`).join('');
@@ -213,21 +214,27 @@ function assetPage(r) {
   const p = assetInfo(r, ed.rows.filter(x => x.id !== r.id)), late = !r.done && !!p && today() > p.due, gap = p ? Math.round((new Date(SR.weekStart(p.use.month, p.use.week)) - new Date(SR.weekStart(p.ym, p.w))) / 6048e5) : 0;
   return `<div class="grp">${line('a:status', _t('This step'), `${r.done ? stampBtn(r, true) : ''}${seg('ast', [[0, _t('To do')], [1, _t('Handed over')]], r.done ? 1 : 0, _t('This step'))}`)}`
     + (p ? line('a:due', _t('Assets Date'), `${late ? `<small class="late">${_t('Late')}</small>` : ''}${dayPill('eHand', _t('Assets Date'), p.due)}`, 'eHand') + line('a:for', _t('Needed for'), `<span>${stageOf(p.use.stage).name} · ${weekName(p.use.month, p.use.week)}${gap > 0 ? _t`, ${gap} week${gap > 1 ? 's' : ''} later` : gap ? '' : _t(', same week')}</span>`) : '')
-    + line('a:shoot', _t('Shoot Date'), `<span>${r.workDate ? SR.dayLong(r.workDate) : _t('No day yet')} · ${SR.isShot(r) ? _t('Shot') : _t('Not shot yet')}</span>`)
-    + `</div>${p && p.clash ? `<p class="gf late">${p.clash === 'shoot' ? _t('This is before the shoot.') : _t`This is after ${stageOf(p.use.stage).name} starts.`}</p>` : ''}<p class="gf">${_t`The raw files from this shoot. Handed over means the next person has them.${p && !p.own ? ` ${_t('The date is worked out for you. Pick another one to set it yourself.')}` : ''}`}</p>`;
+    + line('a:shoot', _t('Shoot Date'), `<span>${r.workDate ? stepDays(r, true) : _t('No day yet')} · ${SR.isShot(r) ? _t('Shot') : _t('Not shot yet')}</span>`)
+    + `</div>${p && p.clash ? `<p class="gf late">${p.clash === 'shoot' ? SR.spanOf(r) ? _t('This is before the shoot is over.') : _t('This is before the shoot.') : _t`This is after ${stageOf(p.use.stage).name} starts.`}</p>` : ''}<p class="gf">${_t`The raw files from this shoot. Handed over means the next person has them.${p && !p.own ? ` ${_t('The date is worked out for you. Pick another one to set it yourself.')}` : ''}`}</p>`;
+}
+/* The task this step has in Notion: sent by itself, so there is nothing to press but the way there. */
+function jobLine(r) {
+  if (ed.practice || ed.info.brand === 'all') return ''; const as = x => ({ ...asSelf(x), item: ed.info.item, title: ed.info.title, phase: ed.info.phase, format: ed.info.format }), now = isSaved(r) ? state.tasks[r.id] : null, j = Notion.job(as(r), ed.rows.map(as), now);
+  return j ? line('r:job', _t('Notion task'), `<small class="job ${j.cls || ''}">${esc(j.text)}</small>${j.id ? Notion.openLink(j.id) : ''}`) : '';
 }
 function stageHtml(r) {
   const post = r.stage === 'post', shoot = r.stage === 'shoot', on = SR.stageDone(r), crew = crewOf(r), all = ed.info.brand === 'all';
   let b = '', a = line('r:status', _t('This step'), `${on ? stampBtn(r, false) : ''}${seg('st', stepWords(r), stepNow(r), _t('This step'))}`)
     + line('r:week', _t('Week'), `<select id="eWeek" data-r="week">${weekOpts(r.month, r.week)}</select>`, 'eWeek');
   if (post) a += line('r:pdate', _t('Posting Date'), dateField('ePost', _t('Posting Date'), ed.info.date), 'ePost');
-  else if (SR.WORK_DAY_STAGES.includes(r.stage) && !all) a += line('r:day', _t`${stageOf(r.stage).short} Date`, `${r.workDate ? '' : `<small>${_t('Optional')}</small>`}${dateField('eDay', _t`${stageOf(r.stage).short} Date`, r.workDate)}`, 'eDay');
+  else if (SR.WORK_DAY_STAGES.includes(r.stage) && !all) a += line('r:day', _t`${stageOf(r.stage).short} Date`, `${r.workDate ? '' : `<small>${_t('Optional')}</small>`}${dateField('eDay', _t`${stageOf(r.stage).short} Date`, r.workDate, SR.endOf(r))}`, 'eDay');
   /* A shoot with a day can go into the calendar, with the usual guests. */
   const cal = shoot && !all ? Invite.row(r) : ''; if (cal) a += line('r:cal', _t('Calendar'), cal);
   if (!post) {
     b = `<div class="gr" data-key="r:who"><span class="gl">${_t`${stageOf(r.stage).short} by`}</span><div class="gv chips">${whoHtml(r)}</div></div>` + othersHtml(r);
     if (timed(r)) b += line('r:days', _t('Days'), `<small>${shoot ? crew.length ? _t`Total for the day · ${crew.length + 1} contents` : _t('This shoot') : ''}</small><span class="step"><button type="button" data-step="-0.5" aria-label="${_t('Less')}">−</button><input id="eDays" data-r="days" class="${ed.need === r.id && !r.days ? 'need' : ''}" inputmode="decimal" value="${r.days || ''}" placeholder="0"><button type="button" data-step="0.5" aria-label="${_t('More')}">+</button></span>`, 'eDays');
     if (shoot && !all) b += `<div class="gr" data-key="r:crew"><span class="gl">${_t('Same-day shoots')}</span><div class="gv chips">${crew.length ? '' : `<small>${_t('Other contents filmed that day')}</small>`}${crew.map(x => `<span class="chip"><span>${esc(nameOf(x))}</span><button type="button" data-e="uncrew" data-v="${esc(x.id)}" aria-label="${_t`Remove ${esc(nameOf(x))}`}">×</button></span>`).join('')}<button type="button" class="addb" data-e="crew">${_t('+ Add')}</button></div></div>` + (timed(r) && crew.length && SR.dayUnsure([r, ...crew]) ? `<div class="gr" data-key="r:unsure"><span class="late">${_t('The shoots of this day say different numbers. Fill in the total.')}</span></div>` : '') + assetLine(r);
+    b += jobLine(r);
   }
   /* What a tick here does to the contents of its batch, and how far they are. */
   if (ed.type === 'draft' && r.stage === 'pre') { const f = Batch.far({ ...r, ...ed.info }); a += line('r:batch', _t`${monthShort(f.month)} contents`, `<small>${f.text}</small>${f.n && canWrite && !(r.done && !(state.tasks[r.id] || {}).done) ? `<button type="button" class="addb" data-e="batch">${_t('Check')}</button>` : ''}`); }
@@ -266,9 +273,9 @@ function stepEditor(fwd) {
    unless somebody chose it, and the way back to the automatic day is in here too. */
 function pickDate(id, at) {
   const mine = ed, r = curRow(), day = id === 'eDay', hand = id === 'eHand', p = hand && assetInfo(r, ed.rows.filter(x => x.id !== r.id)), value = day ? r.workDate : hand ? p.due : ed.info.date;
-  DayPick.open({ title: day ? _t`${stageOf(r.stage).short} Date` : hand ? _t('Assets Date') : _t('Posting Date'), value, near: SR.weekStart(r.month, r.week), none: hand ? p.own ? `${_t('Use automatic ·')} ` + SR.dayLong(p.auto) : '' : value ? _t('No date') : '', pick: ds => {
+  DayPick.open({ title: day ? _t`${stageOf(r.stage).short} Date` : hand ? _t('Assets Date') : _t('Posting Date'), value, ...(day ? { range: canSpan, end: SR.spanOf(r) ? SR.endOf(r) : '' } : {}), near: SR.weekStart(r.month, r.week), none: hand ? p.own ? `${_t('Use automatic ·')} ` + SR.dayLong(p.auto) : '' : value ? _t('No date') : '', pick: (ds, who, end) => {
     const x = ed === mine && ed.rows.find(y => y.id === r.id); if (!x) return;
-    if (day) { setDay(x, ds); follow(x); } else if (hand) x.assetDate = ds; else setPostDate(ds); drawEditor(); const f = $('#' + id); if (f) f.focus({ preventScroll: true });
+    if (day) { setDay(x, ds, end ? SR.nights(ds, end) : 0); follow(x); } else if (hand) x.assetDate = ds; else setPostDate(ds); drawEditor(); const f = $('#' + id); if (f) f.focus({ preventScroll: true });
   } }, at);
 }
 /* When it was finished: the moment it was ticked. Somebody who ticked it later presses it and picks the real day; the clock time stays.
@@ -456,7 +463,7 @@ function duplicateTask(id, one, from) {
 }
 /* A copy is a draft: nothing is written before Save. It has no dates and nothing ticked. */
 function startCopy(of, list, cur, from) {
-  const info = { ...clone(of), date: '', phase: '', plannedAt: '', lead: meNow() || of.lead || '' }, rows = clone(list).map(r => ({ ...r, was: r.id, id: uid(), workDate: '', assetDate: '', done: false, shot: false, doneAt: '', shotAt: '', phase: '', plannedAt: '' }));
+  const info = { ...clone(of), date: '', phase: '', plannedAt: '', lead: meNow() || of.lead || '' }, rows = clone(list).map(r => ({ ...r, was: r.id, id: uid(), workDate: '', assetDate: '', span: undefined, done: false, shot: false, doneAt: '', shotAt: '', phase: '', plannedAt: '' }));
   const at = (rows.find(r => r.was === cur) || rows[0]).id; rows.forEach(r => { delete r.was; });
   startEditor({ isNew: true, copy: true, fixed: true, cur: at, info, rows }, from);
 }

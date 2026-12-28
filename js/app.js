@@ -53,6 +53,12 @@ const monthLabel = ym => Lang.zh ? `${ym.slice(0, 4)}年${monthShort(ym)}` : mon
 const weeksIn = ym => SR.weekStart(ym, 5) ? 5 : 4;
 const dayMonth = ds => Lang.zh ? `${monthShort(ds.slice(0, 7))}${Number(ds.slice(8))}日` : Number(ds.slice(8)) + ' ' + monthShort(ds.slice(0, 7));
 function weekRange(ym, w) { const a = SR.weekStart(ym, w); if (!a) return ''; const b = SR.addDays(a, 6); return Lang.zh ? `${dayMonth(a)}至${a.slice(0, 7) === b.slice(0, 7) ? Number(b.slice(8)) + '日' : dayMonth(b)}` : (a.slice(0, 7) === b.slice(0, 7) ? Number(a.slice(8)) : dayMonth(a)) + ' to ' + dayMonth(b); }
+/* A day, or the first and the last of several in a row: "Thu 24 – Sat 26". long: with the month, which is said once when it is the same. */
+function daysText(a, b, long) {
+  const f = long ? SR.dayLong : SR.dayShort; if (!a || !b || b <= a) return f(a);
+  if (Lang.zh) return long ? `${dayMonth(a)}至${dayMonth(b)}` : `${f(a)}至${f(b)}`; return `${a.slice(0, 7) === b.slice(0, 7) ? SR.dayShort(a) : f(a)} – ${f(b)}`;
+}
+const stepDays = (t, long) => t.stage === 'post' ? daysText(t.date, '', long) : daysText(t.workDate, SR.endOf(t), long);
 const weekName = (ym, w) => monthShort(ym) + ' W' + w;
 function shiftDate(ds, n) { const [y, m, d] = ds.split('-').map(Number); return ymd(new Date(y, m - 1 + n, Math.min(d, new Date(y, m + n, 0).getDate()))); }
 function stampText(iso) { const d = new Date(iso); if (!iso || isNaN(d)) return ''; const h = d.getHours(); if (Lang.zh) return `${d.getMonth() + 1}月${d.getDate()}日 · ${h}:${pad2(d.getMinutes())}`; return `${d.getDate()} ${d.toLocaleString('en', { month: 'short' })} · ${h % 12 || 12}:${pad2(d.getMinutes())} ${h < 12 ? 'am' : 'pm'}`; }
@@ -236,6 +242,8 @@ async function commitMeta(label, key, value) {
 }
 const saveTemplate = (tasks, label) => commitMeta(label, 'template', tasks);
 
+/* Can a step take several days? Not while the database has no place for the last one. */
+let canSpan = true;
 /* onServer is what the database holds, as far as this page knows: tasks by id, plus settings and template.
    The screen runs ahead of it while a save is on its way and shows it again once none is, so the two always end up the same. */
 const onServer = new Map(), inFlight = new Map(), heardAt = new Map();
@@ -360,7 +368,7 @@ async function reload() {
   } catch (e) { return false; }
   /* Signed out meanwhile: the database then answers with nothing at all. */
   if (!rows.length && Object.keys(state.tasks).length) return false;
-  const there = new Set(rows.map(x => x.id));
+  if (rows.length) canSpan = 'work_span' in rows[0]; const there = new Set(rows.map(x => x.id));
   [...onServer.keys()].forEach(id => { if (!META.includes(id) && !there.has(id) && !newer(id)) onServer.delete(id); });
   rows.forEach(x => { if (!newer(x.id)) onServer.set(x.id, SR.rowToTask(x)); });
   meta.forEach(m => { if (!newer(m.key)) onServer.set(m.key, metaIn(m)); });
@@ -467,7 +475,7 @@ const tickHtml = (what, on, label, of) => `<input type="checkbox" class="tick" d
 /* The same actions as a right-click, for whoever does not know about that. */
 const moreHtml = t => canWrite ? `<button type="button" class="more" data-more aria-label="${_t`More for ${esc(nameOf(t))}`}" title="${_t('More')}" aria-haspopup="menu"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.4" cy="8" r="1.35"/><circle cx="8" cy="8" r="1.35"/><circle cx="12.6" cy="8" r="1.35"/></svg></button>` : '';
 /* A card holds a tick and a menu, so it is a group with a name, not one big button. Enter opens it. */
-const cardAttrs = (t, k = t.stage) => { const day = t.stage === 'post' ? t.date : t.workDate; return `role="group" tabindex="0" aria-label="${_t`${esc(nameOf(t))}, ${k === 'asset' ? _t('Assets') : stageOf(t.stage).name}${day && k !== 'asset' ? ', ' + SR.dayLong(day) : ''}. Press Enter to open.`}"`; };
+const cardAttrs = (t, k = t.stage) => { const day = stepDays(t, true); return `role="group" tabindex="0" aria-label="${_t`${esc(nameOf(t))}, ${k === 'asset' ? _t('Assets') : stageOf(t.stage).name}${day && k !== 'asset' ? ', ' + day : ''}. Press Enter to open.`}"`; };
 const daysTag = t => t.owner !== 'personal' || t.stage === 'post' ? '' : t.days > 0 ? (ui.card.days ? `<span class="tg">${dd(t.days)}</span>` : '') : `<span class="tg ask" data-say="days" title="${_t('Nobody has said how many days this takes')}">${_t('Days?')}</span>`;
 /* Its batch is drafted, but this one is still Planning: a yellow dot under the circle of its first step that is open.
    Under its own key, or redrawing would turn the logo into it and leave its colour behind. */
@@ -477,10 +485,10 @@ const batchTag = t => window.DashRules.isJob(t) && t.cycle && !ui.card.mo ? `<sp
 const whoTag = t => { const w = ui.card.who ? SR.whoLabel(t, specialist(), personName) : ''; return w ? `<span class="tg">${esc(w)}</span>` : ''; };
 function metaTags(t, o) {
   const F = ui.card, out = [];
-  const cal = Invite.tag(t); if (cal) out.push(cal);
+  const cal = Invite.tag(t), fin = OUT.has(t.cid) ? '' : Notion.tag(t); if (cal) out.push(cal); if (fin) out.push(fin);
   if (assets.missing.has(t.id)) out.push(`<span class="tg late" data-say="asset">${_t('No assets yet')}</span>`);
   const d = t.stage === 'post' ? t.date : t.workDate, due = OUT.has(t.cid) && t.stage !== 'post' ? '' : window.CalendarRules.dueText(t, today()), late = due.endsWith('late');
-  if (o.late) out.push(`<span class="lt">${d ? SR.dayShort(d) : weekName(t.month, t.week)}</span>`); else if (F.day && d && !o.noDay) out.push(`<span>${SR.dayShort(d)}</span>`);
+  if (o.late) out.push(`<span class="lt">${d ? stepDays(t) : weekName(t.month, t.week)}</span>`); else if (F.day && d && (!o.noDay || (SR.spanOf(t) && !o.bar))) out.push(`<span>${stepDays(t)}</span>`);
   if (due && (late || !o.noDay)) out.push(`<span class="tg ${late ? 'late' : 'soon'}" data-say="${late ? 'late' : 'soon'}">${due}</span>`);
   if (t.stage === 'post' && early.has(t.cid)) out.push(`<span class="tg late" data-say="early">${_t`⚠️ Before ${stageOf(early.get(t.cid)).name}`}</span>`);
   out.push(daysTag(t), batchTag(t), whoTag(t));
@@ -498,14 +506,14 @@ function cardHtml(t, dot) {
 /* Shoots of one day: one box, one line per content. The title acts for the whole day, hidden lines included. */
 function dayHtml(b) {
   const f = b.all[0], one = b.all.every(x => x.brand === f.brand);
-  return `<div class="day${f.owner === 'outsource' ? ' out' : ''}" data-key="d:${b.key}" data-leave><div class="hd" data-day="${b.key}" title="${_t('Drag to move the whole day')}">${tickHtml('day', b.all.every(SR.isShot), _t('All shot'), `${_t('Shoot on')} ` + SR.dayLong(b.date))}${dayLogo(one, f)}${dayBtn(b, SR.dayShort(b.date))}${dayTags(b)}</div>`
+  return `<div class="day${f.owner === 'outsource' ? ' out' : ''}" data-key="d:${b.key}" data-leave><div class="hd" data-day="${b.key}" title="${_t('Drag to move the whole day')}">${tickHtml('day', b.all.every(SR.isShot), _t('All shot'), `${_t('Shoot on')} ` + daysText(b.date, b.end, true))}${dayLogo(one, f)}${dayBtn(b, daysText(b.date, b.end))}${dayTags(b)}</div>`
     + Moves.show(b).members.map((t, i) => `<div class="ditem ${Look.of(itemType(t.item), 'shoot')}${doneCls(SR.isShot(t))}" style="--n:${i}" data-key="t:${esc(t.id)}" data-leave data-id="${esc(t.id)}" data-k="shoot" data-c="${esc(t.cid)}" ${cardAttrs(t)}>${waitTag(tickHtml('stage', SR.isShot(t), _t('Shot'), nameOf(t)), t)}${one ? '' : logoHtml(brandOf(t.brand))}<b><span class="tx">${esc(nameOf(t))}</span></b>${moreHtml(t)}</div>`).join('') + '</div>';
 }
 /* The title of a shoot day: its day can be pressed to choose another one. Then how long it takes, how late it is, and what a filter hides. */
-const dayBtn = (b, word) => canWrite ? `<button type="button" class="dayb" data-dayb="${esc(b.all[0].id)}" title="${_t('Change the day')}" aria-label="${_t`Shoot on ${SR.dayLong(b.date)}, change the day`}">${word}</button>` : `<b>${word}</b>`;
+const dayBtn = (b, word) => canWrite ? `<button type="button" class="dayb" data-dayb="${esc(b.all[0].id)}" title="${_t('Change the day')}" aria-label="${_t`Shoot on ${daysText(b.date, b.end, true)}, change the day`}">${word}</button>` : `<b>${word}</b>`;
 /* Under its own key: redrawn without a logo, its colour must not stay behind on what takes its place. */
 const dayLogo = (one, f) => `<span class="dlg" data-key="lg">${one ? logoHtml(brandOf(f.brand)) : ''}</span>`;
-const dayTags = b => { const f = b.all[0], over = b.all.find(isOver); return (b.all.map(Invite.tag).find(Boolean) || '') + (SR.dayUnsure(b.all) && f.owner === 'personal' ? `<span class="tg ask" data-say="days" title="${_t('The shoots of this day do not agree on how long it takes. Open one and say it.')}">${_t('Days?')}</span>` : daysTag({ ...f, days: SR.dayTotal(b.all) })) + (over ? `<span class="tg late" data-say="late">${window.CalendarRules.dueText(over, today())}</span>` : '') + Moves.tag(b) + whoTag(f); };
+const dayTags = b => { const f = b.all[0], over = b.all.find(isOver); return (b.all.map(Invite.tag).find(Boolean) || '') + (b.all.map(Notion.tag).find(Boolean) || '') + (SR.dayUnsure(b.all) && f.owner === 'personal' ? `<span class="tg ask" data-say="days" title="${_t('The shoots of this day do not agree on how long it takes. Open one and say it.')}">${_t('Days?')}</span>` : daysTag({ ...f, days: SR.dayTotal(b.all) })) + (over ? `<span class="tg late" data-say="late">${window.CalendarRules.dueText(over, today())}</span>` : '') + Moves.tag(b) + whoTag(f); };
 /* One content to hand over is a card like any other, only lighter. Two or more share the day, so it stands on top of a box.
    title: instead of the day it is due, always in a box. */
 function assetHtml(b, title) {
@@ -696,7 +704,7 @@ const metaLine = t => [brandOf(t.brand).name, typeLabel(t.item) + (rankMap[t.cid
 /* When the assets of a shoot are due, also after it was ticked, so the row stays in the preview. */
 const assetInfo = (shoot, sibs) => SR.assetDue(shoot, sibs, assetOpt());
 /* When a stage was finished, or else its day, or the days of its week. Posting always shows its posting date. */
-const whenText = x => (x.stage === 'post' ? x.date && SR.dayLong(x.date) : stampText(SR.stageDone(x) ? x.stage === 'shoot' ? x.shotAt : x.doneAt : '') || (x.workDate && SR.dayLong(x.workDate))) || weekRange(x.month, x.week);
+const whenText = x => (x.stage === 'post' ? x.date && SR.dayLong(x.date) : stampText(SR.stageDone(x) ? x.stage === 'shoot' ? x.shotAt : x.doneAt : '') || (x.workDate && stepDays(x, true))) || weekRange(x.month, x.week);
 function popHtml(t, k) {
   const all = [t, ...siblings(t)].sort((a, b) => stageIdx(a.stage) - stageIdx(b.stage) || a.id.localeCompare(b.id)), tk = (what, on, l) => tickHtml(what, on, l);
   const rows = all.map(x => {

@@ -44,16 +44,17 @@
   /* ---------- dropping ----------
      A posting date belongs to the whole content, so it is written on every stage; only the Posting card changes week with it.
      Pre-production has no day, only a week. */
-  function plan(ids, tasks, ym, w, day) {
+  function plan(ids, tasks, ym, w, day, span) {
     const old = new Map(tasks.map(t => [t.id, t])), out = new Map(), at = { month: ym, week: Number(w) };
     ids.map(id => old.get(id)).filter(Boolean).forEach(t => {
       if (t.stage === 'post') tasks.filter(x => x.cid === t.cid).forEach(x => out.set(x.id, { ...(out.get(x.id) || x), date: day }));
-      out.set(t.id, { ...(out.get(t.id) || t), ...at, ...(SR.WORK_DAY_STAGES.includes(t.stage) ? { workDate: day, ...(day ? {} : { span: undefined }) } : {}) });
+      out.set(t.id, { ...(out.get(t.id) || t), ...at, ...(SR.WORK_DAY_STAGES.includes(t.stage) ? { workDate: day, ...(day && span === undefined ? {} : { span: day && span ? span : undefined }) } : {}) });
     });
     const now = [...out.values()].filter(t => Object.keys(SR.rowPatch(old.get(t.id), t)).length), writes = SR.settleDays(now, [], tasks);
     return { writes, dateCleared: !day && writes.some(t => old.get(t.id).date && !t.date), daysCleared: writes.some(t => Number(old.get(t.id).days) > 0 && !(Number(t.days) > 0)) };
   }
-  const planDay = (ids, ds, tasks) => { const k = weekOf(ds); return plan(ids, tasks, k.ym, k.w, ds); };
+  /* span: how many days follow it. Not said: what takes several days keeps its length. */
+  const planDay = (ids, ds, tasks, span) => { const k = weekOf(ds); return plan(ids, tasks, k.ym, k.w, ds, span); };
   /* At the top of a week: no day any more, only that week. */
   const planLoose = (ids, ym, w, tasks) => plan(ids, tasks, ym, w, '');
   /* Just into that week: what has a day in it already keeps it. */

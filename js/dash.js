@@ -43,7 +43,7 @@ window.Dash = (function () {
 
   function why(x) {
     if (x.kind === 'plan') return _t`${month(x.t.cycle || x.t.month)} batch, not planned yet`;
-    if (x.asset) return _t`Assets were due ${SR.dayLong(x.due)}`; const s = stageOf(x.t.stage).name, d = CR.dayOf(x.t), out = x.post && CR.dayOf(x.post);
+    if (x.asset) return _t`Assets were due ${SR.dayLong(x.due)}`; const s = stageOf(x.t.stage).name, d = CR.lastOf(x.t), out = x.post && CR.dayOf(x.post);
     return x.kind === 'late' ? _t`${s} was due ${d ? SR.dayLong(d) : _t('in') + ' ' + weekName(x.t.month, x.t.week)}` : _t`Posts ${out ? out === today() ? _t('today') : SR.dayLong(out) : _t('this week')}, ${s.toLowerCase()} is not done`;
   }
   function attention(l) {

@@ -31,7 +31,7 @@ window.Moves = (function () {
   /* The lines that hang under a card while it is held over a place. */
   function tell(ids, d) {
     const p = planTo(ids, d), was = state.tasks[ids[0]], t = p.writes.find(x => ids.includes(x.id)); if (!was || !t) return [];
-    const a = dayOf(was), b = dayOf(t), week = weekName(t.month, t.week), out = [a && b ? `${SR.dayLong(a)} → ${SR.dayLong(b)}` : a ? `${SR.dayLong(a)} → ${week}` : b ? _t`On ${SR.dayLong(b)}` : `${weekName(was.month, was.week)} → ${week}`], o = overOf(p.writes);
+    const a = dayOf(was), b = dayOf(t), week = weekName(t.month, t.week), out = [a && b ? `${stepDays(was, true)} → ${stepDays(t, true)}` : a ? `${stepDays(was, true)} → ${week}` : b ? _t`On ${stepDays(t, true)}` : `${weekName(was.month, was.week)} → ${week}`], o = overOf(p.writes);
     if (p.dateCleared) out.push(onCal(d) && d.loose !== 'any' ? _t('No posting day any more') : _t('You choose the posting day next')); if (p.daysCleared) out.push(_t('Say again how long the shoot takes')); if (o) out.push(overText(o));
     return out;
   }
@@ -57,7 +57,7 @@ window.Moves = (function () {
   const listOf = ids => ids.map(id => state.tasks[id]).filter(Boolean);
   function toWeek(ids, ym, w, all) {
     const list = listOf(ids), name = labelOf(list), t = list[0], plan = (l = ids) => SR.planMove(l, ym, w, allTasks()); if (!plan().writes.length) return true;
-    const go = () => make({ plan, ids, all, label: `${_t('Move')} ` + name, say: x => _t`${name} moved to ${weekName(ym, w)}${x.workDate ? ' · ' + SR.dayShort(x.workDate) : ''}` });
+    const go = () => make({ plan, ids, all, label: `${_t('Move')} ` + name, say: x => _t`${name} moved to ${weekName(ym, w)}${x.workDate ? ' · ' + stepDays(x) : ''}` });
     if (list.length > 1 || t.stage !== 'post' || !t.date) return go();
     /* A posting day belongs to its week: it goes along, is chosen again, or is left open. */
     const same = SR.moveWeek({ ...t, workDate: t.date }, ym, w).workDate;
@@ -65,18 +65,18 @@ window.Moves = (function () {
       .then(a => { if (a === 'same') toDay(ids, same); else if (a === 'none') go(); else if (a === 'pick') pickDay(ids[0], { x: innerWidth / 2 - 150, y: innerHeight / 3 }, same, go); });
     return false;
   }
-  /* ds '': no day any more, it stays in its week. */
-  function toDay(ids, ds, all) {
+  /* ds '': no day any more, it stays in its week. span: how many days follow, when that was chosen too. */
+  function toDay(ids, ds, all, span) {
     const list = listOf(ids), name = labelOf(list), t = list[0]; if (!t) return true;
-    return make({ plan: l => ds ? CR.planDay(l, ds, allTasks()) : CR.planLoose(l, t.month, t.week, allTasks()), ids, all, label: (ds ? `${_t('Plan')} ` : `${_t('Move')} `) + name, say: x => ds ? `${name} ${t.stage === 'post' ? _t('is posted on') : _t('is on')} ${SR.dayLong(ds)}` : _t`${name} is in ${weekName(x.month, x.week)}, without a day` });
+    return make({ plan: l => ds ? CR.planDay(l, ds, allTasks(), span) : CR.planLoose(l, t.month, t.week, allTasks()), ids, all, label: (ds ? `${_t('Plan')} ` : `${_t('Move')} `) + name, say: x => ds ? `${name} ${t.stage === 'post' ? _t('is posted on') : _t('is on')} ${stepDays(x, true)}` : _t`${name} is in ${weekName(x.month, x.week)}, without a day` });
   }
   /* The small month for a card. A shoot that is filmed with others: all of them together, or one of them. near: where to open it.
      bare: what "No day" does, when it is on its way to another week. */
   function pickDay(id, at, near, bare) {
     const t = state.tasks[id]; if (!t || !canWrite) return; const key = SR.dayKey(t), day = key ? allTasks().filter(x => SR.dayKey(x) === key) : [], group = day.length > 1, now = team(day.map(x => x.id)), value = near || dayOf(t);
-    DayPick.open({ title: _t`${stageOf(t.stage).name} day`, value, near: SR.weekStart(t.month, t.week), none: dayOf(t) ? _t('No day') : '',
+    DayPick.open({ title: _t`${stageOf(t.stage).name} day`, value, ...(t.stage === 'post' || near ? {} : { range: canSpan, end: SR.spanOf(t) ? SR.endOf(t) : '' }), near: SR.weekStart(t.month, t.week), none: dayOf(t) ? _t('No day') : '',
       who: group ? [{ v: 'all', l: _t`All ${day.length} shoots of this day` }, ...day.map(x => ({ v: x.id, l: _t`Only ${nameOf(x)}` }))] : [],
-      pick: (ds, who) => { if (!ds && bare) { bare(); return; } const ids = who === 'all' ? now() : [who || id]; if (!ids.length) none(); else if (ds !== dayOf(t) || who) toDay(ids, ds, who === 'all'); } }, at);
+      pick: (ds, who, end) => { if (!ds && bare) { bare(); return; } const ids = who === 'all' ? now() : [who || id]; if (!ids.length) none(); else if (ds !== dayOf(t) || who || end !== undefined) toDay(ids, ds, who === 'all', end === undefined ? undefined : end ? SR.nights(ds, end) : 0); } }, at);
   }
   /* Every week around now, for "Move to…". */
   function pickWeek(id, el, at) {
