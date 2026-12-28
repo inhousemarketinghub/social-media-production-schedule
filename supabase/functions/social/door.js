@@ -23,8 +23,10 @@ export function makeDoor({ env, fetch, now = Date.now, later = p => { const r = 
   async function each(list, many, over, f) { const q = [...list]; await Promise.all(Array.from({ length: many }, async () => { while (q.length && !over()) await f(q.shift()); })); return q.length; }
   async function readAccount(m, a, token, over) {
     const had = new Map((await ofAccount('sm_social_posts', 'id,account,kind,numbers,read_at,gone,posted_at', a.id)).map(p => [p.id, p]));
-    /* The first time everything there is, after that ninety days: what is older hardly moves any more. */
-    const since = a.listed_at ? now() - 90 * DAY : 0, is = await m.followers(a.id, token), posts = await m.posts(a.id, token, since, over), whole = !over(), here = new Set(posts.map(p => p.id));
+    /* The first time everything there is, after that ninety days, or back to the last time when that is longer ago: what is older hardly moves any more. */
+    const since = a.listed_at ? Math.min(now() - 90 * DAY, Date.parse(a.read_at || a.listed_at) - DAY) : 0, is = await m.followers(a.id, token); let shut = '', said = '';
+    /* The list of posts may be shut while the totals are open, and the other way round: what can be read is read. */
+    const posts = await m.posts(a.id, token, since, over).catch(e => { if (!e.shut) throw e; shut = e.message; said = e.said; return []; }), whole = !over() && !shut, here = new Set(posts.map(p => p.id));
     await note(a.id, { note: '',  ...(is.name ? { name: is.name } : {}), ...(is.handle ? { handle: is.handle } : {}), ...(is.picture ? { picture: is.picture } : {}) });
     for (let i = 0; i < posts.length; i += 100) await upsert('sm_social_posts', 'id', posts.slice(i, i + 100).map(p => ({ ...p, gone: false, numbers: { ...((had.get(p.id) || {}).numbers || {}), ...p.numbers } })));
     if (whole && !a.listed_at) await note(a.id, { listed_at: stamp() });
@@ -32,7 +34,7 @@ export function makeDoor({ env, fetch, now = Date.now, later = p => { const r = 
        count. After that it stands, whatever was said; only one without its total is tried again after a week. A Page tells many days at once, Instagram one. */
     const rows = new Map((await ofAccount('sm_social_days', 'id,day,numbers,read_at', a.id)).map(d => [String(d.day).slice(0, 10), d])), known = new Map([...rows].map(([d, r]) => [d, r.numbers])), today = metaDay(now());
     const due = d => { const r = rows.get(d), t = r && r.read_at ? Date.parse(r.read_at) : 0; return !t || t < dayStart(addDays(d, 4)) || (!('all' in (r.numbers || {})) && now() - t > 7 * DAY); }, wanted = Array.from({ length: LENGTH }, (_, i) => addDays(today, -1 - i)).filter(due);
-    const line = (day, numbers, more = {}) => { known.set(day, fresh(known.get(day), numbers)); return { id: a.id + ' ' + day, account: a.id, day, numbers: known.get(day), ...more }; }; let left = 0, shut = '', waiting = 0; const totals = () => ({ ...(a.totals || {}), ...(is.posts === undefined ? {} : { posts: is.posts }), more: waiting });
+    const line = (day, numbers, more = {}) => { known.set(day, fresh(known.get(day), numbers)); return { id: a.id + ' ' + day, account: a.id, day, numbers: known.get(day), ...more }; }; let left = 0, waiting = 0; const totals = () => ({ ...(a.totals || {}), ...(is.posts === undefined ? {} : { posts: is.posts }), more: waiting });
     if (is.followers !== undefined) await upsert('sm_social_days', 'id', [line(today, { followers: is.followers })]);
     /* The totals may be shut while the posts are open: then the account says so, and the posts are read all the same. */
     try {
@@ -44,7 +46,7 @@ export function makeDoor({ env, fetch, now = Date.now, later = p => { const r = 
           ends = [[last, 7], [addDays(last, -7), 7], [last, 28], [addDays(last, -28), 28], [addDays(last, -30), 28], [week, 7], [addDays(week, -7), 7], [month, 28], [older, 28], [addDays(month.slice(0, 7) + '-01', -1), 28]].filter((x, i, l) => l.findIndex(y => y[0] === x[0] && y[1] === x[1]) === i).filter(([d, n]) => d === last || !(known.get(d) || {})['reach' + n]);
         for (const [d, n] of ends) { if (over()) { left++; break; } const v = await m.igPeople(a.id, token, d, n); if (v !== undefined) await upsert('sm_social_days', 'id', [line(d, { ['reach' + n]: v })]); }
       }
-    } catch (e) { if (!e.shut) throw e; shut = e.message; }
+    } catch (e) { if (!e.shut) throw e; shut = e.message; said = e.said; }
     /* more: so many older days are still to be read; then the next turn comes soon. */
     await note(a.id, { totals: totals() });
     const some = [...known.values()].some(counted);
@@ -59,12 +61,14 @@ export function makeDoor({ env, fetch, now = Date.now, later = p => { const r = 
     });
     if (shut) await note(a.id, { note: shut });
     /* Not in the list although it should be: only Meta itself can say that it is gone. */
-    if (!whole) return; left += await each([...had.values()].filter(p => !p.gone && !here.has(p.id) && Date.parse(p.posted_at) >= since), 3, over, async p => { if (!await m.there(p.id, token)) await ask('PATCH', 'sm_social_posts', { id: eq(p.id) }, { gone: true }, 'return=minimal'); });
+    if (said && !whole) throw new MetaError(shut, { shut: true, said }); if (!whole) return; left += await each([...had.values()].filter(p => !p.gone && !here.has(p.id) && Date.parse(p.posted_at) >= since), 3, over, async p => { if (!await m.there(p.id, token)) await ask('PATCH', 'sm_social_posts', { id: eq(p.id) }, { gone: true }, 'return=minimal'); });
     if (!left) await note(a.id, { state: 'ok', read_at: stamp() });
   }
   /* due: which accounts have their turn now. One that was connected meanwhile is found as well, because the list is read anew after each. */
   const timed = a => a.read_at && !(a.totals || {}).more && now() - Date.parse(a.read_at) < DUE ? false : !a.tried_at || now() - Date.parse(a.tried_at) > AGAIN, asked = a => !a.tried_at || now() - Date.parse(a.tried_at) > BREAK;
-  const live = async () => (await all('sm_social_accounts', 'id')).filter(a => a.state !== 'off');
+  const brandsNow = async () => { const [set] = await ask('GET', 'sm_meta', { select: 'value', key: 'eq.settings' }); return (set && set.value && set.value.brands) || []; };
+  /* The accounts of a project that is not worked on for now keep everything, and are left alone until it is. */
+  const live = async () => { const [l, brands] = await Promise.all([all('sm_social_accounts', 'id'), brandsNow()]), rest = new Set(brands.filter(b => b.off).map(b => b.id)); return l.filter(a => a.state !== 'off' && !rest.has(a.brand)); };
   async function run(due) {
     if (!ready || !(await live()).some(due)) return { ok: true, off: true }; if ((await rpc('sm_social_lock')) !== true) return { ok: true, busy: true };
     const began = now(), over = () => now() - began > LIMIT, wrong = [], m = meta(), done = new Set();
@@ -96,7 +100,7 @@ export function makeDoor({ env, fetch, now = Date.now, later = p => { const r = 
     async accounts({ email }) { const [l, have] = await Promise.all([mine(email), all('sm_social_accounts', 'id')]), of = new Map(have.filter(a => a.state !== 'off').map(a => [a.id, a.brand])); return { ok: true, accounts: l.map(({ token, ...a }) => ({ ...a, brand: of.get(a.id) || '' })) }; },
     async connect({ body, email }) {
       const ids = body.ids; if (!str(body.brand, 1, 60) || !Array.isArray(ids) || !ids.length || ids.length > 20 || !ids.every(x => str(x, 4, 90))) return null;
-      const [[set], l, have] = await Promise.all([ask('GET', 'sm_meta', { select: 'value', key: 'eq.settings' }), mine(email), all('sm_social_accounts', 'id')]), brands = (set && set.value && set.value.brands) || []; if (!brands.some(b => b.id === body.brand)) throw plain('Save the project first, then connect its accounts.');
+      const [brands, l, have] = await Promise.all([brandsNow(), mine(email), all('sm_social_accounts', 'id')]), to = brands.find(b => b.id === body.brand); if (!to) throw plain('Save the project first, then connect its accounts.'); if (to.off) throw plain('This project is inactive. Make it active first, then connect its accounts.');
       const pick = ids.map(i => l.find(a => a.id === i)); if (pick.some(a => !a)) throw plain('You do not manage that account any more. Look again.');
       const other = have.find(a => ids.includes(a.id) && a.state !== 'off' && a.brand !== body.brand); if (other) throw plain('That belongs to another project. Take it off there first.');
       const was = new Map(have.filter(a => a.state !== 'off').map(a => [a.id, a])), kept = (i, k) => (was.get(i) || {})[k] || null;

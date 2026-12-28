@@ -124,3 +124,14 @@ test('changed by hand in Notion minutes after it was sent: it stays, also when n
   const o = { state: 'new' }, i = after(reel(), o, { who: [DANA], due: '2026-12-30', created: '2026-12-22T09:57:00.000Z' }); assert.deepEqual([i.fields, i.job.state, i.job.who], [{}, 'ok', [DANA]]); assert.deepEqual(after(reel(), o, { who: [], created: '2026-12-22T09:59:00.000Z' }).fields, { who: [BOON] }, 'within the first moments it is the template');
 });
 test('archived by somebody in Notion, then Planning and planned again: it stays archived', () => { const i = after(reel({ phase: '' }), { status: 'Archive' }, { status: 'Archive' }), back = after(reel(), i ? i.job : { status: 'Archive' }, { status: 'Archive' }); assert.deepEqual(back ? back.fields : {}, {}); });
+
+/* ---------- a project that is not worked on ---------- */
+const OFF = { specialistId: ME, brands: [{ id: 'dc', off: '2026-12-21' }] }, ON = { specialistId: ME, brands: [{ id: 'dc' }] };
+test('an inactive project sends nobody a new task, and what is in Notion already stays as it is', () => {
+  assert.equal(plan({ settings: ON }).items.filter(i => i.kind === 'make').length, 2); assert.deepEqual(plan({ settings: OFF }).items, []);
+  const l = reel(), have = { jobs: [sent({}, l), shootSent], pages: [job(50), shootJob], tasks: l }; assert.deepEqual(plan({ ...have, settings: OFF }).items, []);
+  assert.deepEqual(plan({ settings: OFF, since: '' }).first, []); assert.ok(plan({ settings: ON, since: '' }).first.length);
+});
+test('a task deleted in Notion is not made again for an inactive project', () => {
+  const l = reel({}, { people: [DANA] }), given = { tasks: l, jobs: [sent(), shootSent], pages: [shootJob], gone: { [id(50)]: 'deleted' } }; assert.ok(plan({ ...given, settings: ON }).items.some(i => i.kind === 'again')); assert.ok(!plan({ ...given, settings: OFF }).items.some(i => i.kind === 'again'));
+});

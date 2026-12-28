@@ -92,7 +92,7 @@ export function morning({ tasks, today, people, settings, lang = 'en', kinds }) 
     if (l.length + old.length) say('late', 'late', w.late, [...l.flatMap(names), ...old.flatMap(shot)], l.length + old.length > 1 ? '' : ` · ${l.length ? w.stage[l[0][0].stage] : w.assets}`);
     const k = SR.weekOf(today), rest = again ? take('week', t => !CR.dayOf(t) && t.month === k.ym && t.week === k.w) : []; if (rest.length) say('week', 'week', w.week, rest.flatMap(names));
   }
-  if (todo.length) { const head = `${SIGN.plan} ${w.plan}${GAP}`; out.plan.push(head + fit(todo.length === settings.brands.length ? w.content(month) : w.only(month, settings.brands.filter(b => todo.includes(b.id)).map(b => b.name).join(w.and)), ROOM - wide(head))); }
+  if (todo.length) { const head = `${SIGN.plan} ${w.plan}${GAP}`; out.plan.push(head + fit(todo.length === SR.activeBrands(settings).length ? w.content(month) : w.only(month, settings.brands.filter(b => todo.includes(b.id)).map(b => b.name).join(w.and)), ROOM - wide(head))); }
   /* Every kind gets a line before one kind takes them all. With all five there, what only has a week can wait. */
   const all = [out.risk, out.today, out.late, out.plan, out.week].map(l => l.map(text => ({ text }))), show = new Set(all.flatMap(l => l.slice(0, 1)).slice(0, LINES)); all.flat().forEach(x => { if (show.size < LINES) show.add(x); });
   /* A Monday starts with where the contents are: which ones are not planned, and how many there are of the others. */

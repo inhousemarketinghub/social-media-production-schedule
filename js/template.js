@@ -3,7 +3,7 @@
    menus, sheets and saving come from js/app.js. Loaded after it. */
 window.Template = (function () {
   const TR = window.TemplateRules, DAYS = [_t('Monday'), _t('Tuesday'), _t('Wednesday'), _t('Thursday'), _t('Friday'), _t('Saturday'), _t('Sunday')], body = $('#tplBody'), ov = $('#tplOv');
-  const list = () => state.template.tasks || [], brandIds = () => state.settings.brands.map(b => b.id), newIds = { uid, cid: cidOf }, madeBy = () => ({ ...newIds, lead: (window.Profile && Profile.person && Profile.person()) || '' }), outside = c => c < 1 || c > 4, nameOfBrand = b => brandOf(b).short || brandOf(b).name;
+  const list = () => state.template.tasks || [], using = () => liveOf(list()), brandIds = () => brandsNow().map(b => b.id), newIds = { uid, cid: cidOf }, madeBy = () => ({ ...newIds, lead: (window.Profile && Profile.person && Profile.person()) || '' }), outside = c => c < 1 || c > 4, nameOfBrand = b => brandOf(b).short || brandOf(b).name;
   /* A filter hides lines by brand and type. By who does it, it hides steps, but the line stays whole when it is opened. */
   const fits = t => visible({ ...t, month: '', stage: 'post' }, true), byWho = s => s.tasks.some(t => visible({ ...t, month: '' }, true));
   const lines = () => TR.lines(list().filter(fits), brandIds()), find = key => lines().find(l => l.key === key);
@@ -27,7 +27,7 @@ window.Template = (function () {
   }
   function loadHtml(cols) {
     const cap = capDays();
-    return `<tr class="load" data-key="r:load"><td>${_t`${esc(specialistName())}'s days`}<small>${_t('in a normal month')}</small></td>${cols.map(c => { if (outside(c)) return '<td class="far no"></td>'; const d = TR.load(list(), c); return `<td class="${d > cap ? 'over' : ''}"><span class="sh">W${c}</span><b>${d}</b> ${_t`of ${cap}`}<span class="lbar"><i style="width:${Math.min(100, d / cap * 100)}%"></i></span></td>`; }).join('')}</tr>`;
+    return `<tr class="load" data-key="r:load"><td>${_t`${esc(specialistName())}'s days`}<small>${_t('in a normal month')}</small></td>${cols.map(c => { if (outside(c)) return '<td class="far no"></td>'; const d = TR.load(using(), c); return `<td class="${d > cap ? 'over' : ''}"><span class="sh">W${c}</span><b>${d}</b> ${_t`of ${cap}`}<span class="lbar"><i style="width:${Math.min(100, d / cap * 100)}%"></i></span></td>`; }).join('')}</tr>`;
   }
   function view() {
     const v = { title: _t('Monthly template'), extra: '' };
@@ -76,7 +76,7 @@ window.Template = (function () {
     Motion.morph(body, `<div class="grp" data-key="info">${line('kind', _t('Kind'), seg('data-kind', [['content', _t('Content')], ['task', _t('Task')]], d.type === 'general' ? 'task' : 'content', _t('Kind')))}`
       + (d.type === 'general' ? '' : line('type', _t('Format'), `<select id="tType">${Object.entries(FORMAT_NAME).map(([v, l]) => `<option value="${v}"${v === (d.single ? 'single' : d.type) ? ' selected' : ''}>${l}</option>`).join('')}</select>`, 'tType'))
       + (d.type === 'general' ? line('name', _t('Name'), `<input class="plain" id="tName" value="${esc(d.name)}" placeholder="Content Planning" maxlength="200">`, 'tName') : line('num', _t('No.'), stepper(1, `<input id="tNum" inputmode="numeric" value="${esc(d.num)}">`), 'tNum'))
-      + line('brands', _t('Projects'), [...state.settings.brands.map(b => b.id), ...d.odd].map(b => `<button type="button" class="bpick${d.brands.includes(b) ? ' on' : ''}" data-brand="${esc(b)}" aria-pressed="${d.brands.includes(b)}">${logoHtml(brandOf(b))}${esc(nameOfBrand(b))}</button>`).join('')) + '</div>'
+      + line('brands', _t('Projects'), [...brandIds(), ...d.odd].map(b => `<button type="button" class="bpick${d.brands.includes(b) ? ' on' : ''}" data-brand="${esc(b)}" aria-pressed="${d.brands.includes(b)}">${logoHtml(brandOf(b))}${esc(nameOfBrand(b))}</button>`).join('')) + '</div>'
       + d.steps.map((s, i) => stepHtml(s, i, lo, hi)).join('')
       + (left.length ? `<div class="adds" data-key="add">${left.map(s => `<button type="button" class="btn" data-addst="${s}"><span class="si">${Look.icon(s)}</span>${_t`Add ${stageOf(s).name}`}</button>`).join('')}</div>` : '') + '<p class="gf bad" id="tBad" data-key="bad" role="alert" hidden></p>', live);
     if (!canWrite) body.querySelectorAll('button,input,select').forEach(n => { n.disabled = true; });
@@ -139,24 +139,24 @@ window.Template = (function () {
   }
 
   /* ---------- a template from a month, a month from the template ---------- */
-  async function build() { const out = TR.fromMonth(allTasks(), ui.month, newIds); if (!out.length) { toast(_t`No contents in ${monthLabel(ui.month)} to build from`); return; } if (await saveTemplate(out, _t('Build template'))) toast(`${_t('Template built from')} ` + monthLabel(ui.month)); }
+  async function build() { const out = TR.fromMonth(liveTasks(), ui.month, newIds); if (!out.length) { toast(_t`No contents in ${monthLabel(ui.month)} to build from`); return; } if (await saveTemplate(out, _t('Build template'))) toast(`${_t('Template built from')} ` + monthLabel(ui.month)); }
   /* on: the brands to make it for. A template line for all brands is split between all of them first, so that leaving one out changes nothing for the others. */
   let had = 0, on = new Set();
-  const forMonth = to => TR.missing(TR.make(list(), to, brandIds(), madeBy()), allTasks()).filter(t => on.has(t.brand));
+  const forMonth = to => TR.missing(TR.make(using(), to, brandIds(), madeBy()), allTasks()).filter(t => on.has(t.brand));
   /* What the template is for: the brands of Settings, and whatever else has lines in it, like General or a brand that was taken out. */
   const inTpl = made => [...new Set([...brandIds(), ...made.map(t => t.brand)])];
   function preview() {
-    const to = $('#aMonth').value, s = TR.summary(forMonth(to)), full = TR.make(list(), to, brandIds(), madeBy()), made = TR.missing(full, allTasks()), left = [...new Set(full.filter(t => !made.includes(t) && on.has(t.brand)).map(t => `${brandOf(t.brand).name} ${t.item}`))], all = TR.byBrand(made, allTasks(), to, inTpl(full)), has = all.filter(b => on.has(b.brand)).reduce((n, b) => n + b.there, 0), total = all.filter(b => on.has(b.brand)).reduce((n, b) => n + b.adds, 0); had = TR.already(allTasks(), to); const day = ds => SR.dayShort(ds), week = ds => { const w = SR.weekOf(ds); return weekName(w.ym, w.w); };
+    const to = $('#aMonth').value, s = TR.summary(forMonth(to)), full = TR.make(using(), to, brandIds(), madeBy()), made = TR.missing(full, allTasks()), left = [...new Set(full.filter(t => !made.includes(t) && on.has(t.brand)).map(t => `${brandOf(t.brand).name} ${t.item}`))], all = TR.byBrand(made, liveTasks(), to, inTpl(full)), has = all.filter(b => on.has(b.brand)).reduce((n, b) => n + b.there, 0), total = all.filter(b => on.has(b.brand)).reduce((n, b) => n + b.adds, 0); had = TR.already(liveTasks(), to); const day = ds => SR.dayShort(ds), week = ds => { const w = SR.weekOf(ds); return weekName(w.ym, w.w); };
     $('#aGo').textContent = _t`Generate ${total} content${total === 1 ? '' : 's'}`; $('#aGo').disabled = !s || !canWrite;
     const rows = `<div class="grp abr" role="group" aria-label="${_t('Projects')}">${all.map(b => `<label class="gr"><input type="checkbox" class="tick lg" data-gb="${esc(b.brand)}" ${on.has(b.brand) ? 'checked' : ''} ${b.adds ? '' : 'disabled'}>${logoHtml(brandOf(b.brand))}<span class="ab"><b>${esc(brandOf(b.brand).name)}</b><small>${b.adds ? _t`Adds ${b.adds}` : full.some(t => t.brand === b.brand) ? _t('Nothing new') : _t('Nothing in the template')}${b.there ? ` ${_t`· ${b.there} already there`}` : ''}${b.twice ? ` · <span class="late">${_t`${b.twice} by the same name`}</span>` : ''}</small></span></label>`).join('')}</div>`;
     $('#aSay').innerHTML = rows + (s ? `<div class="grp">${line('n', _t('Contents'), [[s.reels, 'Reels'], [s.post, 'Post'], [s.general, _t('other')]].filter(x => x[0]).map(x => x.join(' ')).join(', '))}${line('from', _t('First work'), _t`${week(s.from)}, from ${day(s.from)}`)}${line('to', _t('Last week'), _t`${week(s.to)}, until ${day(s.to)}`)}${s.posts ? line('dated', _t('Posting day filled in'), _t`${s.dated} of ${s.posts}`) : ''}</div>${has ? `<p class="gf warn">${_t`${monthLabel(to)} already has ${has} content${has > 1 ? 's' : ''}. The new ones come on top.`}</p>` : ''}${left.length ? `<p class="gf">${_t`There already, so not made again: ${esc(left.join(', '))}.`}</p>` : ''}` : `<p class="gf">${all.some(b => b.adds) ? _t('Tick at least one brand.') : _t('The template has nothing for your brands yet.')}</p>`);
   }
   /* month: the one to fill, else the next that is still free. */
-  function askMonth(from, month) { if (!list().length) { toast(_t('The template is empty')); return; } fillMonths($('#aMonth'), month || TR.nextFree(allTasks(), nowWeek().ym)); on = new Set(ui.brand !== 'all' && brandIds().includes(ui.brand) ? [ui.brand] : inTpl(TR.make(list(), $('#aMonth').value, brandIds(), madeBy()))); preview(); openOv('#applyOv', from); }
+  function askMonth(from, month) { if (!list().length) { toast(_t('The template is empty')); return; } fillMonths($('#aMonth'), month || TR.nextFree(liveTasks(), nowWeek().ym)); on = new Set(ui.brand !== 'all' && brandIds().includes(ui.brand) ? [ui.brand] : inTpl(TR.make(using(), $('#aMonth').value, brandIds(), madeBy()))); preview(); openOv('#applyOv', from); }
   async function generate() {
     const to = $('#aMonth').value, out = forMonth(to), n = new Set(out.map(t => t.cid)).size; if (!n || !canWrite) return;
     /* Someone else filled this month while the window was open: say so first. */
-    if (TR.already(allTasks(), to) !== had) { preview(); toast(_t`Someone else just changed ${monthLabel(to)}. Look again.`, 4500); return; }
+    if (TR.already(liveTasks(), to) !== had) { preview(); toast(_t`Someone else just changed ${monthLabel(to)}. Look again.`, 4500); return; }
     closeOv('#applyOv'); Object.assign(ui, { view: 'schedule', sub: 'matrix', month: to }); const saved = commit(`${_t('Generate')} ` + monthLabel(to), out), step = Moves.mark(); if (await saved) Moves.undoToast(_t`${n} contents made for ${monthLabel(to)}`, 9000, step);
   }
 

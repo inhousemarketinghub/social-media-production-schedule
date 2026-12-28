@@ -122,7 +122,7 @@ window.Notice = (function () {
   /* After every change of the schedule, of the choices and of the feedback, and when a new day begins. */
   function look(how) {
     if (!known && !allTasks().length) return; const set = bell(), was = all; day = today();
-    all = set.on && !quiet() ? NR.fresh(NR.list({ tasks: allTasks(), today: day, settings: state.settings, kinds: Look.get().notify, feedback: isAdmin && window.Feedback ? Feedback.news() : [], asset: assetOpt() }), set.gone) : [];
+    all = set.on && !quiet() ? NR.fresh(NR.list({ tasks: liveTasks(), today: day, settings: state.settings, kinds: Look.get().notify, feedback: isAdmin && window.Feedback ? Feedback.news() : [], asset: assetOpt() }), set.gone) : [];
     if (!set.on || quiet()) { known = null; if (mode !== 'shut') go('shut'); follow(); return; }
     /* What was there when the page was opened, or when this was switched on, is no news. */
     const first = !known, add = first ? [] : all.filter(n => !known.has(n.id)); known = new Set([...(known || []), ...all.map(n => n.id)]);
@@ -137,7 +137,7 @@ window.Notice = (function () {
   setInterval(() => { if (!document.hidden && day && day !== today()) look(); }, 60000);
   const save = gone => Look.set({ ...Look.get(), bell: { ...bell(), gone } }, true);
   let how = null; const lately = f => { try { f(); } finally { how = null; } };
-  function gone(ids, way) { const now = NR.list({ tasks: allTasks(), today: today(), settings: state.settings, feedback: isAdmin && window.Feedback ? Feedback.news() : [], asset: assetOpt() }).map(n => n.id); how = Object.fromEntries(ids.map(id => [id, way])); lately(() => save(NR.drop(bell().gone, ids, today(), now))); }
+  function gone(ids, way) { const now = NR.list({ tasks: liveTasks(), today: today(), settings: state.settings, feedback: isAdmin && window.Feedback ? Feedback.news() : [], asset: assetOpt() }).map(n => n.id); how = Object.fromEntries(ids.map(id => [id, way])); lately(() => save(NR.drop(bell().gone, ids, today(), now))); }
   function clear(ids) {
     const was = mode; hot = held = null; gone(ids, 'away');
     toast(ids.length > 1 ? _t`${ids.length} notifications cleared` : _t('Notification cleared'), 5200, { label: _t('Undo'), run: () => { save(NR.back(bell().gone, ids)); if (mode === 'shut' && was !== 'shut') go(was === 'new' ? 'open' : was); } });

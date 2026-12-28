@@ -30,7 +30,7 @@ export function makeDoor({ env, fetch, sleep = ms => new Promise(r => setTimeout
   /* The message of the day for one person, by the kinds they chose, or null when there is nothing to say to them. The schedule is read once for all. */
   async function ofToday() {
     const [rows, people, [meta]] = await Promise.all([all('sm_tasks', 'id'), all('sm_notion_people', 'id'), ask('GET', 'sm_meta', { select: 'value', key: 'eq.settings' })]);
-    const base = { tasks: rows.map(SR.rowToTask), today: todayIn(now()), people, settings: SR.withDefaults(meta ? meta.value : null) }; return own => morning({ ...base, kinds: own && own.kinds, lang: langOf(own) });
+    const settings = SR.withDefaults(meta ? meta.value : null), base = { tasks: SR.inUse(rows.map(SR.rowToTask), settings), today: todayIn(now()), people, settings }; return own => morning({ ...base, kinds: own && own.kinds, lang: langOf(own) });
   }
   /* What each person chose: { email, remind, kinds, lang }. */
   const chosen = q => ask('GET', 'sm_user_settings', { select: 'email,remind:value->>remind,kinds:value->notify,lang:value->>lang', ...q });

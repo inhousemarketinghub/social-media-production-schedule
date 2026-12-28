@@ -161,3 +161,8 @@ test('what ends today stands on a line of its own beside what begins', () => { c
 test('outsourced work of several days is chased the day before it ends, a shoot the day before it begins', () => {
   const O = { owner: 'outsource', people: [IZ], workDate: '2026-12-22', span: 2 }; assert.deepEqual(lines(say([T('edit', 'A', O)])), [`📞 Chase${G}A · Edit due Thu`]); assert.equal(say([T('edit', 'A', O)], '2026-12-21'), null); assert.deepEqual(lines(say([T('shoot', 'A', O)], '2026-12-21')), [`📞 Chase${G}A · Shoot due Tue`]);
 });
+
+test('planning the next month: an inactive project is not asked for', () => {
+  const s = brands => ({ specialistId: ME, brands, assetLead: 1, workDays: 5 }), dc = { id: 'dc', name: 'DC' }, xx = { id: 'xx', name: 'Resting', off: '2026-12-01' };
+  assert.match(lines(say([], '2026-12-21', { settings: s([dc, xx]) }))[0], /January content$/, 'all that are worked on'); assert.equal(say([], '2026-12-21', { settings: s([xx]) }), null);
+});

@@ -480,6 +480,10 @@
       last = data[data.length - 1][key];
     }
   }
+  /* A project that is not worked on for now carries off, the day it was made inactive, and offBy, who did it. Its cards stay as they are; whatever shows, counts, reminds or
+     makes something new goes by these two. Whatever saves goes on knowing all of them. */
+  const activeBrands = settings => ((settings || {}).brands || []).filter(b => !b.off);
+  function inUse(tasks, settings) { const off = new Set(((settings || {}).brands || []).filter(b => b.off).map(b => b.id)); return off.size ? tasks.filter(t => !off.has(t.brand)) : tasks; }
   /* A brand's Notion project is filled in only when the key is missing: '' means it was cleared on purpose. */
   function withDefaults(settings) {
     const s = { ...(settings || {}) };
@@ -491,7 +495,8 @@
     /* Which projects have a month planned, from the dashboard: { '2027-01': ['dc'] }. */
     const planned = s.planned && typeof s.planned === 'object' ? Object.entries(s.planned).filter(([m, l]) => /^\d{4}-\d\d$/.test(m) && Array.isArray(l)) : [];
     if (planned.length) s.planned = Object.fromEntries(planned.map(([m, l]) => [m, [...new Set(l.filter(b => typeof b === 'string'))]])); else delete s.planned;
-    s.brands = (s.brands || []).map(b => (!('notion' in b) && DEFAULT_NOTION[b.id]) ? { ...b, notion: DEFAULT_NOTION[b.id] } : b);
+    s.brands = (s.brands || []).map(b => (!('notion' in b) && DEFAULT_NOTION[b.id]) ? { ...b, notion: DEFAULT_NOTION[b.id] } : b)
+      .map(b => { const { off, offBy, ...rest } = b; return /^\d{4}-\d\d-\d\d$/.test(off || '') ? { ...rest, off, ...(offBy ? { offBy: String(offBy) } : {}) } : rest; });
     return s;
   }
 
@@ -500,6 +505,6 @@
     rowToTask, taskToRow, taskRows, normTask, newRow, cleanPeople, personName, specialistKey, whoKeys, applyWho, whoLabel, teamOptions, ownerOf, setOwner, postTooEarly, readAll,
     STATES, STATUS, FORMATS, SINGLE, stateOf, phaseOf, setPhase, formatOf, hasStatus, shortTitle, isShot, stageDone, tick, addDays, weekStart, weekOf, inWeek, dayShort, dayLong, moveWeek, spanOf, endOf, nights, notionPeople, taskWait,
     dayKey, dayMates, dayBoxes, dayTotal, dayUnsure, selfDays, flow, settleDays, planMove, planDelete, shotWithOptions,
-    outOf, merge, equal, assetPlan, assetDue, assetBoxes, planSave, postWeek, rowPatch, revert, replay, touched, takenOver, revertFields, revertList, overtime, halfRound, notionId, withDefaults,
+    outOf, merge, equal, assetPlan, assetDue, assetBoxes, planSave, postWeek, rowPatch, revert, replay, touched, takenOver, revertFields, revertList, overtime, halfRound, notionId, withDefaults, activeBrands, inUse,
   };
 });

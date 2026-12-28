@@ -128,3 +128,30 @@ test('the plays on Facebook cannot be asked for: the numbers of the post stay, m
   for (const [code, message] of [[10, 'no permission'], [1, 'an unknown error'], [100, 'something else']]) { const x = world(); x.g.fail = (p, q) => q.get('metric') === 'facebook_views' ? Response.json({ error: { code, message } }, { status: 400 }) : null; await x.link(['ig:900']); const n = x.post('ig:m1').numbers; assert.deepEqual([n.organic, n.all, n.mixed, x.acc('ig:900').note], [900, 1500, 1, ''], message); assert.ok(x.acc('ig:900').read_at); }
 });
 test('a slow Page: what the time allowed is kept, the newest days first', async () => { const x = world(); x.slow = 9000; await x.link(['fb:100']); const l = x.s.tables.sm_social_days.filter(d => d.numbers.all).map(d => d.day).sort(); assert.equal(l.at(-1), '2026-12-18'); assert.ok(l.length < 700); assert.ok(x.acc('fb:100').totals.more > 0); });
+
+/* ---------- what Meta wants more for ---------- */
+test('a Page whose comments may not be asked for: its posts are read all the same, and comments and likes come from the numbers of the post', async () => {
+  const x = world(); x.g.needs = ['comments']; Object.assign(x.g.posts['100'][0].n, { post_activity_by_action_type: { like: 5, comment: 3, share: 2 } }); await x.link(['fb:100']);
+  const p = x.post('fb:100_1'); assert.deepEqual([p.numbers.all, p.numbers.likes, p.numbers.comments, p.numbers.shares], [500, 9, 3, 2]); assert.equal(x.acc('fb:100').note, ''); assert.ok(x.acc('fb:100').read_at); assert.deepEqual(x.errors, ['']);
+  assert.ok(!x.g.calls.some(c => /user_content|content_publish/.test(JSON.stringify(c.q))), 'no more is asked for than before');
+});
+test('neither comments nor reactions: both come from the numbers, and what Meta does not say stays a dash', async () => {
+  const x = world(); x.g.needs = ['comments', 'reactions']; Object.assign(x.g.posts['100'][0].n, { post_reactions_by_type_total: { like: 5, love: 2 } }); await x.link(['fb:100']);
+  const p = x.post('fb:100_1'); assert.equal(p.numbers.likes, 7); assert.ok(!('comments' in p.numbers)); assert.equal(p.kind, 'reel');
+});
+test('the posts of a Page stay shut: its days are read all the same, the account says so, and the reason is noted', async () => {
+  const x = world(); x.g.needs = ['id']; await x.link(['fb:100']); assert.ok(x.s.tables.sm_social_days.filter(d => d.numbers.all === 14).length > 600); assert.match(x.acc('fb:100').note, /does not allow/); assert.match(x.errors[0], /pages_read_user_content/);
+});
+
+/* ---------- a project that is not worked on ---------- */
+const asleep = (x, off = '2026-12-20') => { x.s.tables.sm_meta[0].value.brands[0] = { id: 'ab', name: 'Alpha', ...(off ? { off } : {}) }; };
+test('an inactive project: its accounts are not read, their keys and numbers stay, and they go on when it is active again', async () => {
+  const x = world(); await x.link(); const n = x.s.tables.sm_social_posts.length, days = x.s.tables.sm_social_days.length; asleep(x); x.g.calls.length = 0; await x.run(); assert.equal(x.g.calls.length, 0); assert.equal(x.s.tables.sm_social_keys.length, 2); assert.equal(x.s.tables.sm_social_posts.length, n); assert.equal(x.s.tables.sm_social_days.length, days);
+  assert.equal(x.acc('ig:900').state, 'ok'); asleep(x, ''); await x.run(); assert.ok(x.g.calls.length > 0);
+});
+test('an inactive project gets no new accounts, and the other projects are read as always', async () => {
+  const x = world(); await x.link(['fb:200'], 'cd'); asleep(x); const r = await x.ask('admin', { action: 'connect', brand: 'ab', ids: ['fb:100'] }); assert.equal(r.d.ok, false); assert.match(r.d.error, /inactive/); x.g.calls.length = 0; await x.run(); assert.ok(x.g.calls.some(c => c.path.startsWith('/200')));
+});
+test('back after half a year: what was posted meanwhile is listed too, not only the last ninety days', async () => {
+  const x = world(); await x.link(['ig:900']); asleep(x); x.t += 180 * 864e5; x.g.media['900'].unshift({ id: 'mid', media_type: 'IMAGE', media_product_type: 'FEED', permalink: 'https://ig.test/p/mid', timestamp: new Date(T0 + 40 * 864e5).toISOString().replace('.000Z', '+0000'), n: { views: 5 } }); asleep(x, ''); await x.run(); assert.ok(x.post('ig:mid'));
+});

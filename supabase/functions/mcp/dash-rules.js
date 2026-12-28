@@ -47,14 +47,14 @@
   const said = (settings, p, brand) => ((settings.planned || {})[p.month] || []).includes(brand);
   const isPlanned = (p, brand, { tasks, settings }) => said(settings, p, brand) || cardsOf(tasks, p, brand).some(SR.stageDone);
   /* The projects still to plan. null: it is not the time for it. */
-  function toPlan({ tasks, settings, today }) { const p = planning(today), all = (settings.brands || []).map(b => b.id); return p && all.length ? all.filter(b => !isPlanned(p, b, { tasks, settings })) : null; }
+  function toPlan({ tasks, settings, today }) { const p = planning(today), all = SR.activeBrands(settings).map(b => b.id); return p && all.length ? all.filter(b => !isPlanned(p, b, { tasks, settings })) : null; }
   /* What a tick has to write: { tasks } to tick or untick, { planned } for the settings, or, when both say so, both. */
   function tickPlan(brand, on, { tasks, settings, today }) {
     const p = planning(today); if (!p) return null; const cards = cardsOf(tasks, p, brand), was = said(settings, p, brand), old = settings.planned || {}, rest = (old[p.month] || []).filter(b => b !== brand);
     const write = l => Object.fromEntries([...Object.entries(old).filter(([m]) => m >= p.from && m !== p.month), [p.month, l]]);
     if (on) { const own = cards.find(t => t.brand === brand && !SR.stageDone(t)); return own ? { tasks: [own] } : { planned: write([...rest, brand]) }; }
     /* A card for all projects that opens again must not take the other projects with it. */
-    const done = cards.filter(SR.stageDone), after = tasks.filter(t => !done.includes(t)), lost = (settings.brands || []).map(b => b.id).filter(b => b !== brand && isPlanned(p, b, { tasks, settings }) && !isPlanned(p, b, { tasks: after, settings }));
+    const done = cards.filter(SR.stageDone), after = tasks.filter(t => !done.includes(t)), lost = SR.activeBrands(settings).map(b => b.id).filter(b => b !== brand && isPlanned(p, b, { tasks, settings }) && !isPlanned(p, b, { tasks: after, settings }));
     return { ...(done.length ? { tasks: done } : {}), ...(was || lost.length ? { planned: write([...rest, ...lost]) } : {}) };
   }
 

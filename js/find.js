@@ -10,13 +10,13 @@ window.Find = (function () {
     const q = box.value.trim(); out.innerHTML = list.length ? (q ? '' : `<p class="fdh">${_t('Next to post')}</p>`) + list.slice(0, FR.MOST).map(row).join('') + (list.length > FR.MOST ? `<p class="fdh">${_t`${FR.MOST} of ${list.length} shown. Type more to narrow it down.`}</p>` : '') : `<p class="fdn">${q ? _t`Nothing found for “${esc(q)}”` : _t('Nothing is waiting to be posted.')}</p>`;
     box.setAttribute('aria-activedescendant', list.length ? 'find' + at : ''); const n = out.querySelector('.on'); if (n) n.scrollIntoView({ block: 'nearest' });
   }
-  function look() { list = FR.search(allTasks(), box.value, { today: today(), project }); at = 0; draw(); }
+  function look() { list = FR.search(liveTasks(), box.value, { today: today(), project }); at = 0; draw(); }
   const close = () => closeOv('#findOv');
   /* What was found may be gone by now: someone else can delete it meanwhile. */
   function go(i) { const e = list[i]; if (!e) return; close(); if (state.tasks[e.id]) openTask(e.id); else toast(_t('Someone else deleted this already.'), 3000); }
   /* from: the button it grows out of. words: what is asked already. The editor asks about its changes first; any other window is finished first. */
   async function open(from, words = '') {
-    if (!allTasks().length) return; const ov = topOv(); if (ov && ov.id === 'taskOv') { await closeEditor(); if (topOv()) return; } else if (ov) return;
+    if (!liveTasks().length) return; const ov = topOv(); if (ov && ov.id === 'taskOv') { await closeEditor(); if (topOv()) return; } else if (ov) return;
     closeMenu(); hidePop(true); box.value = words; look(); openOv('#findOv', from); box.focus({ preventScroll: true });
   }
   box.addEventListener('input', look);

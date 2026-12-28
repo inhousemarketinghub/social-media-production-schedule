@@ -12,7 +12,7 @@ function page(tasks, { cap = 5, hide = () => false, answer = null } = {}) {
     assetInfo: () => null, undoStack, undo: () => { did.push('undo'); undoStack.pop(); }, toast: (m, ms, ...acts) => toasts.push({ m, act: acts.filter(Boolean)[0] }), render: () => did.push('render'), innerWidth: 1000, innerHeight: 800, DayPick: { open: a => { pick = a; } },
     ask: async (title, msg, btns) => { asked.push({ title, msg, btns: plain(btns.map(b => b.label)) }); return typeof answer === 'function' ? answer(asked.length) : answer; }, Invite: { tip: e => { tips.push(e); return null; } }, willOvertime: async () => { asked.push('overtime'); return answer; },
     commit: (label, writes, dels, held) => { undoStack.push({ label }); writes.forEach(w => { state.tasks[w.id] = w; }); did.push({ label, ids: writes.map(w => w.id).sort(), held: plain(held) }); }, Calendar: { leaves: () => false, planAt: (ids, d) => d.on ? CR.planDay(ids, d.on, Object.values(state.tasks)) : CR.planLoose(ids, d.m, Number(d.w), Object.values(state.tasks)) } };
-  ctx.window = ctx; vm.runInNewContext(code, ctx); return { tips, M: ctx.Moves, state, did, asked, toasts, undoStack, picked: () => pick, turn: () => new Promise(r => setImmediate(r)) };
+  require('./in-use.js')(ctx); ctx.window = ctx; vm.runInNewContext(code, ctx); return { tips, M: ctx.Moves, state, did, asked, toasts, undoStack, picked: () => pick, turn: () => new Promise(r => setImmediate(r)) };
 }
 const SHOOTS = () => [T('A', 'shoot', { workDate: THU }), T('B', 'shoot', { workDate: THU })];
 

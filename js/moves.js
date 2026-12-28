@@ -26,7 +26,7 @@ window.Moves = (function () {
 
   /* ---------- what a move means ---------- */
   const planTo = (ids, d) => onCal(d) ? Calendar.planAt(ids, d) : SR.planMove(ids, d.m, Number(d.w), allTasks());
-  const overOf = writes => SR.overtime(allTasks(), after(writes), capDays());
+  const overOf = writes => SR.overtime(liveTasks(), liveOf(after(writes)), capDays());
   const half = n => SR.halfRound(n), overText = o => _t`${weekName(o.ym, o.w)} would be ${many(half(o.to - capDays()), 'day')} over`;
   /* The lines that hang under a card while it is held over a place. */
   function tell(ids, d) {

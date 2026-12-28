@@ -179,3 +179,11 @@ test('several days in a row: given with end_day, shown as until, kept when only 
   assert.match(await set({ end_day: '2026-12-20' }), /before/); assert.match(await set({ day: '', end_day: '2026-12-25' }), /first day/); const y = world(); assert.match((await y.call('change_content', { content_id: 'c1', version: await y.version('c1'), steps: [{ stage: 'Posting', end_day: '2026-12-25' }] })).t, /post_date/);
 });
 test('what goes on into this week is in this week too', async () => { const x = world({ rows: [row('e1', 'c1', 'edit', { week: 2, work_date: '2026-12-18', work_span: 5 }), row('p1', 'c1', 'post', { week: 4, post_date: '2026-12-30' })] }); const r = await x.call('show_schedule'); assert.deepEqual(r.v.cards.map(c => [c.card_id, c.day, c.until]), [['e1', '2026-12-18', '2026-12-23']]); assert.deepEqual(r.v.late, []); });
+
+/* ---------- a project that is not worked on ---------- */
+const resting = () => ({ sm_meta: [{ key: 'settings', value: { ...SETTINGS, brands: [SETTINGS.brands[0], { ...SETTINGS.brands[1], off: '2026-12-20' }] } }] });
+test('an inactive project is not in what Claude sees, and asking for it says why', async () => {
+  const x = world({ tables: resting() }), all = await x.call('show_schedule', { month: '2026-12', include_done: true }); assert.ok(all.v.cards.length); assert.ok(all.v.cards.every(c => c.project === 'Dream Crafter')); assert.deepEqual((await x.call('find_content', { text: 'lamp' })).v.contents, []);
+  assert.deepEqual((await x.call('schedule_choices')).v.projects, ['Dream Crafter']); assert.ok((await x.call('month_progress')).v.contents.every(c => c.project === 'Dream Crafter'));
+  for (const [n, a] of [['show_schedule', { project: "2990's" }], ['get_content', { content_id: 'c2' }], ['add_content', { type: 'Post', name: 'New', project: "2990's", post_date: '2026-12-30' }], ['tick', { content_id: 'c2', stage: 'Designing', done: true }]]) { const r = await x.call(n, a); assert.equal(r.bad, true, n); assert.match(r.t, /inactive/, n); assert.match(r.t, /Settings/, n); } assert.equal(x.writes().length, 0);
+});

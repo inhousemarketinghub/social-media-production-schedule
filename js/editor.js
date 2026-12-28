@@ -60,7 +60,7 @@ function follow(r) {
   f.slice(k + 1).forEach(({ stage }, i) => { const to = f[i + 1], x = ed.rows.find(y => y.stage === stage); if (x && !(ed.own || []).includes(x.id) && !(x.stage === 'post' && ed.info.date)) { x.month = to.month; x.week = to.week; x.workDate = ''; delete x.span; } });
 }
 const filterPreset = () => ({ ...(ui.brand !== 'all' && { brand: ui.brand }), ...(ui.owner !== 'all' && { owner: ui.owner }), ...(ui.type !== 'all' && { type: ui.type }), ...(ui.months.length === 1 && { cycle: ui.months[0] }) });
-const firstBrand = p => p.brand || (state.settings.brands[0] || GENERAL).id;
+const firstBrand = p => p.brand || (brandsNow()[0] || GENERAL).id;
 
 function startEditor(o, from) {
   /* A sample never takes the place of what somebody is working on. */
@@ -133,7 +133,7 @@ function weekOpts(ym, w) {
 function sameTopic() {
   if (isJob()) return [];
   const key = t => SR.shortTitle(String(t || '').normalize('NFKC')).toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ').trim(), k = key(ed.info.title); if (!k || k === key(ed.base.info.title)) return [];
-  const seen = new Set([ed.cid]); return allTasks().filter(t => key(t.title) === k && !seen.has(t.cid) && seen.add(t.cid));
+  const seen = new Set([ed.cid]); return liveTasks().filter(t => key(t.title) === k && !seen.has(t.cid) && seen.add(t.cid));
 }
 /* What the title at the top is: the topic, or the name of a task that has none. Content Planning and Drafting are called that until somebody
    types another name; what they are stays in item, so their tick keeps its meaning. */
@@ -158,7 +158,7 @@ function ownerLine() {
   return line('i:lead', 'PIC', `<select id="eLead" data-i="lead" data-say="${_t('The PIC looks after this content and posts it. It starts as whoever made it.')}"${fixed ? ` disabled title="${_t('Every step is done, so the name stays')}"` : ''}>${list.map(p => opt(p.id, p.name, now)).join('')}</select>`, 'eLead');
 }
 function infoHtml() {
-  const i = ed.info, brands = [...state.settings.brands, GENERAL, ALLB]; if (!brands.some(b => b.id === i.brand)) brands.push(brandOf(i.brand));
+  const i = ed.info, brands = [...brandsNow(), GENERAL, ALLB]; if (!brands.some(b => b.id === i.brand)) brands.push(brandOf(i.brand));
   return `<div data-key="info" data-leave><div class="grp">${line('i:brand', _t('Project'), `<select id="eBrand" data-i="brand">${brands.map(b => opt(b.id, b.name, i.brand)).join('')}</select>`, 'eBrand')}`
     + line('i:kind', _t('Kind'), seg('kind', [['content', _t('Content')], ['task', _t('Task')]], isContent() ? 'content' : 'task', _t('Kind')))
     + line('i:type', !isContent() ? _t('Task') : _t('Format'), `<select id="eType" data-i="type">${TYPES.filter(x => isFormat(x[0]) === isContent()).map(([v, l]) => opt(v, v === 'other' ? _t('Other') : l, typeKey())).join('')}</select>`, 'eType')
@@ -355,7 +355,7 @@ sheet.addEventListener('click', e => {
   if (what === 'who') openWho(b, r);
   if (what === 'uncrew') { ed.picked = (ed.picked || []).filter(id => id !== v); ed.out = [...ed.out, v]; recount(r); drawEditor(); }
   if (what === 'crew') {
-    const now = crewOf(r).map(x => x.id), list = SR.shotWithOptions({ ...r, cid: ed.cid, brand: ed.info.brand }, allTasks()).filter(x => !now.includes(x.id));
+    const now = crewOf(r).map(x => x.id), list = SR.shotWithOptions({ ...r, cid: ed.cid, brand: ed.info.brand }, liveTasks()).filter(x => !now.includes(x.id));
     openMenu(b, list.map(x => ({ v: x.id, l: nameOf(x), hint: `${brandOf(x.brand).short || brandOf(x.brand).name} · ${x.workDate ? SR.dayShort(x.workDate) : weekName(x.month, x.week)}` })), { none: r.workDate ? _t('No other shoot left to add') : _t('Fill in the Shoot Date first. No other shoot has one yet.'), pick: id => { joinShoot(r, id); drawEditor(); } });
   }
   if (what === 'cal' && isSaved(r)) Invite.open(state.tasks[r.id], b);
@@ -382,14 +382,14 @@ function dropRow(id) {
 function problem() {
   if (!ed.info.item.trim()) return { msg: _t('Give the task a name'), at: '#eItem', info: true };
   if (isContent() && !ed.info.title.trim()) return { msg: _t('Fill in the Topic'), at: '#eTitle' };
-  if (ed.info.brand === 'all' && !state.settings.brands.length) return { msg: _t('Add a project in Settings first') };
+  if (ed.info.brand === 'all' && !brandsNow().length) return { msg: _t('Add a project in Settings first') };
   /* Stages nobody touched are left as they are, also when their days were never filled in. */
   const was = new Map(ed.base.rows.map(x => [x.id, JSON.stringify(x)])), r = ed.rows.find(x => timed(x) && !(x.days > 0) && ((x.id === ed.cur && !onAsset()) || was.get(x.id) !== JSON.stringify(x)));
   return r ? { msg: _t`Fill in the days for ${stageOf(r.stage).name}`, at: '#eDays', row: r.id } : null;
 }
 /* The numbers first, then the joke; the buttons say what they do. quiet: nothing is open that could still be changed. */
 async function willOvertime(before, after, quiet) {
-  const o = SR.overtime(before, after, capDays()); if (!o) return true; const by = SR.halfRound(o.to - capDays());
+  const o = SR.overtime(liveOf(before), liveOf(after), capDays()); if (!o) return true; const by = SR.halfRound(o.to - capDays());
   const ok = await ask(_t`${o.ym === 'tpl' ? 'W' + o.w : weekName(o.ym, o.w)} would be ${by} day${by === 1 ? '' : 's'} over`, _t`${capDays()} days available, ${o.to} days planned. OMG, are you willing to OT? 😍`, [{ label: _t('Choose another week'), value: null }, { label: _t('Save anyway'), value: 'yes', cls: 'ink' }]) === 'yes';
   if (!ok && !quiet) toast(_t('Not saved yet. Change the days or the week.'), 3200);
   return ok;
@@ -407,13 +407,13 @@ async function saveEditor() {
     /* Not saved: the editor comes back with everything still in it. */
     const again = () => { if (canWrite && !ed) { ed = mine; drawEditor(false); openOv('#taskOv'); } };
     if (!isNew && ed.info.brand === 'all' && !await fresh()) return; if (ed !== mine) return;
-    const make = () => SR.planSave(ed, allTasks(), { uid, brands: state.settings.brands.map(b => b.id), same: mine.same = mine.same || {} }), empty = p => !p.writes.length && !p.dels.length, first = make(); if (empty(first)) { leave(); return; }
+    const make = () => SR.planSave(ed, allTasks(), { uid, brands: brandsNow().map(b => b.id), same: mine.same = mine.same || {} }), empty = p => !p.writes.length && !p.dels.length, first = make(); if (empty(first)) { leave(); return; }
     const changed = new Set([...first.dels, ...first.writes.map(w => w.id)]);
     if (!await willOvertime(allTasks(), [...allTasks().filter(t => !changed.has(t.id)), ...first.writes])) return;
     /* Someone else may have changed something while the question was open. */
     const plan = make(); if (empty(plan)) { leave(); return; }
     shutEditor();
-    const more = window.DashRules.carry(allTasks(), plan.writes), on = more.writes.some(t => t.phase), told = more.n && (plan.writes.find(window.DashRules.isDraft) || {});
+    const more = window.DashRules.carry(liveTasks(), plan.writes), on = more.writes.some(t => t.phase), told = more.n && (plan.writes.find(window.DashRules.isDraft) || {});
     const saved = commit(word + name, [...plan.writes, ...more.writes], plan.dels, undefined, true), step = Moves.mark(), said = told ? Batch.say(more, on) : `${isNew ? _t('Added') : _t('Saved')} · ${name}`; if (!await saved) { again(); return; }
     /* A shoot got a day: into their calendar with it? Not asked over a window that was opened while the save was on its way. */
     if (told) { Moves.undoToast(said, 9000, step, on ? Batch.offer(told.id) : null); return; }

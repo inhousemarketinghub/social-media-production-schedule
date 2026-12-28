@@ -87,7 +87,8 @@ export function toAsk({ tasks, jobs, pages, settings }) {
    kind: make, take (one of the old button), change, again (it was deleted there, and somebody else has to do it now), note (only the line). first: the lines of the first time. */
 export function planJobs({ tasks, links, jobs, pages, gone = {}, settings, since, now }) {
   const s = survey({ tasks, jobs, settings }), pageOf = cid => { const l = links.find(x => x.content_id === cid); return l && l.page_id && ['new', 'ok'].includes(l.state) ? l.page_id : ''; }, ctx = t => ({ specialistId: settings.specialistId, page: pageOf(t.cid) });
-  const steps = tasks.filter(t => SR.WORK_DAY_STAGES.includes(t.stage)), want = t => wanted(t, s.by.get(t.cid), ctx(t)), today = new Date(Date.parse(now) + 8 * 60 * MINUTE).toISOString().slice(0, 10);
+  /* A project that is not worked on for now sends nobody anything new. What they have already goes on as before. */
+  const rest = t => !SR.inUse([t], settings).length, steps = tasks.filter(t => SR.WORK_DAY_STAGES.includes(t.stage) && !rest(t)), want = t => wanted(t, s.by.get(t.cid), ctx(t)), today = new Date(Date.parse(now) + 8 * 60 * MINUTE).toISOString().slice(0, 10);
   const blank = (t, o) => ({ task_id: t.id, content_id: t.cid, page_id: null, url: null, state: 'asked', who: [], status: '', base: null, sent_at: null, finished_at: null, error: null, ...o });
   if (!since) return { items: [], resting: 0, first: steps.filter(t => !s.why(t) && !s.line.has(t.id)).map(t => blank(t, { state: lastDay(t) < today ? 'skip' : 'first', base: { ...want(t), closed: '', quiet: true } })) };
 
@@ -104,7 +105,7 @@ export function planJobs({ tasks, links, jobs, pages, gone = {}, settings, since
     if (row.page_id) {
       const have = byId.get(row.page_id); if (have && !have.removed) { go(row, have); continue; }
       const t = s.live.get(row.task_id); if (s.closed(row.task_id)) { if (row.page_id in gone && row.state !== 'gone') add('note', row.task_id, { job: { ...row, state: 'gone', finished_at: null, error: null } }); continue; }
-      const w = want(t); if (w.who.some(p => !((row.base || {}).who || []).includes(p)) && (row.state === 'gone' || row.page_id in gone)) { add('again', row.task_id, { title: w.title, template: typeOf(t.item), row: { ...row, state: 'ok' }, want: w, closed: '', job: row }); continue; }
+      const w = want(t); if (!rest(t) && w.who.some(p => !((row.base || {}).who || []).includes(p)) && (row.state === 'gone' || row.page_id in gone)) { add('again', row.task_id, { title: w.title, template: typeOf(t.item), row: { ...row, state: 'ok' }, want: w, closed: '', job: row }); continue; }
       if (row.page_id in gone && row.state !== 'gone') add('note', row.task_id, { title: w.title, job: { ...row, state: 'gone', finished_at: null, error: null } }); continue;
     }
     /* Asked for, and no answer came: is it there? Notion only knows the minute. */

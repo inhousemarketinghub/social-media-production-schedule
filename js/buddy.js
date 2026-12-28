@@ -364,7 +364,7 @@ window.Buddy = (function () {
   addEventListener('blur', () => { elsewhere = true; });
   const busy = now => !!(tutored() || document.body.classList.contains('nt-open') || topOv() || menuFor || document.querySelector('#fPanel.show') || speaker || now - wrote < 15000 || document.body.classList.contains('drag'));
   /* This week holds more than fits. */
-  const full = () => { const n = nowWeek(); return SR.selfDays(allTasks().filter(t => t.month === n.ym && t.week === n.w)) > capDays(); };
+  const full = () => { const n = nowWeek(); return SR.selfDays(liveTasks().filter(t => t.month === n.ym && t.week === n.w)) > capDays(); };
   function idle() { const l = awake(), b = any(l); if (b) l.forEach(x => feel(x, 'idle', {}, x === b)); }
   function chat() { const b = any(awake()); if (b) feel(b, (fest() || {}).hello && Math.random() < .3 ? 'fest' : 'chat', {}, true); }
   function watch() {
@@ -447,7 +447,7 @@ window.Buddy = (function () {
   function label() { if (!dish) return; const n = served.length; dish.h.hidden = !n || !crew.length; dish.h.firstChild.textContent = n > 1 ? n : ''; dish.h.setAttribute('aria-label', _t`${n} snack${n > 1 ? 's' : ''} for your buddies. Click to share, drag to feed one.`); dish.h.title = keys.matches ? _t('Click to share, drag to feed one') : ''; }
   /* The plate as the schedule says it should be. mine: this person has just done something, so it comes from there. What was there before the page was opened simply lies there. */
   function serve(mine) {
-    if (!me || !ren) return; table(); const want = FR.snacks(allTasks(), { now: Date.now(), fed: Look.get().fed }), now = new Set(want.map(w => w.key)), still = !laid || Motion.calm() || !crew.length; laid = true;
+    if (!me || !ren) return; table(); const want = FR.snacks(liveTasks(), { now: Date.now(), fed: Look.get().fed }), now = new Set(want.map(w => w.key)), still = !laid || Motion.calm() || !crew.length; laid = true;
     served.filter(p => !now.has(p.key)).forEach(p => { served = served.filter(x => x !== p); tossed = tossed.filter(x => x.p !== p); if (grab && grab.p === p) grab = null; if (p.m.visible) cloud(p.m.position.x, p.m.position.y + .3); scene.remove(p.m); low(); });
     want.filter(w => !served.some(p => p.key === w.key)).forEach((w, i) => {
       const m = F.model(B.T, w.food), p = { ...w, m, on: still }; served.push(p); if (still) return scene.add(m);

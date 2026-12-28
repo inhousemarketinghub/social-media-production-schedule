@@ -77,7 +77,7 @@ test('a posting date decides the week of a copied Posting card', () => {
   assert.deepEqual([SR.postWeek(T('p', { stage: 'post', date: '2027-01-27', week: 3 }))].map(t => [t.month, t.week]), [['2027-01', 4]]); assert.equal(SR.postWeek(T('e', { date: '2027-01-27' })).week, 1); assert.equal(SR.postWeek(T('p', { stage: 'post', week: 3 })).week, 3);
   assert.match(app.slice(app.indexOf("$('#copyBtn').onclick")), /SR\.postWeek\(SR\.normTask\(/);
 });
-test('a month somebody else filled while the window was open is asked about again', () => { const t = read('template.js'); assert.match(t, /TR\.already\(allTasks\(\), to\) !== had/); });
+test('a month somebody else filled while the window was open is asked about again', () => { const t = read('template.js'); assert.match(t, /TR\.already\(liveTasks\(\), to\) !== had/); });
 
 test('a save that did not arrive offers the same change once more, on top of what others did meanwhile', async () => {
   let down = true; const p = page([T('e'), T('p', { stage: 'post' })], { fail: () => down }), e = () => p.there().e; assert.equal(await p.commit('Edit A', [{ ...e(), note: 'mine' }]), false);

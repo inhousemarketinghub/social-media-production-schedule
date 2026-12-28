@@ -133,3 +133,7 @@ test('a content that is planned because a step of it is done cannot be put back 
   const c = (id, o) => SR.normTask({ id, cid: 'x', item: 'Reels', brand: 'dc', month: '2027-01', week: 2, cycle: '2027-01', ...o }), card = { id: 'd', cid: 'd', stage: 'pre', item: 'Content Drafting', brand: 'dc', month: '2027-01', cycle: '2027-01' };
   const of = (...l) => DR.batchOf(l, card).list.map(x => [x.state, x.fixed]); assert.deepEqual(of(c('p', { stage: 'pre', done: true, doneAt: AT }), c('q', { stage: 'post' })), [['planned', true]]); assert.deepEqual(of(c('q', { stage: 'post', phase: 'planned', plannedAt: AT })), [['planned', false]]); assert.deepEqual(of(c('q', { stage: 'post' })), [['none', false]]);
 });
+
+test('an inactive project is not to be planned, and its planning is not held against a card for all projects', () => {
+  const settings = { brands: [{ id: 'dc' }, { id: '2990', off: '2026-12-20' }] }; assert.deepEqual(DR.toPlan({ tasks: [], settings, today: '2026-12-21' }), ['dc']); assert.equal(DR.toPlan({ tasks: [], settings: { brands: [{ id: '2990', off: '2026-12-20' }] }, today: '2026-12-21' }), null);
+});

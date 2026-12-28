@@ -6,12 +6,12 @@ window.Dash = (function () {
   /* pick: the Status whose contents are listed, more: all lines of Needs attention, edit: the ticks are open although every project is planned, shut: Needs attention is folded. */
   let pick = '', more = false, edit = false, shut = matchMedia('(max-width:700px)').matches;
   try { const f = localStorage.getItem(FOLD); if (f) shut = f === '1'; } catch (e) { /* private mode: it starts as the screen suggests */ }
-  const month = ym => Lang.zh ? monthShort(ym) : new Date(ym + '-15').toLocaleString('en', { month: 'long' }), given = () => ({ tasks: allTasks(), settings: state.settings, today: today() });
+  const month = ym => Lang.zh ? monthShort(ym) : new Date(ym + '-15').toLocaleString('en', { month: 'long' }), given = () => ({ tasks: liveTasks(), settings: state.settings, today: today() });
   const attrs = (t, k = t.stage) => `data-id="${esc(t.id)}" data-k="${k}" data-c="${esc(t.cid)}" role="group" tabindex="0"`;
 
   /* foot: the last line of the card. */
   function progress(ym, behind, foot) {
-    const cs = DR.contents(allTasks(), ym), n = s => cs.filter(c => c.state === s).length, left = cs.length - n('posted'), late = cs.filter(c => CR.isLate(c.post, today())).length;
+    const cs = DR.contents(liveTasks(), ym), n = s => cs.filter(c => c.state === s).length, left = cs.length - n('posted'), late = cs.filter(c => CR.isLate(c.post, today())).length;
     if (!cs.length) return `<section class="oc op" data-key="o:p"><div class="ot"><p class="oh"><b>0</b><span>${_t`to post in ${month(ym)}`}</span></p><p class="os">${_t('Nothing has a posting week in this month yet.')}</p></div>${foot}</section>`;
     const known = new Set(state.settings.brands.map(b => b.id)), rows = [...state.settings.brands.map(b => ({ b, l: cs.filter(c => c.post.brand === b.id) })), { b: { id: '', name: _t('All projects') }, l: cs.filter(c => !known.has(c.post.brand)) }].filter(r => r.l.length);
     const block = c => `<div class="ob s-${c.state}" data-key="ob:${esc(c.cid)}" ${attrs(c.post)} aria-label="${esc(nameOf(c.post))}, ${WORD[c.state]}" title="${esc(nameOf(c.post))} · ${WORD[c.state]}"><span>${esc(nameOf(c.post))}</span></div>`;
@@ -37,7 +37,7 @@ window.Dash = (function () {
       const its = there.filter(c => c.post.brand === b.id), n = its.length, bare = its.filter(c => c.state === 'none').length, on = !left.includes(b.id);
       return `<label class="ow${on ? ' done' : ''}" data-key="on:${esc(b.id)}"><input type="checkbox" class="tick" data-plan="${esc(b.id)}" ${on ? 'checked' : ''} ${canWrite ? '' : 'disabled'} aria-label="${_t`${esc(b.name)} is planned`}">${logoHtml(b)}<span class="ox"><b>${esc(b.name)}</b><small>${on ? _t('Planned') : n ? _t`${n} already in ${name}${bare ? (bare === n ? _t(', not planned yet') : _t`, ${bare} not planned yet`) : ''}` : _t`Nothing in ${name} yet`}</small></span></label>`;
     };
-    return { ask: true, html: `<section class="oc on-ask" data-key="o:n"><div><h3 data-say="month">${_t`Plan ${name}`}</h3><p class="os">${_t`Starts ${SR.dayLong(SR.weekStart(p.month, 1))}. Tick a project once its contents are decided.`}</p></div><div class="ows">${state.settings.brands.map(row).join('')}</div>`
+    return { ask: true, html: `<section class="oc on-ask" data-key="o:n"><div><h3 data-say="month">${_t`Plan ${name}`}</h3><p class="os">${_t`Starts ${SR.dayLong(SR.weekStart(p.month, 1))}. Tick a project once its contents are decided.`}</p></div><div class="ows">${brandsNow().map(row).join('')}</div>`
       + `<div class="onb">${left.length ? '' : `<button type="button" class="btn" data-o="edit">${_t('Done')}</button>`}<button type="button" class="btn ink" data-o="gen" ${canWrite ? '' : 'disabled'}>${_t`Generate ${name}`}</button></div></section>` };
   }
 
@@ -56,7 +56,7 @@ window.Dash = (function () {
   }
   /* Nothing in the schedule yet: nothing to say about it. */
   function html() {
-    if (!allTasks().length) return ''; const l = DR.attention(allTasks(), today(), assetOpt()), p = plan(), foot = `<div class="of" data-key="o:f">${attention(l)}${p.ask ? '' : p.html}</div>`;
+    if (!liveTasks().length) return ''; const l = DR.attention(liveTasks(), today(), assetOpt()), p = plan(), foot = `<div class="of" data-key="o:f">${attention(l)}${p.ask ? '' : p.html}</div>`;
     return `<div class="agl dsh" data-key="v:dash">${Sea.html(56, 56)}${progress(nowWeek().ym, l.some(x => x.kind === 'late'), foot)}${p.ask ? p.html : ''}</div>`;
   }
 

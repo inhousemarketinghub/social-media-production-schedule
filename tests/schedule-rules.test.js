@@ -580,3 +580,13 @@ test('the PIC somebody else gave the content meanwhile is the one a new stage ge
 test('"everyone has to be known in Notion" is in the settings only when it is on', () => {
   assert.equal(R.withDefaults({ mustLink: true }).mustLink, true); assert.equal('mustLink' in R.withDefaults({ mustLink: false }), false); assert.equal('mustLink' in R.withDefaults({ mustLink: 'yes' }), false); assert.equal('mustLink' in R.withDefaults({}), false);
 });
+
+/* ---------- a project that is not worked on ---------- */
+test('active and inactive projects: what is in use, and nothing is lost', () => {
+  const settings = R.withDefaults({ brands: [{ id: 'dc' }, { id: 'xx', off: '2026-12-20', offBy: 'a1' }, { id: 'yy', off: 'nonsense', offBy: 'a1' }] }), tasks = [{ id: '1', brand: 'dc' }, { id: '2', brand: 'xx' }, { id: '3', brand: 'all' }, { id: '4', brand: '' }, { id: '5', brand: 'yy' }];
+  assert.deepEqual(settings.brands.map(b => [b.id, b.off, b.offBy]), [['dc', undefined, undefined], ['xx', '2026-12-20', 'a1'], ['yy', undefined, undefined]]); assert.deepEqual(R.activeBrands(settings).map(b => b.id), ['dc', 'yy']); assert.deepEqual(R.inUse(tasks, settings).map(t => t.id), ['1', '3', '4', '5']); assert.equal(R.inUse(tasks, { brands: [] }), tasks);
+});
+test('made inactive while somebody else has Settings open: their Save does not switch it on again, nor the other way round', () => {
+  const on = { brands: [{ id: 'dc', name: 'A' }] }, off = { brands: [{ id: 'dc', name: 'A', off: '2026-12-20', offBy: 'a1' }] }, name = v => ({ brands: v.brands.map(b => ({ ...b, name: 'B' })) });
+  assert.deepEqual(R.merge(on, name(on), off), { brands: [{ id: 'dc', name: 'B', off: '2026-12-20', offBy: 'a1' }] }); assert.deepEqual(R.merge(off, name(off), on), { brands: [{ id: 'dc', name: 'B' }] });
+});
