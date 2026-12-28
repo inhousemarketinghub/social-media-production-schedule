@@ -171,3 +171,11 @@ test('a step Claude adds to a content belongs to the PIC of that content', async
   const y = world({ rows: [row('q1', 'c7', 'post', { lead: MO })] }); y.me = YI; const q = await y.call('change_content', { content_id: 'c7', version: await y.version('c7'), steps: [{ stage: 'Editing', day: '2026-12-22', done_by: ['Mo Tan'] }] }); assert.equal(q.bad, false, q.t);
   const e = y.s.tables.sm_tasks.find(t => t.content_id === 'c7' && t.stage === 'edit'); assert.deepEqual([e.lead, e.owner, e.people], [MO, 'personal', []]);
 });
+
+/* ---------- a step of several days ---------- */
+test('several days in a row: given with end_day, shown as until, kept when only the first day moves, taken away with an empty end', async () => {
+  const x = world(), set = async steps => { const r = await x.call('change_content', { content_id: 'c1', version: await x.version('c1'), steps: [{ stage: 'Editing', ...steps }] }); return r.bad ? r.t : [x.get('s2').work_date, x.get('s2').work_span, r.v.content.steps.find(s => s.stage === 'Editing').until]; };
+  assert.deepEqual(await set({ day: '2026-12-23', end_day: '2026-12-25' }), ['2026-12-23', 2, '2026-12-25']); assert.deepEqual(await set({ day: '2026-12-29' }), ['2026-12-29', 2, '2026-12-31']); assert.deepEqual(await set({ end_day: '2027-01-02' }), ['2026-12-29', 4, '2027-01-02']); assert.deepEqual(await set({ month: '2026-12', week: 3 }), ['2026-12-22', 4, '2026-12-26']); assert.deepEqual(await set({ end_day: '' }), ['2026-12-22', 0, undefined]);
+  assert.match(await set({ end_day: '2026-12-20' }), /before/); assert.match(await set({ day: '', end_day: '2026-12-25' }), /first day/); const y = world(); assert.match((await y.call('change_content', { content_id: 'c1', version: await y.version('c1'), steps: [{ stage: 'Posting', end_day: '2026-12-25' }] })).t, /post_date/);
+});
+test('what goes on into this week is in this week too', async () => { const x = world({ rows: [row('e1', 'c1', 'edit', { week: 2, work_date: '2026-12-18', work_span: 5 }), row('p1', 'c1', 'post', { week: 4, post_date: '2026-12-30' })] }); const r = await x.call('show_schedule'); assert.deepEqual(r.v.cards.map(c => [c.card_id, c.day, c.until]), [['e1', '2026-12-18', '2026-12-23']]); assert.deepEqual(r.v.late, []); });

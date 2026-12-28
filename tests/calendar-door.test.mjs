@@ -142,3 +142,15 @@ test('nonsense is not sent on', async () => {
   const x = world(); for (const o of [{ fresh: 'ABC-1' }, { fresh: '' }, { day: '2026-02-30' }, { from: '13:00', to: '10:00' }, { from: 'noon' }, { title: '' }, { title: 'x'.repeat(400) }, { guests: ['nobody'] }, { guests: Array(60).fill('a@b.co') }, { tasks: [] }, { tasks: 'x' }, { notes: 'x'.repeat(9000) }, { drop: 'x' }]) assert.equal((await x.ask('editor', 'save', shoot(o))).status, 400, JSON.stringify(o).slice(0, 60)); assert.equal(x.g.calls.length, 0);
 });
 test('its copies are the same as the originals', () => { const f = p => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8'), d = 'supabase/functions/'; assert.equal(f(d + 'calendar/rest.js'), f(d + 'reminders/rest.js')); assert.equal(f(d + 'calendar/invite-rules.js'), f('js/invite-rules.js')); assert.match(f('supabase/config.toml'), /\[functions\.calendar\]\nverify_jwt = false/); });
+
+/* ---------- a shoot of several days ---------- */
+test('a shoot of several days is one event over all of them, whole days, and a longer or shorter one is changed', async () => {
+  const x = world(), many = o => shoot({ whole: true, until: '2026-12-26', ...o }); let r = await x.ask('editor', 'save', many()); assert.equal(r.ok, true, r.error); const e = () => x.event('abc123'); assert.deepEqual([e().start.date, e().end.date], ['2026-12-24', '2026-12-27']); assert.deepEqual([r.events[0].day, r.events[0].until], ['2026-12-24', '2026-12-26']);
+  r = await x.ask('editor', 'save', many({ id: 'abc123', until: '2026-12-28' })); assert.equal(e().end.date, '2026-12-29'); assert.equal(r.events[0].until, '2026-12-28'); r = await x.ask('editor', 'save', many({ id: 'abc123', day: '2026-12-25', until: '2026-12-26' })); assert.deepEqual([e().start.date, e().end.date], ['2026-12-25', '2026-12-27']);
+  r = await x.ask('editor', 'save', shoot({ id: 'abc123' })); assert.equal(e().start.dateTime, '2026-12-24T10:00:00'); assert.equal(r.events[0].until, undefined);
+  for (const o of [{ until: '2026-12-24' }, { until: '2026-12-20' }, { until: 'x' }, { whole: false }]) assert.equal((await world().ask('editor', 'save', many(o))).status, 400, JSON.stringify(o));
+});
+test('moved in Google by hand, it is seen to be on other days; days that were added there stay when only the place changes', async () => {
+  const x = world(), many = o => shoot({ whole: true, until: '2026-12-26', ...o }); await x.ask('editor', 'save', many()); Object.assign(x.event('abc123'), { start: { date: '2026-12-28' }, end: { date: '2026-12-31' } }); const r = await x.ask('editor', 'get', { id: 'abc123' }); assert.deepEqual([r.events[0].day, r.events[0].until], ['2026-12-28', '2026-12-30']);
+  await x.ask('editor', 'save', many({ id: 'abc123' })); assert.deepEqual([x.event('abc123').start.date, x.event('abc123').end.date], ['2026-12-24', '2026-12-27']); x.event('abc123').end = { date: '2026-12-29' }; await x.ask('editor', 'save', many({ id: 'abc123', place: 'Studio' })); assert.deepEqual([x.event('abc123').location, x.event('abc123').end.date], ['Studio', '2026-12-29']);
+});

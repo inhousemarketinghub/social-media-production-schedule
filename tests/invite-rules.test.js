@@ -87,3 +87,7 @@ test('what comes from people cannot become a link or a page at Google, and a lon
 test('events that no shoot belongs to any more: only our own, and only those still to come', () => {
   const day = t => ({ a: '2026-12-24' })[t], e = (id, o) => ({ id, mine: true, day: '2026-12-24', tasks: ['gone'], ...o }), l = [e('late', { day: '2026-12-30' }), e('yes'), e('past', { day: '2026-12-01' }), e('used', { tasks: ['gone', 'a'] }), e('theirs', { mine: false }), e('sent', { pending: true })]; assert.deepEqual(IR.strays(l, day, '2026-12-23').map(x => x.id), ['yes', 'late']);
 });
+test('a shoot of several days: the event fits only when it lasts as long', () => {
+  const day = '2026-12-24/2026-12-26', e = (o = {}) => ({ id: 'e', mine: true, tasks: ['a'], day: '2026-12-24', until: '2026-12-26', ...o }), st = (ev, d = day) => IR.match([ev], ['a'], d, () => d).state;
+  assert.equal(st(e()), 'same'); assert.equal(st(e({ until: undefined })), 'moved'); assert.equal(st(e({ until: '2026-12-27' })), 'moved'); assert.equal(st(e(), '2026-12-24'), 'moved'); assert.equal(IR.span(e()), day); assert.equal(IR.span(e({ until: undefined })), '2026-12-24');
+});

@@ -149,3 +149,15 @@ test('assets go with today and with late', () => {
 test('the Monday overview switched off: a Monday is like any other day', () => {
   const l = [T('pre', 'A', { week: 4 }), T('post', 'A', { date: '2026-12-30' }), T('edit', 'B', { workDate: '2026-12-21' })], m = say(l, '2026-12-21', { kinds: { plan: false } }); assert.ok(say(l, '2026-12-21').body.includes('Not planned')); assert.ok(!/Not planned|planned|📊|💡/.test(m.body)); assert.equal(m.title, '1 today');
 });
+
+/* ---------- a step of several days ---------- */
+test('an edit of several days is said on its first day, with until when, and on its last; not in between', () => {
+  const e = T('edit', 'A', { workDate: '2026-12-22', span: 2 }), on = (d, o) => lines(say([e], d, o)); assert.deepEqual(on('2026-12-22'), [`✂️ Edit${G}A (until Thu)`]); assert.equal(on('2026-12-23'), null); assert.deepEqual(on('2026-12-24'), [`✂️ Edit${G}A · last day`]);
+  assert.deepEqual(on('2026-12-22', { lang: 'zh' }), [`✂️ 剪辑${G}A (到周四)`]); assert.deepEqual(on('2026-12-24', { lang: 'zh' }), [`✂️ 剪辑${G}A · 最后一天`]); assert.deepEqual(lines(say([T('edit', 'A', { workDate: '2026-12-22', span: 20 })], '2026-12-22')), [`✂️ Edit${G}A (until 11 Jan)`]); assert.deepEqual(lines(say([T('edit', 'A', { workDate: '2026-12-22', span: 20 })], '2026-12-22', { lang: 'zh' })), [`✂️ 剪辑${G}A (到1月11日)`]);
+  assert.deepEqual(on('2026-12-25'), [`🔴 Late${G}A · Edit`], 'late only after the last day');
+});
+test('a shoot of several days is said every day, with which one it is', () => { const s = T('shoot', 'A', { workDate: '2026-12-22', span: 2 }); assert.deepEqual(['2026-12-22', '2026-12-23', '2026-12-24'].map(d => lines(say([s], d))[0]), [1, 2, 3].map(n => `🎬 Shoot${G}A (day ${n} of 3)`)); assert.deepEqual(lines(say([s], '2026-12-23', { lang: 'zh' })), [`🎬 拍摄${G}A (第 2 天，共 3 天)`]); });
+test('what ends today stands on a line of its own beside what begins', () => { const m = say([T('edit', 'A', { workDate: '2026-12-22', span: 1 }), T('edit', 'B', { workDate: '2026-12-23', span: 1 }), T('edit', 'C', { workDate: '2026-12-23' })]); assert.equal(m.title, '3 today'); assert.deepEqual(lines(m), [`✂️ Edit${G}C, B`, `✂️ Edit${G}A · last day`]); });
+test('outsourced work of several days is chased the day before it ends, a shoot the day before it begins', () => {
+  const O = { owner: 'outsource', people: [IZ], workDate: '2026-12-22', span: 2 }; assert.deepEqual(lines(say([T('edit', 'A', O)])), [`📞 Chase${G}A · Edit due Thu`]); assert.equal(say([T('edit', 'A', O)], '2026-12-21'), null); assert.deepEqual(lines(say([T('shoot', 'A', O)], '2026-12-21')), [`📞 Chase${G}A · Shoot due Tue`]);
+});

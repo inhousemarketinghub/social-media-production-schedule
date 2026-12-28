@@ -90,10 +90,12 @@
      their own. left: an event of another day that still names them, but belongs to the shoots that stayed there.
      state: none, same, moved (another day), changed (the same day, but others are filmed with it now), unsure (sent to Google, but no
      answer came). others: it is in the calendar of somebody else, and in none of our own. away: it is in another Google account of our own. */
+  /* Its day, or its first and last one: '2026-12-24/2026-12-26'. A shoot is compared in the same way, so day and dayOf give that too. */
+  const span = e => e.until && e.until > e.day ? e.day + '/' + e.until : e.day;
   function match(events, ids, day, dayOf) {
-    const own = events.filter(e => e.mine && e.tasks.some(t => ids.includes(t))), stays = e => e.day !== day && e.tasks.some(t => !ids.includes(t) && dayOf(t) === e.day), use = own.filter(e => !stays(e)), left = own.filter(stays);
-    const main = use.find(e => e.day === day) || use[0] || null, extra = use.filter(e => e !== main), about = e => !e.mine && e.tasks.some(t => ids.includes(t)), others = !own.length && events.some(e => about(e) && !e.own && e.day === day), away = own.length ? null : events.find(e => about(e) && e.own) || null;
-    return { main, extra, left, others, away, state: main && main.pending ? 'unsure' : main ? main.day !== day ? 'moved' : extra.length || !alike(main.tasks, ids) ? 'changed' : 'same' : left.length ? 'moved' : 'none' };
+    const own = events.filter(e => e.mine && e.tasks.some(t => ids.includes(t))), stays = e => span(e) !== day && e.tasks.some(t => !ids.includes(t) && dayOf(t) === span(e)), use = own.filter(e => !stays(e)), left = own.filter(stays);
+    const main = use.find(e => span(e) === day) || use[0] || null, extra = use.filter(e => e !== main), about = e => !e.mine && e.tasks.some(t => ids.includes(t)), others = !own.length && events.some(e => about(e) && !e.own && span(e) === day), away = own.length ? null : events.find(e => about(e) && e.own) || null;
+    return { main, extra, left, others, away, state: main && main.pending ? 'unsure' : main ? span(main) !== day ? 'moved' : extra.length || !alike(main.tasks, ids) ? 'changed' : 'same' : left.length ? 'moved' : 'none' };
   }
   /* The events whose shoots are all deleted now. */
   const orphans = (events, ids, dayOf) => events.filter(e => e.mine && e.tasks.some(t => ids.includes(t)) && e.tasks.every(t => dayOf(t) === undefined));
@@ -101,5 +103,5 @@
   /* Our own events still to come that no shoot belongs to any more: somebody else deleted the shoot, or Notion did. */
   const strays = (events, dayOf, from) => events.filter(e => e.mine && !e.pending && e.day >= from && e.tasks.every(t => dayOf(t) === undefined)).sort((a, b) => a.day < b.day ? -1 : 1);
 
-  return { DEFAULT, ZONE, AHEAD, MAX_GUESTS, MAX_PLACE, MAX_TITLE, clean, touch, apart, join, isMail, isDay, isTime, find, add, drop, invited, times, placeOf, setPlace, what, notes, mark, after, when, match, orphans, strays };
+  return { DEFAULT, ZONE, AHEAD, MAX_GUESTS, MAX_PLACE, MAX_TITLE, clean, touch, apart, join, isMail, isDay, isTime, find, add, drop, invited, times, placeOf, setPlace, what, notes, mark, after, when, span, match, orphans, strays };
 });
