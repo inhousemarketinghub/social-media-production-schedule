@@ -53,10 +53,11 @@ do $$ declare t text; begin
     execute format('revoke all on public.%I from public, anon, authenticated', t);
     execute format('grant select, insert, update, delete on public.%I to service_role', t);
   end loop;
+  -- The role is looked up once for a question, not once for every line: there are many days.
   foreach t in array array['sm_social_accounts', 'sm_social_posts', 'sm_social_days', 'sm_social_state'] loop
     execute format('grant select on public.%I to authenticated', t);
     execute format('drop policy if exists %I on public.%I', t || '_read', t);
-    execute format('create policy %I on public.%I for select to authenticated using (public.sm_current_role() is not null)', t || '_read', t);
+    execute format('create policy %I on public.%I for select to authenticated using ((select public.sm_current_role()) is not null)', t || '_read', t);
   end loop;
 end $$;
 
