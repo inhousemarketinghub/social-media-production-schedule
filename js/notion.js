@@ -59,7 +59,7 @@ window.Notion = (function () {
   /* What deleting all of a content means, for the question. */
   const fate = cid => has(cid) ? 'page' : on() && links.has(cid) ? 'kept' : '';
   const has = cid => !!pageOf(cid), hrefOf = id => 'https://www.notion.so/' + id;
-  const openLink = id => `<a class="nlink" href="${hrefOf(id)}" target="_blank" rel="noopener">${_t`Open in Notion${ARROW}`}</a>`, link = cid => has(cid) ? openLink(pageOf(cid)) : '';
+  const openLink = (id, words = _t`Open in Notion${ARROW}`) => `<a class="nlink" href="${hrefOf(id)}" target="_blank" rel="noopener">${words}</a>`, openJob = id => openLink(id, _t`Open task${ARROW}`), link = cid => has(cid) ? openLink(pageOf(cid)) : '';
   /* ---------- opening a page ----------
      On a computer in the Notion app: the same address with notion: in front wakes it up. Asked for a new tab it also comes to the front; without that
      it swaps the page somebody is reading, and stays behind this window. A page cannot ask whether the app is there, but when it
@@ -87,7 +87,7 @@ window.Notion = (function () {
     const typed = !now || key(now) !== key(r);
     if (has) {
       const id = SR.notionId(has.page_id), names = has.who.map(personName).join(' + ') || _t('Nobody'), s = has.status;
-      if (typed && !SR.stageDone(r)) return { text: why === '' ? _t('Follows when you save') : _t('Archived in Notion when you save'), id }; if (s === 'Archive') return { text: why === 'planning' ? _t('Archived until the content is planned') : _t('Archived in Notion'), id };
+      if (typed && !SR.stageDone(r)) return { text: why === '' ? _t('Updated when you save') : _t('Archived in Notion when you save'), id }; if (s === 'Archive') return { text: why === 'planning' ? _t('Archived until the content is planned') : _t('Archived in Notion'), id };
       if (s === 'Done') return SR.stageDone(r) || why === 'done' ? { text: _t`Done · ${names}`, id } : { text: _t('Marked done in Notion') + at(has.finished_at), cls: 'fin', id };
       return { text: _t`Sent to ${names}${at(has.sent_at)}` + (s && s !== 'Not started' ? ' · ' + _t(s) : ''), id };
     }
@@ -208,5 +208,5 @@ window.Notion = (function () {
   /* "Stopped" and "3 h ago" are about the time that passes. */
   setInterval(draw, MIN);
 
-  return { job, tag, openLink, cloud, use, whoAmI, load, draw, settings, state: brief, where, typing: () => fixing >= 0 && touched(), projects, take, forget, has, fate, link, go, openIn, url: cid => has(cid) ? hrefOf(pageOf(cid)) : '' };
+  return { job, tag, openJob, cloud, use, whoAmI, load, draw, settings, state: brief, where, typing: () => fixing >= 0 && touched(), projects, take, forget, has, fate, link, go, openIn, url: cid => has(cid) ? hrefOf(pageOf(cid)) : '' };
 })();

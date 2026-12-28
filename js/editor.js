@@ -220,7 +220,7 @@ function assetPage(r) {
 /* The task this step has in Notion: sent by itself, so there is nothing to press but the way there. */
 function jobLine(r) {
   if (ed.practice || ed.info.brand === 'all') return ''; const as = x => ({ ...asSelf(x), item: ed.info.item, title: ed.info.title, phase: ed.info.phase, format: ed.info.format }), now = isSaved(r) ? state.tasks[r.id] : null, j = Notion.job(as(r), ed.rows.map(as), now);
-  return j ? line('r:job', _t('Notion task'), `<small class="job ${j.cls || ''}">${esc(j.text)}</small>${j.id ? Notion.openLink(j.id) : ''}`) : '';
+  return j ? line('r:job', _t('Notion task'), `<small class="job ${j.cls || ''}">${esc(j.text)}</small>${j.id ? Notion.openJob(j.id) : ''}`) : '';
 }
 function stageHtml(r) {
   const post = r.stage === 'post', shoot = r.stage === 'shoot', on = SR.stageDone(r), crew = crewOf(r), all = ed.info.brand === 'all';
