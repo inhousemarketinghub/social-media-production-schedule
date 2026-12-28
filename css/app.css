@@ -39,7 +39,7 @@ body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 var(--font);
 h1,h2,h3,h4,p{margin:0}
 /* The product's name. The one place this face is used: never a heading inside the page, never body text.
    The same face and the same family of mark as Lead Gen OS; the file is kept here, no other site is asked. */
-@font-face{font-family:"Unbounded";src:url("../fonts/unbounded-latin.woff2?v=19") format("woff2");font-weight:600;font-style:normal;font-display:swap}
+@font-face{font-family:"Unbounded";src:url("../fonts/unbounded-latin.woff2?v=20") format("woff2");font-weight:600;font-style:normal;font-display:swap}
 .wordmark{font-family:"Unbounded",var(--font);font-weight:600;letter-spacing:-.03em;line-height:1;white-space:nowrap}
 h1{font-size:28px;line-height:1.15;font-weight:700;letter-spacing:-.022em}
 h2,h3{font-size:20px;line-height:1.25;font-weight:700;letter-spacing:-.018em}
