@@ -12,7 +12,9 @@ create table if not exists public.sm_social_accounts (
   state text not null default 'ok' check (state in ('ok', 'again', 'off')),   -- again: it has to be linked once more. off: taken off, the numbers stay
   note text not null default '',                -- what the platform said about it, in words for people
   added_at timestamptz not null default now(),
-  read_at timestamptz
+  read_at timestamptz,                          -- when everything of it was read
+  tried_at timestamptz,                         -- when it had its last turn, whatever came of it
+  listed_at timestamptz                         -- when its posts of a whole year were listed; from then on ninety days are enough
 );
 create table if not exists public.sm_social_posts (
   id text primary key,                          -- the platform and its own number: ig:1789…

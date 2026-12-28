@@ -44,13 +44,16 @@
   }
 
   /* ---------- a month ---------- */
-  const inMonth = (d, ym) => d.slice(0, 7) === ym, last = ym => { const d = new Date(ym + '-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); };
-  const total = (l, k) => { const v = l.map(d => num(d.numbers[k])).filter(x => x !== null); return v.length ? v.reduce((a, b) => a + b, 0) : undefined; }, sum = l => views({ organic: total(l, 'organic'), all: total(l, 'all') });
-  /* before: the month before, up to the same day while this one is not over (same: true). Left out when most of those days were never read. */
-  function month(account, ym, days, posts) {
+  const inMonth = (d, ym) => d.slice(0, 7) === ym, last = ym => { const d = new Date(ym + '-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); }, end = ym => new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5), 0)).getUTCDate(), nth = d => +d.day.slice(8);
+  /* A day that has views. One with only its followers was not counted yet. The sum knows its organic or paid part only when every day of it does. */
+  const counted = d => views(d.numbers).total !== null, sum = l => { const v = l.map(d => views(d.numbers)), add = k => v.length && v.every(x => x[k] !== null) ? v.reduce((a, x) => a + x[k], 0) : null; return { total: add('total'), organic: add('organic'), paid: add('paid') }; };
+  /* days of: how many days were read, and how many Meta is done with. change: percent against the month before. While this month is not over (same: true)
+     it is held against the same days, without the last two, which Meta still counts. null: too early, too many days missing, or not the same thing on both sides. */
+  function month(account, ym, days, posts, today) {
     const mine = (days || []).filter(d => d.account === account).sort((a, b) => a.day < b.day ? -1 : 1), now = mine.filter(d => inMonth(d.day, ym)), was = mine.filter(d => inMonth(d.day, last(ym))), f = l => l.map(d => num(d.numbers.followers)).filter(x => x !== null), at = f(now).pop() ?? null, from = f(was).pop() ?? null;
-    const end = n => new Date(Date.UTC(+n.slice(0, 4), +n.slice(5), 0)).getUTCDate(), upTo = now.length ? +now[now.length - 1].day.slice(8) : 0, same = upTo > 0 && upTo < end(ym), then = same ? was.filter(d => +d.day.slice(8) <= upTo) : was, enough = then.length >= .9 * Math.min(same ? upTo : 31, end(last(ym)));
-    return { views: sum(now), before: sum(enough ? then : []), same, days: now.length, followers: at, gained: at === null || from === null ? null : at - from, posts: (posts || []).filter(p => p.account === account && !p.gone && inMonth(dayOf(p.posted_at), ym)).length };
+    const done = new Date(Date.parse(today + 'T00:00:00Z') - 3 * DAY).toISOString().slice(0, 10), of = done.slice(0, 7) === ym ? +done.slice(8) : done > ym ? end(ym) : 0, a = now.filter(d => counted(d) && nth(d) <= of), same = of < end(ym), b = was.filter(d => counted(d) && (!same || nth(d) <= of)), x = sum(a), y = sum(b);
+    const fair = of >= 7 && a.length >= .9 * of && b.length >= .9 * Math.min(same ? of : 31, end(last(ym))) && (x.paid === null) === (y.paid === null) && y.total > 0;
+    return { views: sum(now.filter(counted)), change: fair ? Math.round((x.total - y.total) / y.total * 100) : null, same, days: a.length, of, followers: at, gained: at === null || from === null ? null : at - from, posts: (posts || []).filter(p => p.account === account && !p.gone && inMonth(dayOf(p.posted_at), ym)).length };
   }
   const by = { date: p => Date.parse(p.posted_at) || 0, views: p => views(p.numbers).total, reach: p => num(p.numbers.reach), likes: p => num(p.numbers.likes) };
   const sorted = (l, how) => [...l].sort((a, b) => { const f = by[how] || by.date, x = f(a), y = f(b); return x === null || y === null ? (x === null) - (y === null) : y - x || by.date(b) - by.date(a); });

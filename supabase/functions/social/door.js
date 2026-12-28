@@ -4,7 +4,8 @@
 import { makeRest, databaseKey, doorway, tokenOf } from './rest.js';
 import { makeMeta, MetaError } from './meta.js';
 
-const DAY = 864e5, LIMIT = 115000, BREAK = 10 * 6e4, REFUSED = [403, { ok: false, error: 'Not allowed' }], WRONG = [400, { ok: false, error: 'Something is missing. Reload the page and try again.' }];
+/* The timer comes often and reads what is due: six hours after the last time, or what was not finished. LENGTH: how many days back, so that the whole month before is there. */
+const DAY = 864e5, LIMIT = 115000, BREAK = 10 * 6e4, DUE = 5.5 * 36e5, AGAIN = 20 * 6e4, LENGTH = 65, REFUSED = [403, { ok: false, error: 'Not allowed' }], WRONG = [400, { ok: false, error: 'Something is missing. Reload the page and try again.' }];
 const eq = v => 'eq.' + v, str = (v, min, max) => typeof v === 'string' && v.length >= min && v.length <= max, plain = msg => Object.assign(new Error(msg), { plain: true });
 /* The day in Kuala Lumpur. */
 const dayOf = t => new Date(t + 8 * 36e5).toISOString().slice(0, 10);
@@ -12,45 +13,52 @@ const dayOf = t => new Date(t + 8 * 36e5).toISOString().slice(0, 10);
 export function makeDoor({ env, fetch, now = Date.now, later = p => { const r = globalThis.EdgeRuntime; if (r) r.waitUntil(p); return p; } }) {
   const { ask, all, rpc, who } = makeRest({ url: env.SUPABASE_URL, key: databaseKey(env), fetch }), id = (env.META_APP_ID || '').trim(), secret = (env.META_APP_SECRET || '').trim(), ready = !!(id && secret);
   const meta = () => makeMeta({ id, secret, config: (env.META_CONFIG_ID || '').trim(), fetch }), upsert = (table, on, rows) => rows.length ? ask('POST', table, { on_conflict: on }, rows, 'resolution=merge-duplicates,return=minimal') : null, stamp = () => new Date(now()).toISOString();
-  const doorOf = async email => (await ask('GET', 'sm_social_doors', { select: 'token,name,until', email: eq(email) }))[0] || null, tell = (account, patch) => ask('PATCH', 'sm_social_accounts', { id: eq(account) }, patch, 'return=minimal');
+  const doorOf = async email => (await ask('GET', 'sm_social_doors', { select: 'token,name,until', email: eq(email) }))[0] || null, tell = (account, patch) => ask('PATCH', 'sm_social_accounts', { id: eq(account) }, patch, 'return=minimal'), note = (account, patch) => ask('PATCH', 'sm_social_accounts', { id: eq(account), state: 'neq.off' }, patch, 'return=minimal');
+  /* Organic and all belong together: when one comes anew, the other of before is not of the same moment. */
+  const fresh = (was, n) => { const { organic, all: every, ...rest } = was || {}; return 'organic' in n || 'all' in n ? { ...rest, ...n } : { ...(was || {}), ...n }; }, counted = n => !!n && ('all' in n || 'organic' in n);
 
   /* ---------- reading ---------- */
   /* So many at a time, and none is begun once the time is up. */
   async function each(list, many, over, f) { const q = [...list]; await Promise.all(Array.from({ length: many }, async () => { while (q.length && !over()) await f(q.shift()); })); return q.length; }
   async function readAccount(m, a, token, over) {
-    const had = new Map((await ask('GET', 'sm_social_posts', { select: 'id,numbers,read_at,gone,posted_at', account: eq(a.id) })).map(p => [p.id, p])), today = dayOf(now());
+    const had = new Map((await ask('GET', 'sm_social_posts', { select: 'id,account,kind,numbers,read_at,gone,posted_at', account: eq(a.id) })).map(p => [p.id, p])), today = dayOf(now());
     /* The first time a year, after that ninety days: what is older hardly moves any more. */
-    const since = now() - (a.read_at ? 90 : 365) * DAY, is = await m.followers(a.id, token), posts = await m.posts(a.id, token, since), here = new Set(posts.map(p => p.id));
-    await tell(a.id, { note: '', ...(is.name ? { name: is.name } : {}), ...(is.handle ? { handle: is.handle } : {}), ...(is.picture ? { picture: is.picture } : {}) });
+    const since = now() - (a.listed_at ? 90 : 365) * DAY, is = await m.followers(a.id, token), posts = await m.posts(a.id, token, since, over), whole = !over(), here = new Set(posts.map(p => p.id));
+    await note(a.id, { note: '', ...(is.name ? { name: is.name } : {}), ...(is.handle ? { handle: is.handle } : {}), ...(is.picture ? { picture: is.picture } : {}) });
     for (let i = 0; i < posts.length; i += 100) await upsert('sm_social_posts', 'id', posts.slice(i, i + 100).map(p => ({ ...p, gone: false, numbers: { ...((had.get(p.id) || {}).numbers || {}), ...p.numbers } })));
-    /* The days: the last three again, because Meta needs up to two for its count, and what is missing of the last thirty-five. */
-    const known = new Map((await ask('GET', 'sm_social_days', { select: 'id,day,numbers', account: eq(a.id) })).map(d => [String(d.day).slice(0, 10), d.numbers])), days = Array.from({ length: 35 }, (_, i) => dayOf(now() - (i + 1) * DAY)).filter((d, i) => i < 3 || !known.has(d));
-    const line = (day, numbers) => ({ id: a.id + ' ' + day, account: a.id, day, numbers: { ...(known.get(day) || {}), ...numbers } });
+    if (whole && !a.listed_at) await note(a.id, { listed_at: stamp() });
+    /* The days: the last three again, because Meta needs up to two for its count, and what is missing of the last two months. A day with only its followers is missing. */
+    const known = new Map((await ask('GET', 'sm_social_days', { select: 'id,day,numbers', account: eq(a.id) })).map(d => [String(d.day).slice(0, 10), d.numbers])), days = Array.from({ length: LENGTH }, (_, i) => dayOf(now() - (i + 1) * DAY)).filter((d, i) => i < 3 || !counted(known.get(d)));
+    const line = (day, numbers) => ({ id: a.id + ' ' + day, account: a.id, day, numbers: fresh(known.get(day), numbers) });
     if (is.followers !== undefined) await upsert('sm_social_days', 'id', [line(today, { followers: is.followers })]);
     /* The newest days may be empty because Meta is not done counting. When none of the first ten has anything, there is nothing to be had. */
-    let some = known.size > 0 && [...known.values()].some(n => 'all' in n || 'organic' in n), empty = 0;
+    let some = known.size > 0 && [...known.values()].some(counted), empty = 0;
     let left = await each(days, 4, over, async day => { if (!some && empty >= 10) return; let n = {}; try { n = await m.day(a.id, token, day); } catch (e) { if (!e.what && !e.shut) throw e; } if (!Object.keys(n).length) { empty++; return; } some = true; await upsert('sm_social_days', 'id', [line(day, n)]); });
-    if (!some) await tell(a.id, { note: a.id.startsWith('fb') ? 'Meta gives no totals for this Page. It needs 100 likes for that.' : 'Meta gives no totals for this account yet.' });
-    /* The numbers of each post, those that waited longest first. */
+    if (!some) await note(a.id, { note: a.id.startsWith('fb') ? 'Meta gives no totals for this Page. It needs 100 likes for that.' : 'Meta gives no totals for this account yet.' });
+    /* The numbers of each post, those that waited longest first; and those a run before listed and did not get to. */
+    const late = [...had.values()].filter(p => !p.gone && !p.read_at && !here.has(p.id)).map(p => ({ ...p, numbers: {} }));
     const wait = p => { const h = had.get(p.id); return h && h.read_at ? Date.parse(h.read_at) : 0; }; let shut = '';
-    left += await each([...posts].sort((x, y) => wait(x) - wait(y)), 5, over, async p => {
+    left += await each([...posts, ...late].sort((x, y) => wait(x) - wait(y)), 5, over, async p => {
       let n; try { n = await m.numbers(p, token); } catch (e) { if (e.again || e.away) throw e; if (e.shut) shut = e.message; return; }
-      await ask('PATCH', 'sm_social_posts', { id: eq(p.id) }, { numbers: { ...((had.get(p.id) || {}).numbers || {}), ...p.numbers, ...n }, read_at: stamp() }, 'return=minimal');
+      await ask('PATCH', 'sm_social_posts', { id: eq(p.id) }, { numbers: fresh({ ...((had.get(p.id) || {}).numbers || {}), ...p.numbers }, n), read_at: stamp() }, 'return=minimal');
     });
-    if (shut) await tell(a.id, { note: shut });
+    if (shut) await note(a.id, { note: shut });
     /* Not in the list although it should be: only Meta itself can say that it is gone. */
-    left += await each([...had.values()].filter(p => !p.gone && !here.has(p.id) && Date.parse(p.posted_at) >= since), 3, over, async p => { if (!await m.there(p.id, token)) await ask('PATCH', 'sm_social_posts', { id: eq(p.id) }, { gone: true }, 'return=minimal'); });
-    if (!left) await tell(a.id, { state: 'ok', read_at: stamp() });
+    if (!whole) return; left += await each([...had.values()].filter(p => !p.gone && !here.has(p.id) && Date.parse(p.posted_at) >= since), 3, over, async p => { if (!await m.there(p.id, token)) await ask('PATCH', 'sm_social_posts', { id: eq(p.id) }, { gone: true }, 'return=minimal'); });
+    if (!left) await note(a.id, { state: 'ok', read_at: stamp() });
   }
-  async function run() {
-    if (!ready) return { ok: true, off: true }; if ((await rpc('sm_social_lock')) !== true) return { ok: true, busy: true };
-    const began = now(), over = () => now() - began > LIMIT, wrong = [];
+  /* due: which accounts have their turn now. One that was connected meanwhile is found as well, because the list is read anew after each. */
+  const timed = a => a.read_at && now() - Date.parse(a.read_at) < DUE ? false : !a.tried_at || now() - Date.parse(a.tried_at) > AGAIN, asked = a => !a.tried_at || now() - Date.parse(a.tried_at) > BREAK;
+  const live = async () => (await all('sm_social_accounts', 'id')).filter(a => a.state !== 'off');
+  async function run(due) {
+    if (!ready || !(await live()).some(due)) return { ok: true, off: true }; if ((await rpc('sm_social_lock')) !== true) return { ok: true, busy: true };
+    const began = now(), over = () => now() - began > LIMIT, wrong = [], m = meta(), done = new Set();
     try {
-      const accounts = (await all('sm_social_accounts', 'id')).filter(a => a.state !== 'off'), keys = new Map((await all('sm_social_keys', 'account')).map(k => [k.account, k.token])), m = meta();
-      for (const a of accounts.sort((x, y) => String(x.read_at || '') < String(y.read_at || '') ? -1 : 1)) {
-        if (over()) break; const token = keys.get(a.id); if (!token) continue;
+      while (!over()) {
+        /* Whoever waited longest for a turn comes first, so that a big one does not keep the others waiting. */
+        const [a] = (await live()).filter(x => !done.has(x.id) && due(x)).sort((x, y) => String(x.tried_at || '') < String(y.tried_at || '') ? -1 : 1); if (!a) break; done.add(a.id); const key = async () => ((await ask('GET', 'sm_social_keys', { select: 'token', account: eq(a.id) }))[0] || {}).token, token = await key(); if (!token) continue; await note(a.id, { tried_at: stamp() });
         /* One account that goes wrong does not stop the others. */
-        try { await readAccount(m, a, token, over); } catch (e) { if (e.again) await tell(a.id, { state: 'again', note: e.message }); else { wrong.push(a.name + ': ' + e.message); if (!(e instanceof MetaError)) await tell(a.id, { note: 'Schedule could not save the numbers. It tries again by itself.' }); } }
+        try { await readAccount(m, a, token, over); } catch (e) { if (e.again) { if (await key() === token) await note(a.id, { state: 'again', note: e.message }); } else { wrong.push(a.name + ': ' + (e.said || e.message)); if (!e.away) await note(a.id, { note: e.shut ? e.message : 'Schedule could not read this account. It tries again by itself.' }); } }
       }
     } catch (e) { wrong.push(e.message); } finally { await rpc('sm_social_unlock', { p_error: wrong.join('; ').slice(0, 500) }); }
     return { ok: !wrong.length, ...(wrong.length ? { error: wrong[0] } : {}) };
@@ -76,17 +84,18 @@ export function makeDoor({ env, fetch, now = Date.now, later = p => { const r = 
       const [[set], l, have] = await Promise.all([ask('GET', 'sm_meta', { select: 'value', key: 'eq.settings' }), mine(email), all('sm_social_accounts', 'id')]), brands = (set && set.value && set.value.brands) || []; if (!brands.some(b => b.id === body.brand)) throw plain('Save the project first, then connect its accounts.');
       const pick = ids.map(i => l.find(a => a.id === i)); if (pick.some(a => !a)) throw plain('You do not manage that account any more. Look again.');
       const other = have.find(a => ids.includes(a.id) && a.state !== 'off' && a.brand !== body.brand); if (other) throw plain('That belongs to another project. Take it off there first.');
-      await upsert('sm_social_accounts', 'id', pick.map(({ token, ...a }) => ({ ...a, brand: body.brand, state: 'ok', note: '' }))); await upsert('sm_social_keys', 'account', pick.map(a => ({ account: a.id, token: a.token, email, made_at: stamp() })));
-      later(run().catch(() => {})); return { ok: true };
+      const was = new Map(have.filter(a => a.state !== 'off').map(a => [a.id, a])), kept = (i, k) => (was.get(i) || {})[k] || null;
+      await upsert('sm_social_accounts', 'id', pick.map(({ token, ...a }) => ({ ...a, brand: body.brand, state: 'ok', note: '', tried_at: null, read_at: kept(a.id, 'read_at'), listed_at: kept(a.id, 'listed_at') }))); await upsert('sm_social_keys', 'account', pick.map(a => ({ account: a.id, token: a.token, email, made_at: stamp() })));
+      later(run(asked).catch(() => {})); return { ok: true };
     },
     /* The key goes at once; what was read stays. */
     async disconnect({ body }) { if (!str(body.id, 4, 90)) return null; await ask('DELETE', 'sm_social_keys', { account: eq(body.id) }); await tell(body.id, { state: 'off', note: '' }); return { ok: true }; },
-    async refresh() { const [s] = await ask('GET', 'sm_social_state', { select: 'last_try_at', id: 'eq.1' }); if (s && s.last_try_at && now() - Date.parse(s.last_try_at) < BREAK) throw plain('This was read a few minutes ago. Meta counts slowly, so try again later.'); later(run().catch(() => {})); return { ok: true, started: true }; },
+    async refresh() { if (!(await live()).some(asked)) throw plain('This was read a few minutes ago. Meta counts slowly, so try again later.'); later(run(asked).catch(() => {})); return { ok: true, started: true }; },
   };
 
   return doorway(async req => {
     const word = req.headers.get('x-cron-key'), body = await req.json().catch(() => null) || {}, a = String(body.action || '');
-    if (word !== null) { if (!word || (await rpc('sm_social_cron_ok', { key: word })) !== true) return [401, { ok: false, error: 'Not allowed' }]; if (a !== 'run') return REFUSED; later(run().catch(() => {})); return [200, { ok: true, started: true }]; }
+    if (word !== null) { if (!word || (await rpc('sm_social_cron_ok', { key: word })) !== true) return [401, { ok: false, error: 'Not allowed' }]; if (a !== 'run') return REFUSED; later(run(timed).catch(() => {})); return [200, { ok: true, started: true }]; }
     const me = await who(tokenOf(req)); if (!me) return [401, { ok: false, error: 'Sign in first' }]; if (!me.role) return REFUSED; if (!Object.hasOwn(DO, a)) return WRONG; if (a !== 'state' && me.role !== 'admin') return REFUSED;
     try { const r = await DO[a]({ body, email: me.email, role: me.role, origin: req.headers.get('Origin') }); return r ? [200, r] : WRONG; }
     catch (e) { if (!e.plain && !(e instanceof MetaError)) throw e; return [200, { ok: false, error: e.message }]; }

@@ -1338,6 +1338,15 @@
     'Dog. Your loudest fan': '狗。最大声支持你的粉丝',
     'Pig. Thinks in snacks': '猪。满脑子都是点心',
     /* Insights */
+    'Updated just now': '刚刚更新',
+    'Last read on {0}.': '最后读取：{0}。',
+    '{0} of {1} days read.': '{1} 天里读到了 {0} 天。',
+    'Not everything is read yet. It goes on by itself.': '还没全部读完，会自己继续。',
+    'Removed project': '已移除的项目',
+    'Could not ask whether Meta is set up. Check the internet and open this again.': '问不到 Meta 设置好了没有。请检查网络，再打开一次。',
+    'This project still has social accounts. Disconnect them first.': '这个项目还连着社交账号，请先断开。',
+    'Meta does not allow this account to be read. Connect it again and agree to everything it asks for.': 'Meta 不允许读取这个账号。请再连接一次，并同意它要求的每一项。',
+    'Schedule could not read this account. It tries again by itself.': 'Schedule 没读到这个账号，会自己再试。',
     'on the same days last month': '比上个月同期',
     'Linked to the card, both posts.': '两条贴文都连上卡片了。',
     'Social accounts': '社交账号',
@@ -1435,7 +1444,6 @@
     'Could not open Meta. Try again in a moment.': '打不开 Meta，请稍后再试。',
     'Meta gives no totals for this Page. It needs 100 likes for that.': 'Meta 没有给这个专页的总数，专页要有 100 个赞才有。',
     'Meta gives no totals for this account yet.': 'Meta 还没有给这个账号的总数。',
-    'Schedule could not save the numbers. It tries again by itself.': 'Schedule 没存到数据，会自己再试。',
     'That belongs to another project. Take it off there first.': '这个账号属于另一个项目，请先在那边断开。',
   };
   /* Only in the page itself (index.html, claude.html). */

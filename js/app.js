@@ -575,7 +575,7 @@ function renderFilters() {
     mineOnly && ['who', Profile.face() + _t('Only my work')], b && ['brand', logoHtml(b) + esc(b.name)], ui.type !== 'all' && ['type', FORMAT_NAME[ui.type]], ui.owner !== 'all' && ['owner', ui.owner === 'personal' ? _t('Self') : _t('Outsource')],
     n && ui.view !== 'template' && ['months', _t`${n < 3 ? ui.months.map(monthLabel).join(' + ') : n + ` ${_t('months')}`} batch`], ui.status === 'late' && onBoard && ['status', _t('Late only')],
   ].filter(Boolean), late = onBoard && ui.status !== 'late' ? lateCount() : 0, tok = ([k, l]) => `<button type="button" class="tok" data-key="k:${k}" data-tok="${k}" title="${k === 'status' && ui.status === 'open' ? _t('Show finished work') : _t('Remove this filter')}"><span>${l}</span><i>×</i></button>`;
-  $('#fCnt').hidden = $('#fClear').hidden = !on.length; $('#fCnt').textContent = on.length || ''; $('#filterBtn').classList.toggle('on', on.length > 0); $('#navHint').hidden = on.length > 0;
+  $('#fCnt').hidden = $('#fClear').hidden = !on.length; $('#fCnt').textContent = on.length || ''; $('#filterBtn').classList.toggle('on', on.length > 0); $('#navHint').hidden = on.length > 0 && ui.view !== 'insights';
   Motion.morph($('#fToks'), on.map(tok).join('') + (on.length > 1 ? `<button type="button" class="link" data-key="k:all" data-tok="all">${_t('Clear')}</button>` : '') + (ui.status === 'open' && onBoard ? tok(['status', _t('Done hidden')]) : '') + (late ? `<button type="button" class="tok over" data-key="k:late" data-late data-say="late" title="${_t('Show only what is late')}"><span>${_t`${late} late`}</span></button>` : ''));
 }
 function legendHtml() {
@@ -1039,7 +1039,7 @@ $('#setOv').addEventListener('click', e => {
   if (b.id === 'addBrand') { sBrands.push({ id: 'b' + Date.now().toString(36), name: '', short: '', color: Object.keys(BRAND_COLOR)[sBrands.length % 6] }); brandRows(); $('#brandRows').querySelectorAll('.brow input[data-k=name]')[sBrands.length - 1].focus(); }
   if (d.logo) { logoTarget = Number(d.logo); logoInput.value = ''; logoInput.click(); }
   if (d.rmlogo) { delete sBrands[d.rmlogo].logo; brandRows(); }
-  if (d.rm) { if (allTasks().some(t => t.brand === sBrands[d.rm].id)) toast(_t('This project still has tasks. Delete or move them first.'), 3200); else { sBrands.splice(d.rm, 1); Notion.forget(); brandRows(); } }
+  if (d.rm) { if (allTasks().some(t => t.brand === sBrands[d.rm].id)) toast(_t('This project still has tasks. Delete or move them first.'), 3200); else if (Insights.has(sBrands[d.rm].id)) toast(_t('This project still has social accounts. Disconnect them first.'), 3200); else { sBrands.splice(d.rm, 1); Notion.forget(); brandRows(); } }
 });
 const logoInput = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', hidden: true }); document.body.append(logoInput);
 let logoTarget = null;

@@ -2,12 +2,15 @@
    What Meta does not say is left out, so that the page can show a dash and not a zero.
    Instagram counts "views" without ads and "total_views" with them. Facebook tells its views apart with the breakdown is_from_ads. */
 const VERSION = 'v27.0', API = `https://graph.facebook.com/${VERSION}`, DAY = 864e5;
+/* business_management: without it Meta leaves out the Pages that belong to a business portfolio. Nothing here uses what else it allows. */
 export const SCOPES = ['pages_show_list', 'pages_read_engagement', 'read_insights', 'instagram_basic', 'instagram_manage_insights', 'business_management'];
 /* again: Meta does not let us in any more. none: that post or page is not there. what: it does not know something we asked for. */
 export class MetaError extends Error { constructor(msg, o = {}) { super(msg); Object.assign(this, o); } }
 
 const num = v => typeof v === 'number' && Number.isFinite(v) ? v : undefined, tidy = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 const iso = s => { const t = Date.parse(String(s || '').replace(/([+-]\d\d)(\d\d)$/, '$1:$2')); return Number.isNaN(t) ? '' : new Date(t).toISOString(); };
+/* Never through the middle of a sign: the database refuses half an emoji, and everything that came with it. */
+const cut = s => Array.from(String(s || '').replace(/\u0000/g, '')).slice(0, 1000).join('').toWellFormed();
 const hex = b => Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, '0')).join('');
 
 /* The number of one metric, whichever way Meta writes it: total_value, or the last of values. */
@@ -32,19 +35,19 @@ export function makeMeta({ id, secret, config = '', fetch }) {
     const d = await res.json().catch(() => ({})), e = d.error; if (res.ok && !e) return d; const code = Number(e && e.code), sub = Number(e && e.error_subcode), said = String((e && e.message) || 'error ' + res.status).slice(0, 200);
     if (code === 190 || code === 102) throw new MetaError('Meta does not let Schedule in any more. Connect it again.', { again: true });
     if (code === 100 && sub === 33) throw new MetaError(said, { none: true }); if ([4, 17, 32, 613, 80001, 80002].includes(code)) throw new MetaError('Meta asks for a break. It goes on by itself later.', { away: true, busy: true });
-    if (code === 10 || (code >= 200 && code < 300)) throw new MetaError('Meta says this account may not be read: ' + said, { shut: true });
+    if (code === 10 || (code >= 200 && code < 300)) throw new MetaError('Meta does not allow this account to be read. Connect it again and agree to everything it asks for.', { shut: true, said });
     throw new MetaError('Meta said: ' + said, { what: code === 100, away: res.status >= 500 || code === 1 || code === 2 });
   }
   /* Page after page, until enough says stop. */
   async function list(path, params, token, enough = () => false) { const out = []; let d = await get(path, params, token); for (let i = 0; i < 40; i++) { out.push(...(d.data || [])); const next = d.paging && d.paging.next; if (!next || !(d.data || []).length || enough(out)) break; d = await get(next, null, token); } return out; }
 
-  /* Several metrics in one question. One that Meta does not know for this kind of post spoils the whole answer, so then each is asked for alone,
-     and what it does not know is not asked for again in this run. */
-  const unknown = new Set();
+  /* Several metrics in one question. One that Meta refuses spoils the whole answer, so then each is asked for alone. Refused can mean this one post
+     or Page only. So a metric is left out for the rest of the run when it was refused three times and never came, for this kind of post of this account. */
+  const refused = new Map(), NEVER = -Infinity;
   async function insights(path, metrics, params, token, kind) {
-    const want = metrics.filter(m => !unknown.has(kind + ' ' + m)), out = {}; if (!want.length) return out; const take = d => (d.data || []).forEach(m => { out[m.name] = m; });
+    const want = metrics.filter(m => (refused.get(kind + ' ' + m) || 0) < 3), out = {}; if (!want.length) return out; const take = d => (d.data || []).forEach(m => { out[m.name] = m; refused.set(kind + ' ' + m.name, NEVER); });
     try { take(await get(path, { metric: want.join(','), ...params }, token)); } catch (e) {
-      if (!e.what) throw e; for (const m of want) try { take(await get(path, { metric: m, ...params }, token)); } catch (x) { if (!x.what) throw x; unknown.add(kind + ' ' + m); }
+      if (!e.what) throw e; for (const m of want) try { take(await get(path, { metric: m, ...params }, token)); } catch (x) { if (!x.what) throw x; const k = kind + ' ' + m; refused.set(k, (refused.get(k) || 0) + 1); }
     } return out;
   }
 
@@ -64,20 +67,21 @@ export function makeMeta({ id, secret, config = '', fetch }) {
     },
 
     /* ---------- posts ---------- */
-    async posts(account, token, since) {
-      const [platform, own] = account.split(':'), old = l => { const x = l.at(-1); return !!x && Date.parse(iso(x.timestamp || x.created_time)) < since; };
+    /* over: the time is up, then what came so far is given. */
+    async posts(account, token, since, over = () => false) {
+      const [platform, own] = account.split(':'), old = l => { if (over()) return true; const x = l.at(-1); return !!x && Date.parse(iso(x.timestamp || x.created_time)) < since; };
       if (platform === 'ig') return (await list(`/${own}/media`, { fields: 'id,caption,media_type,media_product_type,permalink,thumbnail_url,media_url,timestamp,like_count,comments_count', limit: '50' }, token, old)).filter(m => m.media_product_type !== 'STORY' && Date.parse(iso(m.timestamp)) >= since)
-        .map(m => ({ id: 'ig:' + m.id, account, kind: m.media_product_type === 'REELS' ? 'reel' : m.media_type === 'VIDEO' ? 'video' : 'post', text: (m.caption || '').slice(0, 1000), url: m.permalink || '', thumb: m.thumbnail_url || (m.media_type === 'VIDEO' ? '' : m.media_url || ''), posted_at: iso(m.timestamp), numbers: tidy({ likes: num(m.like_count), comments: num(m.comments_count) }) }));
+        .map(m => ({ id: 'ig:' + m.id, account, kind: m.media_product_type === 'REELS' ? 'reel' : m.media_type === 'VIDEO' ? 'video' : 'post', text: cut(m.caption), url: m.permalink || '', thumb: m.thumbnail_url || (m.media_type === 'VIDEO' ? '' : m.media_url || ''), posted_at: iso(m.timestamp), numbers: tidy({ likes: num(m.like_count), comments: num(m.comments_count) }) }));
       return (await list(`/${own}/published_posts`, { fields: 'id,message,created_time,permalink_url,full_picture,attachments{media_type},shares,reactions.limit(0).summary(total_count),comments.limit(0).summary(total_count)', limit: '50' }, token, old)).filter(p => Date.parse(iso(p.created_time)) >= since)
-        .map(p => { const type = String((((p.attachments || {}).data || [])[0] || {}).media_type || ''), url = p.permalink_url || ''; return { id: 'fb:' + p.id, account, kind: /\/reel\//.test(url) ? 'reel' : /video/.test(type) ? 'video' : 'post', text: (p.message || '').slice(0, 1000), url, thumb: p.full_picture || '', posted_at: iso(p.created_time), numbers: tidy({ likes: num(((p.reactions || {}).summary || {}).total_count), comments: num(((p.comments || {}).summary || {}).total_count), shares: num((p.shares || {}).count) }) }; });
+        .map(p => { const type = String((((p.attachments || {}).data || [])[0] || {}).media_type || ''), url = p.permalink_url || ''; return { id: 'fb:' + p.id, account, kind: /\/reel\//.test(url) ? 'reel' : /video/.test(type) ? 'video' : 'post', text: cut(p.message), url, thumb: p.full_picture || '', posted_at: iso(p.created_time), numbers: tidy({ likes: num(((p.reactions || {}).summary || {}).total_count), comments: num(((p.comments || {}).summary || {}).total_count), shares: num((p.shares || {}).count) }) }; });
     },
     async numbers(post, token) {
       const [platform, own] = [post.id.slice(0, 2), post.id.slice(3)];
       if (platform === 'ig') {
-        const m = await insights(`/${own}/insights`, ['views', 'total_views', 'reach', 'saved', 'shares', ...(post.kind === 'reel' ? ['ig_reels_avg_watch_time'] : [])], {}, token, 'ig ' + post.kind), w = plainOf(m.ig_reels_avg_watch_time);
+        const m = await insights(`/${own}/insights`, ['views', 'total_views', 'reach', 'saved', 'shares', ...(post.kind === 'reel' ? ['ig_reels_avg_watch_time'] : [])], {}, token, post.account + ' ' + post.kind), w = plainOf(m.ig_reels_avg_watch_time);
         return tidy({ organic: plainOf(m.views), all: plainOf(m.total_views), reach: plainOf(m.reach), saves: plainOf(m.saved), shares: plainOf(m.shares), watch: w === undefined ? undefined : Math.round(w / 100) / 10 });
       }
-      const h = await insights(`/${own}/insights`, ['post_media_view'], { breakdown: 'is_from_ads', period: 'lifetime' }, token, 'fb split'), split = halvesOf(h.post_media_view), m = await insights(`/${own}/insights`, [...(split ? [] : ['post_media_view']), 'post_total_media_view_unique', 'post_clicks'], { period: 'lifetime' }, token, 'fb');
+      const h = await insights(`/${own}/insights`, ['post_media_view'], { breakdown: 'is_from_ads', period: 'lifetime' }, token, post.account + ' split'), split = halvesOf(h.post_media_view), m = await insights(`/${own}/insights`, [...(split ? [] : ['post_media_view']), 'post_total_media_view_unique', 'post_clicks'], { period: 'lifetime' }, token, post.account);
       return tidy({ ...(split || { all: plainOf(m.post_media_view) }), reach: plainOf(m.post_total_media_view_unique), clicks: plainOf(m.post_clicks) });
     },
     /* Is a post that is not in the list any more really gone? */
@@ -87,8 +91,8 @@ export function makeMeta({ id, secret, config = '', fetch }) {
     async followers(account, token) { const [p, own] = account.split(':'), d = await get('/' + own, { fields: p === 'ig' ? 'followers_count,username,name,profile_picture_url' : 'followers_count,name,picture{url}' }, token); return { followers: num(d.followers_count), name: d.name || d.username || '', handle: d.username || '', picture: d.profile_picture_url || (d.picture && d.picture.data && d.picture.data.url) || '' }; },
     async day(account, token, day) {
       const [p, own] = account.split(':'), from = Date.parse(day + 'T00:00:00+08:00') / 1000, span = { since: String(from), until: String(from + DAY / 1000) };
-      if (p === 'ig') { const m = await insights(`/${own}/insights`, ['views', 'total_views', 'reach'], { period: 'day', metric_type: 'total_value', ...span }, token, 'ig day'); return tidy({ organic: plainOf(m.views), all: plainOf(m.total_views), reach: plainOf(m.reach) }); }
-      const h = await insights(`/${own}/insights`, ['page_media_view'], { breakdown: 'is_from_ads', period: 'day', ...span }, token, 'fb day split'), split = halvesOf(h.page_media_view), m = await insights(`/${own}/insights`, [...(split ? [] : ['page_media_view']), 'page_total_media_view_unique'], { period: 'day', ...span }, token, 'fb day');
+      if (p === 'ig') { const m = await insights(`/${own}/insights`, ['views', 'total_views', 'reach'], { period: 'day', metric_type: 'total_value', ...span }, token, account + ' day'); return tidy({ organic: plainOf(m.views), all: plainOf(m.total_views), reach: plainOf(m.reach) }); }
+      const h = await insights(`/${own}/insights`, ['page_media_view'], { breakdown: 'is_from_ads', period: 'day', ...span }, token, account + ' day split'), split = halvesOf(h.page_media_view), m = await insights(`/${own}/insights`, [...(split ? [] : ['page_media_view']), 'page_total_media_view_unique'], { period: 'day', ...span }, token, account + ' day');
       return tidy({ ...(split || { all: plainOf(m.page_media_view) }), reach: plainOf(m.page_total_media_view_unique) });
     },
   };

@@ -1,7 +1,7 @@
 /* A stand-in for Meta's Graph API: one person who manages Pages, some with an Instagram account. It answers the way Meta's guide says:
    an error has a code, a list has pages, a metric it does not know spoils the whole answer. split: how it writes the two halves of the views. */
 export function fakeMeta({ split = 'values' } = {}) {
-  const m = { calls: [], fail: null, dead: new Set(), split, unknown: new Set(), small: new Set(), codes: { good: 'u1' }, pages: [], ig: {}, posts: {}, media: {}, gone: new Set(), size: 2 };
+  const m = { calls: [], fail: null, dead: new Set(), split, unknown: new Set(), small: new Set(), shy: new Set(), shut: new Set(), codes: { good: 'u1' }, pages: [], ig: {}, posts: {}, media: {}, gone: new Set(), size: 2 };
   const no = (code, message, sub, status = 400) => Response.json({ error: { code, message, error_subcode: sub } }, { status });
   m.page = (id, name, ig) => { m.pages.push({ id, name, link: 'https://fb.test/' + id, access_token: 'page:' + id, picture: { data: { url: 'https://pic.test/' + id } }, ...(ig ? { instagram_business_account: { id: ig, username: 'u' + ig, name: name + ' IG', profile_picture_url: 'https://pic.test/' + ig } } : {}) }); m.posts[id] = []; if (ig) m.media[ig] = []; };
   const paged = (u, l) => { const at = Number(u.searchParams.get('after') || 0), next = at + m.size; const n = new URL(u); n.searchParams.set('after', next); n.searchParams.set('access_token', 'leaked'); return Response.json({ data: l.slice(at, next), paging: next < l.length ? { next: n.href } : {} }); };
@@ -13,7 +13,7 @@ export function fakeMeta({ split = 'values' } = {}) {
     const [, id, edge] = path.split('/'), metric = (q.get('metric') || '').split(','), post = Object.values(m.posts).flat().concat(Object.values(m.media).flat()).find(p => p.id === id);
     if (edge === 'published_posts') return paged(u, m.posts[id] || []); if (edge === 'media') return paged(u, m.media[id] || []);
     if (!edge) { if (m.gone.has(id)) return no(100, `Object with ID '${id}' does not exist`, 33); if (post) return Response.json({ id }); return Response.json({ followers_count: 1200, name: 'Name ' + id, username: 'u' + id }); }
-    if (metric.some(x => m.unknown.has(x))) return no(100, '(#100) metric is not valid'); if (m.small.has(id)) return no(100, 'not enough likes');
+    if (metric.some(x => m.unknown.has(x))) return no(100, '(#100) metric is not valid'); if (m.small.has(id)) return no(100, 'not enough likes'); if (m.shy.has(id)) return no(100, 'Media posted before business account conversion'); if (m.shut.has(id)) return no(10, 'Not enough permission');
     const n = post ? post.n : { views: 10, total_views: 14, reach: 8, page_media_view: { 0: 10, 1: 4 }, page_total_media_view_unique: 7 }, data = metric.filter(x => n[x] !== undefined).map(name => {
       const v = n[name]; if (v && typeof v === 'object') {
         if (q.get('breakdown') !== 'is_from_ads') return { name, values: [{ value: v[0] + v[1] }] };
