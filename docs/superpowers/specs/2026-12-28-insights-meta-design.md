@@ -105,3 +105,9 @@
 - 第三次独立检查后：网络断了半分钟后才再试，页面上写明；一个账号超过一千条也读得完整；历史还没读完时写明并继续读；一个平台没有数字不会盖掉另一个；连到不同卡片的贴文不会并成一条；之后每次只读有变的部分。
 - 使用者定的快捷选项（2026-12-29）：This week、Last week、This month、Last month、Last 6 months、This year、Last year、Last 30 days、Last 90 days。默认 Last 30 days。还没有数字的（例如星期一的 This week）留在原位但不能按。Viewers 在一个月或 30 天时显示最后 28 天，并写明。
 - 「Without a card」是筛选，跟格式按钮放同一排；排序和导出在上面一排。进了项目，左上角有「‹ All projects」回去。
+
+## 29 December 2026: the first real reading, and inactive projects
+
+- **Instagram days were two days each.** Meta counts the whole day that `until` falls into. Held against Business Suite: 30 Nov (3,703) + 1 Dec (2,775) = the 6,478 kept for 30 Nov. `until` is now the last second of the day (`lastOf`). Days kept before that have to be read again. The numbers of single posts were right from the start.
+- **Pages were refused (#10, `pages_read_user_content`).** Asking for the number of comments counts as reading what visitors wrote. That permission could also delete comments, so it is not asked for: the posts are asked for with less (`LESS`), and comments and reactions come from `post_activity_by_action_type` and `post_reactions_by_type_total`. If Meta keeps the list of posts shut all the same, the days of the Page are read and the account says so.
+- **Inactive projects**, as in Lead Gen OS: `off` (day) and `offBy` on the project in the settings. Asked first, saved at once, with Undo. Shown, counted, reminded of and offered for new work: only active ones (`SR.activeBrands`, `SR.inUse`). Saved: all. No new tasks in Notion, accounts not read, not seen by Claude. The last active project cannot be put away.

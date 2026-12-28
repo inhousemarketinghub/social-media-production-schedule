@@ -16,6 +16,8 @@ const cut = s => Array.from(String(s || '').replace(/\u0000/g, '')).slice(0, 100
 const LA = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' });
 export const metaDay = ms => LA.format(new Date(ms)), addDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * DAY).toISOString().slice(0, 10);
 export const dayStart = d => { const t = Date.parse(d + 'T07:00:00Z'); return metaDay(t) === d ? t : t + 36e5; };
+/* The last second of a day. Instagram counts the whole day that "until" falls into, so the first second of the next one would bring that day along. */
+const lastOf = d => String(dayStart(addDays(d, 1)) / 1000 - 1);
 const hex = b => Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, '0')).join('');
 
 /* The number of one metric, whichever way Meta writes it: total_value, or the last of values. */
@@ -124,10 +126,10 @@ export function makeMeta({ id, secret, config = '', fetch }) {
       } return { days: out, since };
     },
     /* Instagram tells one stretch at a time. */
-    async igDay(account, token, day) { const m = await insights(`/${account.split(':')[1]}/insights`, ['views', 'total_views', 'reach', 'total_interactions'], { period: 'day', metric_type: 'total_value', since: String(dayStart(day) / 1000), until: String(dayStart(addDays(day, 1)) / 1000) }, token, account + ' day'), rest = { reach: plainOf(m.reach), interactions: plainOf(m.total_interactions) };
+    async igDay(account, token, day) { const m = await insights(`/${account.split(':')[1]}/insights`, ['views', 'total_views', 'reach', 'total_interactions'], { period: 'day', metric_type: 'total_value', since: String(dayStart(day) / 1000), until: lastOf(day) }, token, account + ' day'), rest = { reach: plainOf(m.reach), interactions: plainOf(m.total_interactions) };
       /* Told apart by what was shown, with ads by their name, where Meta does that. Else there is only the sum that has plays on Facebook in it: mixed. */
-      const by = await insights(`/${account.split(':')[1]}/insights`, ['views'], { period: 'day', metric_type: 'total_value', breakdown: 'media_product_type', since: String(dayStart(day) / 1000), until: String(dayStart(addDays(day, 1)) / 1000) }, token, account + ' day by'), l = (((by.views || {}).total_value || {}).breakdowns || []).flatMap(b => b.results || []), paid = l.filter(r => (r.dimension_values || [])[0] === 'AD'), sum = x => x.reduce((a, r) => a + (num(r.value) || 0), 0);
+      const by = await insights(`/${account.split(':')[1]}/insights`, ['views'], { period: 'day', metric_type: 'total_value', breakdown: 'media_product_type', since: String(dayStart(day) / 1000), until: lastOf(day) }, token, account + ' day by'), l = (((by.views || {}).total_value || {}).breakdowns || []).flatMap(b => b.results || []), paid = l.filter(r => (r.dimension_values || [])[0] === 'AD'), sum = x => x.reduce((a, r) => a + (num(r.value) || 0), 0);
       if (l.length) return tidy({ organic: sum(l) - sum(paid), all: sum(l), ...rest }); const organic = plainOf(m.views), all = plainOf(m.total_views); return tidy({ organic, all, ...(organic !== undefined && all > organic ? { mixed: 1 } : {}), ...rest }); },
-    async igPeople(account, token, last, n) { const m = await insights(`/${account.split(':')[1]}/insights`, ['reach'], { period: 'day', metric_type: 'total_value', since: String(dayStart(addDays(last, 1 - n)) / 1000), until: String(dayStart(addDays(last, 1)) / 1000) }, token, account + ' people ' + n); return plainOf(m.reach); },
+    async igPeople(account, token, last, n) { const m = await insights(`/${account.split(':')[1]}/insights`, ['reach'], { period: 'day', metric_type: 'total_value', since: String(dayStart(addDays(last, 1 - n)) / 1000), until: lastOf(last) }, token, account + ' people ' + n); return plainOf(m.reach); },
   };
 }

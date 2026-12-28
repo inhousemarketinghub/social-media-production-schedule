@@ -155,3 +155,8 @@ test('an inactive project gets no new accounts, and the other projects are read 
 test('back after half a year: what was posted meanwhile is listed too, not only the last ninety days', async () => {
   const x = world(); await x.link(['ig:900']); asleep(x); x.t += 180 * 864e5; x.g.media['900'].unshift({ id: 'mid', media_type: 'IMAGE', media_product_type: 'FEED', permalink: 'https://ig.test/p/mid', timestamp: new Date(T0 + 40 * 864e5).toISOString().replace('.000Z', '+0000'), n: { views: 5 } }); asleep(x, ''); await x.run(); assert.ok(x.post('ig:mid'));
 });
+
+test('a day of an Instagram account is that day alone, not the next one as well, and so are seven and twenty-eight', async () => {
+  const x = world(); await x.link(['ig:900']); const days = x.s.tables.sm_social_days, l = days.filter(d => 'all' in d.numbers); assert.ok(l.length > 100); l.forEach(d => assert.deepEqual([d.numbers.organic, d.numbers.all, d.numbers.reach, d.numbers.interactions], [10, 14, 8, 2], d.day));
+  const last = days.find(d => 'reach7' in d.numbers && 'reach28' in d.numbers); assert.deepEqual([last.numbers.reach7, last.numbers.reach28], [14, 35]); const y = world(); y.g.ads = true; await y.link(['ig:900']); assert.deepEqual(y.s.tables.sm_social_days.filter(d => 'all' in d.numbers).map(d => d.numbers.all).filter(v => v !== 13), []);
+});
