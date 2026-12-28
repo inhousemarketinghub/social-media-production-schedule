@@ -2,7 +2,7 @@
    picks which belong to a project; from then on a timer reads them. It only looks: nothing is posted or changed at Meta.
    What lets us in stays in the database, where no page can read it. Supabase does not check anything for us (verify_jwt is off). */
 import { makeRest, databaseKey, doorway, tokenOf } from './rest.js';
-import { makeMeta, MetaError, metaDay, addDays } from './meta.js';
+import { makeMeta, MetaError, metaDay, addDays, dayStart } from './meta.js';
 
 /* The timer comes often and reads what is due: six hours after the last time, or what was not finished. LENGTH: how many days back, enough for ninety and the
    ninety before. STEP: how many of them Instagram is asked for in one turn. */
@@ -26,22 +26,26 @@ export function makeDoor({ env, fetch, now = Date.now, later = p => { const r = 
     await note(a.id, { note: '', ...(is.name ? { name: is.name } : {}), ...(is.handle ? { handle: is.handle } : {}), ...(is.picture ? { picture: is.picture } : {}) });
     for (let i = 0; i < posts.length; i += 100) await upsert('sm_social_posts', 'id', posts.slice(i, i + 100).map(p => ({ ...p, gone: false, numbers: { ...((had.get(p.id) || {}).numbers || {}), ...p.numbers } })));
     if (whole && !a.listed_at) await note(a.id, { listed_at: stamp() });
-    /* The days as Meta counts them: the last ones again, because it needs up to two for its count, and what is missing of the last half year, the newest
-       first. A Page tells many days at once; Instagram one at a time, so its older ones come little by little. A day with only its followers is missing. */
-    const known = new Map((await ask('GET', 'sm_social_days', { select: 'id,day,numbers', account: eq(a.id) })).map(d => [String(d.day).slice(0, 10), d.numbers])), today = metaDay(now()), wanted = Array.from({ length: LENGTH }, (_, i) => addDays(today, -1 - i)).filter((d, i) => i < 4 || !counted(known.get(d)));
-    const line = (day, numbers) => { known.set(day, fresh(known.get(day), numbers)); return { id: a.id + ' ' + day, account: a.id, day, numbers: known.get(day) }; }; let left = 0, some = [...known.values()].some(counted);
+    /* The days as Meta counts them, half a year back, the newest first. A day is read until it was read three days after it ended: Meta needs up to two for its
+       count. After that it stands, whatever was said; only one without its total is tried again after a week. A Page tells many days at once, Instagram one. */
+    const rows = new Map((await ask('GET', 'sm_social_days', { select: 'id,day,numbers,read_at', account: eq(a.id) })).map(d => [String(d.day).slice(0, 10), d])), known = new Map([...rows].map(([d, r]) => [d, r.numbers])), today = metaDay(now());
+    const due = d => { const r = rows.get(d), t = r && r.read_at ? Date.parse(r.read_at) : 0; return !t || t < dayStart(addDays(d, 4)) || (!('all' in (r.numbers || {})) && now() - t > 7 * DAY); }, wanted = Array.from({ length: LENGTH }, (_, i) => addDays(today, -1 - i)).filter(due);
+    const line = (day, numbers, more = {}) => { known.set(day, fresh(known.get(day), numbers)); return { id: a.id + ' ' + day, account: a.id, day, numbers: known.get(day), ...more }; }; let left = 0, shut = '';
     if (is.followers !== undefined) await upsert('sm_social_days', 'id', [line(today, { followers: is.followers })]);
-    if (a.id.startsWith('fb')) { const l = [...await m.pageDays(a.id, token, wanted.at(-1), wanted[0])]; if (l.some(([, n]) => counted(n))) some = true; for (let i = 0; i < l.length; i += 200) await upsert('sm_social_days', 'id', l.slice(i, i + 200).map(([d, n]) => line(d, n))); }
-    else {
-      /* The newest days may be empty because Meta is not done counting. When none of the first ten has anything, there is nothing to be had. */
-      let empty = 0; left += await each(wanted.slice(0, STEP), 4, over, async day => { if (!some && empty >= 10) return; const n = await m.igDay(a.id, token, day); if (!Object.keys(n).length) { empty++; return; } some = true; await upsert('sm_social_days', 'id', [line(day, n)]); });
-      const last = addDays(today, -1), ends = [7, 28].flatMap(n => [[last, n], [addDays(last, -n), n]]).filter(([d, n]) => d === last || !(known.get(d) || {})['reach' + n]);
-      if (some) for (const [d, n] of ends) { if (over()) { left++; break; } const v = await m.igPeople(a.id, token, d, n); if (v !== undefined) await upsert('sm_social_days', 'id', [line(d, { ['reach' + n]: v })]); }
-    }
-    if (!some) await note(a.id, { note: a.id.startsWith('fb') ? 'Meta gives no totals for this Page. It needs 100 likes for that.' : 'Meta gives no totals for this account yet.' });
+    /* The totals may be shut while the posts are open: then the account says so, and the posts are read all the same. */
+    try {
+      if (a.id.startsWith('fb')) { const l = await m.pageDays(a.id, token, wanted.at(-1), wanted[0]), of = []; for (let d = wanted.at(-1); d <= wanted[0]; d = addDays(d, 1)) of.push(d); for (let i = 0; i < of.length; i += 200) await upsert('sm_social_days', 'id', of.slice(i, i + 200).map(d => line(d, l.get(d) || {}, { read_at: stamp() }))); }
+      else {
+        left += await each(wanted.slice(0, STEP), 4, over, async day => { const n = await m.igDay(a.id, token, day); await upsert('sm_social_days', 'id', [line(day, n, { read_at: stamp() })]); });
+        const last = addDays(today, -1), ends = [7, 28].flatMap(n => [[last, n], [addDays(last, -n), n]]).filter(([d, n]) => d === last || !(known.get(d) || {})['reach' + n]);
+        for (const [d, n] of ends) { if (over()) { left++; break; } const v = await m.igPeople(a.id, token, d, n); if (v !== undefined) await upsert('sm_social_days', 'id', [line(d, { ['reach' + n]: v })]); }
+      }
+    } catch (e) { if (!e.shut) throw e; shut = e.message; }
+    const some = [...known.values()].some(counted);
+    if (!some && !shut) await note(a.id, { note: a.id.startsWith('fb') ? 'Meta gives no totals for this Page. It needs 100 likes for that.' : 'Meta gives no totals for this account yet.' });
     /* The numbers of each post, those that waited longest first; and those a run before listed and did not get to. */
     const late = [...had.values()].filter(p => !p.gone && !p.read_at && !here.has(p.id)).map(p => ({ ...p, numbers: {} }));
-    const wait = p => { const h = had.get(p.id); return h && h.read_at ? Date.parse(h.read_at) : 0; }; let shut = '';
+    const wait = p => { const h = had.get(p.id); return h && h.read_at ? Date.parse(h.read_at) : 0; };
     left += await each([...posts, ...late].sort((x, y) => wait(x) - wait(y)), 5, over, async p => {
       let n; try { n = await m.numbers(p, token); } catch (e) { if (e.again || e.away) throw e; if (e.shut) shut = e.message; return; }
       await ask('PATCH', 'sm_social_posts', { id: eq(p.id) }, { numbers: fresh({ ...((had.get(p.id) || {}).numbers || {}), ...p.numbers }, n), read_at: stamp() }, 'return=minimal');

@@ -36,7 +36,8 @@ create table if not exists public.sm_social_days (
   id text primary key,                          -- account and day
   account text not null references public.sm_social_accounts(id) on delete cascade,
   day date not null,
-  numbers jsonb not null default '{}'::jsonb check (jsonb_typeof(numbers) = 'object' and octet_length(numbers::text) <= 4000)
+  numbers jsonb not null default '{}'::jsonb check (jsonb_typeof(numbers) = 'object' and octet_length(numbers::text) <= 4000),
+  read_at timestamptz                           -- when the platform was asked for this day; empty while only the followers are known
 );
 create index if not exists sm_social_days_account on public.sm_social_days (account, day desc);
 create table if not exists public.sm_social_state (id int primary key default 1 check (id = 1), running_since timestamptz, last_ok_at timestamptz, last_try_at timestamptz, last_error text);

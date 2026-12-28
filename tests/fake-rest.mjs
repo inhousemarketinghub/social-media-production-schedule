@@ -15,6 +15,8 @@ export function server(tables = {}, cap = 1000) {
     if (method === 'DELETE') { const l = t.filter(fits); s.tables[name] = t.filter(r => !l.includes(r)); return Response.json(l); }
     /* A list whose lines do not all have the same columns is refused, as the real one does. */
     if (method === 'POST' && Array.isArray(body) && new Set(body.map(b => Object.keys(b).sort().join())).size > 1) return new Response(JSON.stringify({ code: 'PGRST102', message: 'All object keys must match' }), { status: 400 });
+    /* The same line twice in one go is refused too. */
+    if (method === 'POST' && q.get('on_conflict') && Array.isArray(body) && new Set(body.map(b => b[q.get('on_conflict')])).size < body.length) return new Response(JSON.stringify({ code: '21000', message: 'ON CONFLICT DO UPDATE command cannot affect row a second time' }), { status: 500 });
     if (method === 'POST') { const key = q.get('on_conflict'), merge = /merge/.test(init.headers.Prefer); body.forEach(b => { const was = key && t.find(r => r[key] === b[key]); if (was) { if (merge) Object.assign(was, b); } else t.push(b); }); return new Response('', { status: 201 }); }
   };
   return s;

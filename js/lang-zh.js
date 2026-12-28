@@ -1338,6 +1338,8 @@
     'Dog. Your loudest fan': '狗。最大声支持你的粉丝',
     'Pig. Thinks in snacks': '猪。满脑子都是点心',
     /* Insights */
+    'No numbers yet.': '还没有数字。',
+    'No post like that in these days.': '这些日子没有符合的贴文。',
     'Pictures¦posts': '图文',
     'Earlier': '更早',
     'Later': '更晚',

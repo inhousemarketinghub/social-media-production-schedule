@@ -72,7 +72,8 @@ export function makeMeta({ id, secret, config = '', fetch }) {
 
     /* ---------- posts ---------- */
     /* over: the time is up, then what came so far is given. */
-    async posts(account, token, since, over = () => false) {
+    async posts(account, token, since, over = () => false) { /* A list that grows while it is read names a post twice. */ return [...new Map((await this.listed(account, token, since, over)).map(p => [p.id, p])).values()]; },
+    async listed(account, token, since, over) {
       const [platform, own] = account.split(':'), old = l => { if (over()) return true; const x = l.at(-1); return !!x && Date.parse(iso(x.timestamp || x.created_time)) < since; };
       if (platform === 'ig') return (await list(`/${own}/media`, { fields: 'id,caption,media_type,media_product_type,permalink,thumbnail_url,media_url,timestamp,like_count,comments_count', limit: '50' }, token, old)).filter(m => m.media_product_type !== 'STORY' && Date.parse(iso(m.timestamp)) >= since)
         .map(m => ({ id: 'ig:' + m.id, account, kind: m.media_product_type === 'REELS' ? 'reel' : m.media_type === 'VIDEO' ? 'video' : 'post', text: cut(m.caption), url: m.permalink || '', thumb: m.thumbnail_url || (m.media_type === 'VIDEO' ? '' : m.media_url || ''), posted_at: iso(m.timestamp), numbers: tidy({ likes: num(m.like_count), comments: num(m.comments_count) }) }));

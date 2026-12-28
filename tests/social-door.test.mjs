@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { makeDoor } from '../supabase/functions/social/door.js';
-import { halvesOf, plainOf } from '../supabase/functions/social/meta.js';
+import { halvesOf, plainOf, dayStart } from '../supabase/functions/social/meta.js';
 import { server, claudeToken } from './fake-rest.mjs';
 import { fakeMeta } from './fake-meta.mjs';
 
@@ -50,7 +50,7 @@ test('however Meta writes the two halves of the views, they are read; what is no
 });
 test('reading again keeps the link to a card and what Meta does not repeat; older posts are left as they were', async () => {
   const x = world(); await x.link(); Object.assign(x.post('ig:m1'), { cid: 'c1', nots: ['c2'] }); x.g.media['900'][0].n = { views: 1000, total_views: 1700 }; x.t += 864e5; x.g.calls.length = 0; await x.run(); const p = x.post('ig:m1');
-  assert.deepEqual([p.cid, p.nots, p.numbers.organic, p.numbers.all, p.numbers.saves], ['c1', ['c2'], 1000, 1700, 4]); assert.ok(!x.g.calls.some(c => c.path.includes('m3')), 'after the first time ninety days'); const again = x.g.calls.filter(c => c.path === '/900/insights' && +c.q.until - +c.q.since < 1e5).map(c => new Date(c.q.since * 1000).toISOString().slice(0, 10)); assert.equal(again.length, 70); assert.deepEqual(again.sort().slice(-5), ['2026-10-09', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20'], 'the last days again, and older ones that were never read');
+  assert.deepEqual([p.cid, p.nots, p.numbers.organic, p.numbers.all, p.numbers.saves], ['c1', ['c2'], 1000, 1700, 4]); assert.ok(!x.g.calls.some(c => c.path.includes('m3')), 'after the first time ninety days'); const again = x.g.calls.filter(c => c.path === '/900/insights' && +c.q.until - +c.q.since < 1e5).map(c => new Date(c.q.since * 1000).toISOString().slice(0, 10)); assert.equal(again.length, 70); assert.deepEqual(again.sort().slice(-5), ['2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20'], 'the last days again'); assert.ok(again.includes('2026-10-09'), 'and older ones that were never read');
 });
 test('a post that is not in the list any more: only when Meta says it is gone', async () => {
   const x = world(); await x.link(); x.g.media['900'] = x.g.media['900'].filter(m => m.id !== 'm1'); x.g.media.other = [{ id: 'm1', n: {} }]; await x.run(); assert.equal(x.post('ig:m1').gone, false, 'still there, only not listed'); x.g.gone.add('m1'); await x.run(); assert.equal(x.post('ig:m1').gone, true); assert.equal(x.post('ig:m1').numbers.all, 1500, 'the last numbers stay');
@@ -82,7 +82,7 @@ test('connected while another is being read: read in the same run', async () => 
 });
 test('the timer reads what is due and leaves alone what was read less than some hours ago', async () => { const x = world(); await x.link(['ig:900']); x.g.calls.length = 0; x.t += 36e5; await x.ask(null, { action: 'run' }, { 'x-cron-key': 'word' }); assert.equal(x.g.calls.length, 0); await x.run(); assert.ok(x.g.calls.length); });
 test('a day that has only the followers is read again; organic and all are always of the same moment', async () => {
-  const x = world(); await x.link(['fb:100']); const day = x.s.tables.sm_social_days.find(d => d.day === '2026-12-10'); day.numbers = { followers: 7 }; x.g.split = 'odd'; x.g.posts['100'][0].n.post_media_view = { 0: 900, 1: 200 }; await x.run(); assert.deepEqual([day.numbers.followers, day.numbers.all], [500, 14]); const n = x.post('fb:100_1').numbers; assert.deepEqual([n.organic, n.all], [undefined, 1100]);
+  const x = world(); await x.link(['fb:100']); const day = x.s.tables.sm_social_days.find(d => d.day === '2026-12-10'); day.numbers = { followers: 7 }; day.read_at = null; x.g.split = 'odd'; x.g.posts['100'][0].n.post_media_view = { 0: 900, 1: 200 }; await x.run(); assert.deepEqual([day.numbers.followers, day.numbers.all], [500, 14]); const n = x.post('fb:100_1').numbers; assert.deepEqual([n.organic, n.all], [undefined, 1100]);
 });
 test('a caption is never cut through the middle of a sign', async () => { const x = world(); x.g.media['900'][0].caption = 'a'.repeat(999) + '🏡 more'; await x.link(['ig:900']); const t = x.post('ig:m1').text; assert.ok(t.isWellFormed()); assert.ok(t.endsWith('🏡')); });
 test('accounts too big for one run: all get their turn, and what is read stays read', async () => {
@@ -90,3 +90,16 @@ test('accounts too big for one run: all get their turn, and what is read stays r
   x.slow = 1000; await x.link(['ig:900', 'fb:200']); for (let i = 0; i < 12; i++) await x.run(); for (const a of ['ig:900', 'fb:200']) { assert.ok(x.acc(a).read_at, a); assert.equal(x.s.tables.sm_social_posts.filter(p => p.account === a && p.numbers.all === 5).length, 200, a); }
 });
 test('an account Meta keeps shut says so itself, and the others are not made to look old', async () => { const x = world(); x.g.shut.add('900'); x.g.fail = p => p === '/900' ? Response.json({ error: { code: 10, message: 'Not enough permission' } }, { status: 400 }) : null; await x.link(); assert.match(x.acc('ig:900').note, /does not allow/); assert.ok(!x.acc('ig:900').read_at); assert.ok(x.acc('fb:100').read_at); });
+
+test('Meta keeps the totals shut: the posts are read all the same, and the account says why', async () => {
+  for (const [id, path, post, all] of [['ig:900', '/900/insights', 'ig:m1', 1500], ['fb:100', '/100/insights', 'fb:100_1', 500]]) { const x = world(); x.g.fail = p => p === path ? Response.json({ error: { code: 10, message: 'no' } }, { status: 400 }) : null; await x.link([id]); assert.equal(x.post(post).numbers.all, all, id); assert.match(x.acc(id).note, /does not allow/); assert.ok(x.acc(id).read_at); }
+});
+test('a day is read until Meta is done with it, also after a break; then it is left alone', async () => {
+  for (const id of ['ig:900', 'fb:100']) { const x = world(); await x.link([id]); const day = x.s.tables.sm_social_days.find(d => d.account === id && d.day === '2026-12-18'); day.numbers = { ...day.numbers, organic: 1, all: 1 }; x.t += 6 * 864e5; await x.run(); assert.equal(day.numbers.all, 14, id); for (let i = 0; i < 4; i++) await x.run(); x.g.calls.length = 0; await x.run(); assert.ok(x.g.calls.filter(c => c.path.endsWith('/insights') && !/m\d|_/.test(c.path)).length <= 10, id); }
+});
+test('days Meta knows nothing of are not asked for on every run', async () => {
+  const x = world(), old = Date.parse('2026-11-20T08:00:00Z') / 1000; x.g.fail = (p, q) => p === '/900/insights' && +q.get('since') < old && q.get('until') - q.get('since') < 1e5 ? Response.json({ error: { code: 100, message: 'too old' } }, { status: 400 }) : null; await x.link(['ig:900']); for (let i = 0; i < 4; i++) await x.run(); x.g.calls.length = 0; await x.run(); assert.ok(x.g.calls.filter(c => c.path === '/900/insights').length <= 12, String(x.g.calls.length));
+});
+test('without the total of a day organic stands alone, and the total is asked for again after a week', async () => { const x = world(); x.g.unknown.add('total_views'); await x.link(['ig:900']); const day = x.s.tables.sm_social_days.find(d => d.day === '2026-12-01'); assert.deepEqual([day.numbers.organic, day.numbers.all], [10, undefined]); x.g.unknown.clear(); x.t += 8 * 864e5; await x.run(); assert.equal(day.numbers.all, 14); });
+test('Meta names a post twice in its list: it is kept once', async () => { const x = world(); x.g.media['900'].splice(1, 0, x.g.media['900'][0]); await x.link(['ig:900']); assert.equal(x.s.tables.sm_social_posts.filter(p => p.id === 'ig:m1').length, 1); assert.ok(x.acc('ig:900').read_at); });
+test('the day of California begins an hour earlier in summer', () => { assert.equal(new Date(dayStart('2026-07-01')).toISOString(), '2026-07-01T07:00:00.000Z'); assert.equal(new Date(dayStart('2026-12-01')).toISOString(), '2026-12-01T08:00:00.000Z'); assert.equal(dayStart('2026-11-02') - dayStart('2026-11-01'), 25 * 36e5); });
