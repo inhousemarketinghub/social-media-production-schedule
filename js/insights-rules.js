@@ -38,8 +38,8 @@
   }
   /* Best pairs first, one card for one post of an account. The same content on another platform is another account and may have it too. */
   function suggest(posts, tasks) {
-    const list = contentsOf(tasks), there = new Set((tasks || []).map(t => t.cid)), linked = p => !!p.cid && there.has(p.cid), used = new Set(posts.filter(linked).map(p => p.account + ' ' + p.cid)), pairs = [], out = new Map();
-    posts.forEach(p => { if (!linked(p) && !p.gone) list.forEach(c => { const s = fit(p, c); if (s !== null) pairs.push({ p, c, s }); }); });
+    const by = new Map(); contentsOf(tasks).forEach(c => { c.at = Date.parse(c.day); by.set(c.brand, [...(by.get(c.brand) || []), c]); }); const there = new Set((tasks || []).map(t => t.cid)), linked = p => !!p.cid && there.has(p.cid), used = new Set(posts.filter(linked).map(p => p.account + ' ' + p.cid)), pairs = [], out = new Map();
+    posts.forEach(p => { const l = by.get(p.brand); if (!l || linked(p) || p.gone) return; const day = Date.parse(dayOf(p.posted_at)); l.forEach(c => { if (Math.abs(day - c.at) > FAR * DAY) return; const s = fit(p, c); if (s !== null) pairs.push({ p, c, s }); }); });
     pairs.sort((a, b) => a.s - b.s || (a.p.id < b.p.id ? -1 : 1)).forEach(({ p, c }) => { const k = p.account + ' ' + c.cid; if (!out.has(p.id) && !used.has(k)) { out.set(p.id, c.cid); used.add(k); } });
     return out;
   }
@@ -48,12 +48,14 @@
   /* Meta's day is the day in California, on Facebook and on Instagram alike. The numbers of a day are kept under that day, so that they are the same
      as in Business Suite. When a post went out is told in our own time. */
   const LA = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }), metaDay = ms => LA.format(new Date(ms)), add = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * DAY).toISOString().slice(0, 10);
-  const between = (a, b) => { const l = []; for (let d = a; d <= b; d = add(d, 1)) l.push(d); return l; }, last = ym => { const d = new Date(ym + '-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); }, end = ym => new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5), 0)).toISOString().slice(0, 10);
-  /* kind: '7', '28' or '90' days that end yesterday, back: so many times earlier; 'month', ym; or 'range', from and to, any days one likes up to yesterday. was: the stretch before it, day for day; for a month
-     that is not over the same days of the month before. */
-  function span(kind, { back = 0, ym = '', from: first = '', to: final = '' } = {}, now = Date.now()) {
-    const done = add(metaDay(now), -1); if (kind === 'range') { const to = final > done ? done : final, from = first > to ? to : first, days = between(from, to), n = days.length; return { kind, latest: to === done, today: dayOf(new Date(now).toISOString()), from, to, days, was: days.map(d => add(d, -n)), over: true }; } if (kind !== 'month') { const n = Number(kind), to = add(done, -n * back), days = between(add(to, 1 - n), to); return { kind, latest: !back, today: dayOf(new Date(now).toISOString()), from: days[0], to, days, was: days.map(d => add(d, -n)), over: true }; }
-    const over = end(ym) <= done, to = over ? end(ym) : done, from = ym + '-01', before = between(last(ym) + '-01', end(last(ym))), days = to < from ? [] : between(from, to); return { kind, latest: !over, from, to: to < from ? from : to, days, was: over ? before : before.slice(0, days.length), over };
+  const between = (a, b) => { const l = []; for (let d = a; d <= b; d = add(d, 1)) l.push(d); return l; };
+  /* A stretch of days up to yesterday, and was: the one it is held against, just before it and as long unless another is asked for. */
+  const done = now => add(metaDay(now), -1), lastDays = (n, now = Date.now()) => ({ from: add(done(now), 1 - n), to: done(now) }), before = (from, to) => { const n = between(from, to).length; return { from: add(from, -n), to: add(from, -1) }; };
+  function span({ from: first, to: final, was = null }, now = Date.now()) { const end = done(now), to = final > end ? end : final, from = first > to ? to : first, w = was || before(from, to); return { latest: to === end, today: dayOf(new Date(now).toISOString()), from, to, days: between(from, to), was: between(w.from, w.to) }; }
+  /* The ready-made answers, the ones of Lead Gen OS, with the 28 days of Business Suite among them. Weeks begin on Monday. What has no day yet is left out. */
+  function presets(now = Date.now()) {
+    const end = done(now), t = add(end, 1), monday = d => add(d, -((new Date(d + 'T00:00:00Z').getUTCDay() + 6) % 7)), m = monday(t), first = ym => ym + '-01', back = n => { const d = new Date(t.slice(0, 7) + '-15T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() - n); return d.toISOString().slice(0, 7); };
+    return [['this-week', m, end], ['last-week', add(m, -7), add(m, -1)], ['this-month', first(t.slice(0, 7)), end], ['last-month', first(back(1)), add(first(t.slice(0, 7)), -1)], ...[7, 14, 28, 30].map(n => ['last-' + n, add(end, 1 - n), end]), ['last-3m', first(back(2)), end], ['last-12m', first(back(11)), end], ['ytd', t.slice(0, 4) + '-01-01', end]].filter(p => p[1] <= p[2]).map(([v, from, to]) => ({ v, from, to }));
   }
   /* What people did with a post or an account, in one number. */
   function acts(n) { if (num(n && n.interactions) !== null) return n.interactions; const l = ['likes', 'comments', 'shares', 'saves'].map(k => num(n && n[k])).filter(v => v !== null); return l.length ? l.reduce((a, b) => a + b, 0) : null; }
@@ -62,12 +64,15 @@
   const seen = n => views(n).total !== null, VIEWS = ['all', 'organic', 'paid'];
   /* One measure of one account over a stretch. line, before: day by day, null where nothing is known. total: of the days that are known; views only when
      every day with views knows this kind of them. change: percent, only when nearly all days are known on both sides. */
+  /* days: all of them, or a Map from an account to its own, which is much quicker with many accounts. */
+  const own = (days, id) => days && days.get ? days.get(id) || [] : (days || []).filter(d => d.account === id);
   function measure1(account, key, s, days) {
-    const mine = new Map((days || []).filter(d => d.account === account).map(d => [d.day, d.numbers || {}])), late = s.latest ? s.days.slice(-2) : [], empty = (d, n) => late.includes(d) && !views(n).total,
+    const mine = new Map(own(days, account).map(d => [d.day, d.numbers || {}])), late = s.latest ? s.days.slice(-2) : [], empty = (d, n) => late.includes(d) && !views(n).total,
       /* No views at all on one of the last two days: Meta has not counted it yet. */
       get = (d, k = key) => { const n = mine.get(d); return !n || (VIEWS.includes(k) && empty(d, n)) ? null : READ[k](n); }, line = s.days.map(d => get(d)), before = s.was.map(d => get(d)), sum = l => { const v = l.filter(x => x !== null); return v.length ? v.reduce((a, b) => a + b, 0) : null; }, known = l => l.filter(x => x !== null).length;
     const whole = (l, at) => !VIEWS.includes(key) || l.every((v, i) => { const n = mine.get(at[i]); return v !== null || !n || !seen(n) || empty(at[i], n); }), out = { line, before, days: known(line), of: s.days.length };
-    if (key === 'followers') { const a = [...line].reverse().find(v => v !== null) ?? null, b = before.at(-1) ?? null, first = line.find(v => v !== null) ?? null, from = b !== null ? b : line[0] === null ? null : first; return { ...out, total: a, gained: a === null || from === null ? null : a - from, change: null }; }
+    /* Instagram tells its followers only from the day it was connected on: then the count of today stands for the last days. */
+    if (key === 'followers') { const a = [...line].reverse().find(v => v !== null) ?? (s.latest ? get(add(s.to, 1)) ?? get(s.today) : null), known1 = a !== null && !out.days; if (known1) out.days = 1; const b = before.at(-1) ?? null, first = line.find(v => v !== null) ?? null, from = b !== null ? b : line[0] === null ? null : first; return { ...out, total: a, gained: a === null || from === null ? null : a - from, change: null }; }
     /* People are counted once however often they looked, so days cannot be added up. Meta tells it for seven and for
        twenty-eight days. The newest day may still wait for its figure, then the one before it stands. */
     if (key === 'reach') { const k = 'reach' + s.days.length, at = d => { const n = mine.get(d); return n ? num(n[k]) : null; }, back = [0, 1, 2].find(i => at(add(s.to, -i)) !== null), a = back === undefined || !s.days.length ? null : at(add(s.to, -back)), b = a === null || !s.was.length ? null : at(add(s.was.at(-1), -back)); return { ...out, total: a, change: a !== null && b ? Math.round((a - b) / b * 1000) / 10 : null }; }
@@ -79,7 +84,7 @@
   /* The same for one account or for several together. An account nothing is known of is left out and named in without; people cannot be added up, because the
      same person may follow both. mixed: Meta gave some of these days only with plays on Facebook in the total. */
   function measure(ids, key, s, days) {
-    const list = [].concat(ids), l = list.map(id => ({ id, ...measure1(id, key, s, days) })), on = l.filter(x => x.days > 0), base = on.length ? on : l.slice(0, 1), at = new Set([...s.days, ...s.was]), mixed = (key === 'all' || key === 'paid') && (days || []).some(d => d.numbers && d.numbers.mixed && list.includes(d.account) && at.has(d.day)), without = on.length ? l.filter(x => !x.days).map(x => x.id) : []; if (base.length < 2) return { ...(base[0] || measure1('', key, s, [])), mixed, without };
+    const list = [].concat(ids), l = list.map(id => ({ id, ...measure1(id, key, s, days) })), on = l.filter(x => x.days > 0), base = on.length ? on : l.slice(0, 1), at = new Set([...s.days, ...s.was]), mixed = (key === 'all' || key === 'paid') && list.some(id => own(days, id).some(d => d.numbers && d.numbers.mixed && at.has(d.day))), without = on.length ? l.filter(x => !x.days).map(x => x.id) : []; if (base.length < 2) return { ...(base[0] || measure1('', key, s, [])), mixed, without };
     const plus = (k, i) => base.every(x => x[k][i] !== null && x[k][i] !== undefined) ? base.reduce((t, x) => t + x[k][i], 0) : null, all = k => base.every(x => x[k] !== null && x[k] !== undefined) ? base.reduce((t, x) => t + x[k], 0) : null, line = s.days.map((_, i) => plus('line', i)), before = s.was.map((_, i) => plus('before', i)), out = { line, before, days: line.filter(v => v !== null).length, of: s.days.length, mixed, without };
     if (key === 'followers') return { ...out, total: all('total'), gained: all('gained'), change: null }; if (key === 'reach') return { ...out, total: null, change: null };
     const known = v => v.filter(x => x !== null).length, total = all('total'); let x = 0, y = 0; if (line.length === before.length) line.forEach((v, i) => { if (v !== null && before[i] !== null) { x += v; y += before[i]; } }); else { x = line.reduce((t, v) => t + (v || 0), 0) / (known(line) || 1); y = before.reduce((t, v) => t + (v || 0), 0) / (known(before) || 1); }
@@ -88,31 +93,36 @@
 
   /* ---------- posts ---------- */
   const line1 = t => String(t || '').split('\n').map(x => x.trim()).find(Boolean) || '';
-  /* The same content sent to several accounts is one content: the same words within a day, or the same card within a week. What each platform counted is added up,
-     because each counts only what was seen on it. People and the average length are not: they cannot be added. */
+  /* The same content sent to several accounts is one content: the same card within a week, or the same words within a day. Two that are linked to different cards never
+     are. What each platform counted is added up, because each counts only what was seen on it; one that gave no numbers is named in missing. People and the average
+     length are left out: they cannot be added. */
   function merge(posts) {
-    const groups = []; [...posts].sort((a, b) => Date.parse(a.posted_at) - Date.parse(b.posted_at) || (a.id < b.id ? 1 : -1)).forEach(p => {
-      /* In the order of time, so only the last ones can be near enough. */
-      let g = null; for (let i = groups.length - 1; i >= 0 && !g && Date.parse(p.posted_at) - Date.parse(groups[i][0].posted_at) < 9 * DAY; i--) if ([groups[i]].some(l => l[0].brand === p.brand && !l.some(q => q.account === p.account) && l.some(q => { const off = Math.abs(Date.parse(q.posted_at) - Date.parse(p.posted_at)); return (off < DAY && line1(p.text) && line1(q.text) === line1(p.text)) || (off < 7 * DAY && p.cid && q.cid === p.cid); }))) g = groups[i]; if (g) g.push(p); else groups.push([p]);
+    const groups = [], at = p => Date.parse(p.posted_at); [...posts].sort((a, b) => at(a) - at(b) || (a.id < b.id ? 1 : -1)).forEach(p => {
+      const can = []; for (let i = groups.length - 1; i >= 0 && at(p) - at(groups[i][0]) < 9 * DAY; i--) { const l = groups[i]; if (l[0].brand !== p.brand || l.some(q => q.account === p.account || (q.cid && p.cid && q.cid !== p.cid))) continue; const off = Math.min(...l.map(q => at(p) - at(q))), card = off < 7 * DAY && p.cid && l.some(q => q.cid === p.cid); if (card || (off < DAY && line1(p.text) && l.some(q => line1(q.text) === line1(p.text)))) can.push({ l, off, card }); }
+      /* Sent to both at once: the nearest. Sent on later: in the order they first went out. */
+      const card = can.filter(c => c.card), near = (card.length ? card : can).sort((a, b) => a.off - b.off), g = near.length ? (near[0].off < 9e5 || card.length ? near[0] : near[near.length - 1]).l : null; if (g) g.push(p); else groups.push([p]);
     });
-    return groups.map(l => { const first = l[0], known = f => l.map(f).every(v => v !== null && v !== undefined), add2 = f => known(f) ? l.reduce((t, p) => t + f(p), 0) : undefined; if (l.length < 2) return { ...first, own: first.account, account: 'all ' + first.brand, parts: l };
-      const some = k => l.some(p => num(p.numbers[k]) !== null) ? l.reduce((t, p) => t + (num(p.numbers[k]) || 0), 0) : undefined, n = { organic: add2(p => views(p.numbers).organic), all: add2(p => views(p.numbers).total), interactions: l.some(p => acts(p.numbers) !== null) ? l.reduce((t, p) => t + (acts(p.numbers) || 0), 0) : undefined, watched: some('watched') }; ['likes', 'comments', 'shares', 'saves', 'clicks'].forEach(k => { n[k] = some(k); });
-      return { ...first, own: first.account, account: 'all ' + first.brand, parts: l, cid: (l.find(p => p.cid) || first).cid, thumb: (l.find(p => p.thumb) || first).thumb, gone: l.every(p => p.gone), numbers: Object.fromEntries(Object.entries(n).filter(([, v]) => v !== undefined)) }; });
+    return groups.map(l => { const first = l[0], base = { ...first, own: first.account, account: 'all ' + first.brand, parts: l, missing: [] }; if (l.length < 2) return base;
+      const v = l.map(p => views(p.numbers)), on = v.filter(x => x.total !== null), some = k => l.some(p => num(p.numbers[k]) !== null) ? l.reduce((t, p) => t + (num(p.numbers[k]) || 0), 0) : undefined, plus = f => on.length && on.every(x => f(x) !== null) ? on.reduce((t, x) => t + f(x), 0) : undefined;
+      const n = { organic: plus(x => x.organic), all: plus(x => x.total), interactions: l.some(p => acts(p.numbers) !== null) ? l.reduce((t, p) => t + (acts(p.numbers) || 0), 0) : undefined, watched: some('watched'), mixed: l.some(p => p.numbers.mixed) ? 1 : undefined }; ['likes', 'comments', 'shares', 'saves', 'clicks'].forEach(k => { n[k] = some(k); });
+      return { ...base, missing: on.length ? l.filter((_, i) => v[i].total === null).map(p => p.platform) : [], cid: (l.find(p => p.cid) || first).cid, thumb: (l.find(p => p.thumb) || first).thumb, gone: l.every(p => p.gone), numbers: Object.fromEntries(Object.entries(n).filter(([, x]) => x !== undefined)) }; });
   }
   /* Everything one account brought, all its days together, so that it is never less than any stretch of them. since: the first day that is known.
      posts: how many the platform says there are, else those that are known. */
   function life(a, posts, days) {
-    const l = (days || []).filter(d => d.account === a.id).sort((x, y) => x.day < y.day ? -1 : 1), n = l.map(d => d.numbers || {}), on = n.filter(x => views(x).total !== null), sum = f => { const v = on.map(f); return v.length && v.every(x => x !== null) ? v.reduce((t, x) => t + x, 0) : null; }, act = n.map(x => num(x.interactions)).filter(x => x !== null), first = l.find(d => views(d.numbers).total !== null);
-    return { posts: num((a.totals || {}).posts) ?? posts.filter(p => p.account === a.id && !p.gone).length, followers: n.map(x => num(x.followers)).filter(x => x !== null).pop() ?? null, all: sum(x => READ.all(x)), organic: sum(x => views(x).organic), acts: act.length ? act.reduce((t, x) => t + x, 0) : null, mixed: n.some(x => x.mixed), since: first ? first.day : '' };
+    const l = [...own(days, a.id)].sort((x, y) => x.day < y.day ? -1 : 1), n = l.map(d => d.numbers || {}), on = n.filter(x => views(x).total !== null), sum = f => { const v = on.map(f); return v.length && v.every(x => x !== null) ? v.reduce((t, x) => t + x, 0) : null; }, act = n.map(x => num(x.interactions)).filter(x => x !== null), first = l.find(d => views(d.numbers).total !== null);
+    return { posts: num((a.totals || {}).posts) ?? posts.filter(p => p.account === a.id && !p.gone).length, followers: n.map(x => num(x.followers)).filter(x => x !== null).pop() ?? null, all: sum(x => views(x).total), organic: sum(x => views(x).organic), acts: act.length ? act.reduce((t, x) => t + x, 0) : null, mixed: n.some(x => x.mixed), since: first ? first.day : '' };
   }
-  const inside = (p, s) => { const d = dayOf(p.posted_at); return d >= s.from && d <= (s.kind === 'month' ? end(s.from.slice(0, 7)) : s.latest ? s.today : s.to); };
+  const inside = (p, s) => { const d = dayOf(p.posted_at); return d >= s.from && d <= (s.latest ? s.today : s.to); };
   const by = { date: p => Date.parse(p.posted_at) || 0, organic: p => views(p.numbers).organic, views: p => views(p.numbers).total, reach: p => num(p.numbers.reach), acts: p => acts(p.numbers), watch: p => num(p.numbers.watch) };
   const sorted = (l, how) => [...l].sort((a, b) => { const f = by[how] || by.date, x = f(a), y = f(b); return x === null || y === null ? (x === null) - (y === null) : y - x || by.date(b) - by.date(a); });
   const middle = l => { const v = l.filter(x => x !== null).sort((a, b) => a - b), n = v.length; return n ? n % 2 ? v[(n - 1) / 2] : (v[n / 2 - 1] + v[n / 2]) / 2 : null; };
   /* How often the usual a post did: against the middle of the others of its kind on the same account, by the views nobody paid for. Not in its first
      three days, and only when there are five to compare with. */
+  /* The accounts whose views stand in it: a post on two platforms is held against others on the same two. */
+  const where = p => p.parts ? p.parts.filter(q => views(q.numbers).total !== null).map(q => q.account).sort().join() : p.account;
   function usual(p, posts, now = Date.now()) {
-    const old = q => now - Date.parse(q.posted_at) > 3 * DAY, mine = views(p.numbers).organic; if (mine === null || !old(p)) return null; const l = posts.filter(q => q.id !== p.id && q.account === p.account && q.kind === p.kind && old(q) && now - Date.parse(q.posted_at) < 180 * DAY).map(q => views(q.numbers).organic).filter(v => v !== null); const m = middle(l); return l.length < 5 || !m ? null : mine / m;
+    const old = q => now - Date.parse(q.posted_at) > 3 * DAY, mine = views(p.numbers).organic; if (mine === null || !old(p)) return null; const l = posts.filter(q => q.id !== p.id && where(q) === where(p) && q.kind === p.kind && old(q) && now - Date.parse(q.posted_at) < 180 * DAY).map(q => views(q.numbers).organic).filter(v => v !== null); const m = middle(l); return l.length < 5 || !m ? null : mine / m;
   }
   /* What each format brought for one post, in the middle, so that one lucky post and the number of posts do not decide it. */
   function formats(posts) { return ['reel', 'carousel', 'single', 'video'].map(kind => { const l = posts.filter(p => p.kind === kind); return { kind, posts: l.length, organic: middle(l.map(by.organic)), acts: middle(l.map(by.acts)) }; }).filter(f => f.posts); }
@@ -122,5 +132,5 @@
   function top(v) { if (!(v > 0)) return 1; const p = 10 ** Math.floor(Math.log10(v)); return [1, 1.5, 2, 3, 4, 5, 6, 8, 10].map(m => m * p).find(m => m >= v); }
   const length = s => { if (num(s) === null) return '—'; const v = Math.round(s), h = Math.floor(v / 3600), m = Math.floor(v % 3600 / 60); return h ? `${h}h ${m}m` : m ? `${m}m ${v % 60}s` : `${v < 60 && s % 1 ? Math.round(s * 10) / 10 : v}s`; };
 
-  return { views, short, dayOf, metaDay, contentsOf, suggest, span, measure, merge, life, line1, acts, inside, sorted, usual, formats, csv, top, length };
+  return { views, short, dayOf, metaDay, contentsOf, suggest, span, lastDays, before, presets, measure, merge, life, line1, acts, inside, sorted, usual, formats, csv, top, length };
 });
