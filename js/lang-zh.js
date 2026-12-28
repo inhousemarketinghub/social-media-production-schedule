@@ -326,6 +326,7 @@
     'End date': '结束日期',
     ', start': '，开始',
     ', end': '，结束',
+    'A shoot of several days goes in as whole days. Write the hours in the note.': '几天的拍摄以全天放进日历。时间请写在备注里。',
     'Notion task': 'Notion 任务',
     'Notion tasks': 'Notion 任务',
     'Done in Notion': 'Notion 已完成',

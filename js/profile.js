@@ -52,7 +52,7 @@ window.Profile = (function () {
     const c = Invite.state(); if (!session || !c.shown) return '';
     if (c.landing) return `<div class="grp">${row('Google Calendar', said(_t('Checking…')))}</div>`;
     if (!c.google) return `<div class="grp">${act('cal', _t('Link Google Calendar'))}</div><p class="gf">${_t('Then shoot days go into your calendar from here, and Google invites the guests. It can be another Gmail than the one you sign in with.')}</p>`;
-    const left = Invite.strays().map(e => `<div class="gr"><span class="two"><span>${esc(e.title || _t('Shooting'))}</span><small>${SR.dayLong(e.day)}</small></span><button type="button" class="addb" data-p="stray" data-v="${esc(e.id)}" aria-label="${_t`Delete the event of ${SR.dayLong(e.day)}`}">${_t('Delete')}</button></div>`).join('');
+    const left = Invite.strays().map(e => `<div class="gr"><span class="two"><span>${esc(e.title || _t('Shooting'))}</span><small>${daysText(e.day, e.until, true)}</small></span><button type="button" class="addb" data-p="stray" data-v="${esc(e.id)}" aria-label="${_t`Delete the event of ${daysText(e.day, e.until, true)}`}">${_t('Delete')}</button></div>`).join('');
     return `<div class="grp">${row('Google Calendar', said(esc(c.google)))}${act('uncal', _t('Unlink Google Calendar'))}</div><p class="gf">${_t('Shoot days go into this calendar when you press Add to Calendar.')}</p>${left ? `<div class="grp">${left}</div><p class="gf">${_t('Still in your calendar, but the shoot is not in Schedule any more. Guests who were invited think it goes on.')}</p>` : ''}`;
   }
   function draw() {

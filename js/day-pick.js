@@ -6,7 +6,7 @@ window.DayPick = (function () {
   /* o: what was asked, see open(). ym: the month on show. who: which of the shoots of a day it is about.
      r: { on, a, b, to }: is the end switched on, the first day, the last one or '', and whether the next press is for the last one. */
   let o = null, ym = '', who = '', back = null, r = null;
-  const WD = ['M', 'T', 'W', 'T', 'F', 'S', 'S'], svgOf = d => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
+  const WD = [...(Lang.zh ? '一二三四五六日' : 'MTWTFSS')], svgOf = d => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
   /* What a press on a day means while the end is on. Before the first day: that is the new first one, so an end can never come before it. */
   function press(s, d) { if (!s.to || !s.a || d < s.a) return { ...s, a: d, b: !s.to && s.b > d ? s.b : '', to: true }; return { ...s, b: d > s.a ? d : '' }; }
   const dayHtml = (d, i, now) => {

@@ -58,40 +58,41 @@ window.Invite = (function () {
   }
 
   /* ---------- on a card ---------- */
-  const dayNow = id => { const t = state.tasks[id]; return t ? t.workDate || '' : undefined; }, crewOf = t => t.workDate ? [t, ...SR.dayMates(t, allTasks())].sort((a, b) => a.id < b.id ? -1 : 1) : [t], isShoot = t => !!t && t.stage === 'shoot' && t.brand !== 'all';
+  /* The day of a shoot, or its first and last one, in the way events are compared (IR.span). */
+  const when = t => IR.span({ day: t.workDate || '', until: SR.endOf(t) }), dayNow = id => { const t = state.tasks[id]; return t ? when(t) : undefined; }, crewOf = t => t.workDate ? [t, ...SR.dayMates(t, allTasks())].sort((a, b) => a.id < b.id ? -1 : 1) : [t], isShoot = t => !!t && t.stage === 'shoot' && t.brand !== 'all';
   const noteOf = l => l.filter(t => (t.note || '').trim()).map(t => (l.length > 1 ? nameOf(t) + ': ' : '') + t.note.trim()).join('\n');
   /* What the guests read, in short. The links are not in it: a page in Notion that was made later is no news for them. */
   const sigOf = (l, note) => IR.mark([title(l), ...l.map(nameOf).sort(), note ? noteOf(l) : ''].join('\n'));
   /* other: the day fits and the shoots do, but a name or the note is not what the guests were told. */
-  const fit = t => { const l = crewOf(t), m = IR.match(st.events, l.map(x => x.id), t.workDate || '', dayNow); return m.state === 'same' && m.main.sig && m.main.sig !== sigOf(l, m.main.note) ? { ...m, state: 'changed', words: true } : m; }, oldDay = m => (m.main || m.left[0]).day;
+  const fit = t => { const l = crewOf(t), m = IR.match(st.events, l.map(x => x.id), when(t), dayNow); return m.state === 'same' && m.main.sig && m.main.sig !== sigOf(l, m.main.note) ? { ...m, state: 'changed', words: true } : m; }, oldDay = m => m.main || m.left[0], evDays = (e, long = true) => daysText(e.day, e.until, long);
   /* The editor's Calendar row. Only what is saved can be in a calendar: a day that is not saved yet shows nothing, the editor asks after Create or Save. */
   function row(r) {
     if (!on()) return ''; const t = state.tasks[r.id], b = l => `<button type="button" class="addb" data-e="cal">${l}</button>`, late = s => `<small class="late">${s}</small>`;
-    if (!t || (t.workDate || '') !== (r.workDate || '')) return ''; const m = fit(t); if (m.state === 'none') return !t.workDate ? '' : (m.away ? `<small>${_t('In your other Google Calendar')}</small>` : m.others ? `<small>${_t('A colleague has it')}</small>` : '') + b(m.away ? _t('Add here too') : m.others ? _t('Add to mine') : _t('Add to Calendar'));
+    if (!t || when(t) !== when(r)) return ''; const m = fit(t); if (m.state === 'none') return !t.workDate ? '' : (m.away ? `<small>${_t('In your other Google Calendar')}</small>` : m.others ? `<small>${_t('A colleague has it')}</small>` : '') + b(m.away ? _t('Add here too') : m.others ? _t('Add to mine') : _t('Add to Calendar'));
     if (m.state === 'unsure') return `<small>${_t('No answer from Google yet')}</small>${b(_t('Look'))}`;
-    return m.state === 'same' ? `<small>${_t`In your calendar · ${IR.when(m.main)}`}</small>${b(_t('Change'))}` : late(m.state === 'moved' ? _t`Still on ${SR.dayLong(oldDay(m))}` : m.words ? _t('Name or note changed') : _t('Contents changed')) + b(_t('Update'));
+    return m.state === 'same' ? `<small>${_t`In your calendar · ${IR.when(m.main)}`}</small>${b(_t('Change'))}` : late(m.state === 'moved' ? _t`Still on ${evDays(oldDay(m))}` : m.words ? _t('Name or note changed') : _t('Contents changed')) + b(_t('Update'));
   }
   /* The line in a card's menu. */
   function menu(t) { if (!on() || !isShoot(t)) return []; const m = fit(t); return m.state === 'none' && !t.workDate ? [] : [{ v: 'cal', l: { none: _t('Add to Google Calendar…'), same: _t('In your calendar…'), unsure: _t('In your calendar…') }[m.state] || _t('Update Google Calendar…') }]; }
   /* On the card itself only what is wrong: the guests were told another day. */
-  function tag(t) { if (!linked() || !isShoot(t) || SR.isShot(t)) return ''; const m = fit(t); return m.state === 'moved' ? `<span class="tg late" data-say="cal" title="${_t('The event in your Google Calendar is still on that day')}">${_t`Calendar: ${SR.dayShort(oldDay(m))}`}</span>` : ''; }
+  function tag(t) { if (!linked() || !isShoot(t) || SR.isShot(t)) return ''; const m = fit(t); return m.state === 'moved' ? `<span class="tg late" data-say="cal" title="${_t('The event in your Google Calendar is still on that day')}">${_t`Calendar: ${evDays(oldDay(m), false)}`}</span>` : ''; }
   /* Beside Undo, after a save, a move or a deletion. step: what was just done (pushUndo in app.js). A shoot the calendar has on another day
      comes first, then one that got a day. What has passed or is filmed needs no invitation. ask: the same as a question, for after the editor. */
   function tip(step) {
-    if (!linked() || !step) return null; const ops = step.ops.filter(o => o.kind === 'task' && isShoot(o.now || o.was)), day = t => (t && t.workDate) || '', out = ops.filter(o => !o.now);
+    if (!linked() || !step) return null; const ops = step.ops.filter(o => o.kind === 'task' && isShoot(o.now || o.was)), day = t => t ? when(t) : '', out = ops.filter(o => !o.now);
     const lost = IR.orphans(st.events, out.map(o => o.id), dayNow)[0]; if (lost) return { label: _t('Delete event'), run: () => remove(lost) };
     const moved = ops.filter(o => o.now && day(o.was) !== day(o.now)).map(o => state.tasks[o.id]).filter(Boolean), to = (t, label, title, msg) => ({ label, ask: { title, msg }, run: () => { const x = state.tasks[t.id]; if (x) open(x); } });
-    const old = moved.find(t => fit(t).state === 'moved'); if (old) return to(old, _t('Update calendar'), _t('Update your calendar?'), _t`The shoot ${old.workDate ? _t`is on ${SR.dayLong(old.workDate)} now` : _t('has no day now')}. Your calendar still says ${SR.dayLong(oldDay(fit(old)))}.`); const fresh = moved.find(t => { const m = fit(t); return m.state === 'none' && !m.others && !m.away && t.workDate && t.workDate >= today() && !SR.isShot(t); }); return fresh ? to(fresh, _t('Add to Calendar'), _t('Add the shoot to your calendar?'), _t`The shoot is on ${SR.dayLong(fresh.workDate)}.`) : null;
+    const old = moved.find(t => fit(t).state === 'moved'); if (old) return to(old, _t('Update calendar'), _t('Update your calendar?'), _t`The shoot ${old.workDate ? _t`is on ${stepDays(old, true)} now` : _t('has no day now')}. Your calendar still says ${evDays(oldDay(fit(old)))}.`); const fresh = moved.find(t => { const m = fit(t); return m.state === 'none' && !m.others && !m.away && t.workDate && SR.endOf(t) >= today() && !SR.isShot(t); }); return fresh ? to(fresh, _t('Add to Calendar'), _t('Add the shoot to your calendar?'), _t`The shoot is on ${stepDays(fresh, true)}.`) : null;
   }
 
   /* ---------- the window ---------- */
-  const brandName = t => t.brand ? brandOf(t.brand).name : '', spot = t => t.brand || '_', title = l => IR.what({ brands: l.map(brandName), contents: l.map(nameOf) }), same = l => JSON.stringify([l[0].workDate, l.map(t => t.id).sort(), sigOf(l, cur.form.note)]);
+  const brandName = t => t.brand ? brandOf(t.brand).name : '', spot = t => t.brand || '_', title = l => IR.what({ brands: l.map(brandName), contents: l.map(nameOf) }), same = l => JSON.stringify([when(l[0]), l.map(t => t.id).sort(), sigOf(l, cur.form.note)]);
   /* Whose calendar it is comes anyway, and is no guest. */
   const listed = () => cal().guests.map(g => g.id).filter(id => id !== st.google), guests = () => [...listed().filter(id => !cur.skip.includes(id)), ...cur.more.filter(id => !listed().includes(id) && !cur.skip.includes(id))];
   /* also: events that will be put together with this one. Everybody who was invited to one of them stays invited. */
   function fill(ev, also = []) {
     const c = cal(), t = state.tasks[cur.id], who = ev ? [...new Set([ev, ...also].flatMap(e => e.guests.map(g => g.id)))] : listed(), list = listed(); cur.ev = ev ? ev.id : null; cur.touched = false; cur.time = null;
-    cur.form = ev ? { from: ev.from, to: ev.to, whole: ev.whole, place: ev.place || '', note: !!ev.note } : { from: c.from, to: c.to, whole: c.whole, place: IR.placeOf(c, spot(t)), note: false }; cur.skip = list.filter(id => !who.includes(id)); cur.more = who.filter(id => !list.includes(id));
+    cur.form = ev ? { from: ev.from, to: ev.to, /* Several days go in whole; when it is one day again, the usual choice counts. */ whole: ev.until ? c.whole : ev.whole, place: ev.place || '', note: !!ev.note } : { from: c.from, to: c.to, whole: c.whole, place: IR.placeOf(c, spot(t)), note: false }; cur.skip = list.filter(id => !who.includes(id)); cur.more = who.filter(id => !list.includes(id));
   }
   const refill = t => { const m = fit(t); fill(m.main, m.extra); };
   /* The calendar is not as the window thought: the event came to be meanwhile (another tab, a late answer), or it is gone. */
@@ -102,16 +103,16 @@ window.Invite = (function () {
   const evNow = () => cur.ev ? st.events.find(e => e.id === cur.ev && e.mine) || null : null;
   function draw() {
     const t = state.tasks[cur.id]; if (!t) { cur = null; closeOv(OV); toast(_t('This shoot is not in the schedule any more.'), 4000); return; }
-    const l = crewOf(t), m = fit(t), day = t.workDate || '', ev = evNow(), f = cur.form, who = guests(), D = d => `<b>${SR.dayLong(d)}</b>`; cur.was = same(l);
-    const top = `<div class="inv-top" data-key="top"><b>${esc(title(l))}</b><span>${day ? SR.dayLong(day) : _t('No day yet')}${l.length > 1 ? ' · ' + esc(l.map(nameOf).join(', ')) : ''}</span></div>`;
+    const l = crewOf(t), m = fit(t), day = t.workDate || '', ev = evNow(), f = cur.form, who = guests(), D = e => `<b>${evDays(e)}</b>`, many = SR.spanOf(t) > 0; cur.was = same(l);
+    const top = `<div class="inv-top" data-key="top"><b>${esc(title(l))}</b><span>${day ? stepDays(t, true) : _t('No day yet')}${l.length > 1 ? ' · ' + esc(l.map(nameOf).join(', ')) : ''}</span></div>`;
     if (!st.google) {
       Motion.morph(body, top + `<p class="gf inv-how" data-key="how">${_t('Link your Google Calendar once. From then on Schedule puts shoot days into it by itself, and Google invites the guests. You never have to open Google Calendar for it.')}</p><div class="grp" data-key="link"><button type="button" class="gr act" data-i="link">${_t('Link Google Calendar')}</button></div>`, true); go.hidden = del.hidden = true; return;
     }
     const other = m.left.length ? `<button type="button" class="addb" data-i="other">${_t('Look at that event')}</button>` : '';
     const say = m.state === 'unsure' ? _t`This was sent to Google, but no answer came back. ${m.main.id === cur.fresh ? _t('Press the button once more.') : _t('Open this window again in a minute.')}`
       : m.extra.length ? _t`These shoots had an event each. Press Update event: one of them is kept for the whole day and the other${m.extra.length > 1 ? 's are' : ` ${_t('is')}`} deleted. Everybody invited to one of them stays invited.`
-      : m.state === 'moved' && m.main ? day ? _t`Your calendar still has this on ${D(m.main.day)}. Press Update event to move it.` : _t`This shoot has no day now, but your calendar still has it on ${D(m.main.day)}.`
-      : m.left.length && m.state === 'moved' ? _t`The event on ${D(m.left[0].day)} still names this shoot. It stays for the others of that day.`
+      : m.state === 'moved' && m.main ? day ? _t`Your calendar still has this on ${D(m.main)}. Press Update event to move it.` : _t`This shoot has no day now, but your calendar still has it on ${D(m.main)}.`
+      : m.left.length && m.state === 'moved' ? _t`The event on ${D(m.left[0])} still names this shoot. It stays for the others of that day.`
       : m.words ? _t('A name or the note was changed since. Press Update event so the calendar says the same.')
       : m.state === 'changed' ? _t('Other contents are filmed on this day now. Press Update event so the calendar names them.') : m.away ? _t('This is in the other Google Calendar that you had linked before. Adding it here makes a second event.') : m.others ? _t('A colleague already has this shoot in their calendar.') : '';
     const warn = say ? `<div class="inv-warn${(m.others || m.away) && !m.main ? ' soft' : ''}" data-key="warn" role="status"><p>${say}</p>${other ? `<div class="inv-do">${other}</div>` : ''}</div>` : '';
@@ -119,12 +120,13 @@ window.Invite = (function () {
     const chips = [...listed(), ...extra].map(id => { const out = cur.skip.includes(id), a = out ? '' : answer(id), x = esc(id); return `<span class="chip inv-g${out ? ' off' : ''}" data-key="g:${x}"><button type="button" class="inv-n" data-i="skip" data-v="${x}" aria-pressed="${!out}" title="${out ? _t('Not invited. Press to invite') : _t('Invited. Press to leave out this once')}">${x}${a ? ` <em>${a}</em>` : ''}</button><button type="button" data-i="drop" data-v="${x}" aria-label="${_t`Remove ${x}`}" title="${_t('Remove from the list')}">×</button></span>`; }).join('');
     const note = noteOf(l), links = l.some(x => Notion.url(x.cid));
     const form = !day ? '' : `<div class="grp" data-key="when">
-        ${f.whole ? '' : `<div class="gr" data-key="time" data-leave><label for="invFrom">${_t('Time')}</label><div class="gv inv-t"><input type="time" class="plain" id="invFrom" value="${f.from}" aria-label="${_t('Start')}"><span>${_t('to')}</span><input type="time" class="plain" id="invTo" value="${f.to}" aria-label="${_t('End')}"></div></div>`}
-        <div class="gr" data-key="whole"><label for="invWhole">${_t('All day')}</label><div class="gv"><span class="sw"><input type="checkbox" id="invWhole" ${f.whole ? 'checked' : ''}><i></i></span></div></div>
+        ${f.whole || many ? '' : `<div class="gr" data-key="time" data-leave><label for="invFrom">${_t('Time')}</label><div class="gv inv-t"><input type="time" class="plain" id="invFrom" value="${f.from}" aria-label="${_t('Start')}"><span>${_t('to')}</span><input type="time" class="plain" id="invTo" value="${f.to}" aria-label="${_t('End')}"></div></div>`}
+        ${many ? '' : `<div class="gr" data-key="whole"><label for="invWhole">${_t('All day')}</label><div class="gv"><span class="sw"><input type="checkbox" id="invWhole" ${f.whole ? 'checked' : ''}><i></i></span></div></div>`}
         <div class="gr" data-key="place"><label for="invPlace">${_t('Place')}</label><div class="gv"><input class="plain" id="invPlace" value="${esc(f.place)}" placeholder="${_t('Where is the shoot?')}" maxlength="${IR.MAX_PLACE}" autocomplete="off"></div></div>
         ${note ? `<div class="gr" data-key="note"><label for="invNote">${_t('Send the note too')}</label><div class="gv"><span class="sw"><input type="checkbox" id="invNote" ${f.note ? 'checked' : ''}><i></i></span></div></div>` : ''}
       </div>
       ${note ? `<p class="gf inv-note${f.note ? ' on' : ''}" data-key="f0">${esc(note)}</p>` : ''}
+      ${many ? `<p class="gf" data-key="f4">${_t('A shoot of several days goes in as whole days. Write the hours in the note.')}</p>` : ''}
       ${ev ? '' : `<p class="gf" data-key="f1">${_t`Remembered for next time: the time, and the place for ${esc(brandName(t) || 'these')} shoots.`}</p>`}
       <div class="grp" data-key="who">
         <div class="gr col" data-key="guests"><span class="gl">${_t('Guests')}</span><div class="gv chips inv-l">${chips || `<span class="inv-none">${_t('Nobody yet')}</span>`}</div></div>
@@ -162,7 +164,7 @@ window.Invite = (function () {
     else if (i === 'skip') { cur.touched = true; cur.skip = cur.skip.includes(v) ? cur.skip.filter(x => x !== v) : [...cur.skip, v]; draw(); }
     else if (i === 'drop') { cur.touched = true; cur.skip = cur.skip.filter(x => x !== v); cur.more = cur.more.filter(x => x !== v); if (listed().includes(v)) put(IR.drop(cal(), v)); else draw(); }
     /* The event of the day this shoot left, seen from one that stayed. */
-    else if (i === 'other') { const m = fit(state.tasks[cur.id]), e2 = m.left[0], t = e2 && e2.tasks.map(x => state.tasks[x]).find(x => x && x.workDate === e2.day); if (t) open(t); }
+    else if (i === 'other') { const m = fit(state.tasks[cur.id]), e2 = m.left[0], t = e2 && e2.tasks.map(x => state.tasks[x]).find(x => x && when(x) === IR.span(e2)); if (t) open(t); }
   });
   body.addEventListener('input', e => { if (cur && e.target === mail()) cur.typed = e.target.value; });
   /* What is chosen for a new event is remembered for the next one. What is changed on one that is there is about that one only. */
@@ -194,12 +196,12 @@ window.Invite = (function () {
     const left = me.typed.trim(); if (left) { toast(left.includes('@') ? _t`Check this address first: ${left}` : _t`Add or clear the guest you were typing: ${left}`, 5000); const f = mail(); if (f) f.focus(); return; }
     const l = crewOf(t); if (same(l) !== me.was) { draw(); toast(_t('This shoot changed meanwhile. Look again, then press once more.'), 5000); return; }
     const m = fit(t), f = me.form, who = guests(), was = !!me.ev, note = f.note ? noteOf(l) : ''; me.busy = true; buttons(m, t.workDate, evNow());
-    const r = await call('save', { ...(was ? { id: me.ev } : {}), fresh: me.fresh, tasks: l.map(x => x.id), day: t.workDate, from: f.from, to: f.to, whole: f.whole, title: title(l), place: f.place, guests: who, drop: m.extra.map(e => e.id), known: m.left.map(e => e.id), others: !!(m.others || m.away),
+    const r = await call('save', { ...(was ? { id: me.ev } : {}), fresh: me.fresh, tasks: l.map(x => x.id), day: t.workDate, ...(SR.spanOf(t) ? { until: SR.endOf(t) } : {}), from: f.from, to: f.to, whole: f.whole || SR.spanOf(t) > 0, title: title(l), place: f.place, guests: who, drop: m.extra.map(e => e.id), known: m.left.map(e => e.id), others: !!(m.others || m.away),
       sig: sigOf(l, f.note), note: !!note, notes: IR.notes({ contents: l.map(x => ({ name: nameOf(x), url: Notion.url(x.cid) })), note, home: here() }) });
     /* No answer: it may have worked all the same. */
     if (!r.ok && !r.events) { await call('state'); if (!was && st.events.some(e => e.id === me.fresh && e.mine && !e.pending)) r.ok = true; }
     me.busy = false; if (!r.ok) { toast(r.error, 7000); if (cur === me && isOpen()) { if (state.tasks[me.id]) late(me); draw(); } return; }
-    if (cur === me) { closeOv(OV); cur = null; } toast(`${was ? _t('Your calendar is updated') : _t('In your calendar')} · ${SR.dayLong(t.workDate)}${who.length ? ` ${_t`· Google emails ${who.length === 1 ? _t('the guest') : _t`the ${who.length} guests`}`}` : ''}`, 5000);
+    if (cur === me) { closeOv(OV); cur = null; } toast(`${was ? _t('Your calendar is updated') : _t('In your calendar')} · ${stepDays(t, true)}${who.length ? ` ${_t`· Google emails ${who.length === 1 ? _t('the guest') : _t`the ${who.length} guests`}`}` : ''}`, 5000);
   });
   /* After it did not work: an event that is there without us having made it in this window is shown as it is. */
   function late(me) { const { main } = fit(state.tasks[me.id]); if (me.ev || !main) adopt(); else if (main.id === me.fresh) me.ev = main.id; else refill(state.tasks[me.id]); }
@@ -207,7 +209,7 @@ window.Invite = (function () {
   const strays = () => linked() && Object.keys(state.tasks).length ? IR.strays(st.events, dayNow, today()) : [];
   function clear(id) { const e = strays().find(x => x.id === id); if (e) remove(e, true); }
   async function remove(ev, lost) {
-    const n = (ev.guests || []).length, yes = await ask(_t('Delete this event?'), _t`${SR.dayLong(ev.day)}. It goes out of your Google Calendar${n ? _t`, and Google tells the ${n === 1 ? _t('guest') : n + ` ${_t('guests')}`} it is cancelled` : ''}. ${lost ? _t('Its shoot is not in Schedule any more.') : _t('The shoot in Schedule stays as it is.')}`, [{ label: _t('Cancel'), value: null }, { label: _t('Delete event'), value: 'yes', cls: 'danger' }]); if (!yes) return;
+    const n = (ev.guests || []).length, yes = await ask(_t('Delete this event?'), _t`${evDays(ev)}. It goes out of your Google Calendar${n ? _t`, and Google tells the ${n === 1 ? _t('guest') : n + ` ${_t('guests')}`} it is cancelled` : ''}. ${lost ? _t('Its shoot is not in Schedule any more.') : _t('The shoot in Schedule stays as it is.')}`, [{ label: _t('Cancel'), value: null }, { label: _t('Delete event'), value: 'yes', cls: 'danger' }]); if (!yes) return;
     const me = cur; if (me) { me.busy = true; buttons({ main: ev }, 'x', ev); } const r = await call('remove', { id: ev.id }); if (me) me.busy = false; toast(r.ok ? _t('The event is deleted.') : r.error, r.ok ? 3000 : 7000);
     if (me && cur === me) { if (r.ok) { closeOv(OV); cur = null; } else if (isOpen()) draw(); }
   }

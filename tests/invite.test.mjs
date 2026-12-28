@@ -11,6 +11,7 @@ import { server } from './fake-rest.mjs';
 import { fakeGoogle } from './fake-google.mjs';
 const require = createRequire(import.meta.url), IR = require('../js/invite-rules.js'), SR = require('../js/schedule-rules.js'), code = fs.readFileSync(new URL('../js/invite.js', import.meta.url), 'utf8');
 
+const app = fs.readFileSync(new URL('../js/app.js', import.meta.url), 'utf8'), days = new Function('SR', 'Lang', 'dayMonth', app.slice(app.indexOf('function daysText('), app.indexOf('const weekName =')) + '; return { daysText, stepDays };')(SR, {}, String);
 const THU = '2026-12-24', SAT = '2026-12-26', TUE = '2026-12-22', G = 'mei.studio@gmail.com', SITE = 'https://inhousemarketinghub.github.io', PATH = '/social-media-production-schedule/', list = (...m) => ({ guests: m.map(id => ({ id })) });
 const shoot = (id, o) => SR.normTask(SR.newRow('shoot', { id, cid: 'c-' + id, brand: 'dc', item: 'Reels 1', title: 'Dec - Reels - ' + id, month: '2026-12', week: 3, workDate: THU, ...o }));
 const turn = async () => { for (let i = 0; i < 60; i++) await new Promise(r => setImmediate(r)); };
@@ -22,7 +23,7 @@ async function page({ cal = {}, tasks = [shoot('A')], linked = true, keys = true
   let look = { cal: IR.clean(cal) }, drawn = '', answer = 'yes'; const nodes = {}, toasts = [], did = [], asked = [], tab = { v: left, kept }, esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const $ = id => nodes[id] = nodes[id] || { on: {}, value: '', hidden: false, disabled: false, textContent: '', classList: { has: new Set(), contains(c) { return this.has.has(c); } }, addEventListener(k, f) { this.on[k] = f; }, focus() { did.push('focus ' + id); } };
   const state = { tasks: Object.fromEntries(tasks.map(t => [t.id, t])) };
-  const ctx = { InviteRules: IR, SR, $, esc, canWrite, crypto: globalThis.crypto, URLSearchParams, Look: { get: () => look, set: o => { look = { ...look, cal: IR.clean(o.cal) }; ctx.Invite.look(); } }, Motion: { morph: (el, h) => { drawn = h; } }, state, allTasks: () => Object.values(state.tasks), renderSoon: () => did.push('drawn'), Profile: { look() {}, show: () => did.push('profile') },
+  const ctx = { InviteRules: IR, SR, ...days, $, esc, canWrite, crypto: globalThis.crypto, URLSearchParams, Look: { get: () => look, set: o => { look = { ...look, cal: IR.clean(o.cal) }; ctx.Invite.look(); } }, Motion: { morph: (el, h) => { drawn = h; } }, state, allTasks: () => Object.values(state.tasks), renderSoon: () => did.push('drawn'), Profile: { look() {}, show: () => did.push('profile') },
     brandOf: id => ({ id, name: { dc: 'Maple Studio', hb: 'Harbour Beds' }[id] || id }), nameOf: t => SR.shortTitle(t.title) || t.item, today: () => '2026-12-23', toast: (m, ms, act) => toasts.push(m), ask: async (t, m, b) => { asked.push({ t, m }); return answer; }, openOv: id => $(id).classList.has.add('show'), closeOv: id => $(id).classList.has.delete('show'),
     Notion: { url: cid => pages[cid] || '' }, location: { origin: SITE, pathname: PATH, search, assign: u => did.push(u) }, history: { replaceState: (a, b, to) => did.push('address ' + to) }, sessionStorage: { getItem: k => tab[k === 'sm-to-google' ? 'v' : 'kept'], setItem: (k, v) => { tab[k === 'sm-to-google' ? 'v' : 'kept'] = v; }, removeItem: k => { tab[k === 'sm-to-google' ? 'v' : 'kept'] = null; } }, Date, console };
   ctx.window = ctx; vm.runInNewContext(code, ctx); const I = ctx.Invite; I.back(); if (start) { I.use(as('you'), me); await turn(); }
@@ -134,3 +135,11 @@ test('the sign-in to Schedule ran out while the person was at Google: after sign
   const fine = await page({ linked: false, left: w + ' u1', search: `?state=${w}&code=good` }); assert.equal(fine.I.state().google, G); assert.equal(fine.tab.kept, null);
 });
 test('names and places are only ever text on the page', async () => { const p = await page({ tasks: [shoot('<img src=x>')], cal: { place: { dc: '"><script>' } } }); await p.open('<img src=x>'); assert.doesNotMatch(p.drawn(), /<img|<script/); });
+
+/* ---------- a shoot of several days ---------- */
+test('a shoot of several days goes in as one event over all of them, without asking for hours; longer, or one day again, it says so and is put right', async () => {
+  const p = await page({ tasks: [shoot('A', { span: 2 })] }), ev = () => p.events()[0]; assert.match(p.I.tip(p.step('A', null)).ask.msg, /Thu 24 – Sat 26 Dec/); await p.open('A'); assert.match(p.drawn(), /Thu 24 – Sat 26 Dec/); assert.doesNotMatch(p.drawn(), /invFrom|invWhole/); assert.match(p.drawn(), /whole days/); await p.go(); assert.deepEqual([ev().start.date, ev().end.date], [THU, '2026-12-27']); assert.match(p.toasts.at(-1), /Thu 24 – Sat 26 Dec/);
+  const t = () => p.state.tasks.A; assert.match(p.I.row(t()), /In your calendar/); assert.equal(p.I.tag(t()), ''); const was = t(); p.set('A', { span: 3 }); assert.match(p.I.row(t()), /Still on Thu 24 – Sat 26 Dec/); assert.match(p.I.tag(t()), /Calendar: Thu 24 – Sat 26/); assert.equal(p.I.tip(p.step('A', was)).label, 'Update calendar'); await p.open('A'); await p.go(); assert.equal(ev().end.date, '2026-12-28'); assert.equal(p.events().length, 1);
+  p.set('A', { span: undefined }); await p.open('A'); assert.match(p.drawn(), /invFrom/); await p.go(); assert.match(ev().start.dateTime, /^2026-12-24T10:00/); assert.match(ev().end.dateTime, /^2026-12-24T13:00/); assert.match(p.I.row(t()), /In your calendar · 10:00/);
+});
+test('a day typed in the editor and not saved shows nothing of the calendar yet, an end too', async () => { const p = await page({ tasks: [shoot('A', { span: 2 })] }); assert.equal(p.I.row({ ...p.state.tasks.A, span: 1 }), ''); assert.match(p.I.row(p.state.tasks.A), /Add to Calendar/); });
