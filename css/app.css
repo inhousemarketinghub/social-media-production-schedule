@@ -820,6 +820,17 @@ select.fbst{padding-right:22px;background-position:right 8px center}
 .toast.act span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .toast.act button{flex:none;min-height:30px;padding:4px 13px;border-radius:999px;background:rgb(255 255 255/.16);color:#fff;font-weight:650}
 
+/* ---------- a new version (js/fresh.js) ----------
+   The toast's own look, because it is a message too; but it stays, so whatever else is said stands above it. Under every sheet. */
+.fresh{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));z-index:44;display:flex;align-items:center;gap:8px;width:max-content;max-width:calc(100vw - 28px);padding:6px 6px 6px 18px;border-radius:999px;background:#0B1F1D;color:#fff;font-size:13.5px;font-weight:600;box-shadow:0 0 0 .5px rgb(255 255 255/.18),0 16px 30px -12px rgb(4 30 28/.6);visibility:hidden;opacity:0;transform:translate(-50%,26px);transition:transform var(--smooth-t) var(--smooth),opacity .22s ease-out,visibility 0s .4s}
+.fresh.show{visibility:visible;opacity:1;transform:translate(-50%,0);transition:transform var(--bouncy-t) var(--bouncy),opacity .14s ease-out,visibility 0s}
+.fresh span{margin-right:6px}.fresh button{flex:none;min-height:32px;padding:4px 15px;border:0;border-radius:999px;background:#fff;color:#0B1F1D;font:inherit;font-weight:650;cursor:pointer}.fresh button:disabled{opacity:.6}
+.fresh .fx{display:grid;place-items:center;width:32px;padding:0;background:none;color:rgb(255 255 255/.75)}.fresh .fx:hover{background:rgb(255 255 255/.16);color:#fff}.fresh .fx svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.has-fresh .toast{bottom:calc(80px + env(safe-area-inset-bottom,0px))}
+/* On a phone it stands over the tools, at the left: the buddy has the right. */
+@media (max-width:600px){.fresh{left:14px;bottom:calc(86px + env(safe-area-inset-bottom,0px));transform:translate(0,26px)}.fresh.show{transform:none}.fresh{gap:2px;padding:4px 4px 4px 15px}.fresh button{min-height:44px;padding-inline:13px}.fresh .fx{width:36px;padding:0}.has-fresh .toast{bottom:calc(150px + env(safe-area-inset-bottom,0px))!important}}
+@media print{.fresh{display:none}}
+
 /* ---------- Notion ---------- */
 /* Only there when somebody has to look at it. */
 .nbar{display:flex;align-items:center;gap:12px;margin:0 0 14px;padding:9px 9px 9px 18px;border-radius:22px;background:var(--panel);box-shadow:0 0 0 .5px rgb(var(--g)/.14),0 6px 18px -10px rgb(var(--g)/.3);font-size:13.5px}
