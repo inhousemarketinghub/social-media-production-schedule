@@ -35,7 +35,7 @@ test('poked now and then it likes that; in a row it is cross, then it blows up, 
 test('the words for it are there in both languages, short, and nobody says what somebody else says', () => {
   const letters = s => [...s].filter(c => /[\p{L}\p{N}]/u.test(c)).length, seen = new Set(BR.KINDS.flatMap(k => BR.EVENTS.flatMap(e => [...LINES[k][e], ...LINES[k].english[e]])));
   assert.deepEqual(BR.MOODS, [...BM.TEMPERS, 'fest']); BR.MOODS.forEach(e => assert.ok(BR.BIG.includes(e)));
-  for (const k of BR.KINDS) for (const [zh, en] of [...BM.TEMPERS.flatMap(e => BM.TEMPER_LINES[k][e]), ...FE.FESTS.map(f => BM.FEST_LINES[f][k]), BM.YEAR_LINES[k], BM.EVE_LINES[k], ...(k === 'rat' ? [BM.VISIT_LINE] : [])]) {
+  for (const k of BR.KINDS) for (const [zh, en] of [...BM.TEMPERS.flatMap(e => BM.TEMPER_LINES[k][e]), BM.FAN_LINES[k], ...FE.FESTS.map(f => BM.FEST_LINES[f][k]), BM.YEAR_LINES[k], BM.EVE_LINES[k], ...(k === 'rat' ? [BM.VISIT_LINE] : [])]) {
     assert.match(zh, /[\u4E00-\u9FFF]/); assert.doesNotMatch(en, /[\u3000-\u9FFF\uFF00-\uFFEF]/); assert.ok(letters(zh.replace(/[A-Za-z ]+/g, '\u5B57')) <= 11, zh); assert.ok(letters(en) <= 26, en); [zh, en].forEach(s => { assert.ok(!seen.has(s), s); seen.add(s); });
   }
 });
