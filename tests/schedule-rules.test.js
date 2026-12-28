@@ -56,8 +56,8 @@ const YW = '1a1a1a1a-0000-4000-8000-000000000001', BO = '1a1a1a1a-0000-4000-8000
 const PEOPLE = [{ id: IZ, name: 'IZZUL ISMAIL ', uses: 40 }, { id: BO, name: 'Boon', uses: 3 }, { id: YW, name: ' yiwen', uses: 12 }, { id: '1a1a1a1a-0000-4000-8000-000000000004', name: 'Anna', uses: 3 }];
 const nameIn = k => R.personName(PEOPLE, k);
 
-test('names are shown as Notion writes them; all small letters get a capital', () => {
-  assert.deepEqual([YW, BO, IZ].map(nameIn), ['Yiwen', 'Boon', 'IZZUL ISMAIL']);
+test('names are shown exactly as Notion writes them, small letters too', () => {
+  assert.deepEqual([YW, BO, IZ].map(nameIn), ['yiwen', 'Boon', 'IZZUL ISMAIL']);
   assert.deepEqual([XX, 'Robin', 'other:Ali', 'other:', 'other:  '].map(nameIn), ['Unknown person', 'Robin', 'Ali', 'Others', 'Others']);
   assert.equal(R.personName([{ id: BO, name: '' }], BO), 'Unknown person'); assert.equal(R.personName(null, 'Yiwen'), 'Yiwen');
 });
@@ -86,13 +86,13 @@ test('who does a task: Specialist first, then the others; nobody yet is an empty
 });
 test('the label stays empty when only the Specialist does it', () => {
   assert.equal(R.whoLabel(T('A'), YW, nameIn), ''); assert.equal(R.whoLabel(T('A', { stage: 'post' }), YW, nameIn), '');
-  assert.equal(R.whoLabel(T('A', { people: [BO] }), YW, nameIn), 'Yiwen + Boon');
+  assert.equal(R.whoLabel(T('A', { people: [BO] }), YW, nameIn), 'yiwen + Boon');
   assert.equal(R.whoLabel(T('A', { owner: 'outsource', people: [IZ, 'other:Ali'] }), YW, nameIn), 'IZZUL ISMAIL + Ali');
   assert.equal(R.whoLabel(T('A', { owner: 'outsource' }), YW, nameIn), 'Not assigned');
 });
 test('people to pick from: the Specialist, then the ones used most, then who is only in the tasks', () => {
   const l = R.teamOptions(PEOPLE, [T('A', { people: ['other:Zed', 'other:', 'Ben', BO, XX] }), T('B', { people: ['other:zed'] })], YW);
-  assert.deepEqual(l.map(x => x.name), ['Yiwen', 'IZZUL ISMAIL', 'Anna', 'Boon', 'Ben', 'Zed']); assert.deepEqual([l[0].id, l[5].id], [YW, 'other:Zed']);
+  assert.deepEqual(l.map(x => x.name), ['yiwen', 'IZZUL ISMAIL', 'Anna', 'Boon', 'Ben', 'Zed']); assert.deepEqual([l[0].id, l[5].id], [YW, 'other:Zed']);
   assert.deepEqual(R.teamOptions([], [], 'Yiwen'), [{ id: 'Yiwen', name: 'Yiwen' }]);
 });
 

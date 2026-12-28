@@ -109,12 +109,12 @@
      owner 'personal' means the Specialist takes part; people holds everyone else.
      people here and below: what Notion knows, [{ id, name, uses }]. */
   const isId = k => /^[0-9a-f]{8}(-?[0-9a-f]{4}){3}-?[0-9a-f]{12}$/i.test(k), alikeKey = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
-  /* As Notion writes it. A name in small letters only gets a capital. */
+  /* Exactly as Notion writes it. */
   function personName(people, key) {
     const k = String(key || ''); if (k.startsWith(OTHER)) return k.slice(OTHER.length).trim() || 'Others';
     const p = (people || []).find(x => alikeKey(x.id, k)), n = String((p && p.name) || '').trim();
     if (!n) return p || isId(k) ? 'Unknown person' : k;
-    return n === n.toLowerCase() ? n[0].toUpperCase() + n.slice(1) : n;
+    return n;
   }
   /* The one chosen in Settings. Nobody chosen: the Yiwen that Notion knows, or the plain word before Notion is connected. */
   function specialistKey(settings, people) {

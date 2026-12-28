@@ -14,7 +14,7 @@ test('the database files run in order on top of the live tables, and the open on
   db = await PGlite.create(); await db.exec(read('tests/base.sql'));
   const tasks = async () => (await db.query('select id, content_id, month, week, stage, brand, item, title, owner, days, post_date, updated_at from public.sm_tasks order by id')).rows, before = await tasks();
   await db.exec(read('migrations/20261221_sm_feedback.sql'));
-  for (const f of ['20261222_sm_tasks_foundation.sql', '20261223_sm_notion.sql', '20261224_sm_reminders.sql', '20261225_sm_user_settings.sql', '20261226_sm_people.sql', '20261227_sm_notion_look.sql', '20261228_sm_settings_admin.sql', '20261229_sm_calendar.sql', '20261230_sm_asset_date.sql', '20261231_sm_plan_log.sql', '20270101_sm_status_format.sql', '20270102_sm_team.sql', '20270103_sm_notion_tasks.sql']) { await db.exec(read('migrations/' + f)); await db.exec(read('migrations/' + f)); }
+  for (const f of ['20261222_sm_tasks_foundation.sql', '20261223_sm_notion.sql', '20261224_sm_reminders.sql', '20261225_sm_user_settings.sql', '20261226_sm_people.sql', '20261227_sm_notion_look.sql', '20261228_sm_settings_admin.sql', '20261229_sm_calendar.sql', '20261230_sm_asset_date.sql', '20261231_sm_plan_log.sql', '20270101_sm_status_format.sql', '20270102_sm_team.sql', '20270103_sm_notion_tasks.sql', '20270104_sm_people_avatar.sql']) { await db.exec(read('migrations/' + f)); await db.exec(read('migrations/' + f)); }
   assert.equal(before.length, 2); assert.deepEqual(await tasks(), before);
   assert.deepEqual((await db.query('select id, enabled, running_since from public.sm_notion_state')).rows, [{ id: 1, enabled: false, running_since: null }]);
 });

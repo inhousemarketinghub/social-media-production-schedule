@@ -16,7 +16,7 @@ function page({ me = {}, answers = [''], kept = {}, left = null, url = '', claud
   return { gcal, P: ctx.Profile, ctx, nodes, asked, did, went, draws: () => draws, tab, cl, links, press, me: () => look.me, drawn: () => drawn, kept: () => JSON.parse(box.get('sm-who') || 'null') };
 }
 
-test('the address of the sign-in says who somebody is: nobody chooses', async () => { const p = page({ answers: ['n-1'] }); await p.P.find(); assert.deepEqual([p.me().notion, p.me().only], ['n-1', false]); p.P.show(); assert.match(p.drawn(), /You in Notion<\/span><div class="gv"><span class="pr-ro">Yiwen</); assert.doesNotMatch(p.drawn(), /pWho|Boon/); });
+test('the address of the sign-in says who somebody is: nobody chooses', async () => { const p = page({ answers: ['n-1'] }); await p.P.find(); assert.deepEqual([p.me().notion, p.me().only], ['n-1', false]); p.P.show(); assert.match(p.drawn(), /You in Notion<\/span><div class="gv"><span class="pr-ro">yiwen</); assert.doesNotMatch(p.drawn(), /pWho|Boon/); });
 test('not known: nothing is shown as known, and it is asked again a day later, not before', async () => {
   const p = page({ answers: ['', 'n-1'] }); await p.P.find(); await p.P.find(); assert.equal(p.asked.length, 1); assert.equal(p.me().notion, ''); assert.equal(p.kept().who, 'u1'); assert.doesNotMatch(JSON.stringify(p.kept()), /@/);
   const q = page({ answers: ['n-1'], kept: { 'sm-who': JSON.stringify({ who: 'u1', at: Date.now() - DAY - 1, is: '' }) } }); await q.P.find(); assert.equal(q.me().notion, 'n-1'); const other = page({ answers: ['n-1'], kept: { 'sm-who': JSON.stringify({ who: 'u2', at: Date.now(), is: '' }) } }); await other.P.find(); assert.equal(other.me().notion, 'n-1', 'somebody else asked on this computer');
@@ -53,7 +53,7 @@ test('Link Notion opens Notion itself; it did not open: that is said, and nothin
 });
 test('back from Notion: the window opens by itself, says that it is linked, and shows the person', async () => {
   const p = page({ left: '1', answers: [IS('n-1')], kept: { 'sm-who': JSON.stringify({ who: 'u1', at: Date.now(), is: '' }) } }); p.P.back(); assert.equal(p.tab.v, null); assert.ok(!p.did.length, 'the address is left for the sign-in to read'); await p.P.find(); await turn();
-  assert.ok(p.ctx.$('#setOv').classList.contains('show')); assert.deepEqual(p.went, ['open profile'], 'Settings, on the profile'); assert.deepEqual(p.did, ['Notion is linked.']); assert.equal(p.me().notion, 'n-1'); assert.match(p.drawn(), /Yiwen/); assert.match(p.drawn(), />Unlink Notion</); assert.equal(p.asked.length, 1); assert.equal(p.kept().linked, true); assert.doesNotMatch(JSON.stringify(p.kept()), /@/);
+  assert.ok(p.ctx.$('#setOv').classList.contains('show')); assert.deepEqual(p.went, ['open profile'], 'Settings, on the profile'); assert.deepEqual(p.did, ['Notion is linked.']); assert.equal(p.me().notion, 'n-1'); assert.match(p.drawn(), /yiwen/); assert.match(p.drawn(), />Unlink Notion</); assert.equal(p.asked.length, 1); assert.equal(p.kept().linked, true); assert.doesNotMatch(JSON.stringify(p.kept()), /@/);
 });
 test('Cancel at Notion is not a sign-out here: the error is taken out of the address before the sign-in reads it', async () => {
   for (const [url, say] of [['?error=access_denied#error=access_denied&error_description=x', 'Notion was not linked.'], ['#error=server_error&error_code=identity_already_exists', 'This Notion account is linked to somebody else here.']]) { const p = page({ left: '1', url }); p.P.back(); assert.deepEqual(p.did, ['address /schedule/']); await p.P.find(); await turn(); assert.equal(p.did[1], say); assert.match(p.drawn(), />Link Notion</); }
@@ -72,7 +72,7 @@ test('another Notion account: everybody who is known has a way to change it', as
 });
 test('it is not known whether somebody linked their account: that is asked before a button is shown', async () => {
   const old = { 'sm-who': JSON.stringify({ who: 'u1', at: Date.now(), is: 'n-1' }) }, p = page({ me: { notion: 'n-1' }, kept: old, answers: [IS('n-1')] }); p.P.show(); assert.doesNotMatch(p.drawn(), /Unlink Notion|Use another/); await turn(); assert.equal(p.asked.length, 1); assert.match(p.drawn(), />Unlink Notion</);
-  const q = page({ me: { notion: 'n-1' }, kept: old, answers: [null] }); q.P.show(); await turn(); assert.match(q.drawn(), /Yiwen[\s\S]*Notion did not answer/); assert.equal(q.me().notion, 'n-1');
+  const q = page({ me: { notion: 'n-1' }, kept: old, answers: [null] }); q.P.show(); await turn(); assert.match(q.drawn(), /yiwen[\s\S]*Notion did not answer/); assert.equal(q.me().notion, 'n-1');
   const r = page({ me: { notion: 'n-1' }, kept: { 'sm-who': JSON.stringify({ who: 'u1', at: Date.now(), is: 'n-1', linked: true }) } }); r.P.show(); assert.match(r.drawn(), />Unlink Notion</, 'known from before: there at once'); await turn(); assert.equal(r.asked.length, 0);
 });
 test('after Unlink the old answer is gone too, also when Notion does not answer next', async () => {

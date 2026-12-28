@@ -268,9 +268,9 @@ const TO = {
 export const toNotion = (fields, props) => Object.fromEntries(Object.entries(fields).map(([k, v]) => [props[k].name, TO[props[k].type](v)]));
 
 /* ---------- people ---------- */
-/* Everyone some page names in a people field, and every member. Guests are only in the pages. uses: on how many pages. No email addresses. */
+/* Everyone some page names in a people field, and every member. Guests are only in the pages. uses: on how many pages. avatar: the address of their picture, when they have one. No email addresses. */
 export function peopleOf(pages, members) {
-  const out = new Map(), see = (p, uses) => { const id = uuid(p.id), name = String(p.name || '').trim(), was = out.get(id); if (!id || p.type === 'bot') return; out.set(id, { id, name: name || (was ? was.name : ''), uses: (was ? was.uses : 0) + uses }); };
+  const out = new Map(), see = (p, uses) => { const id = uuid(p.id), name = String(p.name || '').trim(), was = out.get(id); if (!id || p.type === 'bot') return; const avatar = /^https:\/\//.test(p.avatar_url || '') ? p.avatar_url : was && was.avatar; out.set(id, { id, name: name || (was ? was.name : ''), uses: (was ? was.uses : 0) + uses, ...(avatar ? { avatar } : {}) }); };
   (members || []).forEach(p => see(p, 0));
   (pages || []).forEach(page => { const on = new Map(); Object.values(page.properties || {}).forEach(p => { if (p.type === 'people') (p.people || []).forEach(x => on.set(uuid(x.id), x)); }); on.forEach(x => see(x, 1)); });
   return [...out.values()].filter(p => p.name).sort((a, b) => a.id < b.id ? -1 : 1);

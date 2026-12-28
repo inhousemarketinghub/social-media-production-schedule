@@ -20,7 +20,7 @@ window.Notion = (function () {
       async read() {
         const { data, error } = await sb.from('sm_notion_state').select('enabled,last_ok_at,last_error,summary,projects').eq('id', 1).maybeSingle();
         if (error) { if (/42P01|PGRST205/.test(error.code)) return null; throw error; } if (!data) return null;
-        const [people, list, bin, tasks] = await Promise.all([all('sm_notion_people', 'id,name,uses', 'id'), all('sm_notion_links', 'content_id,page_id,state,trashed_by,trashed_at,error', 'content_id'), all('sm_notion_links', 'content_id,saved_rows', 'content_id', q => q.eq('state', 'trashed')), all('sm_notion_tasks', 'task_id,content_id,page_id,state,who,status,sent_at,finished_at,error', 'task_id').catch(() => null)]);
+        const [people, list, bin, tasks] = await Promise.all([/* The pictures of people came later than their names. */ all('sm_notion_people', 'id,name,uses,avatar', 'id').catch(() => all('sm_notion_people', 'id,name,uses', 'id')), all('sm_notion_links', 'content_id,page_id,state,trashed_by,trashed_at,error', 'content_id'), all('sm_notion_links', 'content_id,saved_rows', 'content_id', q => q.eq('state', 'trashed')), all('sm_notion_tasks', 'task_id,content_id,page_id,state,who,status,sent_at,finished_at,error', 'task_id').catch(() => null)]);
         const saved = new Map(bin.map(l => [l.content_id, l.saved_rows])); return { state: data, people, tasks, links: list.map(l => ({ ...l, saved_rows: saved.get(l.content_id) || null })) };
       },
       async run(action, contentIds) {

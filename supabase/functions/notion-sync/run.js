@@ -26,7 +26,7 @@ export async function runSync({ db, notion, now = Date.now, sleep = ms => new Pr
     const props = resolveProps(schema, state.props), pages = await notion.queryAll(props), members = await notion.members(), gone = {};
     for (const id of missing(links.filter(l => l.page_id), pages)) { const r = await notion.lookUp(id); if (r.page) pages.push(r.page); else gone[id] = r.gone; }
     /* Whoever no page names any more stays known, or their old tasks would show no name. */
-    const seen = peopleOf(pages, members), everyone = [...seen, ...people.filter(p => !seen.some(s => s.id === p.id)).map(p => ({ id: p.id, name: p.name, uses: 0 }))];
+    const seen = peopleOf(pages, members), everyone = [...seen, ...people.filter(p => !seen.some(s => s.id === p.id)).map(p => ({ id: p.id, name: p.name, uses: 0, avatar: p.avatar }))];
     const linked = new Set(links.filter(l => l.page_id).map(l => l.content_id)), named = new Map(pages.map(p => [p.id, titleOf(p)]));
     /* Templates are only asked for when one may have been laid over a page: a new page, or a page with another name. */
     const isNew = links.some(l => l.page_id && (l.state === 'new' || (l.base && named.has(l.page_id) && named.get(l.page_id) !== l.base.title))) || rows.some(r => r.stage === 'post' && !linked.has(r.content_id || 'c_' + r.id));
@@ -38,7 +38,8 @@ export async function runSync({ db, notion, now = Date.now, sleep = ms => new Pr
     if (first && !dry) plan.items.forEach(i => { if (i.kind === 'restore' && !i.writes.length) notBack.add(i.content_id); }); const wait = () => { sum.held = [...new Set([...plan.held, ...notBack])]; }; wait(); const link = cid => links.find(l => l.content_id === cid), title = i => (i.notion.title || i.title || nameOf(i.content_id, rows, link(i.content_id)));
     if (dry) { sum.plan = plan.items.filter(i => i.kind !== 'remember').map(i => ({ content_id: i.content_id, kind: i.kind, title: title(i), notion: i.notion, schedule: i.log.filter(l => l.side === 'schedule'), dels: i.dels.length })); return 0; }
 
-    const old = new Map(people.map(p => [p.id, p])), fresh = everyone.filter(p => { const o = old.get(p.id); return !o || o.name !== p.name || o.uses !== p.uses; });
+    /* Pictures only once the database has a place for them. */
+    const pics = people.some(p => 'avatar' in p), old = new Map(people.map(p => [p.id, p])), fresh = everyone.map(({ id, name, uses, avatar }) => ({ id, name, uses, ...(pics ? { avatar: avatar || '' } : {}) })).filter(p => { const o = old.get(p.id); return !o || o.name !== p.name || o.uses !== p.uses || (pics && (o.avatar || '') !== p.avatar); });
     if (fresh.length) await db.savePeople(fresh);
     if (JSON.stringify(plan.props) !== JSON.stringify(SAME(state.props, plan.props))) await db.saveState({ props: plan.props });
 

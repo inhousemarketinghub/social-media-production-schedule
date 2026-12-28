@@ -425,7 +425,7 @@ test('somebody Notion does not know, while everyone has to be: a screen of its o
 });
 test('the people of a step are found by typing: the list has a field at the top, Others always stays, and a phone does not open its keyboard unasked', () => {
   const app = read('js/app.js'), ed = read('js/editor.js'), css = read('css/app.css');
-  assert.match(ed, /\{ v: SR\.OTHER, l: 'Others', hint: 'Not in Notion', keep: true,/); assert.match(ed, /\{ tall: true, find: 'Search a name', pick: k =>/);
+  assert.match(ed, /\{ v: SR\.OTHER, l: 'Others', ic: [^,]+, hint: 'Not in Notion', keep: true,/); assert.match(ed, /\{ tall: true, find: 'Search a name', pick: k =>/);
   assert.match(app, /opt\.find \? `<label class="menu-q">[\s\S]*?<input type="text" id="menuQ"/); assert.match(app, /FindRules\.names\(/); assert.match(app, /opt\.find && matchMedia\('\(pointer:fine\)'\)\.matches \? menu\.querySelector\('#menuQ'\)/);
   assert.match(css, /\.menu button\[hidden\]\{display:none\}/); assert.match(css, /@media \(pointer:coarse\)\{\.menu-q input\{font-size:16px\}\}/);
 });
@@ -455,4 +455,13 @@ test('nothing of ours is asked for without the version of the page: under an unc
   const bare = fs.readdirSync(path.join(__dirname, '../js')).filter(f => f.endsWith('.js')).flatMap(f => [...read('js/' + f).matchAll(/[\w/${}.-]+\.(?:svg|png|jpg|webp|woff2|bin)(?=["'`])/g)].map(m => f + ': ' + m[0]));
   assert.deepEqual(bare, [], 'addresses in the code without ${V}');
   assert.match(read('tools/set-version.mjs'), /index\.html[\s\S]*claude\.html[\s\S]*css\/app\.css[\s\S]*manifest\.webmanifest[\s\S]*sw\.js/);
+});
+
+test('people are picked with the picture Notion has, or the first letter of their name; a picture that does not load leaves the letter', () => {
+  const src = app.slice(app.indexOf('/* The picture of a person'), app.indexOf('/* ================= saving')), f = new Function('state', 'esc', 'personName', src + '; return personPic;')({ people: [{ id: 'a', name: 'l ww', avatar: 'https://p.example/a.png' }, { id: 'b', name: 'JIA', avatar: '' }, { id: 'c', name: 'x', avatar: 'javascript:1' }] }, s => String(s).replace(/"/g, '&quot;'), k => ({ a: 'l ww', b: 'JIA', c: 'x' })[k] || 'Ali');
+  assert.match(f('a'), /^<i class="pav" data-key="pic:a" aria-hidden="true">L<img src="https:\/\/p\.example\/a\.png" alt=""[^>]*referrerpolicy="no-referrer"/); for (const k of ['b', 'c', 'other:Ali']) assert.doesNotMatch(f(k), /<img/); assert.match(f('b'), />J</); assert.match(editor, /ic: personPic\(p\.id\)/); assert.match(app, /document\.addEventListener\('error', e => \{ if \(isPic/); assert.match(app, /document\.addEventListener\('load', e => \{ if \(isPic/, 'the letter is seen until the picture is here');
+});
+
+test('whoever was picked keeps their picture beside the name, also when the editor is drawn again', () => {
+  const src = editor.slice(editor.indexOf('function whoHtml('), editor.indexOf('/* Someone without a Notion account')), f = new Function('SR', 'asSelf', 'selfOf', 'specialist', 'esc', 'personName', 'personPic', src + '; return whoHtml;')({ whoKeys: () => ['a', 'other:Ali'], UNASSIGNED: 'Not assigned' }, r => r, () => 'a', () => 'a', String, k => 'N ' + k, k => `[pic ${k}]`); const h = f({}); inOrder(h, 'chip self', '[pic a]', 'N a', 'Remove N a', '[pic other:Ali]', 'N other:Ali'); assert.match(read('js/motion.js'), /KEEP = \[[^\]]*'here'/, 'the page drawn anew does not hide a picture that is loaded');
 });
