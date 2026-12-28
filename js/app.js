@@ -174,7 +174,7 @@ function visible(t, anyStatus) {
 }
 
 /* The picture of a person as Notion has it, over the first letter of their name: that is what Notion shows for somebody without one, and what is left when it does not load. */
-function personPic(k) { const p = state.people.find(x => x.id === k), pic = p && /^https:\/\//.test(p.avatar || '') ? p.avatar : ''; return `<i class="pav" aria-hidden="true">${esc(([...personName(k)][0] || '').toUpperCase())}${pic ? `<img src="${esc(pic)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ''}</i>`; }
+function personPic(k) { const p = state.people.find(x => x.id === k), pic = p && /^https:\/\//.test(p.avatar || '') ? p.avatar : ''; /* Under its own key: when somebody is taken off, their picture is never seen beside the next name. */ return `<i class="pav" data-key="pic:${esc(k)}" aria-hidden="true">${esc(([...personName(k)][0] || '').toUpperCase())}${pic ? `<img src="${esc(pic)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ''}</i>`; }
 
 /* ================= saving ================= */
 /* While the tutorial runs nothing is written, wherever it comes from. */
@@ -1088,7 +1088,8 @@ function sieveMenu() {
 }
 menu.addEventListener('input', e => { if (e.target.id === 'menuQ') sieveMenu(); });
 /* Until a picture is here the letter is seen, and it stays when none comes. */
-menu.addEventListener('load', e => { if (e.target.matches('.pav img')) e.target.classList.add('here'); }, true); menu.addEventListener('error', e => { if (e.target.matches('.pav img')) e.target.remove(); }, true);
+const isPic = n => n.matches && n.matches('.pav img');
+document.addEventListener('load', e => { if (isPic(e.target)) e.target.classList.add('here'); }, true); document.addEventListener('error', e => { if (isPic(e.target)) e.target.remove(); }, true);
 function closeMenu(back) { if (!menuFor) return; const b = menuFor; menuFor = null; menu.classList.remove('show'); if (back && b.isConnected) b.focus({ preventScroll: true }); }
 const pickMenu = v => { const p = menuOpt.pick; closeMenu(); p(v); };
 menu.addEventListener('click', e => { const b = e.target.closest('[data-pick]'); if (b) pickMenu(b.dataset.pick); });

@@ -59,7 +59,7 @@
      the text cursor survives. data-key names an element; data-leave lets it fold; data-live keeps its own style and content.
      move: true when the same view got new data (things fold in and out, and glide when their order changes),
      false when another view is shown. held: keys that take their full place at once, because something is flying there. */
-  const KEEP = ['kin', 'lifted', 'hot', 'cas'];
+  const KEEP = ['kin', 'lifted', 'hot', 'cas', 'here'];
   let hold = new Set();
   const keyOf = n => n.nodeType === 1 ? n.getAttribute('data-key') : null;
   function morph(el, html, move, held) {

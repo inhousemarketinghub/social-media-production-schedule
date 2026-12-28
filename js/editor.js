@@ -189,7 +189,7 @@ function tabsHtml() {
 }
 function whoHtml(r) {
   const keys = SR.whoKeys(asSelf(r), specialist());
-  return (keys.map(k => `<span class="chip${k === selfOf(r) ? ' self' : ''}"><span>${esc(personName(k))}</span><button type="button" data-e="unwho" data-v="${esc(k)}" aria-label="${_t`Remove ${esc(personName(k))}`}">×</button></span>`).join('') || `<span class="chip tbd"><span>${_t(SR.UNASSIGNED)}</span></span>`) + `<button type="button" class="addb" data-e="who">${_t('+ Add')}</button>`;
+  return (keys.map(k => `<span class="chip${k === selfOf(r) ? ' self' : ''} pic">${personPic(k)}<span>${esc(personName(k))}</span><button type="button" data-e="unwho" data-v="${esc(k)}" aria-label="${_t`Remove ${esc(personName(k))}`}">×</button></span>`).join('') || `<span class="chip tbd"><span>${_t(SR.UNASSIGNED)}</span></span>`) + `<button type="button" class="addb" data-e="who">${_t('+ Add')}</button>`;
 }
 /* Someone without a Notion account: a line for the name, which may stay empty. */
 const othersHtml = r => r.people.map((k, n) => k.startsWith(SR.OTHER) ? line('r:oth' + n, _t('Others'), `<input class="plain" id="eOth${n}" data-r="oth" data-n="${n}" value="${esc(k.slice(SR.OTHER.length))}" placeholder="${_t('Name (optional)')}" maxlength="${SR.MAX_NAME}" autocomplete="off">`, 'eOth' + n) : '').join('');
