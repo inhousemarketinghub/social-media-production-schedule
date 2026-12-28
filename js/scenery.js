@@ -340,6 +340,28 @@
         for (const [x, y] of [[24, -42], [18, -36], [29, -35], [20, -27], [26, -28]])
           disc(3.2, "#FFDF8E", x, y);
         break;
+      case "grain":
+        // A spark by day: no light around it, which a bright page swallows, but a full little grain with a bright side.
+        disc(74, fade(74, [[0, tone(c, -0.12)], [0.5, c + "E6"], [0.68, c + "50"], [1, c + "00"]]));
+        g.translate(-13, -15);
+        disc(20, fade(20, [[0, tone(c, 0.72)], [1, tone(c, 0.72) + "00"]]));
+        g.translate(13, 15);
+        break;
+      case "flake": {
+        // A scrap of gold leaf, turning as it falls (`k`, 0 to 7): edge on it is a dark line, flat to the light it flashes.
+        const turn = Math.abs(Math.cos((k * Math.PI) / 8)), face = [0.62, 0.34, 0.08, -0.12, -0.3, -0.12, 0.14, 0.4][k], f = g.createLinearGradient(-40, -50, 40, 50);
+        g.rotate(0.5 + k * 0.16);
+        g.scale(Math.max(0.16, turn), 1);
+        g.beginPath();
+        [[-44, -50], [18, -62], [52, -14], [34, 46], [-16, 60], [-50, 12]].forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+        g.closePath();
+        f.addColorStop(0, tone(c, face));
+        f.addColorStop(0.45, tone(c, Math.min(0.9, face + 0.22)));
+        f.addColorStop(1, tone(c, face - 0.42));
+        g.fillStyle = f;
+        g.fill();
+        break;
+      }
       case "star": {
         disc(80, fade(80, [[0, c + (dark ? "70" : "48")], [0.35, c + "1C"], [1, c + "00"]]));
         g.fillStyle = c;
@@ -376,19 +398,19 @@
   }
   /** Out of focus. Where the browser cannot do it, made small and large again. */
   function soften(c, px) {
-    const out = document.createElement("canvas");
-    out.width = out.height = SPRITE;
+    const N = c.width, out = document.createElement("canvas");
+    out.width = out.height = N;
     const g = out.getContext("2d");
     if (typeof g.filter === "string") {
       g.filter = `blur(${px}px)`;
       g.drawImage(c, 0, 0);
       return out;
     }
-    const s = Math.max(6, Math.round(SPRITE / (px * 1.6))), small = document.createElement("canvas");
+    const s = Math.max(6, Math.round(N / (px * 1.6))), small = document.createElement("canvas");
     small.width = small.height = s;
     small.getContext("2d").drawImage(c, 0, 0, s, s);
     g.imageSmoothingQuality = "high";
-    g.drawImage(small, 0, 0, SPRITE, SPRITE);
+    g.drawImage(small, 0, 0, N, N);
     return out;
   }
   function sprite(kind, color, dark, k, blur) {
@@ -473,12 +495,13 @@
       g.drawImage(sprite("ember", c2, dark, 0, 0), x - s, y - s, s * 2, s * 2);
     }
     const ring = (N, far, loose, color, k, heavy) => {
-      const head = sprite("ember", color, dark, 0, 0), spark = sprite("ember", c2, dark, 0, 0);
+      const bit = dark ? "ember" : "grain", fine = dark ? 1 : 0.56, head = sprite(bit, color, dark, 0, 0), spark = sprite(bit, c2, dark, 0, 0);
       for (let i = 0; i < N; i++) {
-        const j = q + i + k * 200, a = ((i + rnd(j, 5) * 0.7) / N) * TAU, long = R * far * (i % 4 === 3 ? mix(0.45, 0.8, rnd(j, 6)) : mix(1 - loose, 1, rnd(j, 6))), die = life * mix(0.66, 1, rnd(j, 7)), dim = Math.max(0, 1 - e / die);
-        if (dim <= 0)
+        const j = q + i + k * 200, a = ((i + rnd(j, 5) * 0.7) / N) * TAU, long = R * far * (i % 4 === 3 ? mix(0.45, 0.8, rnd(j, 6)) : mix(1 - loose, 1, rnd(j, 6))), die = life * mix(0.66, 1, rnd(j, 7)), dim = Math.max(0, 1 - e / die) * (dark ? 1 : 1 - slow((e - 1.3) / (willow ? 1.7 : 1.1)));
+        if (dim <= (dark ? 0 : 0.01))
           continue;
-        const dx = Math.cos(a), dy = Math.sin(a), at = (z) => [x + dx * long * reach(z), y + dy * long * reach(z) + drop(z) * mix(0.8, 1.15, rnd(j, 8))], [x1, y1] = at(e), glint = e > 1.2 ? 0.5 + 0.5 * Math.sin(e * mix(13, 21, rnd(j, 9)) + i * 2.3) : 1, al = Math.min(1, dim * 2.6) * heavy, tail = (willow ? 0.62 : 0.4) + 0.24 * e;
+        const dx = Math.cos(a), dy = Math.sin(a), at = (z) => [x + dx * long * reach(z), y + dy * long * reach(z) + drop(z) * mix(0.8, 1.15, rnd(j, 8))], [x1, y1] = at(e), glint = e > 1.2 ? 0.5 + 0.5 * Math.sin(e * mix(13, 21, rnd(j, 9)) + i * 2.3) : 1, al = Math.min(1, dim * 2.6) * heavy * (dark ? 1 : Math.min(1, 0.15 + e * 2.4)), tail = (willow ? 0.62 : 0.4) + 0.24 * e;
+        // By day a spark goes out with its line: what is left of it would be a ring of dots, not of lights.
         // While it flies out it draws a line that thins out behind it; as it slows down the line crumbles into dust that hangs in the air and glitters.
         if (lines > 0.02) {
           let [px, py] = [x1, y1];
@@ -495,15 +518,15 @@
           }
         }
         if (e > 0.7)
-          for (let m = 1; m <= 7; m++) {
-            const back = e - m * (willow ? 0.16 : 0.12), k2 = j * 7 + m, lit = (0.5 + 0.5 * Math.sin(e * mix(9, 19, rnd(k2, 17)) + k2)) ** 2 * (1 - m / 8.5);
+          for (let m = 1; m <= (dark ? 7 : 2); m++) {
+            const back = e - m * (willow ? 0.16 : 0.12), k2 = j * 7 + m, lit = (0.5 + 0.5 * Math.sin(e * mix(9, 19, rnd(k2, 17)) + k2)) ** (dark ? 2 : 1) * (1 - m / 8.5);
             if (back < 0.3 || lit < 0.08)
               continue;
-            const [nx, ny] = at(back), o = 1.5 + 2.3 * rnd(k2, 18);
+            const [nx, ny] = at(back), o = (1.5 + 2.3 * rnd(k2, 18)) * fine;
             g.globalAlpha = Math.min(1, al * dust * lit * 1.3);
             g.drawImage(m % 2 ? head : spark, nx + (rnd(k2, 19) - 0.5) * 5 * m ** 0.6 - o, ny + (rnd(k2, 20) - 0.5) * 5 * m ** 0.6 - o, o * 2, o * 2);
           }
-        const s = mix(2.8, 5.4, rnd(j, 10)) * mix(0.7, 1, dim);
+        const s = mix(2.8, 5.4, rnd(j, 10)) * mix(0.7, 1, dim) * fine;
         g.globalAlpha = al * mix(0.4, 1, glint);
         g.drawImage(head, x1 - s, y1 - s, s * 2, s * 2);
         // The crackle: tiny flashes around the head, each on for a moment only.
@@ -518,7 +541,7 @@
       }
     };
     if (willow) {
-      ring(84, 1.05, 0.4, dark ? "#F3D08A" : "#BC8420", 1, 0.95);
+      ring(84, 1.05, 0.4, dark ? "#F3D08A" : "#B87608", 1, 0.95);
       ring(26, 0.5, 0.4, c, 2, 0.85);
     }
     else {
@@ -541,7 +564,7 @@
   }
   /** In several colours, each with a heart of gold; one of them is the colour of the year. */
   function fireworks(g, dark, t, w, h, year) {
-    const own = styleOf(year).ink[dark ? 1 : 0][dark ? 0 : 1], INKS = dark ? ["#F6CF7E", "#FF9FB6", "#A9C6FF", own, "#D3B4FF"] : ["#C78E25", "#D4557A", "#4F7BD0", own, "#8F62C9"], gold = dark ? "#FFE3A6" : "#D09A30";
+    const own = styleOf(year).ink[dark ? 1 : 0][dark ? 0 : 1], INKS = dark ? ["#F6CF7E", "#FF9FB6", "#A9C6FF", own, "#D3B4FF"] : ["#C27F0C", "#D63A68", "#2F66D0", own, "#7F47C6"], gold = dark ? "#FFE3A6" : "#C98608";
     for (let s = 0; s < SHELLS; s++) {
       const { n, u, q, x, y, R } = shell(s, year, t, w, h), i = wrap(n * 2 + s * 3, INKS.length), c = INKS[i], c2 = i ? gold : INKS[1 + wrap(n, 4)];
       if (u < 1.1) {
@@ -577,39 +600,48 @@
     if (old)
       return old;
     const sheet = () => { const c = document.createElement("canvas"); c.width = c.height = CELL; return [c, c.getContext("2d", { willReadFrequently: true })]; }, [c, o] = sheet();
-    o.translate(CELL / 2, CELL / 2);
-    o.scale(FINE, FINE);
-    o.translate(-WIDE / 2, -TALL / 2);
-    o.lineCap = o.lineJoin = "round";
-    o.strokeStyle = "#FFF";
-    for (const s of FIGURES[d]) {
-      const closed = Math.hypot(s[0][0] - s[s.length - 1][0], s[0][1] - s[s.length - 1][1]) < 1, wide = s.map((p, i) => (i ? pen(s[i - 1], p) : pen(p, s[1])));
-      // The width changes little by little, never from one point to the next.
-      const soft = wide.map((_, i) => { let sum = 0, n = 0; for (let j = -3; j <= 3; j++) {
-        const k = closed ? wrap(i + j, s.length) : i + j;
-        if (wide[k] !== undefined) {
-          sum += wide[k];
-          n++;
-        }
-      } return sum / n; });
-      for (let i = 1; i < s.length; i++)
-        for (let j = 0; j < 5; j++) {
-          const at = (u) => [mix(s[i - 1][0], s[i][0], u), mix(s[i - 1][1], s[i][1], u)];
-          o.lineWidth = mix(soft[i - 1], soft[i], (j + 0.5) / 5);
-          o.beginPath();
-          o.moveTo(...at(j / 5));
-          o.lineTo(...at((j + 1) / 5));
-          o.stroke();
-        }
-    }
+    // The strokes in white; `less`: that much finer all along.
+    const write = (o, less) => {
+      o.translate(CELL / 2, CELL / 2);
+      o.scale(FINE, FINE);
+      o.translate(-WIDE / 2, -TALL / 2);
+      o.lineCap = o.lineJoin = "round";
+      o.strokeStyle = "#FFF";
+      for (const s of FIGURES[d]) {
+        const closed = Math.hypot(s[0][0] - s[s.length - 1][0], s[0][1] - s[s.length - 1][1]) < 1, wide = s.map((p, i) => (i ? pen(s[i - 1], p) : pen(p, s[1])));
+        // The width changes little by little, never from one point to the next.
+        const soft = wide.map((_, i) => { let sum = 0, n = 0; for (let j = -3; j <= 3; j++) {
+          const k = closed ? wrap(i + j, s.length) : i + j;
+          if (wide[k] !== undefined) {
+            sum += wide[k];
+            n++;
+          }
+        } return sum / n; });
+        for (let i = 1; i < s.length; i++)
+          for (let j = 0; j < 5; j++) {
+            const at = (u) => [mix(s[i - 1][0], s[i][0], u), mix(s[i - 1][1], s[i][1], u)];
+            o.lineWidth = mix(soft[i - 1], soft[i], (j + 0.5) / 5) - less;
+            o.beginPath();
+            o.moveTo(...at(j / 5));
+            o.lineTo(...at((j + 1) / 5));
+            o.stroke();
+          }
+      }
+      o.setTransform(1, 0, 0, 1, 0, 0);
+    };
+    write(o, 0);
     const px = o.getImageData(0, 0, CELL, CELL).data, ink = new Uint8Array(CELL * CELL);
     for (let i = 0; i < ink.length; i++)
       ink[i] = px[i * 4 + 3];
     const on = placesOn(ink, CELL, 230);
+    if (!dark) {
+      const it = foiled(c, o, sheet, write, on, ink, own);
+      written.set(key, it);
+      return it;
+    }
     // Its metal: gold, or for the figure that is new this year the colour of the year; light and dark by turns, as on something polished, with a fine grain that glitters.
-    o.setTransform(1, 0, 0, 1, 0, 0);
     o.globalCompositeOperation = "source-in";
-    const f = o.createLinearGradient(CELL * 0.2, CELL * 0.06, CELL * 0.8, CELL * 0.94), l = own ? (dark ? [own[1], own[0], own[1]] : [own[1], own[0], own[1]]) : dark ? ["#E2A744", "#FFF0C4", "#D9983A"] : ["#A9700F", "#E0AC45", "#94600B"];
+    const f = o.createLinearGradient(CELL * 0.2, CELL * 0.06, CELL * 0.8, CELL * 0.94), l = own ? [own[1], own[0], own[1]] : ["#E2A744", "#FFF0C4", "#D9983A"];
     [l[0], l[1], l[2], l[1], l[0]].forEach((s, i) => f.addColorStop([0, 0.28, 0.5, 0.74, 1][i], s));
     o.fillStyle = f;
     o.fillRect(0, 0, CELL, CELL);
@@ -621,16 +653,64 @@
       o.fillRect(rnd(i, 64) * CELL, rnd(i, 65) * CELL, s, s);
     }
     const [out, p] = sheet();
-    p.shadowColor = own ? own[dark ? 1 : 0] : dark ? "#F2B84C" : "#E9B04A";
-    p.shadowBlur = dark ? 34 : 24;
-    p.globalAlpha = dark ? 0.75 : 0.5;
+    p.shadowColor = own ? own[1] : "#F2B84C";
+    p.shadowBlur = 34;
+    p.globalAlpha = 0.75;
     p.drawImage(c, 0, 0);
     p.shadowBlur = 0;
     p.globalAlpha = 1;
     p.drawImage(c, 0, 0);
-    const it = { lines: out, on };
+    const it = { lines: out, ink, on };
     written.set(key, it);
     return it;
+  }
+  /** By day no light can be added to the page: it is bright already, and gold on it looks beige. There a figure is foil, stamped on paper: a bright breath around it, a soft shadow that lifts it, a fine
+    dark edge that makes what is inside look bright, and a face on which the light never stands still (`shine`). */
+  function foiled(c, o, sheet, write, on, ink, own) {
+    const [face, a] = sheet();
+    write(a, 0.95);
+    o.globalCompositeOperation = "source-in";
+    o.fillStyle = metal(own)[0];
+    o.fillRect(0, 0, CELL, CELL);
+    const [out, p] = sheet();
+    p.shadowColor = "#FFFDF4";
+    p.shadowBlur = 46;
+    p.drawImage(c, 0, 0);
+    p.drawImage(c, 0, 0);
+    p.shadowColor = `${metal(own)[0]}66`;
+    p.shadowBlur = 11;
+    p.shadowOffsetY = 6;
+    p.drawImage(c, 0, 0);
+    // Two sets of grains: while one glitters the other rests.
+    const grain = [0, 1].map((n) => { const [m, q] = sheet(); q.fillStyle = "#FFF"; for (let i = 0; i < 1500; i++) {
+      const z = i + n * 5000, s = 1 + 1.8 * rnd(z, 63);
+      q.globalAlpha = 0.3 + 0.7 * rnd(z, 61);
+      q.fillRect(rnd(z, 64) * CELL, rnd(z, 65) * CELL, s, s);
+    } return m; });
+    return { lines: out, ink, on, foil: { face, grain } };
+  }
+  /** From the dark places of the foil to where the light falls. */
+  const metal = (own) => (own ? [tone(own[1], -0.38), tone(own[1], -0.08), own[0], tone(own[0], 0.45), "#F6FFFB"] : ["#7A4A08", "#B8791A", "#E0A73A", "#F8D987", "#FFFCEE"]);
+  let plate = null;
+  /** The face of a figure at this moment. One light for the whole year: it passes over the figures as over one sheet (`from`: how far to the right this one stands, in its own px). */
+  function shine(it, own, t, from) {
+    if (!plate) {
+      plate = document.createElement("canvas");
+      plate.width = plate.height = CELL;
+    }
+    const o = plate.getContext("2d"), m = metal(own), LONG = 560, at = wrap(from - t * 36, LONG), f = o.createLinearGradient(-at - LONG, -(at + LONG) * 0.5, -at + 2 * LONG, (-at + 2 * LONG) * 0.5);
+    for (let n = 0; n < 3; n++)
+      [[0, 0], [0.2, 1], [0.38, 2], [0.47, 3], [0.52, 4], [0.57, 3], [0.68, 2], [0.86, 1]].forEach(([z, i]) => f.addColorStop((n + z) / 3, m[i]));
+    f.addColorStop(1, m[0]);
+    o.globalAlpha = 1;
+    o.globalCompositeOperation = "copy";
+    o.drawImage(it.foil.face, 0, 0);
+    o.globalCompositeOperation = "source-in";
+    o.fillStyle = f;
+    o.fillRect(0, 0, CELL, CELL);
+    o.globalCompositeOperation = "source-atop";
+    it.foil.grain.forEach((q, n) => { o.globalAlpha = 0.3 + 0.55 * (0.5 + 0.5 * Math.sin(t * 1.7 + n * Math.PI)); o.drawImage(q, 0, 0); });
+    return plate;
   }
   /** Seconds: one round, when the old year becomes the new one, when it falls. */
   const YEAR_ROUND = 48, TURN = 10, FALL = 33;
@@ -640,10 +720,10 @@
     const at = t - 40 + 16, full = figuresOf(year).reduce((s, d) => s + room(d), 0), phone = w < 700, k = Math.min(w * (phone ? 0.84 : 0.34), h * 0.62, 520) / full, spot = wrap(Math.floor(at / YEAR_ROUND), 3);
     return { X: w * (phone ? 0.5 : [0.5, 0.68, 0.32][spot]), Y: h * (phone ? 0.5 : [0.42, 0.6, 0.52][spot]), wide: (full * k) / 2, tall: (TALL * k) / 2, k, u: wrap(at, YEAR_ROUND) };
   }
-  /** One firework for each figure: they go up one after the other, burst, and the sparks fly to their places and write the year. On the last days of the old year that is the old one: then the
+  /** By night. One firework for each figure: they go up one after the other, burst, and the sparks fly to their places and write the year. On the last days of the old year that is the old one: then the
     figures that change burst again, and their sparks write the new. At the end all of it comes down like a willow. */
-  function writeYear(g, year, eve, dark, t, w, h) {
-    const { X, Y: mid, wide, k, u } = yearPlace(year, t, w, h);
+  function yearByNight(g, year, eve, t, w, h) {
+    const dark = true, { X, Y: mid, wide, k, u } = yearPlace(year, t, w, h);
     if (u > FALL + 4)
       return;
     const now = figuresOf(year), was = eve ? figuresOf(year - 1) : now, own = styleOf(year).ink[dark ? 1 : 0], side = (CELL / FINE) * k, Y = mid + 3 * Math.sin(t * 0.3), last = now.length - 1;
@@ -736,6 +816,234 @@
     });
     g.globalAlpha = 1;
   }
+  /* By day a spark on a bright page is a dark dot, and some hundred of them on their way to a figure looked like a swarm of ants. So there it is powder: tens of thousands of grains, each so fine that nobody
+     sees one, only the cloud and how it flows; and it takes shape along one front, from left to right, never everywhere at once. Drawn by the graphics card, because of the number. */
+  const GRAINS = 30000;
+  const POWDER_V = `
+  attribute vec4 a; attribute vec4 r;
+  uniform vec2 mid, box; uniform float side, z, t, mode, px; uniform vec3 deep, gold, pale, deep0, gold0, pale0;
+  varying vec4 c;
+  float ease(float v) { v = clamp(v, 0., 1.); return v * v * (3. - 2. * v); }
+  float hash(float v) { return fract(sin(v * 91.345) * 47453.5453); }
+  // Where the air goes: large slow bows with smaller ones in them.
+  vec2 air(vec2 p, float t) { return vec2(sin(p.y * 7. + t * .9 + sin(p.x * 5. - t * .5) * 1.3), cos(p.x * 6. - t * .7 + sin(p.y * 8. + t * .6) * 1.2)) + .45 * vec2(sin(p.y * 17. - t * 1.3 + p.x * 6.), cos(p.x * 15. + t * 1.1 - p.y * 7.)); }
+  float front(vec2 p) { return clamp(1.5 * p.x + .3125 * p.y + .5, 0., 1.); }
+  void main() {
+    vec2 home = a.xy, old = a.zw, p; float al = 1., fine = r.w, was = 0.;
+    if (mode < .5) {
+    // A firework: fine rays of powder, all of them full from the middle to the tip, so that nothing gathers in lumps where they slow down. They blur, hang in the air as smoke, and flow into the figure.
+    float ray = floor(r.x * 110.), an = (ray + .5 * hash(ray)) / 110. * 6.28318, far = mix(.36, .5, hash(ray + 3.)), way = sqrt(r.y);
+    float open = 1. - exp(-3.6 * z), loose = ease((z - .25) / 1.1); vec2 d = vec2(cos(an), sin(an)), side2 = vec2(-d.y, d.x);
+    p = d * far * open * way * mix(1., .55 + .95 * r.z, loose) + side2 * (r.z - .5) * (.004 + .16 * loose * loose) + d * (fine - .5) * .16 * loose; p.y += .03 * z * z;
+    p += air(p * .9, t) * .045 * loose;
+    float s = ease((z - .75 - front(home) * .8 - r.z * .35) / 1.35);
+    vec2 bow = air(mix(p, home, s) * 1.2, t * .8) * .05 * sin(s * 3.14159);
+    p = mix(p, home, s) + bow; al = ease(z / .12) * mix(mix(1., .42, loose), 1., s * s);
+    al *= 1. - ease((z - 2.35 - front(home) * .8) / .6);
+    } else if (mode < 1.5) {
+    // The old figure goes off as a firework, and in the same moment the new one draws together inside it: a third of the powder flies out with the rays, the rest is thrown up a little and falls into place.
+    float ray = floor(r.x * 110.), an = (ray + .5 * hash(ray)) / 110. * 6.28318; vec2 d = vec2(cos(an), sin(an)), side2 = vec2(-d.y, d.x);
+    if (r.z < .34) {
+      float open = 1. - exp(-3.2 * z), loose = ease((z - .5) / 1.2);
+      p = d * mix(.5, .68, hash(ray + 3.)) * open * sqrt(r.y) + side2 * (fine - .5) * (.004 + .12 * loose); p.y += .035 * z * z; p += air(p, t) * .03 * loose;
+      was = step(.5, hash(ray + 11.)); al = ease(z / .08) * (1. - ease((z - .55 - .5 * r.y) / .9));
+    } else {
+      float open = 1. - exp(-4. * z), s = ease((z - .3 - front(home) * .45 - (r.z - .34) * .35) / 1.2);
+      vec2 cloud = mix(old, d * sqrt(-log(1. - r.y * .97)) * .17, ease(z / .5)); cloud += d * .06 * open + air(cloud, t) * .035 * open;
+      p = mix(cloud, home, s) + air(mix(cloud, home, s) * 1.2, t * .8) * .04 * sin(s * 3.14159); was = 1. - ease((z - .15 - .3 * r.y) / .4);
+      al = ease(z / .1) * mix(.6, 1., s * s) * (1. - ease((z - 1.85 - front(home) * .45) / .5));
+    }
+    } else {
+    // The wind takes it along: finer and finer, until it is not there any more.
+    float go = front(home) * .9 + r.z * .35, v = max(0., z - go), an = r.x * 6.28318, wide = 1. - exp(-1.6 * v); p = home + vec2(cos(an), sin(an)) * r.y * .2 * wide + vec2(.13 * v * v + .04 * v, -.06 * v * v) + air(home * 1.1 + v * .15, t * .7) * .08 * wide;
+    al = smoothstep(0., .1, z - go) * mix(1., .4, ease(v / .5)) * (1. - ease(v / mix(1., 1.9, fine)));
+    }
+    vec2 at = (mid + p * side) / box; gl_Position = vec4(at.x * 2. - 1., 1. - at.y * 2., 0., 1.);
+    // Dark, golden and bright grains among each other, and each turns: that is what glitters.
+    float turn = .5 + .5 * sin(t * mix(3., 8., r.y) + r.x * 40.), m = fract(fine * 7.) * .75 + turn * .35;
+    vec3 d3 = mix(deep, deep0, was), g3 = mix(gold, gold0, was), p3 = mix(pale, pale0, was);
+    gl_PointSize = px * mix(.8, 1.5, fine * fine * fine); c = vec4(m < .5 ? mix(d3, g3, m * 2.) : mix(g3, p3, m * 2. - 1.), al * mix(.45, .9, fine));
+  }`;
+  const POWDER_F = `precision mediump float; varying vec4 c; void main() { float o = c.a * (1. - smoothstep(.32, .5, length(gl_PointCoord - .5))); gl_FragColor = vec4(c.rgb * o, o); }`;
+  let powder;
+  /** The graphics card, asked once. Without one the figures simply come and go along the front. */
+  function powderOf() {
+    if (powder !== undefined)
+      return powder && !powder.lost ? powder : null;
+    powder = null;
+    const cv = document.createElement("canvas"), gl = cv.getContext("webgl", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false });
+    if (!gl)
+      return null;
+    const pr = gl.createProgram();
+    for (const [kind, code] of [[gl.VERTEX_SHADER, POWDER_V], [gl.FRAGMENT_SHADER, POWDER_F]]) {
+      const sh = gl.createShader(kind);
+      gl.shaderSource(sh, code);
+      gl.compileShader(sh);
+      gl.attachShader(pr, sh);
+    }
+    gl.bindAttribLocation(pr, 0, "a");
+    gl.bindAttribLocation(pr, 1, "r");
+    gl.linkProgram(pr);
+    if (gl.getProgramParameter(pr, gl.LINK_STATUS) !== true)
+      return null;
+    gl.useProgram(pr);
+    gl.enableVertexAttribArray(0);
+    gl.enableVertexAttribArray(1);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    const it = { cv, gl, made: new Map(), lost: false, at: Object.fromEntries(["mid", "box", "side", "z", "t", "mode", "px", "deep", "gold", "pale", "deep0", "gold0", "pale0"].map((n) => [n, gl.getUniformLocation(pr, n)])) };
+    cv.addEventListener("webglcontextlost", () => { it.lost = true; });
+    return (powder = it);
+  }
+  /** `GRAINS` places in the strokes of a figure, -.5 to .5, from top to bottom: so the grains of two figures find each other without crossing. */
+  const strewn = new Map();
+  function strew(d) {
+    const old = strewn.get(d);
+    if (old)
+      return old;
+    const { ink } = figureOf(d, null, false), full = [];
+    for (let i = 0; i < ink.length; i++)
+      if (ink[i] > 130)
+        full.push(i);
+    const out = new Float32Array(GRAINS * 2);
+    for (let j = 0; j < GRAINS; j++) {
+      const i = full[Math.floor(((j + rnd(j, 91)) / GRAINS) * full.length)] ?? 0;
+      out[j * 2] = ((i % CELL) + rnd(j, 92)) / CELL - 0.5;
+      out[j * 2 + 1] = (Math.floor(i / CELL) + rnd(j, 93)) / CELL - 0.5;
+    }
+    strewn.set(d, out);
+    return out;
+  }
+  const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255);
+  /** All the powder of this moment, in one picture of the piece of the window where it can be. */
+  function drawPowder(g, clouds, side, t, left, top, wide, high) {
+    const P = clouds.length ? powderOf() : null;
+    if (!P)
+      return;
+    const { gl, cv, at } = P, k = g.getTransform().a || 1, W = Math.round(wide * k), H = Math.round(high * k);
+    if (cv.width !== W || cv.height !== H) {
+      cv.width = W;
+      cv.height = H;
+    }
+    gl.viewport(0, 0, W, H);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform2f(at.box, wide, high);
+    gl.uniform1f(at.side, side);
+    gl.uniform1f(at.t, t % 600);
+    gl.uniform1f(at.px, k * Math.max(0.8, Math.min(1.15, side / 190)));
+    for (const c of clouds) {
+      const key = `${c.d},${c.was}`;
+      let b = P.made.get(key);
+      if (!b) {
+        const a = strew(c.d), o = strew(c.was), all = new Float32Array(GRAINS * 8);
+        for (let j = 0; j < GRAINS; j++)
+          all.set([a[j * 2], a[j * 2 + 1], o[j * 2], o[j * 2 + 1], rnd(j, 94), rnd(j, 95), rnd(j, 96), rnd(j, 97)], j * 8);
+        b = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, b);
+        gl.bufferData(gl.ARRAY_BUFFER, all, gl.STATIC_DRAW);
+        P.made.set(key, b);
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, b);
+      gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 32, 0);
+      gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 16);
+      const m = metal(c.own), m0 = metal(null);
+      [["deep", m[0]], ["gold", c.own ? m[2] : "#C9860F"], ["pale", m[3]], ["deep0", m0[0]], ["gold0", "#C9860F"], ["pale0", m0[3]]].forEach(([n, s]) => gl.uniform3f(at[n], ...rgb(s)));
+      gl.uniform2f(at.mid, c.x - left, c.y - top);
+      gl.uniform1f(at.z, c.z);
+      gl.uniform1f(at.mode, c.mode);
+      gl.drawArrays(gl.POINTS, 0, GRAINS);
+    }
+    g.globalAlpha = 1;
+    g.drawImage(cv, left, top, wide, high);
+  }
+  let slate = null;
+  /** The figure as far as the front has come (`laid`), and gone behind it where it goes (`gone`); 0 to 1 is the way over the figure, the same as `front` in the powder. */
+  function along(it, own, t, from, laid, gone) {
+    if (!slate) {
+      slate = document.createElement("canvas");
+      slate.width = slate.height = CELL;
+    }
+    const o = slate.getContext("2d"), soft = 0.34, sweep = (at, stops) => { const on = (v) => [CELL / 2 + (CELL * 1.5 * (v - 0.5)) / 2.348, CELL / 2 + (CELL * 0.3125 * (v - 0.5)) / 2.348], f = o.createLinearGradient(...on(at - soft), ...on(at)); f.addColorStop(0, stops[0]); f.addColorStop(1, stops[1]); o.fillStyle = f; o.fillRect(0, 0, CELL, CELL); };
+    o.globalCompositeOperation = "copy";
+    o.drawImage(it.lines, 0, 0);
+    o.globalCompositeOperation = "source-over";
+    o.drawImage(shine(it, own, t, from), 0, 0);
+    o.globalCompositeOperation = "destination-in";
+    if (laid < 1 + soft)
+      sweep(laid, ["#000", "#0000"]);
+    if (gone > 0)
+      sweep(gone, ["#0000", "#000"]);
+    return slate;
+  }
+  /** By day. A firework of gold powder for each figure: it opens, hangs in the air like smoke, and flows into the figure from left to right; behind the front the powder is foil. On the last days of the old
+    year that is the old one: then the figures that change turn to powder and flow into the new ones. At the end the wind takes them along. */
+  function yearByDay(g, year, eve, t, w, h) {
+    const { X, Y: mid, wide, k, u } = yearPlace(year, t, w, h);
+    if (u > FALL + 4)
+      return;
+    const now = figuresOf(year), was = eve ? figuresOf(year - 1) : now, own = styleOf(year).ink[0], side = (CELL / FINE) * k, Y = mid + 3 * Math.sin(t * 0.3), last = now.length - 1, clouds = [], RISE = 1.1, no = 2;
+    let left = X - wide;
+    now.forEach((d, i) => {
+      const cx = left + (room(d) * k) / 2;
+      left += room(d) * k;
+      const turn = was.length === now.length && was[i] !== d ? TURN + (last - i) * 0.3 : Infinity, e = u - i * 0.36 - RISE, z = u - turn, f = u - FALL - i * 0.3, first = turn === Infinity ? d : was[i], mineNow = i === last;
+      if (e < 0) {
+        if (e > -RISE) {
+          const v = 1 - (e / RISE) ** 2;
+          thread(g, "#B27E22", cx, mix(Y + side * 1.5, Y, v), v);
+        }
+        return;
+      }
+      const show = (n, own, laid, gone) => {
+        const it = figureOf(n, own, false);
+        if (laid <= 0 || gone >= 1.34)
+          return;
+        g.globalAlpha = 1;
+        const at = [cx - side / 2, Y - side / 2, side, side], from = (cx - X) * (CELL / side);
+        if (laid >= 1.34 && gone <= 0) {
+          g.drawImage(it.lines, ...at);
+          g.drawImage(shine(it, own, t, from), ...at);
+        }
+        else
+          g.drawImage(along(it, own, t, from, laid, gone), ...at);
+      };
+      // How far the front is, 0 to 1 over the figure and a little more until its soft edge is through.
+      const come = (e - 1.95) / 0.85, ink = turn === Infinity && mineNow ? own : null;
+      if (z < 3.4)
+        show(first, ink, come, turn === Infinity ? (f > 0 ? f / 0.9 : 0) : z / 0.22);
+      if (e < 4.4)
+        clouds.push({ d: first, was: first, mode: 0, z: e, x: cx, y: Y, own: ink });
+      if (z > 0) {
+        const mine = mineNow ? own : null;
+        show(d, mine, (z - 1.5) / 0.6, f > 0 ? f / 0.9 : 0);
+        if (z < 3.2)
+          clouds.push({ d, was: was[i], mode: 1, z, x: cx, y: Y, own: mine });
+      }
+      if (f > 0)
+        clouds.push({ d, was: d, mode: 2, z: f, x: cx, y: Y, own: mineNow ? own : null });
+      // The same firework as by night, in the colour of the new year.
+      if (z > 0)
+        burst(g, own[1], "#C98608", false, cx, Y, side * 0.95, z, 3);
+      // Gold dust comes off it, slowly and little of it: a little powder, and a few scraps of leaf that turn over as they fall and flash when they catch the light.
+      const lit = turn === Infinity ? slow((e - 3.2) / 0.8) * (1 - slow(f / 0.6)) : z < 0 ? slow((e - 3.2) / 0.8) * (1 - slow((z + 0.6) / 0.6)) : slow((z - 2.4) / 0.8) * (1 - slow(f / 0.6));
+      if (lit < 0.02)
+        return;
+      const n = z > 0 || turn === Infinity ? d : was[i], mine = mineNow && (z > 0 || turn === Infinity), it = figureOf(n, mine ? own : null, false);
+      for (let j = 0; j < 20; j++) {
+        const q = j + i * 120, big = j % 4 === 0, v = wrap(t * (big ? mix(0.08, 0.13, rnd(q, 71)) : mix(0.11, 0.19, rnd(q, 71))) + rnd(q, 72), 1), p = it.on[Math.floor(rnd(q, 73) * it.on.length)] ?? [0.5, 0.5], s = big ? mix(1.8, 3, rnd(q, 74)) : mix(0.8, 1.5, rnd(q, 74)), gold = mine ? own[j % 2] : ["#D08A0E", "#B9760A", "#E3A31C"][j % 3];
+        g.globalAlpha = lit * Math.min(1, v * 9, (1 - v) * 2.2);
+        g.drawImage(big ? sprite("flake", gold, false, Math.floor(wrap(t * mix(5, 9, rnd(q, 75)) + j, 8)), 0) : sprite("grain", gold, false, 0, 0), cx + (p[0] - 0.5) * side + (big ? 18 : 12) * Math.sin(v * 5 + q) * Math.min(1, v * 3) - s, Y + (p[1] - 0.5) * side + (big ? 110 : 70) * v ** 1.35 - s, s * 2, s * 2);
+      }
+      // It glitters: here and there a small star.
+      it.on.forEach((p, j) => { if (j % 24)
+        return; const q = j + i * 400, r = rnd(q, 41), al = 0.95 * lit * (0.5 + 0.5 * Math.sin(t * mix(1.1, 2.6, r) + rnd(q, 42) * TAU)) ** 3, s = 7 + 7 * r; if (al < 0.02)
+        return; g.globalAlpha = al; g.drawImage(sprite("star", mine ? own[j % 2] : "#D9920C", false, 0, 0), cx + (p[0] - 0.5) * side - s, Y + (p[1] - 0.5) * side - s, s * 2, s * 2); });
+    });
+    drawPowder(g, clouds, side, t, X - wide - side * 0.5, Y - side, 2 * wide + side * no * 0.75, side * 2);
+    g.globalAlpha = 1;
+  }
+  function writeYear(g, year, eve, dark, t, w, h) { (dark ? yearByNight : yearByDay)(g, year, eve, t, w, h); }
   /* ---------- the animal of the year ---------- */
   /** The twelve drawings: white lines on black, one small picture each, fetched only at Chinese New Year and only the one of this year. */
   /* V: the version this script was loaded with, so a drawing that is redrawn is fetched anew. */

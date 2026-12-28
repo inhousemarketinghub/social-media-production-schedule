@@ -81,8 +81,10 @@ window.Look = (function () {
   function ground() {
     const f = fest(), w = LR.water(look.bg), mode = w ? look.bg.mode : 'clean', at = ':is(.mx-box,.cal,.agl,.wk,.lk-bg)', k = mode === 'still' ? 1 : 0, o = LR.sheer(look.bg.opacity), root = document.documentElement.dataset;
     Sea.use(w, mode === 'waves', LR.tempo(look.bg.speed), f ? f.id : '', mode !== 'still', f); root.bg = mode; root.panels = look.bg.opacity === 100 ? 'solid' : 'sheer'; root.fest = f ? f.id : ''; shown = nameOf(f);
+    /* Gold on a light panel fades sooner than on a dark one: at New Year more of it comes through there. At the ends of the slider nothing changes. */
+    const by = f && f.id === 'newyear' ? `:root:not([data-theme=dark]){--fest:${+(o.fest ** .6).toFixed(3)}}` : '';
     /* The colours are for the calendar and the other panels only. The page around them stays as it is; Clean takes its two soft lights away too. */
-    return (mode === 'clean' ? ':root .scene{background:none}' : '') + `:root{--sea:${o.sea};--fest:${o.fest}}:root ${at}{--scene:${LR.rest(w, 'light', LR.CALM.light[k] * o.pools, o.paper)}}:root[data-theme=dark] ${at}{--scene:${LR.rest(w, 'dark', LR.CALM.dark[k] * o.pools, o.paper)}}`;
+    return (mode === 'clean' ? ':root .scene{background:none}' : '') + `:root{--sea:${o.sea};--fest:${o.fest}}${by}:root ${at}{--scene:${LR.rest(w, 'light', LR.CALM.light[k] * o.pools, o.paper)}}:root[data-theme=dark] ${at}{--scene:${LR.rest(w, 'dark', LR.CALM.dark[k] * o.pools, o.paper)}}`;
   }
   /* The buddies are company: a mistake of theirs changes nothing here. */
   const buddy = f => { try { return (window.Buddy && Buddy[f]()) || ''; } catch (e) { return ''; } };
