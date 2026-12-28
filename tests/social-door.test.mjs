@@ -160,3 +160,9 @@ test('a day of an Instagram account is that day alone, not the next one as well,
   const x = world(); await x.link(['ig:900']); const days = x.s.tables.sm_social_days, l = days.filter(d => 'all' in d.numbers); assert.ok(l.length > 100); l.forEach(d => assert.deepEqual([d.numbers.organic, d.numbers.all, d.numbers.reach, d.numbers.interactions], [10, 14, 8, 2], d.day));
   const last = days.find(d => 'reach7' in d.numbers && 'reach28' in d.numbers); assert.deepEqual([last.numbers.reach7, last.numbers.reach28], [14, 35]); const y = world(); y.g.ads = true; await y.link(['ig:900']); assert.deepEqual(y.s.tables.sm_social_days.filter(d => 'all' in d.numbers).map(d => d.numbers.all).filter(v => v !== 13), []);
 });
+
+test('several accounts connected at once: each gets its share of the first run, days and posts, and none waits for a big one', async () => {
+  const x = world(); x.g.page('300', 'Gamma', '901'); x.g.media['901'] = [{ id: 'g1', media_type: 'IMAGE', media_product_type: 'FEED', permalink: 'https://ig.test/p/g1', timestamp: ago(1), n: { views: 7, total_views: 7 } }]; x.slow = 400; await x.link(['ig:900', 'ig:901', 'fb:100']);
+  for (const id of ['ig:900', 'ig:901', 'fb:100']) { assert.ok(x.acc(id).tried_at, id); assert.ok(x.s.tables.sm_social_days.some(d => d.account === id && 'all' in d.numbers), id + ' days'); assert.ok(x.s.tables.sm_social_posts.some(p => p.account === id && 'all' in p.numbers), id + ' posts'); }
+  assert.ok(x.t - T0 < 13e4);
+});

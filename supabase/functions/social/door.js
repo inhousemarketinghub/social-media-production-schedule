@@ -21,7 +21,9 @@ export function makeDoor({ env, fetch, now = Date.now, later = p => { const r = 
   async function ofAccount(table, select, account) { const out = []; for (let last = null; ;) { const l = await ask('GET', table, { select, account: eq(account), order: 'id.asc', limit: '1000', ...(last === null ? {} : { id: 'gt.' + last }) }); out.push(...l); if (!l.length) return out; last = l[l.length - 1].id; } }
   /* So many at a time, and none is begun once the time is up. */
   async function each(list, many, over, f) { const q = [...list]; await Promise.all(Array.from({ length: many }, async () => { while (q.length && !over()) await f(q.shift()); })); return q.length; }
-  async function readAccount(m, a, token, over) {
+  /* share: so much time this account has. As long as posts are without numbers, its days take only a good half of it, so that both come in the first run. */
+  async function readAccount(m, a, token, over, share) {
+    const half = now() + share * .6;
     const had = new Map((await ofAccount('sm_social_posts', 'id,account,kind,numbers,read_at,gone,posted_at', a.id)).map(p => [p.id, p]));
     /* The first time everything there is, after that ninety days, or back to the last time when that is longer ago: what is older hardly moves any more. */
     const since = a.listed_at ? Math.min(now() - 90 * DAY, Date.parse(a.read_at || a.listed_at) - DAY) : 0, is = await m.followers(a.id, token); let shut = '', said = '';
@@ -36,11 +38,12 @@ export function makeDoor({ env, fetch, now = Date.now, later = p => { const r = 
     const due = d => { const r = rows.get(d), t = r && r.read_at ? Date.parse(r.read_at) : 0; return !t || t < dayStart(addDays(d, 4)) || (!('all' in (r.numbers || {})) && now() - t > 7 * DAY); }, wanted = Array.from({ length: LENGTH }, (_, i) => addDays(today, -1 - i)).filter(due);
     const line = (day, numbers, more = {}) => { known.set(day, fresh(known.get(day), numbers)); return { id: a.id + ' ' + day, account: a.id, day, numbers: known.get(day), ...more }; }; let left = 0, waiting = 0; const totals = () => ({ ...(a.totals || {}), ...(is.posts === undefined ? {} : { posts: is.posts }), more: waiting });
     if (is.followers !== undefined) await upsert('sm_social_days', 'id', [line(today, { followers: is.followers })]);
+    const bare = posts.some(p => !(had.get(p.id) || {}).read_at), enough = () => over() || (bare && now() > half);
     /* The totals may be shut while the posts are open: then the account says so, and the posts are read all the same. */
     try {
-      if (a.id.startsWith('fb')) { const { days: l, since: far } = await m.pageDays(a.id, token, wanted.at(-1), wanted[0], over), of = []; waiting = wanted.filter(d => d < far).length; for (let d = far; d <= wanted[0]; d = addDays(d, 1)) of.push(d); for (let i = 0; i < of.length; i += 200) await upsert('sm_social_days', 'id', of.slice(i, i + 200).map(d => line(d, l.get(d) || {}, { read_at: stamp() }))); }
+      if (a.id.startsWith('fb')) { const { days: l, since: far } = await m.pageDays(a.id, token, wanted.at(-1), wanted[0], enough), of = []; waiting = wanted.filter(d => d < far).length; for (let d = far; d <= wanted[0]; d = addDays(d, 1)) of.push(d); for (let i = 0; i < of.length; i += 200) await upsert('sm_social_days', 'id', of.slice(i, i + 200).map(d => line(d, l.get(d) || {}, { read_at: stamp() }))); }
       else {
-        waiting = Math.max(0, wanted.length - STEP); left += await each(wanted.slice(0, STEP), 4, over, async day => { const n = await m.igDay(a.id, token, day); await upsert('sm_social_days', 'id', [line(day, n, { read_at: stamp() })]); });
+        waiting = Math.max(0, wanted.length - STEP); left += await each(wanted.slice(0, STEP), 4, enough, async day => { const n = await m.igDay(a.id, token, day); await upsert('sm_social_days', 'id', [line(day, n, { read_at: stamp() })]); });
         const last = addDays(today, -1), week = addDays(today, -((new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7) - 1), month = addDays(today.slice(0, 7) + '-01', -1), older = addDays(month.slice(0, 7) + '-01', -1),
           /* For the last week and month, for thirty days, and for what each is held against. */
           ends = [[last, 7], [addDays(last, -7), 7], [last, 28], [addDays(last, -28), 28], [addDays(last, -30), 28], [week, 7], [addDays(week, -7), 7], [month, 28], [older, 28], [addDays(month.slice(0, 7) + '-01', -1), 28]].filter((x, i, l) => l.findIndex(y => y[0] === x[0] && y[1] === x[1]) === i).filter(([d, n]) => d === last || !(known.get(d) || {})['reach' + n]);
@@ -74,10 +77,10 @@ export function makeDoor({ env, fetch, now = Date.now, later = p => { const r = 
     const began = now(), over = () => now() - began > LIMIT, wrong = [], m = meta(), done = new Set();
     try {
       while (!over()) {
-        /* Whoever waited longest for a turn comes first, so that a big one does not keep the others waiting. */
-        const [a] = (await live()).filter(x => !done.has(x.id) && due(x)).sort((x, y) => String(x.tried_at || '') < String(y.tried_at || '') ? -1 : 1); if (!a) break; done.add(a.id); const key = async () => ((await ask('GET', 'sm_social_keys', { select: 'token', account: eq(a.id) }))[0] || {}).token, token = await key(); if (!token) continue; await note(a.id, { tried_at: stamp() });
+        /* Whoever waited longest for a turn comes first, and the time that is left is shared by all who wait: a big one does not keep the others waiting. */
+        const wait = (await live()).filter(x => !done.has(x.id) && due(x)), [a] = wait.sort((x, y) => String(x.tried_at || '') < String(y.tried_at || '') ? -1 : 1); if (!a) break; done.add(a.id); const key = async () => ((await ask('GET', 'sm_social_keys', { select: 'token', account: eq(a.id) }))[0] || {}).token, token = await key(); if (!token) continue; await note(a.id, { tried_at: stamp() });
         /* One account that goes wrong does not stop the others. */
-        try { await readAccount(m, a, token, over); } catch (e) { if (e.again) { if (await key() === token) await note(a.id, { state: 'again', note: e.message }); } else { wrong.push(a.name + ': ' + (e.said || e.message)); if (!e.away) await note(a.id, { note: e.shut ? e.message : 'Schedule could not read this account. It tries again by itself.' }); } }
+        const share = Math.max(0, began + LIMIT - now()) / wait.length, end = now() + share; try { await readAccount(m, a, token, () => now() > end, share); } catch (e) { if (e.again) { if (await key() === token) await note(a.id, { state: 'again', note: e.message }); } else { wrong.push(a.name + ': ' + (e.said || e.message)); if (!e.away) await note(a.id, { note: e.shut ? e.message : 'Schedule could not read this account. It tries again by itself.' }); } }
       }
     } catch (e) { wrong.push(e.message); } finally { await rpc('sm_social_unlock', { p_error: wrong.join('; ').slice(0, 500) }); }
     return { ok: !wrong.length, ...(wrong.length ? { error: wrong[0] } : {}) };
