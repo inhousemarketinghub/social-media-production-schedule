@@ -353,7 +353,7 @@ const showGate = (on, wait) => { $('#gate').classList.toggle('show', on); $('#ga
 function gateMsg(t, cls) { const m = $('#gMsg'); m.textContent = t; m.className = 'msg ' + (cls || ''); }
 async function initDb() {
   if (!window.supabase || !SB_URL.startsWith('http')) { mode = 'local'; setSync(); return; }
-  Profile.back(); Invite.back(); sb = supabase.createClient(SB_URL, SB_KEY);
+  Profile.back(); Insights.back(); Invite.back(); sb = supabase.createClient(SB_URL, SB_KEY);
   const { data: { session: s0 } } = await sb.auth.getSession(); session = s0;
   if (!session) { showGate(true); sb.auth.onAuthStateChange((ev, s1) => { if (s1 && !session) { session = s1; showGate(false); loadAll(); } }); return; }
   await loadAll();
@@ -380,7 +380,7 @@ async function reload() {
   loadedAt = Date.now(); loading = false; return true;
 }
 /* The live channel sleeps when the laptop does, or the network is gone: catch up as soon as it is back. */
-async function catchUp() { if (mode === 'live' && session) { const [ok, role] = await Promise.all([reload(), roleNow()]); if (role === '' && !ok) { await leaveIfOff(); return; } /* The rule was switched on meanwhile and Notion does not know this account: loading again leads to the screen that says so. */ if (!ok && role && role !== 'admin') { const g = await gateNow(); if (g && g.must && !g.known) { location.reload(); return; } } if (role) { setRole(role); setSync(); Settings.draw(); } if (ok) { renderSoon(); Notion.load(); Look.pull(); People.load(); Invite.load(); } } }
+async function catchUp() { if (mode === 'live' && session) { const [ok, role] = await Promise.all([reload(), roleNow()]); if (role === '' && !ok) { await leaveIfOff(); return; } /* The rule was switched on meanwhile and Notion does not know this account: loading again leads to the screen that says so. */ if (!ok && role && role !== 'admin') { const g = await gateNow(); if (g && g.must && !g.known) { location.reload(); return; } } if (role) { setRole(role); setSync(); Settings.draw(); } if (ok) { renderSoon(); Notion.load(); Insights.load(true); Look.pull(); People.load(); Invite.load(); } } }
 function setRole(role) { canWrite = role !== 'viewer'; isAdmin = role === 'admin'; }
 /* What the signed-in person may do: admin, editor or viewer, '' when they are not on the list, null when there was no answer. */
 async function roleNow() {
@@ -418,7 +418,7 @@ async function loadAll(again) {
   if (again) { gateMsg(''); $('#gAgain').hidden = true; showGate(false); }
   setRole(role); mode = 'live'; setSync();
   if (window.Feedback) { try { Feedback.start({ role, email, uid: session.user.id }); } catch (e) { /* the schedule works without it */ } }
-  People.start(People.cloud(sb), { email: email.toLowerCase(), admin: role === 'admin', must: () => state.settings.mustLink === true, setMust: async v => { const ok = await saveMeta('settings', SR.withDefaults({ ...state.settings, mustLink: v })); /* Switched off from the screen that asks for Notion: that screen goes. */ if (ok && !v) $('#needLink').classList.remove('show'); return ok; } }); render(); const notion = Notion.use(Notion.cloud(sb)); Reminders.start(Reminders.cloud(sb)); Invite.use(Invite.cloud(sb), session.user.id);
+  People.start(People.cloud(sb), { email: email.toLowerCase(), admin: role === 'admin', must: () => state.settings.mustLink === true, setMust: async v => { const ok = await saveMeta('settings', SR.withDefaults({ ...state.settings, mustLink: v })); /* Switched off from the screen that asks for Notion: that screen goes. */ if (ok && !v) $('#needLink').classList.remove('show'); return ok; } }); render(); const notion = Notion.use(Notion.cloud(sb)); Reminders.start(Reminders.cloud(sb)); Invite.use(Invite.cloud(sb), session.user.id); Insights.use(Insights.cloud(sb), session.user.id);
   /* Only once it is known what the account has, nobody looks up something the person already chose. The welcome card of the tutorial comes before the buddies, and after the
      Profile that opens by itself on the way back from Notion: one thing at a time. */
   view.then(async there => { if (Lang.kept() !== Lang.now) { location.reload(); return; } Settings.back(); const ready = (async () => { await notion; if (there) Profile.find(); })(); try { if (window.Tutorial) await Tutorial.hello(there, ready); } catch (e) { console.error(e); } buddy('start', session.user.id); await ready; });
@@ -539,16 +539,19 @@ function renderSoon() { cancelAnimationFrame(soon); soon = requestAnimationFrame
 /* move: the same view with new data, so things may fold, glide and grow. held: see Motion.morph. */
 function render(move, held) {
   NOW = nowWeek(); OUT = SR.outOf(allTasks()); buildRanks(); buildAssets(); buildEarly(); WAITS = window.DashRules.unplanned(allTasks());
-  const tpl = ui.view === 'template';
+  if (ui.view === 'insights' && !Insights.shown()) ui.view = 'schedule';
+  const tpl = ui.view === 'template', ins = ui.view === 'insights';
   $('#subtitle').textContent = state.settings.subtitle || '';
-  Motion.morph($('#viewSeg'), segHtml([{ v: 'schedule', l: _t('Schedule¦tab') }, { v: 'template', l: _t('Template') }], ui.view, 'view'));
+  Motion.morph($('#viewSeg'), segHtml([{ v: 'schedule', l: _t('Schedule¦tab') }, { v: 'template', l: _t('Template') }, ...(Insights.shown() ? [{ v: 'insights', l: _t('Insights') }] : [])], ui.view, 'view'));
   renderFilters();
   ['#prevBtn', '#nextBtn', '#todayBtn', '#viewBtn'].forEach(id => { $(id).hidden = tpl; });
+  /* Insights only looks: nothing there is added, filtered by step or undone. */
+  $('#page').classList.toggle('looking', ins);
   const word = tpl ? _t('Add content') : _t('Add task'), add = $('#addBtn'); add.querySelector('.tx').textContent = add.title = word; add.setAttribute('aria-label', word);
-  const v = tpl ? Template.view() : scheduleView();
+  const v = tpl ? Template.view() : ins ? Insights.view() : scheduleView();
   $('#navTitle').textContent = v.title; $('#navHint').textContent = v.hint;
-  Motion.morph($('#navExtra'), v.extra); Motion.morph($('#batchSum'), tpl ? `<button class="btn sm" id="copyOpen" ${canWrite ? '' : 'disabled'}>${_t('Copy a month')}</button><button class="btn sm ink" id="applyBtn" ${canWrite ? '' : 'disabled'}>${_t('Generate a month')}</button>` : batchSum());
-  Motion.morph($('#dash'), tpl ? '' : dashHtml(), move, held); Motion.morph($('#viewRoot'), v.html, move, held);
+  Motion.morph($('#navExtra'), v.extra); Motion.morph($('#batchSum'), tpl ? `<button class="btn sm" id="copyOpen" ${canWrite ? '' : 'disabled'}>${_t('Copy a month')}</button><button class="btn sm ink" id="applyBtn" ${canWrite ? '' : 'disabled'}>${_t('Generate a month')}</button>` : ins ? Insights.bar() : batchSum());
+  Motion.morph($('#dash'), tpl || ins ? '' : dashHtml(), move, held); Motion.morph($('#viewRoot'), v.html, move, held);
   Motion.morph($('#legend'), legendHtml()); showWeek();
   Motion.thumbs(); refreshPop(); Sea.wake(); Dust.wake(); Notion.draw(); if (window.Batch) Batch.look();
 }

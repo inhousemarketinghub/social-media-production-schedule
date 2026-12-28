@@ -240,7 +240,7 @@ function stageHtml(r) {
   if (ed.type === 'draft' && r.stage === 'pre') { const f = Batch.far({ ...r, ...ed.info }); a += line('r:batch', _t`${monthShort(f.month)} contents`, `<small>${f.text}</small>${f.n && canWrite && !(r.done && !(state.tasks[r.id] || {}).done) ? `<button type="button" class="addb" data-e="batch">${_t('Check')}</button>` : ''}`); }
   const hint = post ? '' : r.owner === 'personal' ? _t`${esc(personName(selfOf(r)))} takes part · Solid card, days count` : _t('Outsourced · Dashed card, no days');
   const soon = post ? SR.postTooEarly(ed.rows.map(x => x.stage === 'post' ? { ...x, date: ed.info.date } : x)) : '';
-  return `<div class="grp">${a}</div>${b ? `<div class="grp">${b}</div>` : ''}${soon ? `<p class="gf late">${earlyText(soon)}</p>` : ''}${hint ? `<p class="gf">${hint}</p>` : ''}<div class="grp nt"><div class="gr col"><textarea id="eNote" data-r="note" rows="2" placeholder="${_t('Note')}" aria-label="${_t('Note')}" maxlength="5000">${esc(r.note)}</textarea></div></div>`;
+  return `<div class="grp">${a}</div>${post && isSaved(r) ? Insights.rows(ed.cid) : ''}${b ? `<div class="grp">${b}</div>` : ''}${soon ? `<p class="gf late">${earlyText(soon)}</p>` : ''}${hint ? `<p class="gf">${hint}</p>` : ''}<div class="grp nt"><div class="gr col"><textarea id="eNote" data-r="note" rows="2" placeholder="${_t('Note')}" aria-label="${_t('Note')}" maxlength="5000">${esc(r.note)}</textarea></div></div>`;
 }
 function drawEditor(move = true) {
   ed.steps.note(draftOf(), lookOf(), ed.field, Date.now()); ed.field = '';

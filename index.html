@@ -218,6 +218,12 @@
   <footer class="sh-f"><button class="btn danger" id="invDel">Delete event</button><span class="sp"></span><button class="btn" data-close>Cancel</button><button class="btn ink" id="invGo">Add to Calendar</button></footer>
 </div></div>
 
+<!-- the accounts behind Insights, for the admin: js/insights.js fills it -->
+<div class="ov" id="insOv"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="insTitle" tabindex="-1">
+  <header class="sh-h"><h3 id="insTitle">Accounts</h3><button class="round x" data-close aria-label="Close"></button></header>
+  <div class="sh-b" id="insBody"></div>
+</div></div>
+
 <!-- search the contents: js/find.js fills the list -->
 <div class="ov" id="batchOv"><div class="sheet small" role="dialog" aria-modal="true" aria-labelledby="batchTitle" tabindex="-1">
   <header class="sh-h"><h3 id="batchTitle"></h3><button class="round x" data-close aria-label="Close"></button></header>
@@ -276,6 +282,8 @@
 <script src="js/batch.js?v=21"></script>
 <script src="js/find-rules.js?v=21"></script>
 <script src="js/find.js?v=21"></script>
+<script src="js/insights-rules.js?v=21"></script>
+<script src="js/insights.js?v=21"></script>
 <script src="js/buddy-lines.js?v=21"></script>
 <script src="js/buddy-moods.js?v=21"></script>
 <script src="js/buddy-wear.js?v=21"></script>

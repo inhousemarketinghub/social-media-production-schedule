@@ -9,7 +9,7 @@ const local = [...html.matchAll(/(?:src|href)="((?:js|css)\/[^"?]+)(?:\?v=(\w+))
 
 test('scripts load in the order they need each other, and the app starts last', () => {
   const order = local.map(m => m[1]).filter(f => f.endsWith('.js'));
-  assert.deepEqual(order, ['js/lang-zh.js', 'js/lang.js', 'js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/sea.js', 'js/buddy-rules.js', 'js/food-rules.js', 'js/profile-rules.js', 'js/invite-rules.js', 'js/numerals.js', 'js/festival.js', 'js/scenery.js', 'js/tutorial-rules.js', 'js/look-rules.js', 'js/look.js', 'js/dust.js', 'js/app.js', 'js/invite.js', 'js/profile.js', 'js/people.js', 'js/top.js', 'js/editor.js', 'js/notion.js', 'js/settings.js', 'js/calendar-rules.js', 'js/day-pick.js', 'js/moves.js', 'js/calendar.js', 'js/template-rules.js', 'js/template.js', 'js/reminders.js', 'js/dash-rules.js', 'js/dash.js', 'js/batch.js', 'js/find-rules.js', 'js/find.js', 'js/buddy-lines.js', 'js/buddy-moods.js', 'js/buddy-wear.js', 'js/buddy-chores.js', 'js/buddy-bodies.js', 'js/buddy-food.js', 'js/buddy.js', 'js/tutorial.js', 'js/fresh.js']);
+  assert.deepEqual(order, ['js/lang-zh.js', 'js/lang.js', 'js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/sea.js', 'js/buddy-rules.js', 'js/food-rules.js', 'js/profile-rules.js', 'js/invite-rules.js', 'js/numerals.js', 'js/festival.js', 'js/scenery.js', 'js/tutorial-rules.js', 'js/look-rules.js', 'js/look.js', 'js/dust.js', 'js/app.js', 'js/invite.js', 'js/profile.js', 'js/people.js', 'js/top.js', 'js/editor.js', 'js/notion.js', 'js/settings.js', 'js/calendar-rules.js', 'js/day-pick.js', 'js/moves.js', 'js/calendar.js', 'js/template-rules.js', 'js/template.js', 'js/reminders.js', 'js/dash-rules.js', 'js/dash.js', 'js/batch.js', 'js/find-rules.js', 'js/find.js', 'js/insights-rules.js', 'js/insights.js', 'js/buddy-lines.js', 'js/buddy-moods.js', 'js/buddy-wear.js', 'js/buddy-chores.js', 'js/buddy-bodies.js', 'js/buddy-food.js', 'js/buddy.js', 'js/tutorial.js', 'js/fresh.js']);
   assert.ok(html.indexOf('<script>boot()</script>') > html.indexOf('js/buddy.js'));
 });
 
@@ -55,7 +55,7 @@ test('Generate a month still opens from the template', () => {
   assert.match(app, /id="applyBtn"/); assert.match(app, /\$\('#batchSum'\)\.addEventListener\('click'[^\n]*#applyBtn[^\n]*Template\.askMonth\(/); assert.match(template, /openOv\('#applyOv'/);
 });
 test('the template has one way to look at it and one sheet: nothing of the old one is left', () => {
-  assert.match(app, /tpl \? Template\.view\(\) : scheduleView\(\)/); assert.match(html, /id="tplOv"[\s\S]*?id="tplBody"[\s\S]*?id="tDel"[\s\S]*?id="tSave"/);
+  assert.match(app, /tpl \? Template\.view\(\) : ins \? Insights\.view\(\) : scheduleView\(\)/); assert.match(html, /id="tplOv"[\s\S]*?id="tplBody"[\s\S]*?id="tDel"[\s\S]*?id="tSave"/);
   assert.doesNotMatch(app + editor + top + template, /tplSub|tplWeeks|openTplTask|moveTpl|tplTasks|o\.tpl|ed\.tpl|dataset\.tpl|planTpl/);
 });
 test('a click, a drag, the right-click menu and closing all know a line of the template', () => {
@@ -205,7 +205,7 @@ test('what somebody types as a name is only ever text', () => {
 });
 
 test('the dashboard stands above the toolbar, on the schedule only, and listens like the schedule does', () => {
-  assert.ok(html.indexOf('id="dash"') > html.indexOf('</header>')); assert.ok(html.indexOf('id="dash"') < html.indexOf('<nav class="bar"')); assert.match(app, /Motion\.morph\(\$\('#dash'\), tpl \? '' : dashHtml\(\), move, held\)/);
+  assert.ok(html.indexOf('id="dash"') > html.indexOf('</header>')); assert.ok(html.indexOf('id="dash"') < html.indexOf('<nav class="bar"')); assert.match(app, /Motion\.morph\(\$\('#dash'\), tpl \|\| ins \? '' : dashHtml\(\), move, held\)/);
   for (const k of ['pointerover', 'pointerout', 'change', 'click', 'keydown']) assert.match(app, new RegExp(`both\\('${k}'`), k); assert.match(app, /:is\(#viewRoot,#dash\) \[data-c\]/);
 });
 test('a week that is over and shows nothing takes one thin line; this week and later ones never do', () => {
@@ -262,7 +262,7 @@ test('a shoot day goes into Google Calendar from the editor, a card\'s menu, the
   assert.ok(html.indexOf('id="taskOv"') < html.indexOf('id="invOv"') && html.indexOf('id="invOv"') < html.indexOf('id="askOv"')); for (const id of ['invBody', 'invGo', 'invDel']) assert.match(html, new RegExp(`id="${id}"`));
   assert.match(editor, /line\('r:cal', 'Calendar', cal\)/); assert.match(editor, /what === 'cal' && isSaved\(r\)\) Invite\.open\(state\.tasks\[r\.id\], b\)/); assert.match(app, /Invite\.menu\(t\)/); assert.match(app, /cal: \(\) => Invite\.open\(t, el\)/); assert.match(app, /Invite\.tag\(t\)/); assert.match(app, /Invite\.use\(Invite\.cloud\(sb\), session\.user\.id\)/);
   /* What Google sent back is taken out of the address before the sign-in reads it. */
-  assert.match(app, /Profile\.back\(\); Invite\.back\(\); sb = supabase\.createClient/); assert.doesNotMatch(invite, /client_secret|refresh_token/); for (const c of ['.inv-top', '.inv-warn', '.inv-g.off', '.inv-add', '.toast.act.two']) assert.ok(css.includes(c), c);
+  assert.match(app, /Profile\.back\(\); Insights\.back\(\); Invite\.back\(\); sb = supabase\.createClient/); assert.doesNotMatch(invite, /client_secret|refresh_token/); for (const c of ['.inv-top', '.inv-warn', '.inv-g.off', '.inv-add', '.toast.act.two']) assert.ok(css.includes(c), c);
 });
 test('the title is typed in directly: the line about a topic that is there already stands under it, and Enter saves', () => {
   assert.match(editor, /<h3 id="taskTitle">\$\{titleBox\(\)\}<\/h3>[\s\S]{0,320}<\/header>`\s*\+ topicNote\(\)/); assert.match(app, /tag !== 'TEXTAREA' \|\| e\.target\.closest\('\.ed-t'\) \|\|/); assert.match(read('css/app.css'), /\.ed-t::after\{content:attr\(data-t\)/);

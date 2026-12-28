@@ -75,7 +75,7 @@ export function makeDoor({ env, fetch, now = Date.now, later = p => { const r = 
       const ids = body.ids; if (!str(body.brand, 1, 60) || !Array.isArray(ids) || !ids.length || ids.length > 20 || !ids.every(x => str(x, 4, 90))) return null;
       const [[set], l, have] = await Promise.all([ask('GET', 'sm_meta', { select: 'value', key: 'eq.settings' }), mine(email), all('sm_social_accounts', 'id')]), brands = (set && set.value && set.value.brands) || []; if (!brands.some(b => b.id === body.brand)) throw plain('Save the project first, then connect its accounts.');
       const pick = ids.map(i => l.find(a => a.id === i)); if (pick.some(a => !a)) throw plain('You do not manage that account any more. Look again.');
-      const other = have.find(a => ids.includes(a.id) && a.state !== 'off' && a.brand !== body.brand); if (other) throw plain(`${other.name} belongs to another project. Take it off there first.`);
+      const other = have.find(a => ids.includes(a.id) && a.state !== 'off' && a.brand !== body.brand); if (other) throw plain('That belongs to another project. Take it off there first.');
       await upsert('sm_social_accounts', 'id', pick.map(({ token, ...a }) => ({ ...a, brand: body.brand, state: 'ok', note: '' }))); await upsert('sm_social_keys', 'account', pick.map(a => ({ account: a.id, token: a.token, email, made_at: stamp() })));
       later(run().catch(() => {})); return { ok: true };
     },
