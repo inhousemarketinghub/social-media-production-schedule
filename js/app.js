@@ -71,12 +71,14 @@ const nameOf = t => SR.shortTitle(t.title) || typeLabel(t.item);
 const tinyName = t => { const n = nameOf(t), m = n.match(/^(ep\.?\s*\d+)\s*[:：]/i); return m ? m[1] : n; };
 
 function brandOf(id) { return id === 'all' ? ALLB : state.settings.brands.find(b => b.id === id) || (id === '' ? GENERAL : { id, name: id, short: id, color: 'stone' }); }
+/* Two letters of a name; of a Chinese one the first sign, which says as much and fits. */
+const initials = s => { const l = [...String(s).replace(/[^\p{L}\p{N}]/gu, '')]; return /\p{Script=Han}/u.test(l[0] || '') ? l[0] : l.slice(0, 2).join('').toUpperCase(); };
 function logoHtml(b, lg) {
   if (!b || b.id === '') return '';
   if (b.id === 'all') return state.settings.brands.map(x => logoHtml(x, lg)).join('');
   if (b.logo) return `<img class="logo${lg ? ' lg' : ''}" src="${esc(b.logo)}" alt="${esc(b.short || b.name)}">`;
   const c = BRAND_COLOR[COLOR_MIGRATE[b.color] || b.color] || BRAND_COLOR.stone;
-  return `<span class="logo ini${lg ? ' lg' : ''}" style="background:${c}" title="${esc(b.name)}">${esc((b.short || b.name).replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase())}</span>`;
+  return `<span class="logo ini${lg ? ' lg' : ''}" style="background:${c}" title="${esc(b.name)}">${esc(initials(b.short || b.name))}</span>`;
 }
 /* A message that comes, or is still to be seen, while the tutorial has the screen waits until it is over: it may offer to try a save again. One with a button is not
    replaced by one without. Gives true when there was one to show. */
