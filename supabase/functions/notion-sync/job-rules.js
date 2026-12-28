@@ -49,8 +49,8 @@ const lastDay = t => SR.endOf(t) || SR.addDays(SR.weekStart(t.month, t.week), 6)
 /* What has to be written on one task, and its line afterwards. want: null when the step is gone. taking: it was made by the old button, and this step takes it over. */
 export function decide({ row, want, closed, have, now, taking = false }) {
   const b = taking ? {} : row.base || {}, was = b.closed || '', base = { ...b, closed }, fields = {}; delete base.quiet;
-  /* Just made, or a template was laid over it later: then nothing on it is a choice somebody made. */
-  const fresh = !taking && (['asked', 'first', 'new'].includes(row.state) || Object.values(MODELS).includes(have.title)); let status = have.status; const set = s => { if (s !== status) { fields.status = s; status = s; } };
+  /* Just made, or a template was laid over it later: then nothing on it is a choice somebody made. Two minutes, not longer: after that people have it, and what they change stays. */
+  const young = Date.parse(now) - Date.parse(have.created) <= 2 * MINUTE, fresh = !taking && (['asked', 'first'].includes(row.state) || (row.state === 'new' && young) || Object.values(MODELS).includes(have.title)); let status = have.status; const set = s => { if (s !== status) { fields.status = s; status = s; } };
   /* What was changed by hand in Notion stays until the same thing changes here. A finished step is history: nothing but its Status is touched. */
   if (!closed && want) {
     const turned = k => taking || fresh || !same(b[k], want[k]);
@@ -62,11 +62,11 @@ export function decide({ row, want, closed, have, now, taking = false }) {
   if (closed !== was) {
     /* before: how it stood when the step was closed, so that it can go back to that. */
     if (closed) { if (!was) base.before = have.status; if (closed === 'away') set(AWAY); else if (have.status !== AWAY || was === 'away') set(DONE); }
-    else if (was === 'done' ? have.status === DONE : have.status === AWAY) { const to = b.before && b.before !== AWAY ? b.before : OPEN; set(was === 'done' && to === DONE ? DOING : to); }
+    else if (was === 'done' ? have.status === DONE : have.status === AWAY) if (b.before !== AWAY) { const to = b.before || OPEN; set(was === 'done' && to === DONE ? DOING : to); }
   }
   /* Finished or put away by somebody there, and now another person has to do it: they would never see it. */
   if (!closed && want && !taking && b.who && want.who.some(p => !b.who.includes(p)) && [DONE, AWAY].includes(status)) set(OPEN);
-  const quiet = !Object.keys(fields).length, state = fresh && !(quiet && Date.parse(now) - Date.parse(have.created) > 2 * MINUTE) ? 'new' : 'ok';
+  const quiet = !Object.keys(fields).length, state = fresh && !(quiet && !young) ? 'new' : 'ok';
   const job = { task_id: row.task_id, content_id: row.content_id, page_id: have.id, url: have.url, state, who: fields.who || have.who, status, base, sent_at: row.sent_at || have.created || now, finished_at: !closed && status === DONE ? row.finished_at || have.edited || now : null, error: null };
   return { fields, job };
 }

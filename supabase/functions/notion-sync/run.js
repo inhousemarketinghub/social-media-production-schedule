@@ -57,7 +57,7 @@ export async function runSync({ db, notion, now = Date.now, sleep = ms => new Pr
         return true;
       };
       if (!(await patch(there.filter(t => rank(t) === 0)))) return false;
-      if (fresh.length) { const l = fresh.map(t => SR.taskToRow(t, iso())); await db.addTasks(l); l.forEach(r => raw.set(r.id, r)); }
+      if (fresh.length) { const l = SR.taskRows(fresh, iso()); await db.addTasks(l); l.forEach(r => raw.set(r.id, r)); }
       return patch(there.filter(t => rank(t) > 0).sort((a, b) => rank(a) - rank(b)));
     };
     const log = i => i.log.length ? db.addLog(i.log.map(l => ({ content_id: i.content_id, ...l }))) : null;
@@ -124,7 +124,7 @@ export async function runSync({ db, notion, now = Date.now, sleep = ms => new Pr
     if (settle && made && !sum.left && now() - began < budgetMs / 2) { await sleep(6000); await pass(false); }
     /* A task for each step that is planned. Time ran out: they come with the next sync, the contents come first. */
     if (sum.left || late()) { if (last.state.tasks && !sum.left) sum.left = 1; } else {
-      const { plan, off, sent = 0, changed = 0, left = 0, resting = 0, problems = [] } = await runJobs({ db, notion, data: stale ? await db.read() : last, calendar, now, sleep, late, dry }) || {};
+      const { plan, off, sent = 0, changed = 0, left = 0, resting = 0, problems = [] } = await runJobs({ db, notion, read: async () => stale ? db.read() : last, calendar, now, sleep, late, dry }) || {};
       if (plan) sum.plan.push(...plan); Object.assign(sum, { sent, left, resting: sum.resting + resting }); sum.problems.push(...problems); if (off) sum.tasksOff = off; sum.updated += changed;
     }
     if (!dry) await db.saveState({ last_ok_at: iso(), last_error: null, summary: { ...sum, at: iso() } });

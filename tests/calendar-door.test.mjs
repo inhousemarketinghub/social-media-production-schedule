@@ -154,3 +154,8 @@ test('moved in Google by hand, it is seen to be on other days; days that were ad
   const x = world(), many = o => shoot({ whole: true, until: '2026-12-26', ...o }); await x.ask('editor', 'save', many()); Object.assign(x.event('abc123'), { start: { date: '2026-12-28' }, end: { date: '2026-12-31' } }); const r = await x.ask('editor', 'get', { id: 'abc123' }); assert.deepEqual([r.events[0].day, r.events[0].until], ['2026-12-28', '2026-12-30']);
   await x.ask('editor', 'save', many({ id: 'abc123' })); assert.deepEqual([x.event('abc123').start.date, x.event('abc123').end.date], ['2026-12-24', '2026-12-27']); x.event('abc123').end = { date: '2026-12-29' }; await x.ask('editor', 'save', many({ id: 'abc123', place: 'Studio' })); assert.deepEqual([x.event('abc123').location, x.event('abc123').end.date], ['Studio', '2026-12-29']);
 });
+
+test('a colleague has the same shoot with another length: that is another event, and adding ours is not refused', async () => {
+  const x = world(); x.s.tables.sm_calendar_events.push({ id: 'theirs', email: 'admin@x.test', google: 'boss@gmail.com', day: '2026-12-24', tasks: ['t1'], value: { from: '10:00', to: '13:00' }, updated_at: new Date().toISOString() });
+  assert.equal((await x.ask('editor', 'save', shoot({ whole: true, until: '2026-12-26' }))).ok, true); const y = world(); y.s.tables.sm_calendar_events.push({ id: 'theirs', email: 'admin@x.test', google: 'boss@gmail.com', day: '2026-12-24', tasks: ['t1'], value: { from: '10:00', to: '13:00', until: '2026-12-26', day0: '2026-12-24' }, updated_at: new Date().toISOString() }); assert.match((await y.ask('editor', 'save', shoot({ whole: true, until: '2026-12-26' }))).error, /colleague/);
+});

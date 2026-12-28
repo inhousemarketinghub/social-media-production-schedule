@@ -35,7 +35,7 @@
   function eventOf(before, after, o) {
     const CR = calendar(), was = new Map(before.map(t => [t.id, t])), now = new Set(after.map(t => t.id)), done = SR.stageDone, same = JSON.stringify;
     const added = after.filter(t => !was.has(t.id)), gone = before.filter(t => !now.has(t.id)), both = after.filter(t => was.has(t.id) && was.get(t.id) !== t && same(was.get(t.id)) !== same(t)), ticked = both.filter(t => done(t) && !done(was.get(t.id)));
-    if (ticked.length) { const open = l => l.filter(t => !done(t) && CR.dayOf(t) && CR.dayOf(t) <= o.today).length; return { e: open(before) && !open(after) ? 'all' : ticked.some(t => CR.isLate(was.get(t.id), o.today)) ? 'late' : 'done', t: ticked[0] }; }
+    if (ticked.length) { const open = l => l.filter(t => !done(t) && CR.lastOf(t) && CR.lastOf(t) <= o.today).length; return { e: open(before) && !open(after) ? 'all' : ticked.some(t => CR.isLate(was.get(t.id), o.today)) ? 'late' : 'done', t: ticked[0] }; }
     const over = (added.length || both.length) && SR.overtime(before, after, o.cap); if (over && over.from <= o.cap) return { e: 'heavy', t: added[0] || both[0], d: over.to };
     if (added.length) return { e: 'add', t: added[0] }; if (gone.length) return { e: 'del', t: gone[0] };
     const again = both.find(t => done(was.get(t.id)) && !done(t)); if (again) return { e: 'undo', t: again };

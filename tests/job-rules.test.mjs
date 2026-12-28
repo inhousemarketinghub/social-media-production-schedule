@@ -118,3 +118,9 @@ test('a task somebody wrote by hand is left alone; one with the name of the cont
   const late = { created: '2026-12-21T00:00:00.000Z' }; assert.ok(plan({ pages: [old(70, { ...late, title: 'Buy props' })] }).items.every(i => i.kind === 'make')); assert.ok(plan({ pages: [old(70, late)] }).items.some(i => i.kind === 'take')); assert.ok(plan({ pages: [old(70, { title: 'Christmas' })] }).items.some(i => i.kind === 'take'), 'the content was renamed since');
   assert.ok(plan({ pages: [old(70, { link: [id(902)] })] }).items.every(i => i.kind === 'make'), 'another content\'s'); assert.equal(plan({ tasks: reel({ phase: '' }), pages: [old(70)] }).items.length, 0);
 });
+
+/* ---------- after the review ---------- */
+test('changed by hand in Notion minutes after it was sent: it stays, also when no quiet sync came in between', () => {
+  const o = { state: 'new' }, i = after(reel(), o, { who: [DANA], due: '2026-12-30', created: '2026-12-22T09:57:00.000Z' }); assert.deepEqual([i.fields, i.job.state, i.job.who], [{}, 'ok', [DANA]]); assert.deepEqual(after(reel(), o, { who: [], created: '2026-12-22T09:59:00.000Z' }).fields, { who: [BOON] }, 'within the first moments it is the template');
+});
+test('archived by somebody in Notion, then Planning and planned again: it stays archived', () => { const i = after(reel({ phase: '' }), { status: 'Archive' }, { status: 'Archive' }), back = after(reel(), i ? i.job : { status: 'Archive' }, { status: 'Archive' }); assert.deepEqual(back ? back.fields : {}, {}); });

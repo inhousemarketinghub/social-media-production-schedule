@@ -68,7 +68,7 @@ export function makeTools({ rest, now, uid }) {
     const at = new Date(now()).toISOString(), fresh = list.filter(t => !old.has(t.id)), done = []; let lost = null;
     /* The cards that are there first: if one of them changed meanwhile, nothing new is added on top of it. */
     for (const t of list.filter(t => old.has(t.id))) { const back = await rest.ask('PATCH', 'sm_tasks', { id: 'eq.' + t.id, updated_at: 'eq.' + raw.get(t.id).updated_at }, { ...SR.rowPatch(old.get(t.id), t), updated_at: at }, 'return=representation'); if (!back || !back.length) { lost = t; break; } done.push(t); }
-    if (!lost && fresh.length) { await rest.ask('POST', 'sm_tasks', null, fresh.map(t => SR.taskToRow(t, at)), 'return=minimal'); done.push(...fresh); }
+    if (!lost && fresh.length) { await rest.ask('POST', 'sm_tasks', null, SR.taskRows(fresh, at), 'return=minimal'); done.push(...fresh); }
     if (lost) return { bad: true, say: `Somebody changed "${SR.shortTitle(lost.title) || lost.item}" (${STAGES[lost.stage]}) meanwhile, so it was left as it is. ${done.length ? 'Saved before that: ' + JSON.stringify(changes(w, done)) : 'Nothing was saved.'} Look at it again with get_content.` };
     const early = SR.postTooEarly(after.filter(t => t.cid === cid)), next = await world(), warnings = [...(early ? [`Posting is before ${STAGES[early]}.`] : []), ...bare.map(t => `"${SR.shortTitle(t.title) || t.item}" (${t.cid}) is still filmed on ${t.workDate}, but its days were for the whole day before. Ask how many days it takes now, and set them.`)];
     const more = o.more && o.more.n ? o.more : null, own = more ? list.filter(t => t.cid === cid) : list;

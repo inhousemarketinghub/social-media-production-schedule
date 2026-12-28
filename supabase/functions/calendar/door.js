@@ -97,7 +97,7 @@ export function makeDoor({ env, fetch }) {
       const look = async () => {
         const rows = (await rowsAll()).filter(r => r.id !== b.id && r.id !== b.fresh && r.tasks.some(t => b.tasks.includes(t))), ours = r => r.email === email && r.google === link.google;
         if (rows.some(r => ours(r) && !known.includes(r.id))) throw plain('This is in your calendar already. Look again, then press once more.');
-        const theirs = !was && !b.others && rows.find(r => !ours(r) && r.day === b.day); if (theirs) throw plain(theirs.email === email ? 'This is still in the other Google Calendar you had linked. Press once more to add it here too.' : 'A colleague has this in their calendar already. Press once more to add it to yours too.');
+        const theirs = !was && !b.others && rows.find(r => !ours(r) && IR.span({ day: r.day, ...untilOf(r) }) === IR.span(b)); if (theirs) throw plain(theirs.email === email ? 'This is still in the other Google Calendar you had linked. Press once more to add it here too.' : 'A colleague has this in their calendar already. Press once more to add it to yours too.');
       };
       await look(); const g = await calendar(link), want = { summary: b.title, location: b.place, description: b.notes }, wrote = {}, clear = { from: b.from, to: b.to };
       /* Only what differs is sent: every change is a mail to all guests. A title or a text that was written in Google by hand stays, and so do

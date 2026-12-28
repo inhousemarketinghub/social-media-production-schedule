@@ -5,6 +5,16 @@
 -- day only, and the rest goes along.
 alter table public.sm_tasks add column if not exists work_span int not null default 0 check (work_span between 0 and 366);
 
+-- Without a first day there is no length: a page from before this takes the day away and leaves the length, and it would come back with the next day somebody picks.
+create or replace function public.sm_span_keep() returns trigger language plpgsql set search_path = '' as $$
+begin
+  new.work_span := 0;
+  return new;
+end $$;
+revoke all on function public.sm_span_keep() from public, anon, authenticated;
+drop trigger if exists sm_span_keep on public.sm_tasks;
+create trigger sm_span_keep before insert or update on public.sm_tasks for each row when (new.work_date is null and new.work_span <> 0) execute function public.sm_span_keep();
+
 -- The trace of moved plans knows the length too.
 create or replace function public.sm_plan_keep() returns trigger language plpgsql security definer set search_path = '' as $$
 begin

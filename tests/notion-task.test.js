@@ -24,3 +24,8 @@ test('the mark on the card: only for what is done in Notion and waits for the ti
   const tag = async (j, l = reel()) => { const p = await page(l, [J(j)]); return /Done in Notion/.test(p.N.tag(p.all.e)); }; assert.equal(await tag({ status: 'Done' }), true); assert.equal(await tag({}), false); assert.equal(await tag({ status: 'Done' }, reel({}, { done: true })), false); assert.equal(await tag({ status: 'Done', state: 'gone' }), false);
 });
 test('a database without the tasks, or a sync that is off: not a word about them', async () => { assert.equal((await page(reel(), null)).say(), null); assert.equal((await page(reel(), [J()], { enabled: false })).say(), null); assert.equal((await page(reel(), null)).N.tag(reel()[0]), ''); });
+
+test('saving would send nothing: it does not say so', async () => {
+  const s = await page(reel(), [J({ page_id: null, state: 'skip' })]), e = s.all.e; assert.equal(s.say({ ...e, title: 'Ep 2' }, e), 'Not sent: its date was over when tasks began'); assert.equal(s.say({ ...e, people: [ME] }, e), 'Sent after you save'); assert.equal(s.say(SR.normTask({ ...e, workDate: '2026-12-30' }), e), 'Sent after you save');
+  const g = await page(reel(), [J({ state: 'gone' })]), x = g.all.e; assert.equal(g.say(SR.normTask({ ...x, workDate: '2026-12-30' }), x), 'Deleted in Notion'); assert.equal(g.say({ ...x, people: [ME] }, x), 'Sent after you save');
+});

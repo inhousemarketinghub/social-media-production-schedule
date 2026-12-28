@@ -75,7 +75,9 @@ window.Calendar = (function () {
 
   /* ---------- dropping ---------- */
   /* "This week" on a phone holds cards with and without a day, the row "No day yet" only those without. */
-  const planAt = (ids, d) => d.on ? CR.planDay(ids, d.on, allTasks()) : (d.loose === 'any' ? CR.planWeek : CR.planLoose)(ids, d.m, Number(d.w), allTasks());
+  /* What takes several days is held somewhere along its bar: that day of it lands where it is let go, so a small slip moves nothing. held: how many days after the first one. */
+  let held = 0; function hold(t, x, y) { const c = t && SR.spanOf(t) ? document.elementsFromPoint(x, y).find(n => n.matches('.cd[data-on]')) : null, n = c ? SR.nights(t.workDate, c.dataset.on) : 0; held = n > 0 && n <= SR.spanOf(t) ? n : 0; }
+  const planAt = (ids, d) => d.on ? CR.planDay(ids, SR.addDays(d.on, -(d.held ?? held)), allTasks()) : (d.loose === 'any' ? CR.planWeek : CR.planLoose)(ids, d.m, Number(d.w), allTasks());
   /* Nothing would change there. */
   const here = (ids, el) => !planAt(ids, el.dataset).writes.length;
   /* Let go on a day of the week it is in: it goes back, and says why. */
@@ -83,7 +85,7 @@ window.Calendar = (function () {
   function drop(ids, el, whole) {
     /* "This week" of a phone is a week like any other: a posting day that is not in it is asked for. */
     if (el.dataset.loose === 'any' && ids.length === 1 && state.tasks[ids[0]].stage === 'post') { Moves.toWeek(ids, el.dataset.m, Number(el.dataset.w)); return; }
-    const d = { ...el.dataset }, name = labelOf(ids.map(id => state.tasks[id]).filter(Boolean)), first = planAt(ids, d); if (!first.writes.length) return; const sec = el.closest('.cov'); if (sec) show(sec);
+    const d = { ...el.dataset, held }, name = labelOf(ids.map(id => state.tasks[id]).filter(Boolean)), first = planAt(ids, d); if (!first.writes.length) return; const sec = el.closest('.cov'); if (sec) show(sec);
     const to = first.writes.find(x => ids.includes(x.id));
     Moves.make({ plan: l => planAt(l, d), ids, all: whole, label: (CR.dayOf(to) ? `${_t('Plan')} ` : `${_t('Move')} `) + name, say: t => { const day = CR.dayOf(t); return day ? `${name} ${t.stage === 'post' ? _t('is posted on') : _t('is on')} ${stepDays(t, true)}` : _t`${name} is in ${weekName(t.month, t.week)}${d.on ? _t('. Pre-production has no day') : _t(', without a day')}`; } });
   }
@@ -140,5 +142,5 @@ window.Calendar = (function () {
   });
   phone.addEventListener('change', () => render());
   const toToday = () => { const n = view.querySelector('.cd.now,.ag.now'); if (n) n.scrollIntoView({ block: phone.matches ? 'start' : 'center', behavior: Motion.calm() ? 'auto' : 'smooth' }); };
-  return { html, hint, leaves, here, planAt, stays, drop, toToday, weekItems, pickWeek };
+  return { html, hint, leaves, here, hold, planAt, stays, drop, toToday, weekItems, pickWeek };
 })();

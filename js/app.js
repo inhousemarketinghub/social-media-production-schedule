@@ -286,7 +286,7 @@ async function store(writes, dels, was) {
   const take = ({ data, error }) => { if (error) throw error; data.forEach(x => { mark(x.id, Date.parse(x.updated_at)); hear(x.id, SR.rowToTask(x)); }); if (data.length) part = true; return data.length; };
   let part = false; const stop = async why => { await reload(); throw why; };
   try {
-    if (fresh.length && take(await db().upsert(fresh.map(w => SR.taskToRow(w, now)), { ignoreDuplicates: true }).select()) < fresh.length) await stop({ back: true });
+    if (fresh.length && take(await db().upsert(SR.taskRows(fresh, now), { ignoreDuplicates: true }).select()) < fresh.length) await stop({ back: true });
     for (const { patch, ids } of groups.values()) if (take(await db().update({ ...patch, updated_at: now }).in('id', ids).select()) < ids.length) await stop({ lost: true });
     if (dels.length) {
       const { data, error } = await db().delete().in('id', dels).select('id'); if (error) throw error; data.forEach(x => { mark(x.id, 0); hear(x.id); }); if (data.length) part = true;
@@ -872,7 +872,7 @@ root.addEventListener('pointerdown', e => {
     aim(); pan = requestAnimationFrame(roll);
   };
   const lift = () => {
-    dragging = true; hidePop(true); document.body.classList.add('drag'); getSelection().removeAllRanges();
+    if (!line) Calendar.hold(el.closest('.dspan') ? src : null, x0, y0); dragging = true; hidePop(true); document.body.classList.add('drag'); getSelection().removeAllRanges();
     home = el.getBoundingClientRect(); fly = document.createElement('div'); fly.className = 'fly'; fly.style.width = home.width + 'px';
     const copy = el.cloneNode(true); copy.classList.remove('kin'); fly.append(copy); document.body.append(fly);
     fly.style.transformOrigin = `${x0 - home.left}px ${y0 - home.top}px`; el.classList.add('lifted');

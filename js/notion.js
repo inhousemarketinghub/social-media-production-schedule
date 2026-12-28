@@ -93,8 +93,10 @@ window.Notion = (function () {
       return { text: _t`Sent to ${names}${at(has.sent_at)}` + (s && s !== 'Not started' ? ' · ' + _t(s) : ''), id };
     }
     if (why === 'step' || why === 'done') return null; if (why === 'single') return { text: _t('Only a Reels or a Post gets one') }; if (why === 'nobody') return { text: r.people.length ? _t('Not sent: nobody here is in Notion') : _t('Not sent: nobody is on this step') };
-    if (why === 'planning') return { text: _t('Sent once the content is planned') }; if (j && j.state === 'gone' && !typed) return { text: _t('Deleted in Notion') }; if (typed) return { text: _t('Sent after you save') };
-    if (j && j.error) return { text: _t`Could not be sent: ${j.error}`, cls: 'late' }; if (tasksOff()) return { text: _t('Not sent. Settings, Notion says why'), cls: 'late' }; if (j && j.state === 'skip') return { text: _t('Not sent: its date was over when tasks began') };
+    if (why === 'planning') return { text: _t('Sent once the content is planned') }; const same = f => !!now && f(now) === f(r), people = t => SR.notionPeople(t, specialist());
+    /* What was deleted there comes back for somebody new only, and what was over for another person or date. */
+    if (j && j.state === 'gone' && now && people(r).every(p => people(now).includes(p))) return { text: _t('Deleted in Notion') }; if (j && j.state === 'skip' && same(t => key({ ...t, title: '' }))) return { text: _t('Not sent: its date was over when tasks began') }; if (typed) return { text: _t('Sent after you save') };
+    if (j && j.error) return { text: _t`Could not be sent: ${j.error}`, cls: 'late' }; if (tasksOff()) return { text: _t('Not sent. Settings, Notion says why'), cls: 'late' };
     return { text: stopped() ? _t('Not sent yet: the sync has stopped') : _t('Not sent yet. It goes out by itself'), cls: stopped() ? 'late' : '' };
   }
 
@@ -112,6 +114,8 @@ window.Notion = (function () {
     put('nBar', s ? `<p><b>${_t('Notion sync stopped')}</b><small>${okAt() ? `${_t('Last synced')} ` + ago(okAt()) : _t('Never synced')}${st.last_error ? ' · ' + esc(st.last_error) : ''}</small></p>${canWrite ? `<button class="btn sm" data-n="details">${_t('Details')}</button>` : ''}`
       : h ? `<p><b>${_t`${many(h)} ${h === 1 ? 'was' : 'were'} deleted in Notion`}</b><small>${_t('Nothing is deleted here yet')}</small></p><button class="btn sm" data-n="review">${_t('Review')}</button>` : '');
   }
+  /* Why no tasks are sent, in the language of the page: the name of a field stands in it. */
+  const offText = s => { const [, a, b] = s.match(/^The Task List has no field "(.+)" any more$/) || s.match(/^The field "(.+)" of the Task List (?:was changed to another type|has no option "(.+)" any more)$/) || []; return !a ? _t(s) : b ? _t`The field "${a}" of the Task List has no option "${b}" any more` : /another type/.test(s) ? _t`The field "${a}" of the Task List was changed to another type` : _t`The Task List has no field "${a}" any more`; };
   const failedJobs = () => jobs && on() ? [...jobs.values()].filter(j => j.error && state.tasks[j.task_id]) : [];
   const failed = () => on() ? [...links.values()].filter(l => l.error && alive(l.content_id)) : [];
   /* In a few words, for the list in Settings. where: what opens a page on this computer, '' when there is nothing to choose. */
@@ -119,7 +123,7 @@ window.Notion = (function () {
   function settings() {
     const s = stopped(), when = okAt() ? `${_t('Last synced')} ` + clock(okAt()) : _t('Never synced'), row = (dot, a, b) => `<div class="gr"><span class="dot${dot}"></span><span class="two">${a}${b ? `<small>${b}</small>` : ''}</span>${on() && canWrite ? `<button class="btn sm" data-n="sync"${busy ? ' disabled' : ''}>${busy ? _t('Syncing') : _t('Sync now')}</button>` : ''}</div>`;
     put('nState', !st || (!on() && !okAt()) ? row(' none', _t('Not connected yet')) : !on() ? row(' none', _t('Switched off'), when) : row(s ? ' off' : '', s ? _t('Stopped') : _t('Working'), when) + (st.last_error ? `<div class="gr"><span class="two late">${esc(st.last_error)}<small>${s ? _t('Nothing was changed on either side since.') : _t('It is tried again every minute.')}</small></span></div>` : '')
-      + (!jobs || !on() ? '' : tasksOff() ? `<div class="gr"><span class="dot off"></span><span class="two late">${_t('Notion tasks are not sent')}<small>${esc(_t(tasksOff()))}</small></span></div>` : `<div class="gr"><span class="dot"></span><span class="two">${_t('Notion tasks')}<small>${_t('Every planned Shoot, Edit and Design step gets one in the Task List')}</small></span></div>`));
+      + (!jobs || !on() ? '' : tasksOff() ? `<div class="gr"><span class="dot off"></span><span class="two late">${_t('Notion tasks are not sent')}<small>${esc(offText(tasksOff()))}</small></span></div>` : `<div class="gr"><span class="dot"></span><span class="two">${_t('Notion tasks')}<small>${_t('Every planned Shoot, Edit and Design step gets one in the Task List')}</small></span></div>`));
     const bad = [...failed().map(l => ({ l, name: nameOf(rowsOf(l.content_id)[0]) })), ...failedJobs().map(j => ({ l: j, name: `${nameOf(state.tasks[j.task_id])} · ${_t('Notion task')}` }))];
     put('nIssues', bad.length ? `<h4 class="gh">${_t('Not synced')}</h4><div class="grp">${bad.map(({ l, name }) => `<div class="gr"><span class="two"><span>${esc(name)}</span><small>${esc(l.error)}</small></span>${link(l.content_id)}</div>`).join('')}</div>` : '');
     const l = recent();

@@ -565,3 +565,8 @@ test('two shoots of one content, moved in Notion as one bar: both go along by as
 test('a page made in Notion with a range on a step brings it along', () => {
   const p = page(5, { Topic: 'New', 'Posting Date': '2027-01-08', Project: [DC], Format: 'Meta Reels', 'Edit Date': '2026-12-29/2026-12-31', 'Shoot Date': W3 }, { created_time: '2026-12-21T00:00:00.000Z' }), r = run({ rows: reel(), pages: [pageOf(reel()), p], links: [linkOf(reel())], since: '2026-12-20T00:00:00.000Z' }), l = r.items.find(i => i.kind === 'import').writes; const e = l.find(t => t.stage === 'edit'), s = l.find(t => t.stage === 'shoot'); assert.deepEqual([e.workDate, SR.endOf(e), s.workDate, s.week], ['2026-12-29', '2026-12-31', '', 3]);
 });
+
+test('two cards of one stage, and a range is typed in Notion that is not just moved: both get its first day, and what was typed stays there', () => {
+  const two = [row('e1', { stage: 'edit', week: 4, work_date: '2026-12-29' }), row('e2', { stage: 'edit', week: 4, work_date: '2026-12-31' }), row('p1', { week: 4 })], r = sync({ before: two, notion: { 'Edit Date': '2026-12-28/2026-12-31' } }); assert.deepEqual([put(r, 'e1').workDate, put(r, 'e2').workDate], ['2026-12-28', '2026-12-28']); assert.deepEqual(one(r).notion, {});
+  const now = two.map(t => t.stage === 'edit' ? { ...t, work_date: '2026-12-28' } : t); quiet(sync({ before: now, notion: { 'Edit Date': '2026-12-28/2026-12-31' } }));
+});

@@ -71,3 +71,13 @@ test('why a step has no Notion task yet, in one word; nothing when it should hav
   const d = { ...e, done: true }; assert.equal(why(d, [d, p]), 'done'); const out = { ...p, done: true }; assert.equal(why(e, [e, out]), 'done'); assert.equal(why(p), 'step'); const job = T('j', { item: 'Brochure', phase: 'planned' }); assert.equal(why(job, [job]), 'single');
   assert.deepEqual(SR.notionPeople({ ...e, people: ['other:Ali', B] }, ME), [ME, B]);
 });
+
+/* ---------- after the review ---------- */
+test('new cards go in together: when one of them takes several days every line names the length, and none does when nobody does', () => {
+  const one = T('a', { workDate: '2026-12-24' }), many = T('b', { workDate: '2026-12-24', span: 2 }), keys = l => new Set(l.map(r => Object.keys(r).sort().join())).size, l = SR.taskRows([one, many], 'now'); assert.equal(keys(l), 1); assert.deepEqual(l.map(r => r.work_span), [0, 2]); assert.ok(SR.taskRows([one], 'now').every(r => !('work_span' in r)), 'a database without the column still takes them');
+  const fs = require('node:fs'), path = require('node:path'); for (const f of ['js/app.js', 'supabase/functions/notion-sync/run.js', 'supabase/functions/mcp/tools.js']) assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), /\.map\([a-z]+ => SR\.taskToRow\(/, f);
+});
+test('a step nobody is on any more is not finished by the posting: it was taken off somebody, not done by them', () => { const ME = '1a1a1a1a-0000-4000-8000-000000000001', e = T('e', { cid: 'c', owner: 'outsource', people: [] }), p = T('p', { cid: 'c', stage: 'post', done: true }); assert.equal(SR.taskWait(e, [e, p], ME), 'nobody'); });
+test('what goes on today and ends later is not in the way of "all done for today"', () => {
+  const BR = require('../js/buddy-rules.js'), a = T('a', { workDate: '2026-12-22' }), run = T('b', { workDate: '2026-12-21', span: 4 }), done = { ...a, done: true, doneAt: 'x' }; assert.equal(BR.eventOf([a, run], [done, run], { today: '2026-12-22', cap: 5 }).e, 'all');
+});

@@ -12,7 +12,7 @@ export function fakeDb({ rows = [], settings, links = [], people = [], state = {
     read: call('read', () => ({ rows: d.rows, settings: d.settings, links: d.links, people: d.people, state: d.state, gone: d.gone })),
     rowsOf: call('rowsOf', cid => d.rows.filter(r => r.content_id === cid)),
     patchTask: call('patchTask', (id, patch, stamp) => { const r = d.rows.find(x => x.id === id && x.updated_at === stamp); if (r) Object.assign(r, patch); return !!r; }, 1),
-    addTasks: call('addTasks', rows => { rows.filter(n => !d.rows.some(r => r.id === n.id)).forEach(n => d.rows.push(n)); }, 1),
+    addTasks: call('addTasks', rows => { if (new Set(rows.map(r => Object.keys(r).sort().join())).size > 1) throw new Error('All object keys must match'); rows.filter(n => !d.rows.some(r => r.id === n.id)).forEach(n => d.rows.push(n)); }, 1),
     deleteContent: call('deleteContent', (cid, ids) => { return d.remove(...d.rows.filter(r => r.content_id === cid || ids.includes(r.id)).map(r => r.id)); }, 1),
     saveLink: call('saveLink', l => { const was = d.links.find(x => x.content_id === l.content_id); if (was) Object.assign(was, l); else d.links.push({ page_id: null, url: null, state: 'new', base: null, saved_rows: null, trashed_by: null, trashed_at: null, error: null, ...l }); }, 1),
     /* null: a database from before the tasks. */

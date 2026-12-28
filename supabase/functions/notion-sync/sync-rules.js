@@ -235,7 +235,8 @@ export const unchanged = (page, seen, fields, props) => { const n = notionSide(p
 
 /* ---------- writing to Notion ---------- */
 /* s: the Schedule after taking over change. */
-function toWrite({ s, n, base, change, cid }) {
+/* several: the dates of stages with more than one card. */
+function toWrite({ s, n, base, change, cid, several = new Set() }) {
   const out = {};
   if (n.title !== s.title) out.title = s.title;
   if (n.batch !== s.batch) out.batch = s.batch;
@@ -244,6 +245,8 @@ function toWrite({ s, n, base, change, cid }) {
   if (s.format && n.format !== s.format && (!n.format || kindOf(n.format) || (base && s.format !== base.format))) out.format = s.format;
   DATES.filter(k => k in n).forEach(k => {
     if (n[k] === s[k]) return;
+    /* Several cards of one stage cannot all take a range that was typed there: they have its first day now, and what was typed stays. */
+    if (isDay(s[k]) && nights(n[k]) > 0 && start(n[k]) === s[k] && STEP_DATES.includes(k) && several.has(k)) return;
     /* The content has no such stage: clear it when the Schedule had one, else it is none of our business. */
     if (!s[k]) { if (base && base[k]) out[k] = ''; return; }
     /* Same meaning, other words: a week is tidied, a short range of a posting stays unless the Schedule has moved. */
@@ -371,7 +374,7 @@ export function planRun({ rows, deleted = [], pages, links: allLinks, settings, 
     const status = statusFrom({ s: s.status, n: n.status, base, fresh, template: model1 && model1.status, old: !!link.base && link.base.format === undefined }), auto = { ...(base && base.auto) }; if (status) change.status = status;
     const writes = Object.keys(change).length ? applyToSchedule(change, mineNow, all(), { settings: set, now, uid, auto }) : [];
     const after = [...new Map([...mineNow, ...writes.filter(t => t.cid === cid)].map(t => [t.id, t])).values()].sort((a, b) => order(a) - order(b)), s2 = sideOf(after);
-    const notion = toWrite({ s: s2, n, base: base || s, change, cid }); if (s2.status !== n.status && !(strange(n.status) && base && s2.status === base.ticks)) notion.status = s2.status;
+    const notion = toWrite({ s: s2, n, base: base || s, change, cid, several: new Set(STAGES.filter(([stage]) => after.filter(t => t.stage === stage).length > 1).map(x => x[1])) }); if (s2.status !== n.status && !(strange(n.status) && base && s2.status === base.ticks)) notion.status = s2.status;
     const next = baseOf(s2, { status: s2.status, ticks: s2.status, auto: autoOf(after, auto) }, after), log = [];
     Object.keys(change).forEach(k => { if (!deep(s[k], s2[k])) log.push({ field: k, side: 'schedule', was: s[k], now: s2[k] }); });
     Object.keys(notion).forEach(k => log.push({ field: k, side: 'notion', was: k === 'project' ? n[k][0] || '' : n[k], now: notion[k] }));

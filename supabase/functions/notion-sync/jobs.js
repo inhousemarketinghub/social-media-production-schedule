@@ -9,12 +9,12 @@ const SR = globalThis.ScheduleRules || shared.default;
 
 const like = (a, b) => JSON.stringify(a) === JSON.stringify(b && a && Object.fromEntries(Object.keys(a).map(k => [k, b[k] && { id: b[k].id, name: b[k].name, type: b[k].type }]))) && Object.keys(a).length === Object.keys(b || {}).length;
 
-/* data: what the database held after the contents were done. calendar: the fields of the Content Calendar. Gives what happened, { off } with the reason when no tasks can be sent,
+/* read: gives what the database holds after the contents were done. calendar: the fields of the Content Calendar. Gives what happened, { off } with the reason when no tasks can be sent,
    or null while the database does not know tasks yet. dry: only { plan }. */
-export async function runJobs({ db, notion, data, calendar, now, sleep, late, dry = false }) {
-  const { rows, links, people, settings: raw, state } = data, iso = () => new Date(now()).toISOString(), sum = { sent: 0, changed: 0, left: 0, resting: 0, problems: [] };
-  let lines = await db.jobs(); if (!lines) return null;
+export async function runJobs({ db, notion, read, calendar, now, sleep, late, dry = false }) {
+  const iso = () => new Date(now()).toISOString(), sum = { sent: 0, changed: 0, left: 0, resting: 0, problems: [] };
   try {
+    let lines = await db.jobs(); if (!lines) return null; const { rows, links, people, settings: raw, state } = await read();
     const saved = state.tasks || {}, source = saved.source || listOf(calendar), book = notion.jobs(source); let schema;
     try { schema = await book.schema(); } catch (e) { if ([403, 404].includes(e.status)) throw new JobsOff('The sync may not open the Task List. Share it in Notion with the connection "Schedule Sync"'); throw e; }
     if (!schema) throw new JobsOff('The Task List is in the Notion trash');
@@ -43,14 +43,17 @@ export async function runJobs({ db, notion, data, calendar, now, sleep, late, dr
       own.add(page.id); const { quiet, ...base } = job.base; await save({ ...job, page_id: page.id, url: page.url || null, state: 'new', base, status: 'Not started', sent_at: asked, error: null }); sum.sent++;
     }
     async function change(i, row, have) {
+      /* Whose it is now stands in the database before anything on it is changed: broken off in between, it is still known. */
+      if (i.kind === 'take') await save({ ...row, page_id: have.id, url: have.url, state: 'ok', base: {}, who: have.who, status: have.status, sent_at: have.created || iso() });
       const d = decide({ row, want: i.want, closed: i.closed, have, now: iso(), taking: i.kind === 'take' }); if (Object.keys(d.fields).length) { await book.update(d.job.page_id, toNotion(d.fields, props), i.silent); sum.changed++; } await save(d.job);
     }
     async function carryOut(i) {
       if (i.kind === 'note') { await save(i.job); return; }
       if (i.kind === 'make') { await make(i, i.job, i.fields); return; }
       if (i.kind === 'again') {
-        try { await book.restore(i.job.page_id); } catch (e) { if (e.status !== 404 && e.status !== 400) throw e; /* Deleted for good: then there is no first one any more. */
-          const { link, design, ...f } = i.want; await make(i, { ...i.job, page_id: null, url: null, who: i.want.who, base: { ...i.want, closed: '' }, finished_at: null }, { ...f, ...(link ? { link: [link] } : {}), design }); return; }
+        let back = false; try { await book.restore(i.job.page_id); back = !!(await book.get(i.job.page_id)).page; } catch (e) { if (e.status !== 404 && e.status !== 400) throw e; }
+        /* Deleted for good, or moved to another list: then there is no first one here any more. */
+        if (!back) { const { link, design, ...f } = i.want; await make(i, { ...i.job, page_id: null, url: null, who: i.want.who, base: { ...i.want, closed: '' }, finished_at: null }, { ...f, ...(link ? { link: [link] } : {}), design }); return; }
       }
       /* Looked at once more, right before: the list may still show how it was a moment ago. Gone meanwhile: the next run sees that. */
       const r = await book.get(i.job.page_id); if (r.page) await change(i, i.row, jobSide(r.page, props));

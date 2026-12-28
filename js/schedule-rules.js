@@ -91,6 +91,8 @@
       shot: !!t.shot, shot_at: t.shotAt || null, work_date: t.workDate || null, ...(span ? { work_span: span } : {}), asset_date: t.assetDate || null, people: t.people || [], phase: t.phase || '', planned_at: t.plannedAt || null, format: t.format || '', lead: t.lead || '', updated_at: now || new Date().toISOString(),
     };
   }
+  /* New cards that are stored together. The database wants the same columns on every line of one list, so when one of them takes several days, all of them say how many. */
+  const taskRows = (list, now) => { const l = list.map(t => taskToRow(t, now)); return l.some(r => r.work_span) ? l.map(r => ({ work_span: 0, ...r })) : l; };
   /* Only the columns that changed, so saving never writes over what someone else changed on the same card. */
   const rowPatch = (was, now) => { const full = t => ({ work_span: 0, ...taskToRow(t, '-') }); return diff(full(was), full(now)); };
   /* The rules every saved task keeps. Returns a copy. A day decides the week. */
@@ -189,8 +191,8 @@
   /* Why a step has no task in Notion. '': it should have one. step: only Shoot, Edit and Design get one. single: a job that is no content, so nobody ever says it is planned.
      done: it is finished, or the content is out. nobody: no one in Notion does it. planning: the content is not planned yet. l: all cards of its content. */
   function taskWait(t, l, specialist) {
-    if (!WORK_DAY_STAGES.includes(t.stage)) return 'step'; const state = stateOf(l); if (stageDone(t) || state === 'posted') return 'done';
-    return !hasStatus(l) ? 'single' : !notionPeople(t, specialist).length ? 'nobody' : state === 'none' ? 'planning' : '';
+    if (!WORK_DAY_STAGES.includes(t.stage)) return 'step'; if (stageDone(t)) return 'done'; const state = stateOf(l);
+    return !hasStatus(l) ? 'single' : !notionPeople(t, specialist).length ? 'nobody' : state === 'posted' ? 'done' : state === 'none' ? 'planning' : '';
   }
   /* what: 'stage' (done, or shot for a shoot) or 'asset' (assets handed over, on a shoot).
      A tick that was already on keeps its time. Handing over assets means it was shot; not shot means no assets. */
@@ -495,7 +497,7 @@
 
   return {
     STAGE_ORDER, stagesFor, draftSteps, WORK_DAY_STAGES, ASSET_STAGES, DEFAULT_DAYS, DEFAULT_SPECIALIST, DEFAULT_NOTION, UNASSIGNED, OTHER, MAX_NAME, MAX_PEOPLE,
-    rowToTask, taskToRow, normTask, newRow, cleanPeople, personName, specialistKey, whoKeys, applyWho, whoLabel, teamOptions, ownerOf, setOwner, postTooEarly, readAll,
+    rowToTask, taskToRow, taskRows, normTask, newRow, cleanPeople, personName, specialistKey, whoKeys, applyWho, whoLabel, teamOptions, ownerOf, setOwner, postTooEarly, readAll,
     STATES, STATUS, FORMATS, SINGLE, stateOf, phaseOf, setPhase, formatOf, hasStatus, shortTitle, isShot, stageDone, tick, addDays, weekStart, weekOf, inWeek, dayShort, dayLong, moveWeek, spanOf, endOf, nights, notionPeople, taskWait,
     dayKey, dayMates, dayBoxes, dayTotal, dayUnsure, selfDays, flow, settleDays, planMove, planDelete, shotWithOptions,
     outOf, merge, equal, assetPlan, assetDue, assetBoxes, planSave, postWeek, rowPatch, revert, replay, touched, takenOver, revertFields, revertList, overtime, halfRound, notionId, withDefaults,

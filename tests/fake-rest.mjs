@@ -13,6 +13,8 @@ export function server(tables = {}, cap = 1000) {
     if (method === 'GET') { let l = t.filter(fits); if (q.get('order')) { const k = q.get('order').split('.')[0]; l = [...l].sort((a, b) => a[k] < b[k] ? -1 : 1); } l = l.slice(0, Math.min(cap, Number(q.get('limit') || Infinity))); if (s.during) s.during(name, s.calls.length); const picks = (q.get('select') || '').split(',').map(x => x.match(/^(\w+):(\w+)->>?(\w+)$/)).filter(Boolean); if (picks.length) l = l.map(r => ({ ...r, ...Object.fromEntries(picks.map(([, as, c, k]) => [as, (r[c] || {})[k] ?? null])) })); return Response.json(structuredClone(l)); }
     if (method === 'PATCH') { const l = t.filter(fits); l.forEach(r => Object.assign(r, body)); return Response.json(l); }
     if (method === 'DELETE') { const l = t.filter(fits); s.tables[name] = t.filter(r => !l.includes(r)); return Response.json(l); }
+    /* A list whose lines do not all have the same columns is refused, as the real one does. */
+    if (method === 'POST' && Array.isArray(body) && new Set(body.map(b => Object.keys(b).sort().join())).size > 1) return new Response(JSON.stringify({ code: 'PGRST102', message: 'All object keys must match' }), { status: 400 });
     if (method === 'POST') { const key = q.get('on_conflict'), merge = /merge/.test(init.headers.Prefer); body.forEach(b => { const was = key && t.find(r => r[key] === b[key]); if (was) { if (merge) Object.assign(was, b); } else t.push(b); }); return new Response('', { status: 201 }); }
   };
   return s;
