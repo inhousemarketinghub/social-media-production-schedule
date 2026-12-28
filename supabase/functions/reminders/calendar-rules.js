@@ -23,11 +23,22 @@
   /* How many go in a line, so the lines come out even: 10 with room for 6 is 5 and 5. A few keep the width of four. */
   const even = (n, max) => Math.max(Math.min(4, max), Math.ceil(n / Math.ceil(n / max)) || 1);
   const dayOf = t => (t.stage === 'post' ? t.date : t.workDate) || '';
-  /* One row: what has a day stands on it, the rest is loose in its week. */
-  function place(list, row) {
-    const on = Object.fromEntries(row.days.map(d => [d, []])), loose = [];
-    list.forEach(t => { const d = dayOf(t); if (d) { if (on[d]) on[d].push(t); } else if (t.month === row.ym && t.week === row.w) loose.push(t); });
-    return { on, loose };
+  /* The last day of a step of several days; of any other it is its day. */
+  const lastOf = t => (t.stage === 'post' ? t.date : SR.endOf(t)) || '', covers = (t, d) => !!dayOf(t) && dayOf(t) <= d && d <= lastOf(t);
+  /* One row: what has a day stands on it, the rest is loose in its week. What takes several days is told apart (spans), with the days of this row it lies over, 0 to 6, and
+     whether it begins and ends in it. each: it stands on every one of its days instead, for the dots of the small month. */
+  function place(list, row, each) {
+    const on = Object.fromEntries(row.days.map(d => [d, []])), loose = [], spans = [], [mon, sun] = [row.days[0], row.days[6]];
+    list.forEach(t => {
+      const d = dayOf(t), e = lastOf(t); if (!d) { if (t.month === row.ym && t.week === row.w) loose.push(t); return; }
+      if (d === e) { if (on[d]) on[d].push(t); return; } if (e < mon || d > sun) return;
+      if (each) row.days.filter(x => covers(t, x)).forEach(x => on[x].push(t)); else spans.push({ t, from: Math.max(0, row.days.indexOf(d)), to: e > sun ? 6 : row.days.indexOf(e), starts: d >= mon, ends: e <= sun });
+    });
+    return { on, loose, spans };
+  }
+  /* Which line each bar lies on: the first one where nothing else touches its days. */
+  function lanes(bars) {
+    const free = []; return bars.slice().sort((a, b) => a.from - b.from || b.to - a.to).map(b => { let i = free.findIndex(to => to < b.from); if (i < 0) i = free.length; free[i] = b.to; return { ...b, lane: i }; });
   }
 
   /* ---------- dropping ----------
@@ -37,7 +48,7 @@
     const old = new Map(tasks.map(t => [t.id, t])), out = new Map(), at = { month: ym, week: Number(w) };
     ids.map(id => old.get(id)).filter(Boolean).forEach(t => {
       if (t.stage === 'post') tasks.filter(x => x.cid === t.cid).forEach(x => out.set(x.id, { ...(out.get(x.id) || x), date: day }));
-      out.set(t.id, { ...(out.get(t.id) || t), ...at, ...(SR.WORK_DAY_STAGES.includes(t.stage) ? { workDate: day } : {}) });
+      out.set(t.id, { ...(out.get(t.id) || t), ...at, ...(SR.WORK_DAY_STAGES.includes(t.stage) ? { workDate: day, ...(day ? {} : { span: undefined }) } : {}) });
     });
     const now = [...out.values()].filter(t => Object.keys(SR.rowPatch(old.get(t.id), t)).length), writes = SR.settleDays(now, [], tasks);
     return { writes, dateCleared: !day && writes.some(t => old.get(t.id).date && !t.date), daysCleared: writes.some(t => Number(old.get(t.id).days) > 0 && !(Number(t.days) > 0)) };
@@ -50,20 +61,21 @@
 
   /* ---------- the list on a phone ---------- */
   /* The last day it can still be done in time. */
-  const until = t => dayOf(t) || addDays(weekStart(t.month, t.week), 6);
+  const until = t => lastOf(t) || addDays(weekStart(t.month, t.week), 6);
   const isLate = (t, today) => !SR.stageDone(t) && until(t) < today;
-  /* How urgent, in the same words on every page. A shoot is not due: it happens on its day. */
+  /* How urgent, in the same words on every page. What takes several days is due on the last one. A shoot is not due: it happens, on each of its days. */
   function dueText(t, today) {
     if (SR.stageDone(t)) return ''; const end = until(t), n = Math.round((Date.parse(today + 'T00:00Z') - Date.parse(end + 'T00:00Z')) / 864e5), shoot = t.stage === 'shoot';
-    return n > 0 ? `${n} day${n > 1 ? 's' : ''} late` : !dayOf(t) ? '' : n === 0 ? shoot ? 'Today' : 'Due today' : n === -1 ? shoot ? 'Tomorrow' : 'Due tomorrow' : '';
+    return n > 0 ? `${n} day${n > 1 ? 's' : ''} late` : !dayOf(t) ? '' : shoot ? covers(t, today) ? 'Today' : dayOf(t) === addDays(today, 1) ? 'Tomorrow' : '' : n === 0 ? 'Due today' : n === -1 ? 'Due tomorrow' : '';
   }
   /* What matters now: late, today, tomorrow, and what is left of this week. list: the tasks a filter lets through, boxes: the assets that are due. */
   function soon(list, boxes, today) {
     const { ym, w } = weekOf(today), next = addDays(today, 1), end = addDays(weekStart(ym, w), 6), late = list.filter(t => isLate(t, today)).sort((a, b) => until(a).localeCompare(until(b))), rest = list.filter(t => !late.includes(t));
-    const on = d => ({ tasks: rest.filter(t => dayOf(t) === d), boxes: boxes.filter(b => b.due === d) }), left = t => dayOf(t) ? dayOf(t) > next && dayOf(t) <= end : t.month === ym && t.week === w;
+    /* Each once: what goes on today is not named again under tomorrow. */
+    const on = d => ({ tasks: rest.filter(t => covers(t, d) && !(d > today && covers(t, today))), boxes: boxes.filter(b => b.due === d) }), left = t => dayOf(t) ? dayOf(t) > next && dayOf(t) <= end : t.month === ym && t.week === w;
     return { late: { tasks: late, boxes: boxes.filter(b => b.due < today) }, today: { date: today, ...on(today) }, tomorrow: { date: next, ...on(next) },
       week: { ym, w, tasks: rest.filter(left).sort((a, b) => (dayOf(a) || '9').localeCompare(dayOf(b) || '9')), boxes: boxes.filter(b => b.due > next && b.due <= end) } };
   }
 
-  return { grid, rows, rowsOf, isLater, even, dayOf, place, planDay, planLoose, planWeek, isLate, until, dueText, soon };
+  return { grid, rows, rowsOf, isLater, even, dayOf, lastOf, covers, place, lanes, planDay, planLoose, planWeek, isLate, until, dueText, soon };
 });

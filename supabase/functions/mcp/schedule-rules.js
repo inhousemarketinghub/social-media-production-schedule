@@ -12,7 +12,7 @@
   const DEFAULT_SPECIALIST = 'Yiwen';
   const DEFAULT_NOTION = { dc: '16a7ce8e74e18000b10ecfddbe7e1655', '2990': '29c7ce8e74e1807198d0fb297f821fcd' };
   const UNASSIGNED = 'Not assigned', OTHER = 'other:';
-  const MAX_NAME = 50, MAX_PEOPLE = 20;
+  const MAX_NAME = 50, MAX_PEOPLE = 20, MAX_SPAN = 366;
   /* How far a content is, in the words Notion has for it. */
   const STATES = ['none', 'planned', 'going', 'ready', 'posted'], STATUS = { none: 'Planning', planned: 'Done Planning', going: 'Producing', ready: 'Done Production', posted: 'Posted' };
   /* What somebody said about it that no step tells: planned, or, in Notion only, further than its steps are. */
@@ -45,6 +45,15 @@
   const dayShort = ds => ds ? parse(ds).toLocaleString('en', { weekday: 'short' }) + ' ' + parse(ds).getDate() : '';
   const dayLong = ds => ds ? dayShort(ds) + ' ' + parse(ds).toLocaleString('en', { month: 'short' }) : '';
 
+  /* ---------- several days in a row ----------
+     workDate is the first day, span how many days follow it. A step of a single day has no span at all. The length is kept and not the last day, so
+     whoever moves the first day, a page from before this included, takes the length along and never makes an end before the start. */
+  const spanOf = t => { const n = Number(t.span); return t.workDate && WORK_DAY_STAGES.includes(t.stage) && Number.isInteger(n) && n > 0 && n <= MAX_SPAN ? n : 0; };
+  /* The last day, '' without a day. */
+  const endOf = t => t.workDate ? addDays(t.workDate, spanOf(t)) : '';
+  const nights = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+  const fitSpan = o => { const n = spanOf(o); if (n) o.span = n; else delete o.span; return o; };
+
   /* ---------- rows ---------- */
   /* People as they are stored: a Notion id, or 'other:' and a name that may be empty. Once each, whatever the capitals. */
   function cleanPeople(list) {
@@ -71,19 +80,19 @@
     };
     /* The week was moved by a page that does not know days: the week wins. */
     if (t.workDate && !inWeek(t.workDate, t.month, t.week)) t.workDate = '';
-    return t;
+    t.span = r.work_span; return fitSpan(t);
   }
   /* On a shoot, done means the assets were handed over; shot means it was filmed. */
   function taskToRow(t, now) {
-    return {
+    const span = spanOf(t); return {
       id: t.id, content_id: t.cid || ('c_' + t.id), month: t.month, week: Number(t.week), stage: t.stage, brand: t.brand || '',
       item: t.item, title: t.title || '', owner: t.owner, days: Number(t.days) || 0, cycle: t.cycle || t.month,
       post_date: t.date || null, note: t.note || '', done: !!t.done, done_at: t.doneAt || null,
-      shot: !!t.shot, shot_at: t.shotAt || null, work_date: t.workDate || null, asset_date: t.assetDate || null, people: t.people || [], phase: t.phase || '', planned_at: t.plannedAt || null, format: t.format || '', lead: t.lead || '', updated_at: now || new Date().toISOString(),
+      shot: !!t.shot, shot_at: t.shotAt || null, work_date: t.workDate || null, ...(span ? { work_span: span } : {}), asset_date: t.assetDate || null, people: t.people || [], phase: t.phase || '', planned_at: t.plannedAt || null, format: t.format || '', lead: t.lead || '', updated_at: now || new Date().toISOString(),
     };
   }
   /* Only the columns that changed, so saving never writes over what someone else changed on the same card. */
-  const rowPatch = (was, now) => diff(taskToRow(was, '-'), taskToRow(now, '-'));
+  const rowPatch = (was, now) => { const full = t => ({ work_span: 0, ...taskToRow(t, '-') }); return diff(full(was), full(now)); };
   /* The rules every saved task keeps. Returns a copy. A day decides the week. */
   function normTask(t) {
     const o = { ...t, people: cleanPeople(t.people), days: Number(t.days) || 0, workDate: WORK_DAY_STAGES.includes(t.stage) ? (t.workDate || '') : '', assetDate: t.stage === 'shoot' ? t.assetDate || '' : '' };
@@ -91,7 +100,7 @@
     if (o.owner === 'outsource') o.days = 0;
     if (o.stage !== 'shoot') { o.shot = false; o.shotAt = ''; }
     if (o.workDate) { const r = weekOf(o.workDate); o.month = r.ym; o.week = r.w; }
-    return o;
+    return fitSpan(o);
   }
 
   /* ---------- who ----------
@@ -123,6 +132,8 @@
     if (!self) o.days = 0; else if (row.owner !== 'personal') o.days = mates.length ? 0 : Number(row.days) || DEFAULT_DAYS[row.stage] || 0;
     return o;
   }
+  /* Whoever of them is in Notion: a name that was typed under Others is nobody there. */
+  const notionPeople = (t, specialist) => whoKeys(t, specialist).filter(isId);
   /* Empty when only the Specialist does it: that is the usual case and needs no words. */
   function whoLabel(t, specialist, nameOf) {
     const l = whoKeys(t, specialist); if (t.stage === 'post' || (t.owner === 'personal' && l.length < 2)) return '';
@@ -141,7 +152,7 @@
      Days are compared when both have one, otherwise weeks. */
   function postTooEarly(rows) {
     const p = (rows || []).find(r => r.stage === 'post'); if (!p || p.done) return '';
-    const wk = r => weekStart(r.month, r.week) || '', late = rows.filter(r => WORK_DAY_STAGES.includes(r.stage) && !stageDone(r) && (r.workDate && p.date ? r.workDate > p.date : wk(r) > wk(p)));
+    const wk = r => { const k = spanOf(r) ? weekOf(endOf(r)) : { ym: r.month, w: r.week }; return weekStart(k.ym, k.w) || ''; }, late = rows.filter(r => WORK_DAY_STAGES.includes(r.stage) && !stageDone(r) && (r.workDate && p.date ? endOf(r) > p.date : wk(r) > wk(p)));
     return late.map(r => r.stage).sort((a, b) => stageIdx(b) - stageIdx(a))[0] || '';
   }
 
@@ -175,6 +186,12 @@
   /* What has a Status: whatever is a Reels or a Post, or goes out. */
   const hasStatus = l => !!formatOf(l) || l.some(t => t.stage === 'post');
   const formatOf = l => { const item = String((l[0] || {}).item || ''); return /^reel/i.test(item) ? FORMATS[0] : !/^post/i.test(item) ? '' : l.some(t => t.format === SINGLE) ? SINGLE : FORMATS[1]; };
+  /* Why a step has no task in Notion. '': it should have one. step: only Shoot, Edit and Design get one. single: a job that is no content, so nobody ever says it is planned.
+     done: it is finished, or the content is out. nobody: no one in Notion does it. planning: the content is not planned yet. l: all cards of its content. */
+  function taskWait(t, l, specialist) {
+    if (!WORK_DAY_STAGES.includes(t.stage)) return 'step'; const state = stateOf(l); if (stageDone(t) || state === 'posted') return 'done';
+    return !hasStatus(l) ? 'single' : !notionPeople(t, specialist).length ? 'nobody' : state === 'none' ? 'planning' : '';
+  }
   /* what: 'stage' (done, or shot for a shoot) or 'asset' (assets handed over, on a shoot).
      A tick that was already on keeps its time. Handing over assets means it was shot; not shot means no assets. */
   function tick(t, what, on, now) {
@@ -187,9 +204,9 @@
   }
 
   /* ---------- same day, one shoot ----------
-     Shoots on the same day are filmed together. The Specialist's and fully outsourced ones are two shoots.
+     Shoots on the same day are filmed together, and so are those with the same first and last day. The Specialist's and fully outsourced ones are two shoots.
      days on each of them holds the total for that day, so it counts once. */
-  const dayKey = t => t.stage === 'shoot' && t.workDate ? t.workDate + '|' + t.owner : '';
+  const dayKey = t => t.stage === 'shoot' && t.workDate ? t.workDate + (spanOf(t) ? '/' + endOf(t) : '') + '|' + t.owner : '';
   function dayMates(t, tasks) { const k = dayKey(t); return k ? (tasks || []).filter(x => x.id !== t.id && dayKey(x) === k) : []; }
 
   /* One cell's cards. list is what a filter lets through, all is everything: a box keeps acting for the whole day. */
@@ -201,7 +218,7 @@
       const whole = k ? (all || list).filter(x => dayKey(x) === k) : [];
       if (whole.length < 2) { out.push({ t }); return; }
       placed.add(k);
-      out.push({ key: k, date: t.workDate, members: list.filter(x => dayKey(x) === k).sort(byDate), all: whole.sort(byDate) });
+      out.push({ key: k, date: t.workDate, ...(spanOf(t) ? { end: endOf(t) } : {}), members: list.filter(x => dayKey(x) === k).sort(byDate), all: whole.sort(byDate) });
     });
     return out;
   }
@@ -283,12 +300,13 @@
     if (isShot(shoot)) { if (uses.some(u => u.done)) return null; } else uses = uses.filter(u => !u.done);
     uses.sort((a, b) => weekStart(a.month, a.week).localeCompare(weekStart(b.month, b.week)) || (a.workDate || '9').localeCompare(b.workDate || '9') || stageIdx(a.stage) - stageIdx(b.stage));
     const u = uses[0]; if (!u) return null;
-    const u0 = weekStart(u.month, u.week), early = addDays(u0, -7 * opt.lead), start = early > s0 ? early : s0;
+    /* A shoot of several days is over on its last one: nothing is handed over before that. */
+    const last = endOf(shoot), lastWeek = last ? weekOf(last) : null, s1 = lastWeek ? weekStart(lastWeek.ym, lastWeek.w) : s0, u0 = weekStart(u.month, u.week), early = addDays(u0, -7 * opt.lead), start = early > s1 ? early : s1;
     let due = addDays(start, Math.min(7, Math.max(1, Math.ceil(Number(opt.workDays) || 5))) - 1);
     if (u.workDate && u.workDate < due) due = u.workDate;
-    if (shoot.workDate && shoot.workDate > due) due = shoot.workDate;
+    if (last > due) due = last;
     const auto = due, own = shoot.assetDate || ''; if (own) due = own;
-    const late = !shoot.done && opt.today > due, wk = weekOf(own || start), clash = !own ? '' : own < (shoot.workDate || s0) ? 'shoot' : (u.workDate ? own > u.workDate : weekStart(wk.ym, wk.w) > u0) ? 'use' : '';
+    const late = !shoot.done && opt.today > due, wk = weekOf(own || start), clash = !own ? '' : own < (last || s0) ? 'shoot' : (u.workDate ? own > u.workDate : weekStart(wk.ym, wk.w) > u0) ? 'use' : '';
     return { ym: wk.ym, w: wk.w, due, auto, own: !!own, clash, late, missing: late && opt.today >= u0, use: u };
   }
   /* The same day also after it was ticked: until when it was planned. sibs: the other tasks of the content. */
@@ -365,8 +383,8 @@
     if (S && S.stage === 'shoot' && draft.picked) {
       const pick = new Set(draft.picked), out = new Set(draft.out), key = dayKey(S);
       (tasks || []).filter(x => x.stage === 'shoot' && x.cid !== S.cid).forEach(x => {
-        if (S.workDate && pick.has(x.id)) { const n = normTask({ ...x, workDate: S.workDate, owner: S.owner, people: S.people }); if (dayKey(x) !== key && changed(x, n)) writes.set(x.id, n); }
-        else if (key && dayKey(x) === key && out.has(x.id)) writes.set(x.id, { ...x, workDate: '' });
+        if (S.workDate && pick.has(x.id)) { const n = normTask({ ...x, workDate: S.workDate, span: S.span, owner: S.owner, people: S.people }); if (dayKey(x) !== key && changed(x, n)) writes.set(x.id, n); }
+        else if (key && dayKey(x) === key && out.has(x.id)) writes.set(x.id, normTask({ ...x, workDate: '' }));
       });
     }
     return { writes: settleDays([...writes.values()], [], tasks, S && S.stage === 'shoot' ? S.id : ''), dels: [] };
@@ -375,7 +393,7 @@
   /* ---------- undo ----------
      A step remembers each thing before (was) and after (now). Undo puts back only what the step changed, and only where
      nobody changed it again since. What belongs together goes back together or not at all. */
-  const TICKS = ['done', 'doneAt', 'shot', 'shotAt'], WHO = ['owner', 'people'], WHEN = ['month', 'week', 'workDate'], PLANNED = ['phase', 'plannedAt'];
+  const TICKS = ['done', 'doneAt', 'shot', 'shotAt'], WHO = ['owner', 'people'], WHEN = ['month', 'week', 'workDate', 'span'], PLANNED = ['phase', 'plannedAt'];
   /* The database writes the same moment differently than the page does. */
   const alike = (k, a, b) => same(a, b) || (/At$/.test(k) && Date.parse(a) === Date.parse(b));
   function revertFields(step, cur, together) {
@@ -478,7 +496,7 @@
   return {
     STAGE_ORDER, stagesFor, draftSteps, WORK_DAY_STAGES, ASSET_STAGES, DEFAULT_DAYS, DEFAULT_SPECIALIST, DEFAULT_NOTION, UNASSIGNED, OTHER, MAX_NAME, MAX_PEOPLE,
     rowToTask, taskToRow, normTask, newRow, cleanPeople, personName, specialistKey, whoKeys, applyWho, whoLabel, teamOptions, ownerOf, setOwner, postTooEarly, readAll,
-    STATES, STATUS, FORMATS, SINGLE, stateOf, phaseOf, setPhase, formatOf, hasStatus, shortTitle, isShot, stageDone, tick, addDays, weekStart, weekOf, inWeek, dayShort, dayLong, moveWeek,
+    STATES, STATUS, FORMATS, SINGLE, stateOf, phaseOf, setPhase, formatOf, hasStatus, shortTitle, isShot, stageDone, tick, addDays, weekStart, weekOf, inWeek, dayShort, dayLong, moveWeek, spanOf, endOf, nights, notionPeople, taskWait,
     dayKey, dayMates, dayBoxes, dayTotal, dayUnsure, selfDays, flow, settleDays, planMove, planDelete, shotWithOptions,
     outOf, merge, equal, assetPlan, assetDue, assetBoxes, planSave, postWeek, rowPatch, revert, replay, touched, takenOver, revertFields, revertList, overtime, halfRound, notionId, withDefaults,
   };

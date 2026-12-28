@@ -14,7 +14,7 @@ test('the database files run in order on top of the live tables, and the open on
   db = await PGlite.create(); await db.exec(read('tests/base.sql'));
   const tasks = async () => (await db.query('select id, content_id, month, week, stage, brand, item, title, owner, days, post_date, updated_at from public.sm_tasks order by id')).rows, before = await tasks();
   await db.exec(read('migrations/20261221_sm_feedback.sql'));
-  for (const f of ['20261222_sm_tasks_foundation.sql', '20261223_sm_notion.sql', '20261224_sm_reminders.sql', '20261225_sm_user_settings.sql', '20261226_sm_people.sql', '20261227_sm_notion_look.sql', '20261228_sm_settings_admin.sql', '20261229_sm_calendar.sql', '20261230_sm_asset_date.sql', '20261231_sm_plan_log.sql', '20270101_sm_status_format.sql', '20270102_sm_team.sql']) { await db.exec(read('migrations/' + f)); await db.exec(read('migrations/' + f)); }
+  for (const f of ['20261222_sm_tasks_foundation.sql', '20261223_sm_notion.sql', '20261224_sm_reminders.sql', '20261225_sm_user_settings.sql', '20261226_sm_people.sql', '20261227_sm_notion_look.sql', '20261228_sm_settings_admin.sql', '20261229_sm_calendar.sql', '20261230_sm_asset_date.sql', '20261231_sm_plan_log.sql', '20270101_sm_status_format.sql', '20270102_sm_team.sql', '20270103_sm_notion_tasks.sql']) { await db.exec(read('migrations/' + f)); await db.exec(read('migrations/' + f)); }
   assert.equal(before.length, 2); assert.deepEqual(await tasks(), before);
   assert.deepEqual((await db.query('select id, enabled, running_since from public.sm_notion_state')).rows, [{ id: 1, enabled: false, running_since: null }]);
 });
@@ -32,7 +32,7 @@ test('a plan that is moved leaves a trace: whoever moves it, and nobody can read
     insert into public.sm_tasks(id, content_id, month, week, stage, item, work_date) values ('plan-1', 'c-plan', '2026-12', 3, 'edit', 'Reels 1', '2026-12-24')`);
   await db.exec("update public.sm_tasks set note = 'x', done = true, done_at = now(), updated_at = now() where id = 'plan-1'; update public.sm_tasks set work_date = '2026-12-28', week = 4, updated_at = now() where id = 'plan-1'; update public.sm_tasks set work_date = null, updated_at = now() where id = 'plan-1'");
   for (const q of ['select * from public.sm_plan_log', "insert into public.sm_plan_log(task_id, content_id, stage, was, now) values ('a', 'b', 'edit', '{}', '{}')"]) { await db.exec('savepoint s'); await assert.rejects(db.query(q), /permission denied/); await db.exec('rollback to s'); }
-  await db.exec('reset role'); const day = (work_date, week) => ({ month: '2026-12', week, work_date, post_date: null, asset_date: null });
+  await db.exec('reset role'); const day = (work_date, week) => ({ month: '2026-12', week, work_date, work_span: 0, post_date: null, asset_date: null });
   assert.deepEqual(await log(), [{ stage: 'edit', content_id: 'c-plan', was: day('2026-12-24', 3), now: day('2026-12-28', 4), done: true }, { stage: 'edit', content_id: 'c-plan', was: day('2026-12-28', 4), now: day(null, 4), done: true }], 'a note or a tick is not a new plan');
   await db.exec("delete from public.sm_tasks where id = 'plan-1'"); assert.equal((await log()).length, 2, 'it stays when the task is gone'); await db.exec('rollback');
 });
@@ -123,4 +123,22 @@ test('the rule is switched on only by an admin Notion knows, and switched off by
 test('the cloud\'s own key may write who an account is, by a right of its own and not by a default of the project', { skip }, async () => {
   assert.match(read('migrations/20270102_sm_team.sql'), /grant select, insert, update, delete on public\.sm_who to service_role;/);
   assert.deepEqual((await db.query("select has_table_privilege('service_role', 'public.sm_who', 'insert') as i, has_table_privilege('service_role', 'public.sm_who', 'delete') as d, has_table_privilege('authenticated', 'public.sm_who', 'insert') as a")).rows, [{ i: true, d: true, a: false }]);
+});
+
+/* ---------- several days, and the tasks in Notion ---------- */
+test('a step of several days: an old page still saves and takes the length along, nonsense is refused, and a new length is a new plan', { skip }, async () => {
+  await db.exec(`rollback; begin; insert into public.sm_allowed_users(email, role) values ('span@example.test', 'editor'); ${as('span@example.test')}
+    insert into public.sm_tasks(id, month, week, stage, item, work_date, work_span) values ('span-1', '2026-12', 3, 'edit', 'Reels 1', '2026-12-24', 2); insert into public.sm_tasks(id, month, week, stage, item, work_date) values ('span-2', '2026-12', 3, 'edit', 'Reels 1', '2026-12-24');
+    update public.sm_tasks set work_date = '2026-12-29', week = 4 where id = 'span-1'`);
+  assert.deepEqual((await db.query("select id, work_date::text as d, work_span as n from public.sm_tasks where id like 'span-%' order by id")).rows, [{ id: 'span-1', d: '2026-12-29', n: 2 }, { id: 'span-2', d: '2026-12-24', n: 0 }]);
+  for (const n of [-1, 367]) { await db.exec('savepoint s'); await assert.rejects(db.query(`update public.sm_tasks set work_span = ${n} where id = 'span-1'`), /check constraint/); await db.exec('rollback to s'); }
+  await db.exec("update public.sm_tasks set work_span = 4 where id = 'span-2'; reset role"); assert.deepEqual((await db.query("select was->>'work_span' as a, now->>'work_span' as b from public.sm_plan_log where task_id = 'span-2'")).rows, [{ a: '0', b: '4' }]); await db.exec('rollback');
+});
+test('the tasks in Notion: everyone on the list reads them, nobody writes them from the page, a stranger sees nothing, and only the cloud writes', { skip }, async () => {
+  await db.exec(`rollback; begin; insert into public.sm_allowed_users(email, role) values ('nt-a@example.test', 'admin'), ('nt-v@example.test', 'viewer'); set local role service_role; insert into public.sm_notion_tasks(task_id, content_id, state) values ('nt-1', 'c', 'ok'); reset role`);
+  for (const [who, n] of [['nt-a@example.test', 1], ['nt-v@example.test', 1], ['nobody@example.test', 0]]) {
+    await db.exec(as(who)); assert.equal((await db.query("select count(*)::int as n from public.sm_notion_tasks where task_id = 'nt-1'")).rows[0].n, n, who);
+    for (const q of ["insert into public.sm_notion_tasks(task_id, content_id) values ('x', 'c')", "update public.sm_notion_tasks set status = 'Done'", 'delete from public.sm_notion_tasks']) { await db.exec('savepoint s'); await assert.rejects(db.query(q), /permission denied/); await db.exec('rollback to s'); } await db.exec('reset role');
+  }
+  await db.exec('savepoint s'); await db.exec("insert into public.sm_notion_tasks(task_id, content_id, page_id) values ('nt-2', 'c', 'page')"); await assert.rejects(db.query("insert into public.sm_notion_tasks(task_id, content_id, page_id) values ('nt-3', 'c', 'page')"), /unique|duplicate/, 'one task in Notion belongs to one step'); await db.exec('rollback');
 });
