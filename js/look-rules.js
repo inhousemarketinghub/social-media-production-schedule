@@ -1,8 +1,8 @@
 /* How each person wants to see the schedule: what gives a card its colour, which colours, which stage icons, the background,
    the calendar, when the phone reminds and of what, who keeps them company and what those have eaten, who they are, whom they
-   invite to a shoot, and what of the tutorial they have seen.
+   invite to a shoot, what of the tutorial they have seen, and which notifications a buddy need not bring again.
    Pure functions, so Node can test them. In the page this is window.LookRules (LR). */
-(function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./buddy-rules.js'), require('./profile-rules.js'), require('./food-rules.js'), require('./invite-rules.js'), require('./tutorial-rules.js')); else root.LookRules = make(root.BuddyRules, root.ProfileRules, root.FoodRules, root.InviteRules, root.TutorialRules); })(globalThis, function (BR, PR, FR, IR, TR) {
+(function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./buddy-rules.js'), require('./profile-rules.js'), require('./food-rules.js'), require('./invite-rules.js'), require('./tutorial-rules.js'), require('./notice-rules.js')); else root.LookRules = make(root.BuddyRules, root.ProfileRules, root.FoodRules, root.InviteRules, root.TutorialRules, root.NoticeRules); })(globalThis, function (BR, PR, FR, IR, TR, NR) {
   /* No colour at all: the clear white glass of the Assets boxes. */
   const GLASS = 'glass', MAX_WEEKS = 8, MAX_ICON = 60000;
   const STAGES = ['pre', 'shoot', 'edit', 'design', 'post'], ICONS_FOR = [...STAGES, 'asset'];
@@ -10,7 +10,7 @@
     by: 'type', type: { reels: '#70D4E5', post: '#F692BE', general: GLASS },
     stage: { pre: '#F7D368', shoot: '#F39E84', edit: '#B2D26C', design: '#BCA8E6', post: '#76D0BC' },
     icon: { pre: 'list', shoot: 'camera', edit: 'scissors', design: 'picture', post: 'upload', asset: 'folder' },
-    weeks: 0, cover: false, remind: '08:00', bg: { mode: 'waves', c1: '#86D4E0', c2: '#F6AACC', c3: GLASS, speed: 10, opacity: 40 }, buddy: BR.DEFAULT, me: PR.DEFAULT, fed: [], cal: IR.DEFAULT, tour: TR.DEFAULT, lang: 'en', notify: { today: true, risk: true, late: true, week: true, plan: true, feedback: true },
+    weeks: 0, cover: false, remind: '08:00', bg: { mode: 'waves', c1: '#86D4E0', c2: '#F6AACC', c3: GLASS, speed: 10, opacity: 40 }, buddy: BR.DEFAULT, me: PR.DEFAULT, fed: [], cal: IR.DEFAULT, tour: TR.DEFAULT, lang: 'en', notify: { today: true, risk: true, late: true, week: true, plan: true, feedback: true }, bell: NR.DEFAULT,
   };
   /* Behind the schedule. waves: it moves, still: the same colours at rest, clean: nothing at all. opacity: 0 to 100, how much the calendar and the other panels hide of what is behind them, a festival's snow included; at 100 nothing shows through.
      On a festival (festival.js) one thing moves behind the schedule (scenery.js) and the buddies dress up, for everybody: it is no choice, and the colours never change. */
@@ -90,6 +90,8 @@
       lang: o.lang === 'zh' ? 'zh' : 'en',
       /* What the phone tells (js/reminders.js). Only a plain no switches something off, here and in the cloud. */
       notify: each(DEFAULT.notify, o.notify, v => v !== false),
+      /* Whether a buddy brings the notifications, which one, and what was opened or cleared (js/notice.js). */
+      bell: NR.clean(o.bell),
     };
   }
 

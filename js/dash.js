@@ -90,5 +90,5 @@ window.Dash = (function () {
     addEventListener('scroll', () => { const n = doc.scrollHeight, pulled = n < all && scrollY < y && scrollY >= n - innerHeight - 1; if (!pulled) y = scrollY; all = n; }, { passive: true });
     new ResizeObserver(() => { const now = box.offsetHeight, d = now - h; h = now; if (d && box.getBoundingClientRect().bottom + scrollY - d <= y) scrollTo(0, y + d); y = scrollY; all = doc.scrollHeight; }).observe(box);
   }
-  return { html };
+  return { html, why };
 })();

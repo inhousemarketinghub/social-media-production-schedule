@@ -45,7 +45,7 @@ window.Reminders = (function () {
   };
   const types = () => {
     const l = Object.keys(TYPES).filter(k => k !== 'feedback' || isAdmin), on = Look.get().notify;
-    return `<div data-key="types"><h4 class="gh">${_t('What it tells you')}</h4><div class="grp">${l.map(k => `<label class="gr nk" data-key="k:${k}"><span class="nk-i k-${k}">${pic(TYPES[k][2])}</span><span class="two">${TYPES[k][0]}<small>${TYPES[k][1]}</small></span><span class="sw"><input type="checkbox" data-r="type" data-v="${k}"${on[k] ? ' checked' : ''}><i></i></span></label>`).join('')}</div><p class="gf">${l.some(k => on[k]) ? _t('What is off still shows in Schedule.') : _t('Everything is off, so your phone stays quiet.')}</p></div>`;
+    return `<div data-key="types"><h4 class="gh">${_t('What it tells you')}</h4><div class="grp">${l.map(k => `<label class="gr nk" data-key="k:${k}"><span class="nk-i k-${k}">${pic(TYPES[k][2])}</span><span class="two">${TYPES[k][0]}<small>${TYPES[k][1]}</small></span><span class="sw"><input type="checkbox" data-r="type" data-v="${k}"${on[k] ? ' checked' : ''}><i></i></span></label>`).join('')}</div><p class="gf">${l.some(k => on[k]) ? _t('What is off still shows in Schedule.') : _t('Everything is off, so your phone stays quiet.')}${Look.get().bell && Look.get().bell.on ? ` ${_t('Your buddy shows the same ones.')}` : ''}</p></div>`;
   };
   const when = () => `<div data-key="time"><h4 class="gh">${_t('When')}</h4><div class="grp"><div class="gr"><label for="rTime">${_t('Every morning at')}</label><div class="gv"><select id="rTime">${LookRules.TIMES.map(t => `<option value="${t}"${t === Look.get().remind ? ' selected' : ''}>${LookRules.clock(t)}</option>`).join('')}</select></div></div></div><p class="gf">${_t`One message a day, and none when there is nothing to say.${isAdmin ? ` ${_t('New feedback comes at once.')}` : ''}`}</p></div>`;
   const note = () => (problem ? `<p class="gf rbad" role="alert">${esc(problem)}</p>` : '') + (said ? `<p class="gf" role="status">${esc(said)}</p>` : ''), first = (html, foot = '') => `<div data-key="here">${html}${note() || foot}</div>`;
@@ -69,8 +69,10 @@ window.Reminders = (function () {
     /* Never asked before: a button that says what will happen. After that it is a switch, as every other. */
     switch: () => here ? first(allow(sw(true), `<button class="gr act" data-r="test"${busy ? ' disabled' : ''}>${busy === 'test' ? _t('Sending…') : _t('Send a test')}</button>`)) + types() + when()
       : device.allowed() === 'granted' ? first(allow(sw(busy === 'on')), `<p class="gf">${_t('This phone stays quiet. What you chose is kept for when you switch it on again.')}</p>`)
-      : first(`<p class="gf first">${_t('Your phone tells you in the morning what is planned for today, what is late and what is at risk. You choose what and when.')}</p><button class="btn ink wide" data-r="on"${busy === 'on' ? ' disabled' : ''}>${busy === 'on' ? _t('Turning on…') : _t('Turn on notifications')}</button>`, `<p class="gf">${_t('The phone asks once. Tap Allow.')}</p>`),
+      : first(`<p class="gf first">${_t('Your phone tells you in the morning what is planned for today, what is late and what is at risk. You choose what and when.')}</p><button class="btn ink wide" data-r="on"${busy === 'on' ? ' disabled' : ''}>${busy === 'on' ? _t('Turning on…') : _t('Turn on notifications')}</button>`, `<p class="gf">${_t('The phone asks once. Tap Allow.')}</p>`) + (Look.get().bell && Look.get().bell.on ? types() : ''),
   };
+  /* The sign of one kind, for the notifications a buddy brings (notice.js). */
+  const sign = k => pic(TYPES[k][2]);
   function draw() { Motion.morph(body, VIEW[place()]()); requestAnimationFrame(() => Motion.thumbs(body)); }
   /* Settings shows the page (settings.js, turn), add: the one with the steps. A phone that was added meanwhile is on the list. */
   function pageOf(add) { page = add ? 'add' : ''; problem = said = code = ''; draw(); if (!add) reload(); }
@@ -137,5 +139,5 @@ window.Reminders = (function () {
   };
   $('#gCode').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); $('#gCodeGo').click(); } });
   gate();
-  return { open, page: pageOf, start, gate, leave, cloud: cloudOf, use(d) { device = { ...device, ...d }; gate(); strip(); } };
+  return { open, sign, page: pageOf, start, gate, leave, cloud: cloudOf, use(d) { device = { ...device, ...d }; gate(); strip(); } };
 })();

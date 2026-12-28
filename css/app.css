@@ -39,7 +39,7 @@ body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 var(--font);
 h1,h2,h3,h4,p{margin:0}
 /* The product's name. The one place this face is used: never a heading inside the page, never body text.
    The same face and the same family of mark as Lead Gen OS; the file is kept here, no other site is asked. */
-@font-face{font-family:"Unbounded";src:url("../fonts/unbounded-latin.woff2?v=21") format("woff2");font-weight:600;font-style:normal;font-display:swap}
+@font-face{font-family:"Unbounded";src:url("../fonts/unbounded-latin.woff2?v=22") format("woff2");font-weight:600;font-style:normal;font-display:swap}
 .wordmark{font-family:"Unbounded",var(--font);font-weight:600;letter-spacing:-.03em;line-height:1;white-space:nowrap}
 h1{font-size:28px;line-height:1.15;font-weight:700;letter-spacing:-.022em}
 h2,h3{font-size:20px;line-height:1.25;font-weight:700;letter-spacing:-.018em}
@@ -1087,6 +1087,40 @@ body.has-bd{padding-bottom:128px}
 .bd-tab{position:fixed;right:0;bottom:26px;z-index:43;display:grid;place-items:center;width:34px;height:48px;padding:0 0 0 2px;border:0;border-radius:18px 0 0 18px;background:linear-gradient(168deg,var(--pop1),var(--pop2));-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);box-shadow:var(--float);color:var(--muted);cursor:pointer;visibility:hidden;transform:translateX(110%);transition:transform .45s cubic-bezier(.32,1.4,.4,1),visibility 0s .45s,color .2s}
 .bd-tab.show{visibility:visible;transform:none;transition:transform .5s cubic-bezier(.32,1.4,.4,1) .55s,visibility 0s .55s,color .2s}.bd-tab:hover{color:var(--text)}.bd-tab svg{width:20px;height:20px;fill:currentColor}.bd-tab:focus-visible{outline:2.5px solid var(--link);outline-offset:2px}
 @media (max-width:699px){.bd-tab{bottom:calc(150px + env(safe-area-inset-bottom,0px));width:38px;height:54px}}
+
+/* ---------- notifications brought by a buddy (js/notice.js) ----------
+   The page behind goes out of focus, the buddies and what they bring stay sharp. Glass only here, for it floats. */
+.nt-b{position:absolute;left:0;bottom:0;min-width:22px;height:22px;box-sizing:border-box;padding:0 6px;border-radius:999px;background:#D3331F;color:#fff;font:700 13px/22px system-ui;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px var(--thumb),0 3px 8px rgb(4 50 47/.3);pointer-events:none;scale:0;opacity:0;transition:scale .2s ease-in,opacity .18s}
+.nt-b.show{scale:1;opacity:1;transition:scale .5s cubic-bezier(.3,1.7,.45,1),opacity .1s}
+/* The page behind: out of focus, and a touch darker so that glass can be seen on it. */
+.nt-v{position:fixed;inset:0;z-index:45;background:rgb(6 70 64/.13);-webkit-backdrop-filter:blur(9px) saturate(1.6);backdrop-filter:blur(9px) saturate(1.6);opacity:0;visibility:hidden;transition:opacity .3s ease,visibility 0s .3s}
+.nt-v.show{opacity:1;visibility:visible;transition:opacity .34s ease}[data-theme=dark] .nt-v{background:rgb(2 14 13/.42)}
+
+.nt-x{position:fixed;top:0;z-index:47;pointer-events:none;overscroll-behavior:contain;scrollbar-width:none;--g1:rgb(255 255 255/.72);--g2:rgb(255 255 255/.6);--g3:rgb(255 255 255/.16);--rim:rgb(255 255 255/.98);--rim2:rgb(255 255 255/.22);--gsh:0 1px 2px rgb(4 50 47/.1),0 12px 26px -10px rgb(4 50 47/.36);--gin:inset 0 2px 5px -1px rgb(255 255 255/.95),inset 0 -7px 11px -6px rgb(255 255 255/.85),inset 0 0 0 .5px rgb(4 50 47/.05)}
+[data-theme=dark] .nt-x{--g1:rgb(30 66 61/.74);--g2:rgb(34 72 67/.6);--g3:rgb(190 226 219/.13);--rim:rgb(255 255 255/.66);--rim2:rgb(255 255 255/.08);--gsh:0 1px 2px rgb(0 0 0/.3),0 14px 28px -10px rgb(0 0 0/.65);--gin:inset 0 1px 5px rgb(255 255 255/.16),inset 0 -6px 10px -6px rgb(255 255 255/.16)}
+.nt-x.one{--g1:rgb(255 255 255/.92);--g2:rgb(255 255 255/.86);--g3:rgb(255 255 255/.55)}[data-theme=dark] .nt-x.one{--g1:rgb(40 76 71/.95);--g2:rgb(40 76 71/.9);--g3:rgb(60 96 90/.66)}
+.nt-x::-webkit-scrollbar{display:none}.nt-p{position:relative;height:100%;pointer-events:none}
+/* The words stand on the milkier part, the far end stays clear: glass, and still readable over a dark button. */
+.nt-c{position:absolute;right:var(--r);top:0;box-sizing:border-box;padding:0;border:0;border-radius:24px;background:linear-gradient(96deg,var(--g1),var(--g2) 58%,var(--g3));box-shadow:var(--gin),var(--gsh);-webkit-backdrop-filter:blur(7px) saturate(1.7) brightness(1.06);backdrop-filter:blur(7px) saturate(1.7) brightness(1.06);color:var(--text);font:inherit;text-align:left;cursor:pointer;pointer-events:auto;transform-origin:calc(100% - 24px) 50%;will-change:transform,width;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;-webkit-font-smoothing:antialiased}
+.nt-c::before{content:"";position:absolute;inset:0;padding:1.2px;border-radius:inherit;background:linear-gradient(155deg,var(--rim),var(--rim2) 34%,var(--rim2) 62%,var(--rim));-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);pointer-events:none}
+.nt-c::after{content:"";position:absolute;inset:-4px 0}
+.nt-c.hot{--g1:rgb(255 255 255/.9);--g2:rgb(255 255 255/.8);--g3:rgb(255 255 255/.42)}[data-theme=dark] .nt-c.hot{--g1:rgb(50 96 90/.88);--g2:rgb(52 98 92/.78);--g3:rgb(190 226 219/.28)}
+.nt-c:focus-visible{outline:2.5px solid var(--link);outline-offset:2px}
+.nt-w{position:absolute;inset:0;overflow:hidden;border-radius:inherit}
+.nt-in{position:absolute;left:0;top:0;box-sizing:border-box;display:grid;align-items:center;grid-template-columns:26px minmax(0,1fr);gap:0 9px;min-height:48px;padding:7px 13px 7px 11px}
+.nt-more{border-radius:17px}.nt-more .nt-in{display:block;min-height:34px;padding:7px 15px;font-size:12.5px;line-height:20px;font-weight:650;white-space:nowrap}
+.nt-i{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:rgb(var(--g)/.09)}.nt-i svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.nt-t{display:block;min-width:0;will-change:opacity}.nt-c b{display:block;font-size:13.5px;line-height:1.28;font-weight:650;letter-spacing:-.01em;overflow-wrap:anywhere}.nt-c b,.nt-c small{display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.nt-c small{font-size:12px;line-height:1.35;opacity:.8}
+.nt-c.late .nt-i,.nt-c.late small{color:var(--red);opacity:1}.nt-c.late small{font-weight:550}:root:not([data-theme=dark]) .nt-x .late{--red:#A82A0D}
+@media (prefers-reduced-transparency:reduce){.nt-v{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgb(4 30 28/.5)}.nt-c{background:var(--thumb);-webkit-backdrop-filter:none!important;backdrop-filter:none!important}}
+.nt-b.tabbed{left:-9px;bottom:auto;top:-8px}
+body.nt-open #bd{z-index:46}body.nt-hush .bd-say{opacity:0!important;visibility:hidden!important}body.nt-open .bd-min{opacity:0!important;pointer-events:none!important}
+/* They step aside for somebody who scrolls the page, not for the list they brought themselves. */
+body.nt-open #bd.duck{transform:none}body.nt-open #bd.duck .bd-hit{pointer-events:auto}
+.nt-defs{position:absolute;width:0;height:0}
+.nt-who{display:flex;flex-wrap:wrap;gap:8px;padding:2px 14px 14px 16px}.nt-who button{display:grid;justify-items:center;min-width:84px;padding:6px 8px 9px;border:0;border-radius:16px;background:rgb(120 140 136/.09);color:inherit;font:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:transform .35s cubic-bezier(.32,1.4,.4,1)}.nt-who button:active{transform:scale(.96)}.nt-who img{width:58px;height:58px;object-fit:contain}.nt-who .on{box-shadow:0 0 0 2px #0F766E;background:rgb(255 255 255/.8)}[data-theme=dark] .nt-who .on{box-shadow:0 0 0 2px #7ED9C6;background:rgb(255 255 255/.12)}
+/* Where a notification about the next month leads. */
+.nt-here{animation:nt-here 1.5s ease-out}@keyframes nt-here{0%,60%{box-shadow:0 0 0 3px var(--today-line)}100%{box-shadow:0 0 0 0 transparent}}
 
 /* ---------- dashboard ----------
    Above the toolbar, js/dash.js. One hue from dark to light says how far a content is; red is kept for late.

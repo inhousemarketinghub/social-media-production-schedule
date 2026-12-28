@@ -68,8 +68,11 @@
     }
   }
 
+  /* The new ones themselves too: a buddy may bring them (notice.js). */
+  let news = [];
   async function refreshCount() {
-    const { count, error } = await sb.from('sm_feedback').select('id', { count: 'exact', head: true }).eq('status', 'new');
+    const { count, data, error } = await sb.from('sm_feedback').select('id,kind,message,created_at', { count: 'exact' }).eq('status', 'new').order('created_at', { ascending: false }).limit(30);
+    if (!error) { news = data || []; if (window.Notice) Notice.look(); }
     const c = el('fbCount');
     if (error || !count) { c.hidden = true; return; }
     c.textContent = count;
@@ -163,5 +166,5 @@
 
   fillText();
   renderForm();
-  window.Feedback = { start, open };
+  window.Feedback = { start, open, news: () => news };
 })();
