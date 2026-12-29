@@ -43,7 +43,9 @@ window.Moves = (function () {
   const mark = () => undoStack[undoStack.length - 1];
   function undoToast(msg, ms = 6000, e = mark(), offer = Invite.tip(e)) {
     if (!canWrite || !e) { toast(msg, ms); return; }
-    toast(msg, ms, offer, { label: _t('Undo'), run: () => { if (mark() === e) undo(); else toast(_t('Something else was changed since. Use the undo button above.'), 3500); } });
+    /* A shoot whose event is still on the old day: asked at once, so it is not offered beside Undo as well. */
+    if (offer !== null || arguments.length < 4) Invite.after(e);
+    toast(msg, ms, offer && offer.now ? null : offer, { label: _t('Undo'), run: () => { if (mark() === e) undo(); else toast(_t('Something else was changed since. Use the undo button above.'), 3500); } });
   }
   /* plan(ids) works out what to write, and once more after a question: someone else may have changed something meanwhile. True: done at once. */
   function make({ plan, ids, all, label, say }) {

@@ -309,6 +309,8 @@ select option,select optgroup{color:#04322F;background:#fff}
 .tk-note{padding-left:23px;font-size:12px;opacity:.85;overflow-wrap:anywhere}
 .tg{display:inline-block;border-radius:999px;background:rgb(255 255 255/.62);font-size:12px;font-weight:700;line-height:1.5;padding:0 7px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 :root[data-theme="dark"] .tg{background:rgb(255 255 255/.16)}
+/* An event that is on another day than its shoot: a label that can be pressed. */
+button.calb{cursor:pointer;font-family:inherit;text-align:left}button.calb:hover{filter:brightness(1.1)}
 .tg.late{background:#C73A18!important;color:#fff}
 .tg.ask{background:var(--ink)!important;color:var(--ink-text)}
 .tg.fin{background:#CDF0D6!important;color:#0A4A20}

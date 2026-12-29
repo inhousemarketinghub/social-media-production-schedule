@@ -373,6 +373,7 @@ sheet.addEventListener('click', e => {
     openMenu(b, list.map(x => ({ v: x.id, l: nameOf(x), hint: `${brandOf(x.brand).short || brandOf(x.brand).name} · ${x.workDate ? SR.dayShort(x.workDate) : weekName(x.month, x.week)}` })), { none: r.workDate ? _t('No other shoot left to add') : _t('Fill in the Shoot Date first. No other shoot has one yet.'), pick: id => { joinShoot(r, id); drawEditor(); } });
   }
   if (what === 'cal' && isSaved(r)) Invite.open(state.tasks[r.id], b);
+  if (what === 'along' && isSaved(r)) Invite.along(r.id);
   if (what === 'del') deleteEditor();
   if (what === 'dup') duplicateEditor();
   if (what === 'save') saveEditor();
@@ -445,8 +446,8 @@ async function saveEditor() {
     const saved = commit(word + name, [...plan.writes, ...more.writes], plan.dels, undefined, true), step = Moves.mark(), said = told ? Batch.say(more, on) : `${isNew ? _t('Added') : _t('Saved')} · ${name}`; if (!await saved) { again(); return; }
     /* A shoot got a day: into their calendar with it? Not asked over a window that was opened while the save was on its way. */
     if (told) { Moves.undoToast(said, 9000, step, on ? Batch.offer(told.id) : null); return; }
-    const offer = Invite.tip(step), q = offer && !document.querySelector('.ov.show') && offer.ask; if (!q) { Moves.undoToast(said, 4500, step); return; }
-    if (await ask(q.title, _t`${name} is ${isNew ? 'created' : 'saved'}. ${q.msg}`, [{ label: _t('Not now'), value: null }, { label: offer.label, value: 'yes', cls: 'ink' }]) === 'yes') offer.run(); else Moves.undoToast(said, 4500, step, null);
+    await Invite.news(step); const offer = Invite.tip(step), q = offer && !document.querySelector('.ov.show') && offer.ask; if (!q) { Moves.undoToast(said, 4500, step); return; }
+    if (await ask(q.title, _t`${name} is ${isNew ? 'created' : 'saved'}. ${q.msg}`, [{ label: _t('Not now'), value: null }, { label: offer.label, value: 'yes', cls: 'ink' }]) === 'yes') (offer.yes || offer.run)(); else Moves.undoToast(said, 4500, step, null);
   } finally { mine.busy = false; }
 }
 async function deleteEditor() {

@@ -19,7 +19,7 @@ const shoot = o => ({ fresh: 'abc123', tasks: ['t1'], day: '2026-12-24', from: '
 test('only people of the schedule, and only our own page; Claude does not come in here', async () => {
   const x = world(); assert.equal((await x.ask(null, 'state')).status, 401); assert.equal((await x.ask('nonsense', 'state')).status, 401); for (const w of ['other', 'off', claudeToken('editor')]) assert.equal((await x.ask(w, 'state')).status, 403, w);
   assert.equal((await x.ask('editor', 'state', {}, 'https://evil.example')).status, 403); assert.equal((await x.ask('editor', 'nothing')).status, 400);
-  for (const a of ['start', 'finish', 'get', 'save', 'remove']) assert.equal((await x.ask('viewer', a, shoot({ id: 'abc123', state: STATE, back: BACK, code: 'good' }))).status, 403, a); assert.equal(x.g.calls.length, 0);
+  for (const a of ['start', 'finish', 'get', 'save', 'remove', 'move']) assert.equal((await x.ask('viewer', a, shoot({ id: 'abc123', state: STATE, back: BACK, code: 'good' }))).status, 403, a); assert.equal(x.g.calls.length, 0);
 });
 test('before the Google keys are there it says so and does nothing else', async () => { const x = world({ env: { GOOGLE_CLIENT_SECRET: '' } }), r = await x.ask('editor', 'state'); assert.deepEqual([r.ok, r.ready], [true, false]); assert.equal((await x.ask('editor', 'start', { state: STATE, back: BACK })).ok, false); assert.equal(x.g.calls.length, 0); });
 
@@ -52,7 +52,7 @@ test('a new event: in their own calendar, in our time, and Google writes to the 
   assert.deepEqual([x.rows()[0].email, x.rows()[0].google], ['editor@x.test', G]);
   const y = world(); await y.ask('editor', 'save', shoot({ whole: true, guests: [], day: '2026-12-31' })); assert.deepEqual([y.event('abc123').start, y.event('abc123').end], [{ date: '2026-12-31' }, { date: '2027-01-01' }], 'a whole day ends on the next day'); assert.deepEqual(y.g.mails, []);
 });
-test('what others see of it: that there is one, not who comes or what it is called at Google', async () => { const x = world(); await x.ask('editor', 'save', shoot()); const r = await x.ask('admin', 'state'); assert.deepEqual(r.events, [{ mine: false, tasks: ['t1'], day: '2026-12-24' }]); assert.doesNotMatch(JSON.stringify(r), /@/); });
+test('what others see of it: that there is one, not who comes or what it is called at Google', async () => { const x = world(); await x.ask('editor', 'save', shoot()); const r = await x.ask('admin', 'state'); assert.deepEqual(r.events, [{ mine: false, tasks: ['t1'], day: '2026-12-24', id: 'abc123', by: '', n: 2 }]); assert.doesNotMatch(JSON.stringify(r), /@/); });
 test('pressed again after the answer got lost: one event, one invitation', async () => {
   const x = world(); x.s.fail = (m, n) => m === 'POST' && n === 'sm_calendar_events'; let r = await x.ask('editor', 'save', shoot()); assert.equal(r.ok, false); assert.equal(x.rows().length, 0); x.s.fail = null;
   r = await x.ask('editor', 'save', shoot()); assert.equal(r.ok, true); assert.equal(x.g.events.size, 1); assert.equal(x.rows().length, 1); assert.equal(x.g.mails.filter(m => m[0] === 'new').length, 2);
@@ -158,4 +158,28 @@ test('moved in Google by hand, it is seen to be on other days; days that were ad
 test('a colleague has the same shoot with another length: that is another event, and adding ours is not refused', async () => {
   const x = world(); x.s.tables.sm_calendar_events.push({ id: 'theirs', email: 'admin@x.test', google: 'boss@example.test', day: '2026-12-24', tasks: ['t1'], value: { from: '10:00', to: '13:00' }, updated_at: new Date().toISOString() });
   assert.equal((await x.ask('editor', 'save', shoot({ whole: true, until: '2026-12-26' }))).ok, true); const y = world(); y.s.tables.sm_calendar_events.push({ id: 'theirs', email: 'admin@x.test', google: 'boss@example.test', day: '2026-12-24', tasks: ['t1'], value: { from: '10:00', to: '13:00', until: '2026-12-26', day0: '2026-12-24' }, updated_at: new Date().toISOString() }); assert.match((await y.ask('editor', 'save', shoot({ whole: true, until: '2026-12-26' }))).error, /colleague/);
+});
+
+/* ---------- the shoot got another day, and the event is in the calendar of a colleague ---------- */
+const FRI = '2026-12-25', card = (id, o = {}) => ({ id, stage: 'shoot', work_date: FRI, work_span: 0, ...o });
+async function apart(o = {}, cards = [card('t1')]) { const x = world(); x.s.tables.sm_tasks = cards; x.s.tables.sm_user_settings = [{ email: 'editor@x.test', value: { me: { notion: 'n-1' } } }]; await x.ask('editor', 'save', shoot(o)); x.g.mails.length = 0; x.g.calls.length = 0; return x; }
+test('somebody else moves the event along: another day, the same hours, guests, name and place, and Google writes to the guests', async () => {
+  const x = await apart(), was = { ...x.event('abc123') }, seen = (await x.ask('admin', 'state')).events[0]; assert.deepEqual([seen.id, seen.by, seen.n], ['abc123', 'n-1', 2]); assert.doesNotMatch(JSON.stringify(seen), /@/);
+  const r = await x.ask('admin', 'move', { id: 'abc123', day: FRI }), e = x.event('abc123'); assert.equal(r.ok, true, r.error); assert.equal(Date.parse(e.start.dateTime) - Date.parse('2026-12-25T10:00:00+08:00'), 0); assert.equal(Date.parse(e.end.dateTime) - Date.parse('2026-12-25T13:00:00+08:00'), 0);
+  assert.deepEqual([e.summary, e.location, e.description], [was.summary, was.location, was.description]); assert.deepEqual(e.attendees.map(a => a.email), ['mei@example.com', 'sam@example.com']); assert.equal(x.g.mails.length, 2); assert.equal(r.events[0].day, FRI); assert.equal(x.rows()[0].email, 'editor@x.test'); assert.equal(x.rows()[0].value.sig, ''); assert.equal(x.rows().length, 1);
+  x.g.calls.length = 0; x.g.mails.length = 0; await x.ask('admin', 'move', { id: 'abc123', day: FRI }); assert.equal(x.g.mails.length, 0, 'there already: nobody gets a mail');
+});
+test('it goes only to the day the schedule has, and only when all its shoots went there', async () => {
+  const x = await apart(); let r = await x.ask('admin', 'move', { id: 'abc123', day: '2026-12-28' }); assert.equal(r.ok, false); assert.match(r.error, /another day by now/); assert.equal(x.g.mails.length, 0);
+  const two = await apart({ tasks: ['t1', 't2'] }, [card('t1'), card('t2', { work_date: '2026-12-24' })]); r = await two.ask('admin', 'move', { id: 'abc123', day: FRI }); assert.equal(r.ok, false); assert.match(r.error, /other shoots/); assert.equal(two.g.mails.length, 0);
+  const left = await apart({ tasks: ['t1', 't2'] }, [card('t1')]); assert.equal((await left.ask('admin', 'move', { id: 'abc123', day: FRI })).ok, true, 'the other one is deleted'); for (const o of [{ id: 'abc123' }, { id: 'X!', day: FRI }, { id: 'abc123', day: 'soon' }, { id: 'abc123', day: FRI, until: '2026-12-24' }]) assert.equal((await x.ask('admin', 'move', o)).status, 400);
+});
+test('their calendar cannot be reached: said about them, not about whoever asked', async () => {
+  const x = await apart(); x.g.dead.add('r:' + G); let r = await x.ask('admin', 'move', { id: 'abc123', day: FRI }); assert.equal(r.ok, false); assert.match(r.error, /[Tt]hey have to link/); const y = await apart(); y.links().length = 0; r = await y.ask('admin', 'move', { id: 'abc123', day: FRI }); assert.match(r.error, /[Tt]hey have to link/); assert.equal('id' in (await y.ask('admin', 'state')).events[0], false, 'and it is not offered');
+  const z = await apart(); z.event('abc123').status = 'cancelled'; r = await z.ask('admin', 'move', { id: 'abc123', day: FRI }); assert.match(r.error, /deleted in Google/); assert.equal(r.events.length, 0);
+});
+test('longer or shorter than before: whole days, and a day somebody moved by hand in Google is where it starts from', async () => {
+  const x = await apart({}, [card('t1', { work_span: 1 })]); let r = await x.ask('admin', 'move', { id: 'abc123', day: FRI, until: '2026-12-26' }); assert.equal(r.ok, true, r.error); assert.deepEqual([x.event('abc123').start.date, x.event('abc123').end.date], [FRI, '2026-12-27']); assert.deepEqual([r.events[0].day, r.events[0].until], [FRI, '2026-12-26']);
+  x.s.tables.sm_tasks[0].work_span = 0; r = await x.ask('admin', 'move', { id: 'abc123', day: FRI }); assert.deepEqual([x.event('abc123').start.date, x.event('abc123').end.date, r.events[0].until], [FRI, '2026-12-26', undefined]);
+  const y = await apart(); y.event('abc123').start = { dateTime: '2026-12-28T02:00:00Z' }; y.event('abc123').end = { dateTime: '2026-12-28T06:00:00Z' }; await y.ask('admin', 'move', { id: 'abc123', day: FRI }); assert.deepEqual([y.event('abc123').start.dateTime, y.event('abc123').end.dateTime].map(v => new Date(v).toISOString()), ['2026-12-25T02:00:00.000Z', '2026-12-25T06:00:00.000Z']);
 });

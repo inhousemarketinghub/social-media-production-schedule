@@ -1,5 +1,6 @@
 /* Google Calendar for the shoot days. A person links a Google account of their own, once; from then on the event of a shoot day is made,
-   changed and deleted here, in their calendar, and Google writes to the guests. Only events made here are touched, nothing else is read.
+   changed and deleted here, in their calendar, and Google writes to the guests. When a shoot gets another day, a colleague may move the event
+   along (move): to the day the schedule has and nowhere else, and nothing but the day. Only events made here are touched, nothing else is read.
    What lets us in stays in the database, where no page can read it. Supabase does not check anything for us (verify_jwt is off). */
 import { makeRest, databaseKey, doorway, tokenOf, claimsOf } from './rest.js';
 import * as ir from './invite-rules.js';
@@ -25,6 +26,8 @@ const times = b => ({ start: at(b.day, b.whole ? null : b.from), end: at(b.whole
 const later = (t, ms) => t.date ? at(new Date(Date.parse(t.date) + ms).toISOString().slice(0, 10)) : { dateTime: new Date(Date.parse(t.dateTime) + ms).toISOString(), timeZone: IR.ZONE, date: null };
 /* The last day of an event over several: as many days as it was asked to take, from the day it is on now. day0: the first day it was asked for. */
 const untilOf = r => { const { until, day0 } = r.value; return until ? { until: new Date(Date.parse(r.day) + Date.parse(until) - Date.parse(day0 || r.day)).toISOString().slice(0, 10) } : {}; };
+/* How many days after its first one it was asked to go on. */
+const long = (until, day) => until ? Math.round((Date.parse(until) - Date.parse(day)) / 864e5) : 0;
 /* How an event stands in Google now. An hour written for another place in the world is turned into ours. */
 function readOf(e, was) {
   const s = e.start || {}, t = e.end || {}, here = v => new Date(Date.parse(v) + IR.AHEAD * 36e5).toISOString(), v = { ...was.value, whole: !!s.date, place: (e.location || '').slice(0, PLACE) }; delete v.pending; let day = was.day;
@@ -63,8 +66,11 @@ export function makeDoor({ env, fetch }) {
   async function state(email) {
     if (!ready) return { ok: true, ready, google: '', events: [] };
     const [link, rows] = await Promise.all([linkOf(email), rowsAll()]), mine = r => !!link && r.email === email && r.google === link.google;
+    /* Of an event of somebody else: whose it is, as their person in Notion, and how many come. Its name (id) only when it can be moved from here. */
+    const far = rows.some(r => !mine(r)), [links, people] = far ? await Promise.all([ask('GET', LINKS, { select: 'email,google' }), ask('GET', 'sm_user_settings', { select: 'email,me:value->me' })]) : [[], []];
+    const reached = r => !r.value.pending && links.some(l => l.email === r.email && l.google === r.google), by = r => String(((people.find(p => p.email === r.email) || {}).me || {}).notion || '');
     return { ok: true, ready, google: link ? link.google : '', events: rows.map(r => mine(r) ? { id: r.id, mine: true, tasks: r.tasks, day: r.day, from: r.value.from, to: r.value.to, whole: r.value.whole, ...untilOf(r), place: r.value.place, guests: r.value.guests, title: r.value.title || '', sig: r.value.sig || '', note: !!r.value.note, ...(r.value.pending ? { pending: true } : {}) }
-      : { mine: false, tasks: r.tasks, day: r.day, ...untilOf(r), ...(r.email === email ? { own: true } : {}) }) };
+      : { mine: false, tasks: r.tasks, day: r.day, ...untilOf(r), ...(r.email === email ? { own: true } : {}), ...(reached(r) ? { id: r.id, by: by(r), n: (r.value.guests || []).length } : {}) }) };
   }
   const rowOf = async (link, id) => { if (!isId(id)) return null; const [r] = await ask('GET', EVENTS, { select: '*', id: eq(id) }); return r && r.email === link.email && r.google === link.google ? r : null; };
 
@@ -102,8 +108,7 @@ export function makeDoor({ env, fetch }) {
       await look(); const g = await calendar(link), want = { summary: b.title, location: b.place, description: b.notes }, wrote = {}, clear = { from: b.from, to: b.to };
       /* Only what differs is sent: every change is a mail to all guests. A title or a text that was written in Google by hand stays, and so do
          the guests that were added there. Who is still invited keeps the answer they gave. A day that moves takes the real length along. */
-      /* How many days it is asked to take. Compared with what was asked the last time (until), not with what Google has: days that somebody added there by hand stay. */
-      const long = (until, day) => until ? Math.round((Date.parse(until) - Date.parse(day)) / 864e5) : 0;
+      /* The length is compared with what was asked the last time (until), not with what Google has: days that somebody added there by hand stay. */
       const change = async (id, e, w) => {
         const is = readOf(e, { day: b.day, value: clear }), p = {}, there = e.attendees || [], has = m => there.find(x => low(x.email) === m), knew = (w.guests || []).map(x => x.id), same = is.value.whole === b.whole && long(b.until, b.day) === long(w.until, w.day0 || b.day) && (b.whole || (is.value.from === b.from && is.value.to === b.to));
         wrote.title = w.title; wrote.notes = w.notes; if (w.title === undefined || w.title === (e.summary || '')) { if (b.title !== e.summary) p.summary = b.title; } if (w.notes === undefined || w.notes === IR.mark(e.description || '')) { if (b.notes !== (e.description || '')) p.description = b.notes; }
@@ -128,9 +133,23 @@ export function makeDoor({ env, fetch }) {
       for (const x of b.drop || []) { const r = x !== id && await rowOf(link, x); if (r) { await g('DELETE', x); await gone(x); } }
       return { ...await state(email), id };
     },
+    /* The shoot got another day, and whoever sees it moves the event along, also in the calendar of a colleague. The page names the event and the day it
+       knows; where it goes is what the schedule says. Hours, guests, name and place stay. */
+    async move({ body, email }) {
+      const { id, day, until } = body; if (!isId(id) || !IR.isDay(day) || (until !== undefined && !(IR.isDay(until) && until > day))) return null;
+      const [r] = await ask('GET', EVENTS, { select: '*', id: eq(id) }); if (!r) throw plain('That event is not there any more.'); if (r.value.pending) throw plain(WAIT);
+      const cards = await ask('GET', 'sm_tasks', { select: 'id,stage,work_date,work_span', id: `in.(${r.tasks.map(t => `"${String(t).replace(/["\\]/g, '')}"`).join(',')})` }), at1 = t => String(t.work_date || '').slice(0, 10), here = t => at1(t) === day && Number(t.work_span || 0) === long(until, day);
+      const shoots = cards.filter(t => t.stage === 'shoot'); if (!shoots.some(here)) throw plain('The shoot has another day by now. Look again.'); if (!shoots.every(here)) throw plain('This event is also for other shoots that are on another day, so it was not moved.');
+      const far = r.email !== email, shut = 'Schedule cannot reach their Google Calendar any more. They have to link it again in Profile.', link = await linkOf(r.email); if (!link || link.google !== r.google) throw plain(far ? shut : AGAIN);
+      let g; try { g = await calendar(link); } catch (e) { throw far && e.message === AGAIN ? plain(shut) : e; }
+      const e = await g('GET', id); if (!e) { await gone(id); throw plain('That event was deleted in Google, so there is nothing to move.'); }
+      const is = readOf(e, r), same = long(until, day) === long(r.value.until, r.value.day0 || r.day), by = Date.parse(day) - Date.parse(is.day), p = !same ? times({ day, until, whole: is.value.whole || !!until, from: is.value.from, to: is.value.to }) : by ? { start: later(e.start, by), end: later(e.end, by) } : null;
+      const now = p ? await g('PATCH', id, p) : e; if (!now) throw plain('That event was deleted in Google, so there is nothing to move.');
+      const n = readOf(now, r); await put(EVENTS, 'id', { ...r, day: n.day, value: { ...n.value, ...(until ? { until, day0: day } : { until: undefined, day0: undefined }) }, updated_at: new Date().toISOString() }); return state(email);
+    },
     async remove({ body, email, link }) { const r = await rowOf(link, body.id); if (!r) return null; await (await calendar(link))('DELETE', r.id); await gone(r.id); return state(email); },
   };
-  const EDITS = ['start', 'finish', 'get', 'save', 'remove'], NEEDS = ['get', 'save', 'remove'];
+  const EDITS = ['start', 'finish', 'get', 'save', 'remove', 'move'], NEEDS = ['get', 'save', 'remove'];
 
   return doorway(async req => {
     const me = await who(tokenOf(req)); if (!me) return [401, { ok: false, error: 'Sign in first' }]; if (!me.role) return REFUSED;

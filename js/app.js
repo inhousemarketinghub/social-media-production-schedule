@@ -214,7 +214,7 @@ async function step(from, to, word) {
   if (!ops.length) { updateUndoBtn(); toast(_t('Someone else changed this since, so it was left as it is.'), 3500); return; }
   if (writes.length || dels.length) jobs.push(() => write(writes, dels));
   const back = { label: e.label, ops }; to.push(back); undoBusy = true; toast(`${word}: ${e.label}` + (stays.size ? _t('. What someone else changed since was left as it is.') : ''));
-  try { if (!(await Promise.all(jobs.map(j => j()))).every(ok => ok === true)) { dropStep(to, back); from.push(e); } else if (word === _t('Undone')) buddy('on', 'undo'); } finally { undoBusy = false; updateUndoBtn(); }
+  try { if (!(await Promise.all(jobs.map(j => j()))).every(ok => ok === true)) { dropStep(to, back); from.push(e); } else { if (word === _t('Undone')) buddy('on', 'undo'); Invite.after(back); } } finally { undoBusy = false; updateUndoBtn(); }
 }
 const undo = () => step(undoStack, redoStack, _t('Undone')), redo = () => step(redoStack, undoStack, _t('Redone'));
 
@@ -848,6 +848,7 @@ const openCard = (id, from) => { hidePop(true); const d = from ? from.dataset : 
 both('click', e => {
   if (e.target.closest('.tick')) return;
   const hid = e.target.closest('[data-hid]'); if (hid) { Moves.flip(hid.dataset.hid); return; }
+  const late = e.target.closest('[data-along]'); if (late) { Invite.along(late.dataset.along); return; }
   const dayb = e.target.closest('[data-dayb]'); if (dayb) { Moves.pickDay(dayb.dataset.dayb, dayb); return; }
   const dots = e.target.closest('[data-more]'); if (dots) { const r = dots.getBoundingClientRect(); cardMenu(dots.closest('[data-id]'), r.left, r.bottom + 4); return; }
   const add = e.target.closest('.addc'); if (add) { const d = add.dataset, p = d.addD ? { day: d.addD } : { week: Number(d.addW), stage: d.addS, month: d.addM }; openTask(null, { preset: p, from: add }); return; }
@@ -864,7 +865,7 @@ function cardMenu(el, x, y) {
   const n = allTasks().filter(o => o.cid === t.cid).length, own = el.dataset.k !== 'asset', day = own && (t.stage === 'post' || (SR.WORK_DAY_STAGES.includes(t.stage) && t.brand !== 'all')); hidePop(true);
   const copy = n > 1 ? [{ v: 'all', l: _t`Duplicate all ${n} stages` }, { v: 'one', l: _t`Duplicate only ${stageOf(t.stage).short}` }] : [{ v: 'all', l: _t('Duplicate') }];
   const move = [{ v: 'edit', l: _t('Edit') }, ...(own ? [{ v: 'week', l: _t('Move to…') }] : []), ...(day ? [{ v: 'day', l: t.stage === 'post' ? _t('Change posting day…') : _t('Change day…') }] : [])], first = Notion.has(t.cid) ? { v: 'notion', l: _t('Open in Notion'), cls: 'sep' } : null, cal = own ? Invite.menu(t) : []; if (!first) copy[0].cls = 'sep';
-  const go = { edit: () => openCard(id, el), week: () => Moves.pickWeek(id, el, { x, y }), day: () => Moves.pickDay(id, { x, y }), notion: () => Notion.go(t.cid), cal: () => Invite.open(t, el), del: () => deleteTask(id, !own) };
+  const go = { edit: () => openCard(id, el), week: () => Moves.pickWeek(id, el, { x, y }), day: () => Moves.pickDay(id, { x, y }), notion: () => Notion.go(t.cid), cal: () => Invite.act(t, el), del: () => deleteTask(id, !own) };
   openMenu(el, [...move, ...cal, ...(first ? [first] : []), ...copy, { v: 'del', l: _t('Delete…'), cls: 'del' }, ...Calendar.weekItems(el.closest('[data-mon]'))], { at: { x, y }, pick: v => v.startsWith('wk-') ? Calendar.pickWeek(v, el.closest('[data-mon]'), { x, y }) : go[v] ? go[v]() : duplicateTask(id, v === 'one', el) });
 }
 [root, $('#dash'), pop].forEach(n => n.addEventListener('contextmenu', e => {
