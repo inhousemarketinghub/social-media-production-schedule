@@ -303,6 +303,9 @@ select option,select optgroup{color:#04322F;background:#fff}
 .tk-meta{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;font-size:13px;font-weight:600;padding-left:23px}
 /* Circle, logo, name: what belongs to the name starts where the name starts. */
 :is(.mx,.wks) :is(.tk-meta,.tk-note){padding-left:46px}
+/* The day, and beside it what it means for today. In a narrow column the line below the name begins at the edge of the card, or the two would not fit beside each other. */
+.wn{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px 6px}
+@media (max-width:1640px){.mx :is(.tk-meta,.tk-note){padding-left:0}}
 .tk-note{padding-left:23px;font-size:12px;opacity:.85;overflow-wrap:anywhere}
 .tg{display:inline-block;border-radius:999px;background:rgb(255 255 255/.62);font-size:12px;font-weight:700;line-height:1.5;padding:0 7px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 :root[data-theme="dark"] .tg{background:rgb(255 255 255/.16)}

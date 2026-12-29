@@ -603,3 +603,10 @@ test('what is planned before a shoot although it may need it', () => {
   const e = (o = {}) => R.normTask({ ...sh('e'), stage: 'edit', ...o }), p = (o = {}) => R.normTask({ ...sh('p'), stage: 'post', ...o }), s = sh('b', { week: 4, workDate: '2026-12-30' }), of = (...l) => R.beforeShoot(s, [s, ...l]).map(t => t.stage);
   assert.deepEqual(of(e(), p()), ['edit', 'post']); assert.deepEqual(of(e({ done: true }), p({ week: 4 })), []); assert.deepEqual(of(e({ week: 4, workDate: '2026-12-29' })), ['edit']); assert.deepEqual(of(p({ week: 4, date: '2026-12-29' })), ['post']); assert.deepEqual(of(e({ week: 4 })), [], 'some day of the same week may still do');
 });
+
+test('a second shoot always has assets to hand over, also when the edit is planned earlier or done already', () => {
+  const opt = { lead: 1, workDays: 5, today: '2026-12-29' }, a = sh('a', { shot: true, done: true, workDate: '2026-12-22' }), b = sh('b', { week: 4, workDate: '2026-12-31' }), e = o => R.normTask({ ...sh('e'), stage: 'edit', ...o });
+  const plan = (x, ...l) => R.assetPlan(x, l, opt), early = plan(b, a, e({ week: 4, workDate: '2026-12-28', span: 3 })); assert.equal(early.use.id, 'e'); assert.ok(early.due >= '2026-12-31', early.due);
+  assert.equal(plan(b, a, e({ done: true })).use.id, 'e'); const nx = plan(sh('b', { month: '2027-01', week: 2 }), a, e({ week: 4, workDate: '2026-12-30' })); assert.ok(nx.due >= '2027-01-11', 'never before the week it is filmed in: ' + nx.due);
+  assert.equal(plan({ ...b, shot: true }, a, e({ done: true })), null, 'filmed, and the edit is finished: nobody waits for it'); assert.equal(plan(b, e({ week: 2 })), null, 'the only shoot of a content is as it was');
+});

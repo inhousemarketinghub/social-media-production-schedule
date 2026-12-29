@@ -472,3 +472,6 @@ test('what floats over the page has a name of its own: nothing else on the page 
   for (const n of names) { const quoted = new RegExp('(?:class(?:Name)?\\s*=\\s*\\\\?["\'`][^"\'`>]*(?:[ ?:]\\s*[\'"])?|\\? \')\\b' + n + '(?=[ "\'`])'), use = Object.keys(src).filter(f => quoted.test(src[f]) && f !== 'index.html'); assert.ok(use.length <= 1, `.${n} is used in ${use.join(' and ')}`); }
   assert.match(editor, /class="\$\{ed\.swap \? 'swap-in' : ''\}"/); assert.match(css, /\.swap-in\{animation:appear/);
 });
+test('a card keeps its labels few: the day and what it means stand together, and a second shoot shares a label with its days', () => {
+  const run = (t, given = {}) => drawCards(`metaTags(${JSON.stringify(t)}, {})`, given).replace(/ data-say="\w+"/g, ''); assert.match(app, /<span class="wn">\$\{day\}\$\{now\}<\/span>/); assert.match(app, /\$\{no\} · `/); assert.doesNotMatch(run({ id: 'a', cid: 'c', stage: 'shoot', workDate: 'Wed 30', brand: 'x', item: 'Reels' }), /class="wn"/, 'only a day needs no pair');
+});

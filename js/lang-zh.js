@@ -212,6 +212,8 @@
     'Short name': '简称',
     'Shoot {0}': '拍摄 {0}',
     'Add another shoot': '加多一次拍摄',
+    'For {0}, planned earlier': '给{0}用，它排得比较早',
+    '{0} is marked done. Take the tick off if it needs the new footage.': '{0}已经打了勾。如果要用新素材，请把勾拿掉。',
     'When it could not be finished, or more footage is needed. This one stays as it is.': '一次拍不完，或素材不够要补拍时用。这一次的记录不变。',
     'Press Shot on the first one too, if part of it was filmed.': '第一次如果已经拍了一部分，也记得按「已拍」。',
     'Save first: the same-day shoots of the other shoot are not saved yet.': '请先保存：另一次拍摄选的同日拍摄还没保存。',

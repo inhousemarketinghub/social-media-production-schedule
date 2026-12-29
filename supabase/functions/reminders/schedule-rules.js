@@ -312,11 +312,13 @@
     /* A stage finished before the shoot cannot have used it (a storyboard, say). */
     if (isShot(shoot)) { if (uses.some(u => u.done)) return null; } else uses = uses.filter(u => !u.done);
     uses.sort((a, b) => weekStart(a.month, a.week).localeCompare(weekStart(b.month, b.week)) || (a.workDate || '9').localeCompare(b.workDate || '9') || stageIdx(a.stage) - stageIdx(b.stage));
+    /* Filmed once more: what is new has to be handed over as well, although the step that uses it is planned earlier, or was finished without it. */
+    if (!uses.length && (sibs || []).some(x => x.stage === 'shoot' && x.id !== shoot.id)) { const all = (sibs || []).filter(x => ASSET_STAGES.includes(x.stage)), open = all.filter(x => !x.done); uses = open.length ? open : isShot(shoot) ? [] : all; }
     const u = uses[0]; if (!u) return null;
     /* A shoot of several days is over on its last one: nothing is handed over before that. */
     const last = endOf(shoot), lastWeek = last ? weekOf(last) : null, s1 = lastWeek ? weekStart(lastWeek.ym, lastWeek.w) : s0, u0 = weekStart(u.month, u.week), early = addDays(u0, -7 * opt.lead), start = early > s1 ? early : s1;
     let due = addDays(start, Math.min(7, Math.max(1, Math.ceil(Number(opt.workDays) || 5))) - 1);
-    if (u.workDate && u.workDate < due) due = u.workDate;
+    if (u.workDate && u.workDate < due && u.workDate >= s1) due = u.workDate;
     if (last > due) due = last;
     const auto = due, own = shoot.assetDate || ''; if (own) due = own;
     const late = !shoot.done && opt.today > due, wk = weekOf(own || start), clash = !own ? '' : own < (last || s0) ? 'shoot' : (u.workDate ? own > u.workDate : weekStart(wk.ym, wk.w) > u0) ? 'use' : '';

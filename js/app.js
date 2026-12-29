@@ -496,13 +496,14 @@ const whoTag = t => { const w = ui.card.who ? SR.whoLabel(t, specialist(), perso
 function metaTags(t, o) {
   const F = ui.card, out = [];
   const cal = Invite.tag(t), fin = OUT.has(t.cid) ? '' : Notion.tag(t); if (cal) out.push(cal); if (fin) out.push(fin);
-  if (SHOOTS.get(t.id) > 1) out.push(`<span class="tg">${_t`Shoot ${SHOOTS.get(t.id)}`}</span>`);
   if (assets.missing.has(t.id)) out.push(`<span class="tg late" data-say="asset">${_t('No assets yet')}</span>`);
   const d = t.stage === 'post' ? t.date : t.workDate, due = OUT.has(t.cid) && t.stage !== 'post' ? '' : window.CalendarRules.dueText(t, today()), late = due.endsWith('late');
-  if (o.late) out.push(`<span class="lt">${d ? stepDays(t) : weekName(t.month, t.week)}</span>`); else if (F.day && d && (!o.noDay || (SR.spanOf(t) && !o.bar))) out.push(`<span>${stepDays(t)}</span>`);
-  if (due && (late || !o.noDay)) out.push(`<span class="tg ${late ? 'late' : 'soon'}" data-say="${late ? 'late' : 'soon'}">${due}</span>`);
+  /* The day and what it means for today stand together. */
+  const day = o.late ? `<span class="lt">${d ? stepDays(t) : weekName(t.month, t.week)}</span>` : F.day && d && (!o.noDay || (SR.spanOf(t) && !o.bar)) ? `<span>${stepDays(t)}</span>` : '', now = due && (late || !o.noDay) ? `<span class="tg ${late ? 'late' : 'soon'}" data-say="${late ? 'late' : 'soon'}">${due}</span>` : '';
+  if (day || now) out.push(day && now ? `<span class="wn">${day}${now}</span>` : day + now);
   if (t.stage === 'post' && early.has(t.cid)) out.push(`<span class="tg late" data-say="early">${_t`⚠️ Before ${stageOf(early.get(t.cid)).name}`}</span>`);
-  out.push(daysTag(t), batchTag(t), whoTag(t));
+  /* From the second shoot on the card says which one it is, in one label with its days. */
+  const no = SHOOTS.get(t.id) > 1 ? _t`Shoot ${SHOOTS.get(t.id)}` : '', days = daysTag(t); out.push(!no ? days : days.startsWith('<span class="tg">') ? days.replace('<span class="tg">', `<span class="tg">${no} · `) : `<span class="tg">${no}</span>` + days, batchTag(t), whoTag(t));
   if (F.date && t.date && t.stage !== 'post') out.push(`<span>${_t`Posts ${dayMonth(t.date)}`}</span>`);
   if (F.mo && t.cycle) out.push(`<span class="tg">${monthShort(t.cycle)}</span>`);
   if (F.rank && rankMap[t.cid]) out.push(`<span class="tg">${rankMap[t.cid]}</span>`);

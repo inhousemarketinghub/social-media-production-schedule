@@ -207,7 +207,7 @@ function assetLine(r) {
   let txt = `${_t('Handed over ·')} ` + (stampText(r.doneAt) || _t('Time not recorded')), late = false;
   if (!r.done) {
     const gap = Math.round((new Date(SR.weekStart(p.use.month, p.use.week)) - new Date(SR.weekStart(p.ym, p.w))) / 6048e5), use = stageOf(p.use.stage).short.toLowerCase(); late = today() > p.due || p.clash === 'shoot';
-    txt = `${today() > p.due ? _t('Was due') : _t('Hand over by')} ${SR.dayLong(p.due)} · ${p.clash === 'shoot' ? _t('Before the shoot') : p.own ? _t('Date chosen by hand') : (gap ? _t`${gap} week${gap > 1 ? 's' : ''} before ${use}` : `${_t('Same week as')} ` + use) + ` (${weekName(p.use.month, p.use.week)})`}`;
+    txt = `${today() > p.due ? _t('Was due') : _t('Hand over by')} ${SR.dayLong(p.due)} · ${p.clash === 'shoot' ? _t('Before the shoot') : p.own ? _t('Date chosen by hand') : gap < 0 ? _t`For ${use}, planned earlier` : (gap ? _t`${gap} week${gap > 1 ? 's' : ''} before ${use}` : `${_t('Same week as')} ` + use) + ` (${weekName(p.use.month, p.use.week)})`}`;
   }
   return line('r:asset', _t('Assets'), `<label class="ack"><span class="${late ? 'late' : ''}">${txt}</span><input type="checkbox" class="tick lg" data-r="asset" ${r.done ? 'checked' : ''} aria-label="${_t('Assets handed over')}"></label>`);
 }
@@ -392,8 +392,8 @@ function addShoot() {
 const held = id => { const r = ed.rows.find(x => x.id === id), no = !!r && r.stage === 'shoot' && !!ed.shootId && ed.shootId !== id && !!ed.picked; if (no) toast(_t('Save first: the same-day shoots of the other shoot are not saved yet.'), 4000); return no; };
 /* What stands before this shoot although it may need it. Only for a content that is filmed more than once: there it happens by itself. */
 function aheadHtml(r) {
-  if (SR.isShot(r) || !SR.shootNo(r, ed.rows)) return ''; const l = SR.beforeShoot(r, ed.rows.map(x => x.stage === 'post' ? { ...x, date: ed.info.date } : x)); if (!l.length) return '';
-  const names = l.map(x => stageOf(x.stage).short).join(_t(' and ')); return `<div class="ahead" data-key="ahead" role="status"><p class="gf late">${l.length > 1 ? _t`${names} are planned before this shoot. Move them if they wait for it.` : _t`${names} is planned before this shoot. Move it if it waits for it.`}</p>${l.map(x => `<button type="button" class="addb" data-row="${esc(x.id)}">${_t`Open ${stageOf(x.stage).short}`}</button>`).join('')}</div>`;
+  if (SR.isShot(r) || !SR.shootNo(r, ed.rows)) return ''; const past = SR.shootNo(r, ed.rows) > 1 ? ed.rows.filter(x => SR.ASSET_STAGES.includes(x.stage) && x.done) : [], l = SR.beforeShoot(r, ed.rows.map(x => x.stage === 'post' ? { ...x, date: ed.info.date } : x)); if (!l.length && !past.length) return '';
+  const names = l.map(x => stageOf(x.stage).short).join(_t(' and ')); return `<div class="ahead" data-key="ahead" role="status">${past.map(x => `<p class="gf late">${_t`${stageOf(x.stage).short} is marked done. Take the tick off if it needs the new footage.`}</p>`).join('')}${l.length ? `<p class="gf late">${l.length > 1 ? _t`${names} are planned before this shoot. Move them if they wait for it.` : _t`${names} is planned before this shoot. Move it if it waits for it.`}</p>` : ''}${[...past, ...l].map(x => `<button type="button" class="addb" data-row="${esc(x.id)}">${_t`Open ${stageOf(x.stage).short}`}</button>`).join('')}</div>`;
 }
 function dropRow(id) {
   const i = ed.rows.findIndex(r => r.id === id), saved = isSaved(ed.rows[i]); [ed, ed.base, ed.first].forEach(o => { o.rows = o.rows.filter(r => r.id !== id); });
