@@ -97,7 +97,7 @@ export function scheduleSide(tasks, settings) {
   out.batch = head.cycle || ''; out.project = brand && brand.notion ? SR.notionId(brand.notion) : ''; out.type = typeOf(head.item); out.format = SR.formatOf([head, ...tasks]);
   out.post = span(posts, t => t.date);
   STAGES.forEach(([stage, date, by, label]) => {
-    const l = tasks.filter(t => t.stage === stage), keys = l.flatMap(t => SR.whoKeys(t, settings.specialistId)), rest = [...new Set(keys.filter(k => !uuid(k)))];
+    const l = stage === 'shoot' ? SR.shootsNow(tasks) : tasks.filter(t => t.stage === stage), keys = l.flatMap(t => SR.whoKeys(t, settings.specialistId)), rest = [...new Set(keys.filter(k => !uuid(k)))];
     out[date] = span(l, daysOf); out[by] = l.length ? uniq(keys.map(uuid).filter(Boolean)) : null;
     if (rest.length) others.push(label + ': ' + rest.map(k => SR.personName([], k)).join(', '));
   });
@@ -210,21 +210,23 @@ export function applyToSchedule(change, tasks, all, { settings, now, uid, auto =
   if (change.post) { if (!of('post').length) add('post', change.post); of('post').forEach(t => set(t, at(change.post))); }
   STAGES.forEach(([stage, date, by]) => {
     if (!(date in change || by in change)) return;
+    /* What was filmed already stays as it was: Notion has one field for all shoots, and it is about the one to come. */
+    const now = () => stage === 'shoot' ? SR.shootsNow(of('shoot')) : of(stage);
     if (!of(stage).length) add(stage, change[date]);
     if (date in change) {
-      const v = change[date], cards = of(stage), old = span(cards, daysOf), by = v && old ? Math.round((Date.parse(start(v)) - Date.parse(start(old))) / 864e5) : 0;
+      const v = change[date], cards = now(), old = span(cards, daysOf), by = v && old ? Math.round((Date.parse(start(v)) - Date.parse(start(old))) / 864e5) : 0;
       if (!v || isWeek(v)) cards.forEach(t => set(t, { workDate: '', ...(v ? at(v) : {}) }));
       /* Several cards of one stage are one bar in Notion, from the first day to the last. Moved as it is, all of them go along; anything else gives them the same first day. */
       else if (cards.length > 1 && nights(v) === nights(old)) cards.forEach(t => set(t, t.workDate ? { workDate: SR.addDays(t.workDate, by) } : at(SR.addDays(SR.weekStart(t.month, t.week), by + 3))));
       else cards.forEach(t => set(t, { workDate: start(v), span: cards.length > 1 ? 0 : nights(v) }));
     }
-    if (by in change) of(stage).forEach(t => {
+    if (by in change) now().forEach(t => {
       const keys = [...change[by], ...t.people.filter(k => !uuid(k))], self = change[by].includes(uuid(t.lead || settings.specialistId));
       set(t, SR.applyWho(t, keys, settings.specialistId, { mates: SR.dayMates({ ...t, owner: self ? 'personal' : 'outsource' }, all.filter(x => x.id !== t.id)) }));
     });
   });
   /* Planned until: a day somebody chose, or empty and so automatic again. */
-  if ('assetsDate' in change) of('shoot').forEach(t => set(t, { assetDate: change.assetsDate.slice(-10) }));
+  if ('assetsDate' in change) SR.shootsNow(of('shoot')).forEach(t => set(t, { assetDate: change.assetsDate.slice(-10) }));
   if ('status' in change) toStatus([...map.values()], change.status, auto, now).forEach(t => map.set(t.id, t));
   const old = new Map(tasks.map(t => [t.id, t]));
   return SR.settleDays([...map.values()].filter(t => !old.has(t.id) || Object.keys(SR.rowPatch(old.get(t.id), t)).length), [], all);

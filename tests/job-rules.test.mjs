@@ -135,3 +135,8 @@ test('an inactive project sends nobody a new task, and what is in Notion already
 test('a task deleted in Notion is not made again for an inactive project', () => {
   const l = reel({}, { people: [DANA] }), given = { tasks: l, jobs: [sent(), shootSent], pages: [shootJob], gone: { [id(50)]: 'deleted' } }; assert.ok(plan({ ...given, settings: ON }).items.some(i => i.kind === 'again')); assert.ok(!plan({ ...given, settings: OFF }).items.some(i => i.kind === 'again'));
 });
+
+test('two shoots of one content are two tasks, told apart by their number', () => {
+  const l = [...reel({ }, {}).map(t => t.id === 's' ? { ...t, shot: true, shotAt: '2026-12-22T09:00:00Z' } : t), T('s2', { stage: 'shoot', week: 4, workDate: '2026-12-30' })], r = plan({ tasks: l }).items.filter(i => i.kind === 'make');
+  assert.deepEqual(r.map(i => [i.task_id, i.title, i.want.due]).filter(x => x[0] !== 'e'), [['s2', 'Ep 1 · Shoot 2', '2026-12-30']]);
+});

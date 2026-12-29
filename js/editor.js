@@ -13,7 +13,9 @@ const isContent = () => ed.type === 'reels' || ed.type === 'post', typeKey = () 
 const isFormat = key => key === 'single' || key in ITEM;
 const FIRST_STAGE = { reels: 'shoot', post: 'design', plan: 'pre', draft: 'pre', other: 'design' };
 const curRow = () => ed.rows.find(r => r.id === ed.cur) || ed.rows[0];
-const byStage = (a, b) => stageIdx(a.stage) - stageIdx(b.stage) || a.id.localeCompare(b.id);
+const inLine = l => { const s = SR.shootsOf(l); return [...l].sort((a, b) => stageIdx(a.stage) - stageIdx(b.stage) || s.indexOf(a) - s.indexOf(b) || a.id.localeCompare(b.id)); };
+/* Shoot, and from the second on Shoot 2. */
+const wordOf = (r, s) => { const n = SR.shootNo(r, ed.rows); return n > 1 ? _t`Shoot ${n}` : s.short; };
 const isSaved = r => !!state.tasks[r.id] || !!(ed && ed.practice && !ed.isNew);
 /* The PIC of the content: whoever makes it, until somebody picks another. A card that is done keeps the name it was done under.
    selfOf: who "does it myself" means on a card while it is being edited. */
@@ -65,7 +67,7 @@ const firstBrand = p => p.brand || (brandsNow()[0] || GENERAL).id;
 function startEditor(o, from) {
   /* A sample never takes the place of what somebody is working on. */
   if (o.practice && ed && !ed.practice) return;
-  const rows = clone(o.rows).sort(byStage);
+  const rows = inLine(clone(o.rows));
   ed = { isNew: false, cid: cidOf(), cur: rows[0].id, asset: false, picked: null, out: [], infoOpen: !!o.isNew, ...o, rows };
   ed.type = typeOf(ed.info.item);
   ed.base = ed.isNew ? { info: {}, rows: [] } : { info: clone(ed.info), rows: clone(rows) };
@@ -180,11 +182,11 @@ const hasAssets = r => r.stage === 'shoot' && ed.info.brand !== 'all' && (r.done
 function tabsHtml() {
   const mid = onAsset();
   return `<div class="stabs" data-key="tabs" role="group" aria-label="${_t('Stages')}">${STAGES.map(s => {
-    const l = ed.rows.filter(r => r.stage === s.id), at = l.find(hasAssets), lit = !!at && mid, plan = s.id !== 'pre' || !hasStatus() ? '' : !l.length || (ed.info.phase && !l.every(SR.stageDone)) ? planTab() : ''; if (plan && !l.length) return plan;
+    const l = s.id === 'shoot' ? SR.shootsOf(ed.rows) : ed.rows.filter(r => r.stage === s.id), plan = s.id !== 'pre' || !hasStatus() ? '' : !l.length || (ed.info.phase && !l.every(SR.stageDone)) ? planTab() : ''; if (plan && !l.length) return plan;
     /* Handing over the footage is no stage of its own, but it stands between them, so the line shows it too. */
-    const asset = at ? `<button type="button" class="mid${lit ? ' on' : ''}${at.done ? ' ok' : ''}" data-key="tab:asset" data-asset="${esc(at.id)}" aria-pressed="${lit}" aria-label="${_t`Assets, ${at.done ? _t('handed over') : _t('not handed over yet')}`}"><i>${at.done ? ICON.check : Look.icon('asset')}</i>${_t('Assets')}</button>` : '';
+    const asset = at => { const lit = mid && at.id === ed.cur; return hasAssets(at) ? `<button type="button" class="mid${lit ? ' on' : ''}${at.done ? ' ok' : ''}" data-key="tab:asset" data-asset="${esc(at.id)}" aria-pressed="${lit}" aria-label="${_t`Assets, ${at.done ? _t('handed over') : _t('not handed over yet')}`}"><i>${at.done ? ICON.check : Look.icon('asset')}</i>${_t('Assets')}</button>` : ''; };
     /* A Pre-production card says it as well. Said in Notion while that card is still open, the circle is there too, to take it back. */
-    return plan + l.map(r => `<button type="button" data-key="tab:${esc(r.id)}" data-row="${esc(r.id)}" class="${r.id === ed.cur && !mid ? 'on' : ''}${SR.stageDone(r) ? ' ok' : ''}" aria-pressed="${r.id === ed.cur && !mid}"><i>${SR.stageDone(r) ? ICON.check : Look.icon(s.id)}</i>${s.short}</button>`).join('') + asset || (canWrite && SR.stagesFor(ed.type).includes(s.id) ? `<button type="button" class="add" data-key="add:${s.id}" data-addst="${s.id}" aria-label="${_t`Add ${s.name}`}" title="${_t`Add ${s.name}`}"><i>+</i>${s.short}</button>` : '');
+    return plan + l.map(r => `<button type="button" data-key="tab:${esc(r.id)}" data-row="${esc(r.id)}" class="${r.id === ed.cur && !mid ? 'on' : ''}${SR.stageDone(r) ? ' ok' : ''}" aria-pressed="${r.id === ed.cur && !mid}"><i>${SR.stageDone(r) ? ICON.check : Look.icon(s.id)}</i>${wordOf(r, s)}</button>${asset(r)}`).join('') || (canWrite && SR.stagesFor(ed.type).includes(s.id) ? `<button type="button" class="add" data-key="add:${s.id}" data-addst="${s.id}" aria-label="${_t`Add ${s.name}`}" title="${_t`Add ${s.name}`}"><i>+</i>${s.short}</button>` : '');
   }).join('')}</div>`;
 }
 function whoHtml(r) {
@@ -240,7 +242,11 @@ function stageHtml(r) {
   if (ed.type === 'draft' && r.stage === 'pre') { const f = Batch.far({ ...r, ...ed.info }); a += line('r:batch', _t`${monthShort(f.month)} contents`, `<small>${f.text}</small>${f.n && canWrite && !(r.done && !(state.tasks[r.id] || {}).done) ? `<button type="button" class="addb" data-e="batch">${_t('Check')}</button>` : ''}`); }
   const hint = post ? '' : r.owner === 'personal' ? _t`${esc(personName(selfOf(r)))} takes part · Solid card, days count` : _t('Outsourced · Dashed card, no days');
   const soon = post ? SR.postTooEarly(ed.rows.map(x => x.stage === 'post' ? { ...x, date: ed.info.date } : x)) : '';
-  return `<div class="grp">${a}</div>${post && isSaved(r) ? Insights.rows(ed.cid) : ''}${b ? `<div class="grp">${b}</div>` : ''}${soon ? `<p class="gf late">${earlyText(soon)}</p>` : ''}${hint ? `<p class="gf">${hint}</p>` : ''}<div class="grp nt"><div class="gr col"><textarea id="eNote" data-r="note" rows="2" placeholder="${_t('Note')}" aria-label="${_t('Note')}" maxlength="5000">${esc(r.note)}</textarea></div></div>`;
+  return `<div class="grp">${a}</div>${shoot ? aheadHtml(r) : ''}${post && isSaved(r) ? Insights.rows(ed.cid) : ''}${b ? `<div class="grp">${b}</div>` : ''}${soon ? `<p class="gf late">${earlyText(soon)}</p>` : ''}${hint ? `<p class="gf">${hint}</p>` : ''}<div class="grp nt"><div class="gr col"><textarea id="eNote" data-r="note" rows="2" placeholder="${_t('Note')}" aria-label="${_t('Note')}" maxlength="5000">${esc(r.note)}</textarea></div></div>${againHtml(r)}`;
+}
+/* Only on a shoot that is saved: a new content has its first one still to come. */
+function againHtml(r) {
+  return r.stage === 'shoot' && ed.info.brand !== 'all' && canWrite && !ed.practice && !ed.isNew && isSaved(r) ? `<div class="grp" data-key="again"><button type="button" class="gr act" data-e="reshoot">${_t('Add another shoot')}</button></div><p class="gf" data-key="again2">${_t('When it could not be finished, or more footage is needed. This one stays as it is.')}</p>` : '';
 }
 function drawEditor(move = true) {
   ed.steps.note(draftOf(), lookOf(), ed.field, Date.now()); ed.field = '';
@@ -291,7 +297,11 @@ function pickStamp(at) {
   } }, at);
 }
 /* A tap on one of the circles. */
-function showRow(id, asset = false) { if (id === ed.cur && asset === onAsset()) return; ed.cur = id; ed.asset = asset; ed.swap = true; drawEditor(); ed.swap = false; }
+function showRow(id, asset = false) {
+  if (id === ed.cur && asset === onAsset()) return; if (held(id)) return;
+  const to = ed.rows.find(r => r.id === id), from = ed.shootId; ed.cur = id; if (to && to.stage === 'shoot' && from && from !== id && ed.rows.some(r => r.id === from)) watchCrew();
+  ed.asset = asset; ed.swap = true; drawEditor(); ed.swap = false;
+}
 
 /* ---------- typing and tapping ---------- */
 function setAsset(r, on) { if (on && !SR.isShot(r)) toast(_t('Ticked as shot too: what is handed over was filmed.'), 3200); Object.assign(r, SR.tick(r, 'asset', on, new Date().toISOString())); }
@@ -343,6 +353,7 @@ sheet.addEventListener('click', e => {
   if (addst) { addStage(addst); return; }
   if (what === 'flow') { setFlow(v === '1'); drawEditor(); }
   if (what === 'plan') pressPlan();
+  if (what === 'reshoot') addShoot();
   if (what === 'info') { ed.infoOpen = !ed.infoOpen; drawEditor(); }
   if (what === 'st') { pressStep(r, v); drawEditor(); }
   if (what === 'batch') Batch.open({ ...r, ...ed.info }, b);
@@ -366,9 +377,23 @@ sheet.addEventListener('click', e => {
 /* A new stage starts in the week of the stage before it. */
 function addStage(stage) {
   const ref = ed.rows.filter(x => stageIdx(x.stage) < stageIdx(stage)).pop() || ed.rows[0], at = stage === 'post' && ed.info.date ? SR.weekOf(ed.info.date) : { ym: ref.month, w: ref.week };
-  const row = SR.newRow(stage, { id: uid(), month: at.ym, week: at.w }); ed.rows = [...ed.rows, row].sort(byStage);
+  const row = SR.newRow(stage, { id: uid(), month: at.ym, week: at.w }); ed.rows = inLine([...ed.rows, row]);
   if (stage === 'shoot') { ed.shootId = row.id; ed.crew = ''; ed.crew0 = { key: '', days: row.days }; }
   showRow(row.id);
+}
+/* Filmed once more, for whatever reason: the first shoot stays what it was, and this one has a day, people and days of its own. It starts this week, or in the week of the
+   first one when that is still to come, with the same people. */
+function addShoot() {
+  const a = curRow(); if (a.stage !== 'shoot' || held(a.id)) return; const late = SR.weekStart(a.month, a.week) > SR.weekStart(NOW.ym, NOW.w), row = SR.newRow('shoot', { id: uid(), month: late ? a.month : NOW.ym, week: late ? a.week : NOW.w, owner: a.owner, people: a.people.slice() });
+  ed.rows = inLine([...ed.rows, row]); if (!SR.isShot(a)) toast(_t('Press Shot on the first one too, if part of it was filmed.'), 4500);
+  showRow(row.id); asSaved(); ed.shootId = row.id; ed.crew = ''; ed.crew0 = { key: '', days: row.days };
+}
+/* Same-day shoots that were picked and not saved belong to one shoot: until then the other one cannot be opened. */
+const held = id => { const r = ed.rows.find(x => x.id === id), no = !!r && r.stage === 'shoot' && !!ed.shootId && ed.shootId !== id && !!ed.picked; if (no) toast(_t('Save first: the same-day shoots of the other shoot are not saved yet.'), 4000); return no; };
+/* What stands before this shoot although it may need it. Only for a content that is filmed more than once: there it happens by itself. */
+function aheadHtml(r) {
+  if (SR.isShot(r) || !SR.shootNo(r, ed.rows)) return ''; const l = SR.beforeShoot(r, ed.rows.map(x => x.stage === 'post' ? { ...x, date: ed.info.date } : x)); if (!l.length) return '';
+  const names = l.map(x => stageOf(x.stage).short).join(_t(' and ')); return `<div class="ahead" data-key="ahead" role="status"><p class="gf late">${l.length > 1 ? _t`${names} are planned before this shoot. Move them if they wait for it.` : _t`${names} is planned before this shoot. Move it if it waits for it.`}</p>${l.map(x => `<button type="button" class="addb" data-row="${esc(x.id)}">${_t`Open ${stageOf(x.stage).short}`}</button>`).join('')}</div>`;
 }
 function dropRow(id) {
   const i = ed.rows.findIndex(r => r.id === id), saved = isSaved(ed.rows[i]); [ed, ed.base, ed.first].forEach(o => { o.rows = o.rows.filter(r => r.id !== id); });
@@ -463,6 +488,8 @@ function duplicateTask(id, one, from) {
 }
 /* A copy is a draft: nothing is written before Save. It has no dates and nothing ticked. */
 function startCopy(of, list, cur, from) {
+  /* What had to be filmed twice need not be again. */
+  if (list.length > 1) list = list.filter(r => SR.shootNo(r, list) < 2);
   const info = { ...clone(of), date: '', phase: '', plannedAt: '', lead: meNow() || of.lead || '' }, rows = clone(list).map(r => ({ ...r, was: r.id, id: uid(), workDate: '', assetDate: '', span: undefined, done: false, shot: false, doneAt: '', shotAt: '', phase: '', plannedAt: '' }));
   const at = (rows.find(r => r.was === cur) || rows[0]).id; rows.forEach(r => { delete r.was; });
   startEditor({ isNew: true, copy: true, fixed: true, cur: at, info, rows }, from);

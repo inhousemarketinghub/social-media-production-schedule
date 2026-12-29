@@ -590,3 +590,16 @@ test('made inactive while somebody else has Settings open: their Save does not s
   const on = { brands: [{ id: 'dc', name: 'A' }] }, off = { brands: [{ id: 'dc', name: 'A', off: '2026-12-20', offBy: 'a1' }] }, name = v => ({ brands: v.brands.map(b => ({ ...b, name: 'B' })) });
   assert.deepEqual(R.merge(on, name(on), off), { brands: [{ id: 'dc', name: 'B', off: '2026-12-20', offBy: 'a1' }] }); assert.deepEqual(R.merge(off, name(off), on), { brands: [{ id: 'dc', name: 'B' }] });
 });
+
+/* ---------- more than one shoot for a content ---------- */
+const sh = (id, o = {}) => R.normTask({ id, cid: 'c', stage: 'shoot', item: 'Reels', title: 'Ep', brand: 'dc', month: '2026-12', week: 3, owner: 'personal', people: [], days: .5, ...o });
+test('the shoots of a content in the order they happen: what was shot, then by day, one without a day at the end of its week', () => {
+  const l = [sh('b', { workDate: '2026-12-30', week: 4 }), sh('a', { workDate: '2026-12-22', shot: true, shotAt: '2026-12-22T10:00:00Z' }), sh('c', { week: 3 }), R.normTask({ ...sh('e'), stage: 'edit' })];
+  assert.deepEqual(R.shootsOf(l).map(t => t.id), ['a', 'c', 'b']); assert.deepEqual(l.map(t => R.shootNo(t, l)), [3, 1, 2, 0]); assert.equal(R.shootNo(sh('x'), [sh('x')]), 0, 'one alone needs no number');
+  assert.deepEqual(R.shootsOf([sh('t2'), sh('t1')]).map(t => t.id), ['t1', 't2'], 'the one that was made first');
+});
+test('shot once and still to be shot again: the content is not done with its production', () => { const l = [sh('a', { shot: true, done: true }), sh('b'), R.normTask({ ...sh('e'), stage: 'edit', done: true })]; assert.equal(R.stateOf(l), 'going'); assert.equal(R.stateOf([l[0], sh('b', { shot: true }), l[2]]), 'ready'); });
+test('what is planned before a shoot although it may need it', () => {
+  const e = (o = {}) => R.normTask({ ...sh('e'), stage: 'edit', ...o }), p = (o = {}) => R.normTask({ ...sh('p'), stage: 'post', ...o }), s = sh('b', { week: 4, workDate: '2026-12-30' }), of = (...l) => R.beforeShoot(s, [s, ...l]).map(t => t.stage);
+  assert.deepEqual(of(e(), p()), ['edit', 'post']); assert.deepEqual(of(e({ done: true }), p({ week: 4 })), []); assert.deepEqual(of(e({ week: 4, workDate: '2026-12-29' })), ['edit']); assert.deepEqual(of(p({ week: 4, date: '2026-12-29' })), ['post']); assert.deepEqual(of(e({ week: 4 })), [], 'some day of the same week may still do');
+});

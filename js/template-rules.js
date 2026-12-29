@@ -99,7 +99,8 @@
   /* ---------- the first template, from a month that has everything ----------
      Its contents with all their steps, wherever those are. Reels and Post are told apart by a number; one that has none gets the next. */
   function fromMonth(tasks, ym, o) {
-    const mine = tasks.filter(t => batchOf(t) === ym), by = new Map(), days = new Set(), names = new Map(), gap = t => { const n = s => { const [y, m] = s.split('-').map(Number); return y * 12 + m; }; return n(ym) - n(t.month); };
+    /* A second shoot was an accident of that month, not its rule. */
+    const all = tasks.filter(t => batchOf(t) === ym), mine = all.filter(t => SR.shootNo(t, all.filter(x => x.cid === t.cid)) < 2), by = new Map(), days = new Set(), names = new Map(), gap = t => { const n = s => { const [y, m] = s.split('-').map(Number); return y * 12 + m; }; return n(ym) - n(t.month); };
     mine.forEach(t => by.set(t.cid, [...(by.get(t.cid) || []), t])); const used = new Set(), key = (t, item) => t.brand + '|' + item;
     const list = [...by].map(([cid, l]) => ({ cid, t: l[0], type: typeOf(l[0].item), date: (l.find(t => t.date) || {}).date || '9' })).sort((a, b) => a.date.localeCompare(b.date) || a.cid.localeCompare(b.cid)), give = (c, item) => { used.add(key(c.t, item)); names.set(c.cid, item); };
     list.forEach(c => { if ((c.type === 'general' || Number(numOf(c.t.item))) && !used.has(key(c.t, c.t.item))) give(c, c.t.item); });

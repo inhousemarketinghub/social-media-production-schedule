@@ -574,3 +574,13 @@ test('two cards of one stage, and a range is typed in Notion that is not just mo
 test('the picture of a person comes along as Notion has it, and only a real web address', () => {
   const l = Y.peopleOf([], [{ id: YIWEN, name: 'yiwen', type: 'person', avatar_url: 'https://pics.example/y.png' }, { id: BOON, name: 'Boon', type: 'person', avatar_url: null }, { id: IZZUL, name: 'Izzul', type: 'person', avatar_url: 'javascript:alert(1)' }]); assert.deepEqual(l.map(p => p.avatar), ['https://pics.example/y.png', undefined, undefined]);
 });
+
+/* ---------- filmed once more ---------- */
+const twice = (o = {}) => [row('s1', { stage: 'shoot', days: 1, work_date: '2026-12-22', shot: true, shot_at: EARLY }), row('s2', { stage: 'shoot', week: 4, days: 1, work_date: '2026-12-30', ...o }), row('p1', { week: 4 })];
+test('filmed once, and again another day: Notion shows the shoot that is still to come, not a bar over the days between', () => {
+  assert.equal(Y.scheduleSide(tasks(twice()), settings).shootDate, '2026-12-30'); assert.equal(Y.scheduleSide(tasks(twice({ shot: true, shot_at: LATER })), settings).shootDate, '2026-12-30', 'both filmed: the last one');
+});
+test('its day is changed in Notion: only the shoot that is still open moves, what was filmed stays as it was', () => {
+  const r = sync({ before: twice(), notion: { 'Shoot Date': '2026-12-31' } }); assert.equal(put(r, 's2').workDate, '2026-12-31'); assert.throws(() => put(r, 's1'));
+  const w = sync({ before: twice(), notion: { 'Shoot by': [BOON] } }); assert.deepEqual(put(w, 's2').people, [BOON]); assert.throws(() => put(w, 's1'));
+});

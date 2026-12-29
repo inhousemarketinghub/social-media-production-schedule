@@ -41,7 +41,8 @@ const ids = l => [...new Set((l || []).map(x => uuid(x.id)).filter(Boolean))].so
 /* list: all cards of its content. page: the content in Notion, '' when it has none. */
 export function wanted(t, list, { specialistId, page = '' }) {
   const mon = SR.weekStart(t.month, t.week), end = SR.endOf(t);
-  return { title: `${topicOf(list)} · ${WORD[t.stage]}`.slice(0, 2000), who: [...new Set(SR.notionPeople(t, specialistId).map(uuid))].sort(), due: t.workDate ? t.workDate + (end > t.workDate ? '/' + end : '') : mon ? mon + '/' + SR.addDays(mon, 6) : '', link: uuid(page), design: t.stage === 'design' };
+  const no = SR.shootNo(t, list);
+  return { title: `${topicOf(list)} · ${WORD[t.stage]}${no > 1 ? ' ' + no : ''}`.slice(0, 2000), who: [...new Set(SR.notionPeople(t, specialistId).map(uuid))].sort(), due: t.workDate ? t.workDate + (end > t.workDate ? '/' + end : '') : mon ? mon + '/' + SR.addDays(mon, 6) : '', link: uuid(page), design: t.stage === 'design' };
 }
 const closedOf = why => !why ? '' : why === 'done' ? 'done' : 'away';
 const lastDay = t => SR.endOf(t) || SR.addDays(SR.weekStart(t.month, t.week), 6), typeOf = item => /^reel/i.test(item) ? 'reels' : 'post';

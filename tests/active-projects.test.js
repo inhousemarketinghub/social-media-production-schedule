@@ -29,6 +29,6 @@ test('what somebody looks at when it is put away is left, and its cards are not 
   vm.createContext(ctx); vm.runInContext(f + ';this.v = visible;', ctx); assert.deepEqual(['dc', 'xx', 'all', ''].map(b => ctx.v({ brand: b, stage: 'edit' })), [true, false, true, true]); assert.match(app, /if \(asleep\(ui\.brand\)\) ui\.brand = 'all'/);
 });
 test('nothing new is made for it: not in the editor, not from the template, not by copying a month', () => {
-  const e = read('js/editor.js'), t = read('js/template.js'); assert.match(e, /brands = \[\.\.\.brandsNow\(\), GENERAL, ALLB\]/); assert.match(e, /brands: brandsNow\(\)\.map/); assert.match(t, /brandIds = \(\) => brandsNow\(\)/); assert.doesNotMatch(t, /TR\.make\(list\(\)/); assert.match(app, /const src = liveTasks\(\)\.filter\(t => t\.month === from\)/);
+  const e = read('js/editor.js'), t = read('js/template.js'); assert.match(e, /brands = \[\.\.\.brandsNow\(\), GENERAL, ALLB\]/); assert.match(e, /brands: brandsNow\(\)\.map/); assert.match(t, /brandIds = \(\) => brandsNow\(\)/); assert.doesNotMatch(t, /TR\.make\(list\(\)/); assert.match(app, /const src = liveTasks\(\)\.filter\(t => t\.month === from/);
   for (const f of ['editor', 'template', 'dash', 'insights', 'find', 'buddy', 'notice', 'batch']) assert.doesNotMatch(read(`js/${f}.js`), /state\.settings\.brands\.length|FR\.(search|snacks)\(allTasks|tasks: allTasks\(\)/, f);
 });

@@ -141,3 +141,8 @@ test('two lines of the same kind in one project, for Reels and for Posts: having
 test('the cards of a generated month belong to whoever generates it; without a name they have no PIC', () => {
   const who = '1a1a1a1a-0000-4000-8000-000000000001'; assert.deepEqual([...new Set(TR.make(REEL, '2027-02', BRANDS, { ...ids(), lead: who }).map(x => x.lead))], [who]); assert.deepEqual([...new Set(TR.make(REEL, '2027-02', BRANDS, ids()).map(x => x.lead))], ['']);
 });
+
+test('a second shoot was an accident of that month: it does not get into the template', () => {
+  const SR = require('../js/schedule-rules.js'), T = (id, stage, o = {}) => SR.normTask({ id, cid: 'c', stage, item: 'Reels', title: 'Ep', brand: 'dc', month: '2026-12', week: 1, cycle: '2026-12', owner: 'personal', days: 1, ...o }); let n = 0;
+  const out = require('../js/template-rules.js').fromMonth([T('a', 'shoot', { shot: true }), T('b', 'shoot', { week: 3 }), T('e', 'edit', { week: 2 })], '2026-12', { uid: () => 'n' + ++n, cid: () => 'c' + ++n }); assert.deepEqual(out.map(t => [t.stage, t.week]), [['shoot', 1], ['edit', 2]]);
+});

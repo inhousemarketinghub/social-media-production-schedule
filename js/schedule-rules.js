@@ -184,6 +184,17 @@
     if (done || said === 'producing' || said === 'ready') return 'going';
     return said || (pre.length && pre.every(stageDone)) ? 'planned' : 'none';
   }
+  /* A content can be filmed more than once: it was not finished, or something was missing. The shoots in the order they happen: what was shot, then by day; without a day,
+     at the end of its week. no: 1, 2, … and 0 for one that is alone or for another step. */
+  const shootsOf = l => { const at = t => t.workDate || addDays(weekStart(t.month, t.week) || '', 6) || ''; return l.filter(t => t.stage === 'shoot').sort((a, b) => isShot(b) - isShot(a) || at(a).localeCompare(at(b)) || a.id.localeCompare(b.id)); };
+  function shootNo(t, l) { if (t.stage !== 'shoot') return 0; const s = shootsOf(l); return s.length > 1 ? s.findIndex(x => x.id === t.id) + 1 : 0; }
+  /* Which of them the content is about now: those still to come, else the last one. */
+  function shootsNow(l) { const s = shootsOf(l), open = s.filter(t => !isShot(t)); return open.length === s.length ? s : open.length ? open : s.slice(-1); }
+  /* The open steps after a shoot that are over before it begins, although they may need what is filmed. */
+  function beforeShoot(s, l) {
+    const from = s.workDate || weekStart(s.month, s.week), last = t => (t.stage === 'post' ? t.date : endOf(t)) || addDays(weekStart(t.month, t.week) || '', 6);
+    return !from ? [] : l.filter(t => (t.stage === 'post' || ASSET_STAGES.includes(t.stage)) && !stageDone(t) && last(t) && last(t) < from).sort((a, b) => stageIdx(a.stage) - stageIdx(b.stage));
+  }
   const setPhase = (t, phase, now) => ({ ...t, phase, plannedAt: phase ? t.plannedAt || now : '' });
   /* What has a Status: whatever is a Reels or a Post, or goes out. */
   const hasStatus = l => !!formatOf(l) || l.some(t => t.stage === 'post');
@@ -505,6 +516,6 @@
     rowToTask, taskToRow, taskRows, normTask, newRow, cleanPeople, personName, specialistKey, whoKeys, applyWho, whoLabel, teamOptions, ownerOf, setOwner, postTooEarly, readAll,
     STATES, STATUS, FORMATS, SINGLE, stateOf, phaseOf, setPhase, formatOf, hasStatus, shortTitle, isShot, stageDone, tick, addDays, weekStart, weekOf, inWeek, dayShort, dayLong, moveWeek, spanOf, endOf, nights, notionPeople, taskWait,
     dayKey, dayMates, dayBoxes, dayTotal, dayUnsure, selfDays, flow, settleDays, planMove, planDelete, shotWithOptions,
-    outOf, merge, equal, assetPlan, assetDue, assetBoxes, planSave, postWeek, rowPatch, revert, replay, touched, takenOver, revertFields, revertList, overtime, halfRound, notionId, withDefaults, activeBrands, inUse,
+    outOf, merge, equal, assetPlan, assetDue, assetBoxes, planSave, postWeek, rowPatch, revert, replay, touched, takenOver, revertFields, revertList, overtime, halfRound, notionId, withDefaults, activeBrands, inUse, shootsOf, shootNo, shootsNow, beforeShoot,
   };
 });

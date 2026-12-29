@@ -672,6 +672,8 @@ body.drag,body.drag *{cursor:grabbing!important;user-select:none;-webkit-user-se
 .stabs button:active i{transform:scale(.92);transition-duration:.12s}
 .stabs .ok i{background:var(--tickc);color:#fff;box-shadow:none}
 .stabs .ok i .ic{filter:brightness(0) invert(1)}
+/* What stands before a shoot that is filmed again: the words, then a way to each. */
+.ahead{margin:10px 0 14px;padding:0 16px}.ahead .gf{margin:0 0 4px;padding:0}.ahead .addb{margin:0 8px 0 -12px}.ahead .addb+.addb{margin-left:0}
 .stabs .on{color:var(--text);font-weight:750}
 .stabs .on i{transform:scale(1.12);box-shadow:0 0 0 2.5px var(--sheet),0 0 0 5px var(--ink)}
 .stabs .on:not(.ok) i{background:var(--ink);color:var(--ink-text)}

@@ -191,3 +191,24 @@ test('a sample of the tutorial is drawn like any other, and Save, Delete and Dup
   assert.equal((await make(false, true)).touched, true, 'the same thing without the mark is saved: the test would notice');
 });
 test('a sample closes without asking about changes', async () => { const p = saving([]); p.ctx.startEditor({ practice: true, isNew: true, cid: 't', info: { item: 'Reels', brand: '', title: '', cycle: '2026-12', date: '' }, rows: [SR.newRow('edit', { id: 'x', month: '2026-12', week: 3 })] }); p.run("ed.info.title = 'typed', 1"); p.did.length = 0; await p.ctx.closeEditor(); assert.deepEqual([p.run('ed'), p.did.length], [null, 0]); });
+
+/* ---------- one more shoot for the same content ---------- */
+const reel = (o = {}) => [{ id: 'a', cid: 'c1', stage: 'shoot', month: '2026-12', week: 2, workDate: '2026-12-15', shot: true, shotAt: '2026-12-15T09:00:00Z', done: true, doneAt: '2026-12-16T09:00:00Z', days: 1, owner: 'personal', people: ['me', 'x'], note: 'first', ...o }, { id: 'e', cid: 'c1', stage: 'edit', month: '2026-12', week: 3 }, { id: 'p', cid: 'c1', stage: 'post', month: '2026-12', week: 4 }];
+test('Add another shoot: a second card of the same content, this week, for the same people, with a day of its own to choose', () => {
+  const p = page(reel()), said = []; p.ctx.toast = m => said.push(m); p.edit('a'); p.run('addShoot(), 1'); const r = p.row(); assert.deepEqual([r.stage, r.month, r.week, r.workDate, r.shot, r.done, r.note, r.days, r.people], ['shoot', '2026-12', 3, '', false, false, '', .5, ['me', 'x']]);
+  assert.deepEqual(p.rows().map(x => x[0]), ['shoot', 'shoot', 'edit', 'post']); assert.equal(said.length, 0); const w = p.run("SR.planSave(ed, allTasks(), { uid, brands: [] })"); assert.deepEqual(w.writes.map(t => [t.cid, t.stage, t.title]), [['c1', 'shoot', 'a']]); assert.deepEqual(w.dels, []);
+});
+test('the first one is still open: it stays open, and it is said that what was filmed can be ticked', () => { const p = page(reel({ shot: false, done: false })), said = []; p.ctx.toast = m => said.push(m); p.edit('a'); p.run('addShoot(), 1'); assert.match(said[0], /Press Shot on the first one/); assert.equal(p.run("ed.rows.find(r => r.id === 'a').shot"), false); });
+test('a shoot planned for later: the next one is not put before it', () => { const p = page(reel({ shot: false, done: false, week: 4, workDate: '2026-12-29' })); p.edit('a'); p.run('addShoot(), 1'); assert.equal(p.row().week, 4); });
+test('the button is on a shoot that is saved, and nowhere else', () => {
+  const p = page(reel()); p.edit('a'); assert.match(p.run('againHtml(curRow())'), /data-e="reshoot"/); p.edit('e'); assert.doesNotMatch(p.run('againHtml(curRow())'), /data-e="reshoot"/); p.fresh(); assert.doesNotMatch(p.run('againHtml(curRow())'), /data-e="reshoot"/);
+});
+test('each shoot keeps its own days while going from one to the other', () => {
+  const p = page([...reel({ shot: false, done: false }), { id: 'b', cid: 'c1', stage: 'shoot', month: '2026-12', week: 3, workDate: FRI, days: 2 }, on('other', { cid: 'c9', days: 3 })]); p.edit('a'); p.run("showRow('b'), 1"); assert.equal(p.run('ed.shootId'), 'b'); p.run("setDay(curRow(), '2026-12-24'), 1"); assert.equal(p.row().days, 0, 'it left a day that was shared'); p.run("showRow('a'), 1"); p.run("setDay(curRow(), '2026-12-16'), 1"); assert.equal(p.row().days, 1);
+});
+test('same-day shoots picked for one shoot and not saved: the other one waits', () => { const p = page([...reel(), { id: 'b', cid: 'c1', stage: 'shoot', month: '2026-12', week: 3, workDate: FRI }]), said = []; p.ctx.toast = m => said.push(m); p.edit('b'); p.run("ed.picked = ['z'], 1"); p.run("showRow('a'), 1"); assert.equal(p.row().id, 'b'); assert.match(said[0], /Save first/); });
+test('a copy of the whole content has one shoot, whatever happened to the first', () => { const p = page([...reel(), { id: 'b', cid: 'c1', stage: 'shoot', month: '2026-12', week: 3 }]); p.run("duplicateTask('e', false), 1"); assert.deepEqual(p.rows().map(x => x[0]), ['shoot', 'edit', 'post']); });
+test('a shoot after the steps that may need it says so, with a way to each; an ordinary content says nothing', () => {
+  const p = page([...reel(), { id: 'b', cid: 'c1', stage: 'shoot', month: '2027-01', week: 2, workDate: '2027-01-13' }]); p.ctx.stageOf = s => ({ short: s }); p.ctx.esc = String; p.edit('b'); const h = p.run('aheadHtml(curRow())'); assert.match(h, /edit and post are planned before this shoot/); assert.deepEqual([...h.matchAll(/data-row="(\w+)"/g)].map(m => m[1]), ['e', 'p']);
+  const one = page(reel({ shot: false, done: false, week: 4, workDate: '2026-12-30' })); one.edit('a'); assert.equal(one.run('aheadHtml(curRow())'), '');
+});

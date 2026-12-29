@@ -455,7 +455,7 @@ $('#gEmail').addEventListener('keydown', e => { if (e.key === 'Enter') $('#gSend
 
 /* ================= cards ================= */
 /* Everything a render looks up more than once. */
-let rankMap = {}, assets = { boxes: [], missing: new Set() }, early = new Map(), WAITS = new Map(), NOW = nowWeek(), OUT = new Set();
+let rankMap = {}, SHOOTS = new Map(), assets = { boxes: [], missing: new Set() }, early = new Map(), WAITS = new Map(), NOW = nowWeek(), OUT = new Set();
 /* Place of each content among the same brand, type and batch, by posting date (undated last). */
 function buildRanks() {
   rankMap = {}; const g = {};
@@ -471,6 +471,8 @@ function buildAssets() {
   const list = liveTasks(), shown = list.map(t => t.stage === 'shoot' && t.done && linger.has(t.id) ? { ...t, done: false } : t);
   assets = { boxes: SR.assetBoxes(shown, assetOpt()), missing: new Set(SR.assetBoxes(list, assetOpt()).flatMap(b => b.items.filter(i => i.plan.missing).map(i => i.plan.use.id))) };
 }
+/* Filmed more than once: which shoot a card is, from the second on. */
+function buildShoots() { const by = new Map(); liveTasks().forEach(t => { if (t.stage === 'shoot') by.set(t.cid, [...(by.get(t.cid) || []), t]); }); SHOOTS = new Map([...by.values()].filter(l => l.length > 1).flatMap(l => SR.shootsOf(l).map((t, i) => [t.id, i + 1]))); }
 /* Contents that are posted before one of their stages is planned: content id -> that stage. */
 function buildEarly() {
   const by = new Map(); allTasks().forEach(t => { if (by.has(t.cid)) by.get(t.cid).push(t); else by.set(t.cid, [t]); });
@@ -494,6 +496,7 @@ const whoTag = t => { const w = ui.card.who ? SR.whoLabel(t, specialist(), perso
 function metaTags(t, o) {
   const F = ui.card, out = [];
   const cal = Invite.tag(t), fin = OUT.has(t.cid) ? '' : Notion.tag(t); if (cal) out.push(cal); if (fin) out.push(fin);
+  if (SHOOTS.get(t.id) > 1) out.push(`<span class="tg">${_t`Shoot ${SHOOTS.get(t.id)}`}</span>`);
   if (assets.missing.has(t.id)) out.push(`<span class="tg late" data-say="asset">${_t('No assets yet')}</span>`);
   const d = t.stage === 'post' ? t.date : t.workDate, due = OUT.has(t.cid) && t.stage !== 'post' ? '' : window.CalendarRules.dueText(t, today()), late = due.endsWith('late');
   if (o.late) out.push(`<span class="lt">${d ? stepDays(t) : weekName(t.month, t.week)}</span>`); else if (F.day && d && (!o.noDay || (SR.spanOf(t) && !o.bar))) out.push(`<span>${stepDays(t)}</span>`);
@@ -545,7 +548,7 @@ function renderSoon() { cancelAnimationFrame(soon); soon = requestAnimationFrame
 function render(move, held) {
   /* The project somebody looks at was made inactive meanwhile, here or by somebody else. */
   if (asleep(ui.brand)) ui.brand = 'all'; brandStates();
-  NOW = nowWeek(); OUT = SR.outOf(allTasks()); buildRanks(); buildAssets(); buildEarly(); WAITS = window.DashRules.unplanned(allTasks());
+  NOW = nowWeek(); OUT = SR.outOf(allTasks()); buildRanks(); buildAssets(); buildShoots(); buildEarly(); WAITS = window.DashRules.unplanned(allTasks());
   if (ui.view === 'insights' && !Insights.shown()) ui.view = 'schedule';
   const tpl = ui.view === 'template', ins = ui.view === 'insights';
   $('#subtitle').textContent = state.settings.subtitle || '';
@@ -719,10 +722,10 @@ const assetInfo = (shoot, sibs) => SR.assetDue(shoot, sibs, assetOpt());
 /* When a stage was finished, or else its day, or the days of its week. Posting always shows its posting date. */
 const whenText = x => (x.stage === 'post' ? x.date && SR.dayLong(x.date) : stampText(SR.stageDone(x) ? x.stage === 'shoot' ? x.shotAt : x.doneAt : '') || (x.workDate && stepDays(x, true))) || weekRange(x.month, x.week);
 function popHtml(t, k) {
-  const all = [t, ...siblings(t)].sort((a, b) => stageIdx(a.stage) - stageIdx(b.stage) || a.id.localeCompare(b.id)), tk = (what, on, l) => tickHtml(what, on, l);
+  const all = [t, ...siblings(t)].sort((a, b) => stageIdx(a.stage) - stageIdx(b.stage) || (SHOOTS.get(a.id) || 0) - (SHOOTS.get(b.id) || 0) || a.id.localeCompare(b.id)), tk = (what, on, l) => tickHtml(what, on, l);
   const rows = all.map(x => {
     const st = stageOf(x.stage), done = SR.stageDone(x), mates = SR.dayMates(x, allTasks()), over = isOver(x) ? ` <span class="late" data-say="late">${window.CalendarRules.dueText(x, today())}</span>` : '';
-    let h = `<div class="prow${doneCls(done)}${x.id === t.id && k !== 'asset' ? ' cur' : ''}" data-id="${esc(x.id)}" data-k="${x.stage}" data-open="${esc(x.id)}">${tk('stage', done, tickWord(x))}<span class="nm">${st.short}</span><span class="wh">${whenText(x)}${over}</span><span class="who">${esc(SR.whoLabel(x, specialist(), personName))}</span>${mates.length ? `<span class="with">${ICON.link}<span>${_t`Same day: ${esc(mates.slice(0, 3).map(tinyName).join(', '))}${mates.length > 3 ? ' +' + (mates.length - 3) : ''}`}</span></span>` : ''}${x.stage === 'post' && early.has(x.cid) ? `<span class="with"><span class="late" data-say="early">${earlyText(early.get(x.cid))}</span></span>` : ''}</div>`;
+    let h = `<div class="prow${doneCls(done)}${x.id === t.id && k !== 'asset' ? ' cur' : ''}" data-id="${esc(x.id)}" data-k="${x.stage}" data-open="${esc(x.id)}">${tk('stage', done, tickWord(x))}<span class="nm">${SHOOTS.get(x.id) > 1 ? _t`Shoot ${SHOOTS.get(x.id)}` : st.short}</span><span class="wh">${whenText(x)}${over}</span><span class="who">${esc(SR.whoLabel(x, specialist(), personName))}</span>${mates.length ? `<span class="with">${ICON.link}<span>${_t`Same day: ${esc(mates.slice(0, 3).map(tinyName).join(', '))}${mates.length > 3 ? ' +' + (mates.length - 3) : ''}`}</span></span>` : ''}${x.stage === 'post' && early.has(x.cid) ? `<span class="with"><span class="late" data-say="early">${earlyText(early.get(x.cid))}</span></span>` : ''}</div>`;
     if (x.stage === 'shoot') {
       const p = assetInfo(x, all);
       if (p) h += `<div class="prow asset${doneCls(x.done)}${x.id === t.id && k === 'asset' ? ' cur' : ''}" data-id="${esc(x.id)}" data-k="asset" data-open="${esc(x.id)}">${tk('asset', x.done, _t('Assets handed over'))}<span class="nm">${_t('Assets')}</span><span class="wh">${x.done ? stampText(x.doneAt) || _t('Handed over') : today() > p.due ? `<span class="late" data-say="asset">${_t`Was due ${SR.dayLong(p.due)}`}</span>` : `${_t('By')} ` + SR.dayLong(p.due)}</span><span class="who">${_t`For ${stageOf(p.use.stage).short.toLowerCase()}`}</span></div>`;
@@ -1090,7 +1093,8 @@ $('#sSave').onclick = async () => {
 };
 $('#copyBtn').onclick = async () => {
   const from = $('#cFrom').value, to = $('#cTo').value; if (from === to) { toast(_t('Pick two different months')); return; }
-  const src = liveTasks().filter(t => t.month === from), shift = monthDiff(from, to); if (!src.length) { toast(`${_t('Nothing to copy in')} ` + monthLabel(from)); return; }
+  /* A second shoot was an accident of that month. */
+  const src = liveTasks().filter(t => t.month === from && !(SHOOTS.get(t.id) > 1)), shift = monthDiff(from, to); if (!src.length) { toast(`${_t('Nothing to copy in')} ` + monthLabel(from)); return; }
   if (!await onTop(to, _t('Add the copies on top of them?'))) return;
   /* Days belong to the old month, so copies have none. A shoot day's total goes to its first shoot, so the copy adds up to the same. */
   const cids = {}, seen = new Set(), writes = src.map(t => { cids[t.cid] = cids[t.cid] || cidOf(); const k = SR.dayKey(t), again = k && seen.has(k), days = k ? SR.dayTotal(src.filter(x => SR.dayKey(x) === k)) : t.days; if (k) seen.add(k); return SR.postWeek(SR.normTask({ ...t, id: uid(), cid: cids[t.cid], month: to, week: Math.min(t.week, weeksIn(to)), cycle: addMonths(t.cycle || t.month, shift), date: t.date ? shiftDate(t.date, shift) : '', workDate: '', assetDate: '', days: again ? 0 : days, done: false, shot: false, doneAt: '', shotAt: '', phase: '', plannedAt: '' })); });
