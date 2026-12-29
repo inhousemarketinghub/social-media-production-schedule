@@ -16,3 +16,5 @@ Asked for by the user on 2026-12-29: footage was missing during the edit, or a s
 - The page of a step was invisible after a press on a circle: a class name shared with the bar for a new version, live since v21. Repaired, with a test for names of what floats.
 - A second shoot always has Assets, also when Edit is planned earlier or done already. Edit or Design done already: it is said that the tick may have to come off.
 - Cards: the day and "Tomorrow" stand together, "Shoot 2" and the days share one label. Up to 1640 px wide the line below the name begins at the edge of the card, or the two would not fit.
+- **One hand-over (the user's rule, two days far apart because of the location):** as long as nothing of a shoot was handed over, its footage goes together with the last shoot, so Assets stands once, after that one. What was handed over before keeps its own tick, and the next shoot has its own.
+- The heading of the Board stays below the bar while the weeks go by (a second heading above the table, because a table that scrolls sideways cannot let its own one stick). On a phone the full table has its own window and did this already.

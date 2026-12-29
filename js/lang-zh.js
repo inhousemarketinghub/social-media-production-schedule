@@ -212,6 +212,7 @@
     'Short name': '简称',
     'Shoot {0}': '拍摄 {0}',
     'Add another shoot': '加多一次拍摄',
+    'Handed over together, after Shoot {0}': '跟拍摄 {0} 一起，拍完才交',
     'For {0}, planned earlier': '给{0}用，它排得比较早',
     '{0} is marked done. Take the tick off if it needs the new footage.': '{0}已经打了勾。如果要用新素材，请把勾拿掉。',
     'When it could not be finished, or more footage is needed. This one stays as it is.': '一次拍不完，或素材不够要补拍时用。这一次的记录不变。',

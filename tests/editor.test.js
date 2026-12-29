@@ -212,3 +212,7 @@ test('a shoot after the steps that may need it says so, with a way to each; an o
   const p = page([...reel(), { id: 'b', cid: 'c1', stage: 'shoot', month: '2027-01', week: 2, workDate: '2027-01-13' }]); p.ctx.stageOf = s => ({ short: s }); p.ctx.esc = String; p.edit('b'); const h = p.run('aheadHtml(curRow())'); assert.match(h, /edit and post are planned before this shoot/); assert.deepEqual([...h.matchAll(/data-row="(\w+)"/g)].map(m => m[1]), ['e', 'p']);
   const one = page(reel({ shot: false, done: false, week: 4, workDate: '2026-12-30' })); one.edit('a'); assert.equal(one.run('aheadHtml(curRow())'), '');
 });
+test('one hand-over for both, from the moment the second shoot is added: before it is saved as well', () => {
+  const l = reel({ shot: false, done: false, week: 3, workDate: '2026-12-22' }).map(t => t.id === 'e' ? { ...t, month: '2027-01', week: 3 } : t), p = page(l); p.ctx.assetInfo = (s, o) => SR.assetDue(s, o, { lead: 1, workDays: 5, today: '2026-12-22' }); p.edit('a'); assert.equal(p.run('hasAssets(ed.rows[0])'), true); p.run('addShoot(), 1');
+  assert.deepEqual(p.run("ed.rows.filter(r => r.stage === 'shoot').map(r => hasAssets(r))"), [false, true]);
+});

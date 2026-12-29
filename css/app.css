@@ -382,6 +382,12 @@ select option,select optgroup{color:#04322F;background:#fff}
 .mx-wrap{overflow-x:auto;border-radius:24px;box-shadow:0 0 0 .5px rgb(var(--g)/.16),0 18px 36px -28px rgb(4 50 47/.5);scrollbar-width:thin}
 table{border-collapse:separate;border-spacing:0;width:100%}
 .mx{table-layout:fixed;min-width:1080px}
+/* The heading that stays below the bar. The ring goes around both of them. */
+.mx-hd{position:sticky;top:calc(14px + var(--barh,48px) + env(safe-area-inset-top,0px));z-index:6;overflow:hidden;border-radius:24px 24px 0 0;transition:border-radius .2s ease-out}
+.mx-hd.stuck{border-radius:16px;background:var(--glass);-webkit-backdrop-filter:blur(18px) saturate(1.8);backdrop-filter:blur(18px) saturate(1.8);box-shadow:0 0 0 .5px rgb(var(--g)/.14),0 10px 22px -16px rgb(4 50 47/.5)}.mx-hd.stuck th{border-bottom-color:transparent;color:var(--text)}
+.mx-box:has(>.mx-hd){box-shadow:0 0 0 .5px rgb(var(--g)/.16),0 18px 36px -28px rgb(4 50 47/.5)}.mx-box>.mx-hd~.mx-wrap{border-radius:0 0 24px 24px;box-shadow:none}
+@media (min-width:601px){.mx-hd~.mx-wrap thead th{height:0;padding-block:0;border:0;font-size:0;line-height:0;color:transparent}.mx tr.now{scroll-margin-top:36px!important}}
+@media (max-width:600px){.mx-hd{display:none}.mx-box>.mx-hd~.mx-wrap{border-radius:24px}}
 .mx th{padding:12px 9px 10px;font-size:12.5px;font-weight:650;color:var(--muted);text-align:center;border-bottom:.5px solid rgb(var(--g)/.16)}
 .mx th:first-child{width:78px;padding-inline:6px}
 .mx td{position:relative;vertical-align:top;height:58px;padding:8px 7px 12px;border-bottom:.5px solid rgb(var(--g)/.12);border-left:.5px solid rgb(var(--g)/.09);transition:background-color .2s ease-out,box-shadow .2s ease-out}

@@ -301,13 +301,16 @@
   /* The contents that are out: every posting of them is done. A step nobody ticked is then forgotten, not late. */
   function outOf(tasks) { const m = new Map(); (tasks || []).forEach(t => { if (t.stage === 'post') m.set(t.cid, m.get(t.cid) !== false && !!t.done); }); return new Set([...m].filter(([, all]) => all).map(([cid]) => cid)); }
 
+  /* The last shoot of its content, when there is one after this one: what was not handed over yet goes with it, all at once. null: this is the last, or the only one. */
+  function lastShoot(shoot, sibs) { const l = shootsOf([shoot, ...(sibs || []).filter(x => x.cid === shoot.cid && x.id !== shoot.id)]).pop(); return l.id === shoot.id ? null : l; }
+
   /* ---------- assets ----------
      What was shot is handed over before the first edit or design that comes after the shoot.
      The day is worked out, unless somebody chose one (assetDate): that one counts as it is, also when it cannot be right, which clash says:
      'shoot', it is before the shoot; 'use', the stage that needs them has started. auto: the day that is worked out.
      opt: lead (weeks before), workDays, today. null: nothing uses the assets, or it is finished already. */
   function assetPlan(shoot, sibs, opt) {
-    const s0 = weekStart(shoot.month, shoot.week); if (!s0 || outOf(sibs).has(shoot.cid)) return null;
+    const s0 = weekStart(shoot.month, shoot.week); if (!s0 || outOf(sibs).has(shoot.cid) || (!opt.alone && lastShoot(shoot, sibs))) return null;
     let uses = (sibs || []).filter(u => ASSET_STAGES.includes(u.stage) && weekStart(u.month, u.week) >= s0 && !(u.workDate && shoot.workDate && u.workDate < shoot.workDate));
     /* A stage finished before the shoot cannot have used it (a storyboard, say). */
     if (isShot(shoot)) { if (uses.some(u => u.done)) return null; } else uses = uses.filter(u => !u.done);
@@ -325,7 +328,7 @@
     return { ym: wk.ym, w: wk.w, due, auto, own: !!own, clash, late, missing: late && opt.today >= u0, use: u };
   }
   /* The same day also after it was ticked: until when it was planned. sibs: the other tasks of the content. */
-  const assetDue = (shoot, sibs, opt) => assetPlan({ ...shoot, done: false }, (sibs || []).map(x => ({ ...x, done: false })), opt);
+  const assetDue = (shoot, sibs, opt) => !shoot.done && lastShoot(shoot, sibs) ? null : assetPlan({ ...shoot, done: false }, (sibs || []).map(x => ({ ...x, done: false })), { ...opt, alone: true });
   /* One box per week and due day, with only what is not handed over yet. */
   function assetBoxes(tasks, opt) {
     const kin = new Map(), out = new Map();
@@ -518,6 +521,6 @@
     rowToTask, taskToRow, taskRows, normTask, newRow, cleanPeople, personName, specialistKey, whoKeys, applyWho, whoLabel, teamOptions, ownerOf, setOwner, postTooEarly, readAll,
     STATES, STATUS, FORMATS, SINGLE, stateOf, phaseOf, setPhase, formatOf, hasStatus, shortTitle, isShot, stageDone, tick, addDays, weekStart, weekOf, inWeek, dayShort, dayLong, moveWeek, spanOf, endOf, nights, notionPeople, taskWait,
     dayKey, dayMates, dayBoxes, dayTotal, dayUnsure, selfDays, flow, settleDays, planMove, planDelete, shotWithOptions,
-    outOf, merge, equal, assetPlan, assetDue, assetBoxes, planSave, postWeek, rowPatch, revert, replay, touched, takenOver, revertFields, revertList, overtime, halfRound, notionId, withDefaults, activeBrands, inUse, shootsOf, shootNo, shootsNow, beforeShoot,
+    outOf, merge, equal, assetPlan, assetDue, assetBoxes, planSave, postWeek, rowPatch, revert, replay, touched, takenOver, revertFields, revertList, overtime, halfRound, notionId, withDefaults, activeBrands, inUse, shootsOf, shootNo, shootsNow, beforeShoot, lastShoot,
   };
 });

@@ -475,3 +475,8 @@ test('what floats over the page has a name of its own: nothing else on the page 
 test('a card keeps its labels few: the day and what it means stand together, and a second shoot shares a label with its days', () => {
   const run = (t, given = {}) => drawCards(`metaTags(${JSON.stringify(t)}, {})`, given).replace(/ data-say="\w+"/g, ''); assert.match(app, /<span class="wn">\$\{day\}\$\{now\}<\/span>/); assert.match(app, /\$\{no\} · `/); assert.doesNotMatch(run({ id: 'a', cid: 'c', stage: 'shoot', workDate: 'Wed 30', brand: 'x', item: 'Reels' }), /class="wn"/, 'only a day needs no pair');
 });
+test('the names of the stages stay in sight on the Board: a heading of its own above the table, moved sideways with it, and said only once to a screen reader', () => {
+  const m = between('function matrixHtml(', '\n/* Capacity'); assert.match(m, /<div class="mx-hd"[^>]*aria-hidden="true"><table class="mx">\$\{head\}<\/table><\/div>/); assert.equal((m.match(/\$\{head\}/g) || []).length, 2); assert.match(css, /\.mx-hd\{position:sticky;top:calc\(14px \+ var\(--barh,48px\)/); assert.match(css, /@media \(max-width:600px\)\{\.mx-hd\{display:none\}/);
+  const table = { scrollLeft: 40 }, box = { getBoundingClientRect: () => ({ top: -200 }), querySelector: () => table }, on = {}, h = { scrollLeft: 0, parentElement: box, getBoundingClientRect: () => ({ top: 62 }), classList: { toggle: (c, v) => { on[c] = v; } } };
+  const run = new Function('document', app.match(/function holdHead\(\) \{[\s\S]*?\n\}/)[0] + ' return holdHead;')({ querySelector: () => h }); run(); assert.deepEqual([h.scrollLeft, on.stuck], [40, true]); box.getBoundingClientRect = () => ({ top: 62 }); run(); assert.equal(on.stuck, false);
+});

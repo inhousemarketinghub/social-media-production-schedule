@@ -36,7 +36,7 @@ test('every table sits in a box that carries the colours, with water in it', () 
   assert.match(css, /\.mx-box\{[^}]*background:var\(--scene\)/); assert.match(css, /prefers-contrast:more\)\{[\s\S]*?\.sea\{display:none\}/);
 });
 test('every week and the matrix have water behind them, and a still one is left when less motion is asked for', () => {
-  assert.match(app, /<section class="wk[^`]*\$\{Sea\.html\(/); assert.match(app, /data-key="v:matrix">\$\{Sea\.html\(/);
+  assert.match(app, /<section class="wk[^`]*\$\{Sea\.html\(/); assert.match(app, /data-key="v:matrix"><div class="mx-hd"[^`]*<\/div>\$\{Sea\.html\(/);
   assert.match(css, /\.wk\{[^}]*background:var\(--scene\)/); assert.match(css, /prefers-reduced-motion:reduce\)\{[\s\S]*?\.sea\{display:none\}/);
 });
 /* How far from the plain panel a colour is. */

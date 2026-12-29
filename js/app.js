@@ -563,7 +563,7 @@ function render(move, held) {
   $('#navTitle').textContent = v.title; $('#navHint').textContent = v.hint;
   Motion.morph($('#navExtra'), v.extra); Motion.morph($('#batchSum'), tpl ? `<button class="btn sm" id="copyOpen" ${canWrite ? '' : 'disabled'}>${_t('Copy a month')}</button><button class="btn sm ink" id="applyBtn" ${canWrite ? '' : 'disabled'}>${_t('Generate a month')}</button>` : ins ? Insights.bar() : batchSum());
   Motion.morph($('#dash'), tpl || ins ? '' : dashHtml(), move, held); Motion.morph($('#viewRoot'), v.html, move, held);
-  Motion.morph($('#legend'), legendHtml()); showWeek();
+  Motion.morph($('#legend'), legendHtml()); showWeek(); holdHead();
   Motion.thumbs(); refreshPop(); Sea.wake(); Dust.wake(); Notion.draw(); if (window.Batch) Batch.look(); notice('look');
 }
 const availMonths = () => [...new Set(liveTasks().map(t => t.cycle || t.month))].filter(Boolean).sort();
@@ -639,6 +639,15 @@ function scheduleView() {
   v.html = !specs.length ? NO_WEEKS() : ui.sub === 'week' ? weeksHtml(specs, pool, liveTasks(), cap) : narrow.matches && !ui.wide ? stackHtml(specs, pool) : (narrow.matches ? `<button type="button" class="btn sm bs-t" data-key="v:one" data-go="narrow">${_t('One week at a time')}</button>` : '') + matrixHtml(specs, pool);
   return v;
 }
+/* The heading goes sideways with the table, and has a ground of its own once cards pass below it. */
+function holdHead() {
+  const h = document.querySelector('#viewRoot .mx-hd'); if (!h) return; const w = h.parentElement.querySelector('.mx-wrap');
+  if (h.scrollLeft !== w.scrollLeft) h.scrollLeft = w.scrollLeft; h.classList.toggle('stuck', h.getBoundingClientRect().top > h.parentElement.getBoundingClientRect().top + 1);
+}
+addEventListener('scroll', holdHead, { passive: true, capture: true }); addEventListener('resize', holdHead);
+/* The bar can have a second line: the heading stands below whatever there is. */
+new ResizeObserver(() => { document.documentElement.style.setProperty('--barh', document.querySelector('.bar').offsetHeight + 'px'); holdHead(); }).observe(document.querySelector('.bar'));
+
 /* ---------- the Board on a phone: one week, its stages below one another ---------- */
 /* The chosen week stands in the middle of the line of weeks, also when it was chosen by something else than a finger. */
 let weekAt = '';
@@ -671,7 +680,10 @@ function weeksHtml(specs, pool, all, cap) {
 }
 function matrixHtml(rows, pool) {
   const cols = STAGES.flatMap(s => s.id === 'shoot' ? [s, { id: 'asset', name: _t('Assets') }] : [s]); let grp = null;
-  return `<div class="mx-box" data-key="v:matrix">${Sea.html(48, 96)}<div class="mx-wrap"><table class="mx"><thead><tr><th>${_t('Week')}</th>${cols.map(s => `<th>${s.name}</th>`).join('')}</tr></thead><tbody>` + rows.map(r => {
+  /* The names of the stages stay in sight below the bar while the weeks go by. The table scrolls sideways when it does not fit, and what scrolls holds on to its own
+     heading, so the one that is seen is a second one above it. On a phone the table is a window of its own, and there its own heading stays. */
+  const head = `<thead><tr><th>${_t('Week')}</th>${cols.map(s => `<th>${s.name}</th>`).join('')}</tr></thead>`;
+  return `<div class="mx-box" data-key="v:matrix"><div class="mx-hd" data-key="hd" aria-hidden="true"><table class="mx">${head}</table></div>${Sea.html(48, 96)}<div class="mx-wrap"><table class="mx">${head}<tbody>` + rows.map(r => {
     let h = ''; const now = r.m === NOW.ym && r.w === NOW.w;
     if (r.grp !== grp) { grp = r.grp; h = `<tr class="mgrp ${grp}" data-key="g:${r.m}"><td colspan="${cols.length + 1}">${{ last: `${_t('Last month ·')} `, next: `${_t('Next month ·')} `, this: `${_t('This month ·')} ` }[grp] || ''}${monthLabel(r.m)}</td></tr>`; }
     /* A week that is over and shows nothing takes one thin line, so the weeks that matter stand higher. */

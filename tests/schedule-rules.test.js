@@ -610,3 +610,11 @@ test('a second shoot always has assets to hand over, also when the edit is plann
   assert.equal(plan(b, a, e({ done: true })).use.id, 'e'); const nx = plan(sh('b', { month: '2027-01', week: 2 }), a, e({ week: 4, workDate: '2026-12-30' })); assert.ok(nx.due >= '2027-01-11', 'never before the week it is filmed in: ' + nx.due);
   assert.equal(plan({ ...b, shot: true }, a, e({ done: true })), null, 'filmed, and the edit is finished: nobody waits for it'); assert.equal(plan(b, e({ week: 2 })), null, 'the only shoot of a content is as it was');
 });
+
+test('two shoots, and nothing of the first was handed over yet: the assets of both go together, after the last one', () => {
+  const opt = { lead: 1, workDays: 5, today: '2026-12-22' }, e = R.normTask({ ...sh('e'), stage: 'edit', month: '2027-01', week: 3 }), a = sh('a', { workDate: '2026-12-22' }), b = sh('b', { month: '2027-01', week: 2, workDate: '2027-01-13' }), due = l => R.assetBoxes(l, opt).flatMap(x => x.items.map(i => i.shoot.id));
+  assert.equal(R.assetPlan(a, [b, e], opt), null); assert.ok(R.assetPlan(b, [a, e], opt).due >= '2027-01-13'); assert.deepEqual(due([a, b, e]), ['b']);
+  const shot = { ...a, shot: true, shotAt: '2026-12-22T09:00:00Z' }; assert.deepEqual(due([shot, b, e]), ['b'], 'the same after the first one was filmed'); assert.deepEqual(due([shot, { ...b, shot: true, shotAt: '2027-01-13T09:00:00Z' }, e]), ['b'], 'and after both');
+  assert.deepEqual(due([{ ...shot, done: true }, b, e]), ['b'], 'handed over before: the second has its own'); assert.ok(R.assetDue({ ...shot, done: true, doneAt: '2026-12-23T09:00:00Z' }, [b, e], opt), 'and what was handed over is still told');
+  assert.deepEqual(due([a, e]), ['a'], 'one shoot alone is as it was'); assert.equal(R.lastShoot(a, [b, e]).id, 'b'); assert.equal(R.lastShoot(b, [a, e]), null);
+});

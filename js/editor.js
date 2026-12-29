@@ -203,7 +203,10 @@ function openWho(b, r) {
   } });
 }
 function assetLine(r) {
-  const p = assetInfo(r, ed.rows.filter(x => x.id !== r.id)); if (!p && !r.done) return '';
+  const p = assetInfo(r, ed.rows.filter(x => x.id !== r.id)), later = !r.done && SR.lastShoot(r, ed.rows);
+  /* One hand-over for all: said here, ticked there. */
+  if (later && assetInfo(later, ed.rows.filter(x => x.id !== later.id))) return line('r:asset', _t('Assets'), `<span>${_t`Handed over together, after Shoot ${SR.shootNo(later, ed.rows)}`}</span>`);
+  if (!p && !r.done) return '';
   let txt = `${_t('Handed over ·')} ` + (stampText(r.doneAt) || _t('Time not recorded')), late = false;
   if (!r.done) {
     const gap = Math.round((new Date(SR.weekStart(p.use.month, p.use.week)) - new Date(SR.weekStart(p.ym, p.w))) / 6048e5), use = stageOf(p.use.stage).short.toLowerCase(); late = today() > p.due || p.clash === 'shoot';
@@ -384,7 +387,7 @@ function addStage(stage) {
 /* Filmed once more, for whatever reason: the first shoot stays what it was, and this one has a day, people and days of its own. It starts this week, or in the week of the
    first one when that is still to come, with the same people. */
 function addShoot() {
-  const a = curRow(); if (a.stage !== 'shoot' || held(a.id)) return; const late = SR.weekStart(a.month, a.week) > SR.weekStart(NOW.ym, NOW.w), row = SR.newRow('shoot', { id: uid(), month: late ? a.month : NOW.ym, week: late ? a.week : NOW.w, owner: a.owner, people: a.people.slice() });
+  const a = curRow(); if (a.stage !== 'shoot' || held(a.id)) return; const late = SR.weekStart(a.month, a.week) > SR.weekStart(NOW.ym, NOW.w), row = SR.newRow('shoot', { id: uid(), cid: ed.cid, month: late ? a.month : NOW.ym, week: late ? a.week : NOW.w, owner: a.owner, people: a.people.slice() });
   ed.rows = inLine([...ed.rows, row]); if (!SR.isShot(a)) toast(_t('Press Shot on the first one too, if part of it was filmed.'), 4500);
   showRow(row.id); asSaved(); ed.shootId = row.id; ed.crew = ''; ed.crew0 = { key: '', days: row.days };
 }
