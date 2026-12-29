@@ -466,3 +466,9 @@ test('people are picked with the picture Notion has, or the first letter of thei
 test('whoever was picked keeps their picture beside the name, also when the editor is drawn again', () => {
   const src = editor.slice(editor.indexOf('function whoHtml('), editor.indexOf('/* Someone without a Notion account')), f = new Function('SR', 'asSelf', 'selfOf', 'specialist', 'esc', 'personName', 'personPic', src + '; return whoHtml;')({ whoKeys: () => ['a', 'other:Ali'], UNASSIGNED: 'Not assigned' }, r => r, () => 'a', () => 'a', String, k => 'N ' + k, k => `[pic ${k}]`); const h = f({}); inOrder(h, 'chip self', '[pic a]', 'N a', 'Remove N a', '[pic other:Ali]', 'N other:Ali'); assert.match(read('js/motion.js'), /KEEP = \[[^\]]*'here'/, 'the page drawn anew does not hide a picture that is loaded');
 });
+test('what floats over the page has a name of its own: nothing else on the page may be called the same, or it would be lifted out of its place', () => {
+  const src = Object.fromEntries([...fs.readdirSync(path.join(__dirname, '../js')).filter(f => f.endsWith('.js') && !/^(lang-zh|buddy-lines)/.test(f)).map(f => [f, read('js/' + f)]), ['index.html', html]]);
+  const names = new Set([...css.matchAll(/(?:^|[},\n])\s*\.([a-zA-Z][\w-]*)\{[^}]*position:fixed/g)].map(m => m[1])); assert.ok(names.has('fresh') && names.size > 1);
+  for (const n of names) { const quoted = new RegExp('(?:class(?:Name)?\\s*=\\s*\\\\?["\'`][^"\'`>]*(?:[ ?:]\\s*[\'"])?|\\? \')\\b' + n + '(?=[ "\'`])'), use = Object.keys(src).filter(f => quoted.test(src[f]) && f !== 'index.html'); assert.ok(use.length <= 1, `.${n} is used in ${use.join(' and ')}`); }
+  assert.match(editor, /class="\$\{ed\.swap \? 'swap-in' : ''\}"/); assert.match(css, /\.swap-in\{animation:appear/);
+});

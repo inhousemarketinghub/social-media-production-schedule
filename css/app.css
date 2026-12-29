@@ -686,7 +686,7 @@ body.drag,body.drag *{cursor:grabbing!important;user-select:none;-webkit-user-se
 .kd.out{background:none;border:1.5px dashed currentColor}
 .ack{display:flex;align-items:center;gap:9px;cursor:pointer;text-align:right}
 .ack .late{color:var(--red)}
-.fresh{animation:appear .28s ease-out}
+.swap-in{animation:appear .28s ease-out}
 @keyframes appear{from{opacity:0;transform:translateY(6px)}}
 
 /* ---------- phone reminders ---------- */
