@@ -183,3 +183,29 @@ test('longer or shorter than before: whole days, and a day somebody moved by han
   x.s.tables.sm_tasks[0].work_span = 0; r = await x.ask('admin', 'move', { id: 'abc123', day: FRI }); assert.deepEqual([x.event('abc123').start.date, x.event('abc123').end.date, r.events[0].until], [FRI, '2026-12-26', undefined]);
   const y = await apart(); y.event('abc123').start = { dateTime: '2026-12-28T02:00:00Z' }; y.event('abc123').end = { dateTime: '2026-12-28T06:00:00Z' }; await y.ask('admin', 'move', { id: 'abc123', day: FRI }); assert.deepEqual([y.event('abc123').start.dateTime, y.event('abc123').end.dateTime].map(v => new Date(v).toISOString()), ['2026-12-25T02:00:00.000Z', '2026-12-25T06:00:00.000Z']);
 });
+
+/* ---------- reminders and the note ---------- */
+const pop = (...m) => ({ useDefault: false, overrides: m.map(minutes => ({ method: 'popup', minutes })) });
+test('reminders go in with the event, and nothing is said about them when the setting of Google is meant', async () => {
+  const x = world(); let r = await x.ask('editor', 'save', shoot({ remind: [1440, 60] })); assert.equal(r.ok, true, r.error); assert.deepEqual(x.event('abc123').reminders, pop(1440, 60)); assert.deepEqual(r.events[0].remind, [1440, 60]);
+  const y = world(); r = await y.ask('editor', 'save', shoot({ remind: null })); assert.equal(y.event('abc123').reminders, undefined); assert.equal(r.events[0].remind, undefined); const z = world(); await z.ask('editor', 'save', shoot({ remind: [] })); assert.deepEqual(z.event('abc123').reminders, pop());
+  for (const remind of [[-1], [50000], ['60'], [1, 2, 3, 4, 5, 6], 'x', [1.5]]) assert.equal((await x.ask('editor', 'save', shoot({ remind }))).status, 400, JSON.stringify(remind));
+});
+test('only the reminder is changed: the guests get no mail; with something else they get one', async () => {
+  const x = world(); await x.ask('editor', 'save', shoot()); x.g.mails.length = 0; await x.ask('editor', 'save', shoot({ id: 'abc123', remind: [30] })); assert.deepEqual(x.event('abc123').reminders, pop(30)); assert.equal(x.g.mails.length, 0);
+  await x.ask('editor', 'save', shoot({ id: 'abc123', remind: null })); assert.equal(x.event('abc123').reminders.useDefault, true); assert.equal(x.g.mails.length, 0); await x.ask('editor', 'save', shoot({ id: 'abc123', remind: [60], place: 'Warehouse' })); assert.equal(x.g.mails.length, 2, 'one for each guest'); assert.deepEqual(x.event('abc123').reminders, pop(60));
+});
+test('a reminder chosen in Google is seen, stays when nothing is said about it, and a mail reminder is never lost', async () => {
+  const x = world(); await x.ask('editor', 'save', shoot()); x.event('abc123').reminders = { useDefault: false, overrides: [{ method: 'email', minutes: 1440 }, { method: 'popup', minutes: 15 }] }; const r = await x.ask('editor', 'get', { id: 'abc123' }); assert.deepEqual(r.events[0].remind, [15]);
+  await x.ask('editor', 'save', shoot({ id: 'abc123', place: 'Warehouse' })); assert.equal(x.event('abc123').reminders.overrides.length, 2); await x.ask('editor', 'save', shoot({ id: 'abc123', place: 'Warehouse', remind: [60] })); assert.deepEqual(x.event('abc123').reminders.overrides, [{ method: 'email', minutes: 1440 }, { method: 'popup', minutes: 60 }]);
+});
+test('moved along by a colleague: the reminder stays, and becomes one for whole days when the shoot does', async () => {
+  const x = await apart({ remind: [60] }); await x.ask('admin', 'move', { id: 'abc123', day: FRI }); assert.deepEqual(x.event('abc123').reminders, pop(60)); const y = await apart({ remind: [60] }, [card('t1', { work_span: 1 })]); await y.ask('admin', 'move', { id: 'abc123', day: FRI, until: '2026-12-26' }); assert.deepEqual(y.event('abc123').reminders, pop(360));
+});
+test('the note that was written for the event is kept with it, and only its owner gets it back', async () => {
+  const x = world(); let r = await x.ask('editor', 'save', shoot({ text: 'Gate 3' })); assert.equal(r.events[0].text, 'Gate 3'); assert.doesNotMatch(JSON.stringify(await x.ask('admin', 'state')), /Gate 3/); assert.equal((await x.ask('editor', 'save', shoot({ text: 'x'.repeat(3001) }))).status, 400);
+});
+test('a text written in Google by hand: said, kept, and replaced only by a note that was written on purpose', async () => {
+  const x = world(); await x.ask('editor', 'save', shoot({ text: 'Gate 3' })); x.event('abc123').description = 'By hand'; let r = await x.ask('editor', 'get', { id: 'abc123' }); assert.equal(r.events[0].hand, true);
+  await x.ask('editor', 'save', shoot({ id: 'abc123', text: 'Gate 3', notes: 'New list' })); assert.equal(x.event('abc123').description, 'By hand'); r = await x.ask('editor', 'save', shoot({ id: 'abc123', text: 'Gate 5', notes: 'Note: Gate 5', rewrite: true })); assert.equal(x.event('abc123').description, 'Note: Gate 5'); assert.equal(r.events[0].hand, undefined);
+});

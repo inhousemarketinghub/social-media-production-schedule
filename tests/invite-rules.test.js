@@ -91,3 +91,11 @@ test('a shoot of several days: the event fits only when it lasts as long', () =>
   const day = '2026-12-24/2026-12-26', e = (o = {}) => ({ id: 'e', mine: true, tasks: ['a'], day: '2026-12-24', until: '2026-12-26', ...o }), st = (ev, d = day) => IR.match([ev], ['a'], d, () => d).state;
   assert.equal(st(e()), 'same'); assert.equal(st(e({ until: undefined })), 'moved'); assert.equal(st(e({ until: '2026-12-27' })), 'moved'); assert.equal(st(e(), '2026-12-24'), 'moved'); assert.equal(IR.span(e()), day); assert.equal(IR.span(e({ until: undefined })), '2026-12-24');
 });
+
+/* ---------- reminders ---------- */
+test('the usual reminders are kept as a short text: nothing means the setting of Google', () => {
+  assert.deepEqual([IR.alertIn(undefined), IR.alertIn('none'), IR.alertIn('1440,60')], [null, [], [1440, 60]]); assert.deepEqual([IR.alertOut(null), IR.alertOut([]), IR.alertOut([1440, 60])], [undefined, 'none', '1440,60']);
+  const c = IR.clean({ alert: '60', alertDay: '360' }); assert.deepEqual([c.alert, c.alertDay], ['60', '360']); for (const bad of ['x', '-5', '60,60', '99999', 60, '1,2,3,4,5,6', '']) assert.equal('alert' in IR.clean({ alert: bad }), false, String(bad)); assert.equal('alert' in IR.clean({}), false, 'nobody gets a change they did not make');
+  assert.equal(IR.join(IR.clean({ alert: '60', at: '2026-12-24T02:00:00.000Z' }), IR.clean({ alert: '30', at: '2026-12-25T02:00:00.000Z' })).alert, '30');
+});
+test('hours before become an hour a person is awake when the event becomes whole days', () => { assert.deepEqual(IR.alertsWhole([60, 30, 1440, 2880]), [360, 900, 2340]); assert.equal(IR.alertsWhole(null), null); assert.deepEqual(IR.alertsWhole([]), []); });

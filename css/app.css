@@ -1350,7 +1350,8 @@ body.nt-open #bd.duck{transform:none}body.nt-open #bd.duck .bd-hit{pointer-event
 .inv-n em{font-style:normal;color:var(--muted);font-weight:500}
 .inv-how{margin-top:14px}
 /* The note as the guests would read it: pale while it is not sent. */
-.inv-note{white-space:pre-line;overflow-wrap:anywhere;max-height:7.5em;overflow:auto;opacity:.6}.inv-note.on{opacity:1}
+/* The note of the card, offered for the event. */
+.inv-use{align-items:center;gap:12px}.inv-use .two{flex:1;min-width:0}.inv-use small{color:var(--muted);font-size:12px}.inv-note{white-space:pre-line;overflow-wrap:anywhere;font-size:13px;line-height:1.4;max-height:5.6em;overflow:auto}.inv-use .addb{flex:none}
 @media (max-width:380px){#invOv .sh-f [data-close]{display:none}#invOv .gr:has(.inv-t){flex-wrap:wrap;gap:0}#invOv .inv-t{flex:1 0 100%}}
 /* Two things to do about a message: on a phone the words keep a line of their own. */
 @media (max-width:600px){.toast.act.two{flex-wrap:wrap;justify-content:flex-end;gap:6px 8px;border-radius:24px;padding:12px}.toast.act.two span{flex:1 0 100%;padding:0 6px;white-space:normal}}

@@ -5,6 +5,7 @@
 (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(); else root.InviteRules = make(); })(globalThis, function () {
   /* guests: { id }, the address. The id lets two devices that each added somebody keep both (schedule-rules.js, merge).
      place: one per brand.
+     alert, alertDay: the usual reminders, for an event with hours and for whole days (alertIn). Not there: the setting of Google.
      at: when any of this was last changed by hand. Empty means never: a list nobody touched is not a list that was emptied.
      since: when it was first changed by hand, which says where the list began. Two that began apart are joined, not merged (join). */
   const DEFAULT = { guests: [], from: '10:00', to: '13:00', whole: false, place: {}, at: '', since: '' };
@@ -19,11 +20,20 @@
   const isStamp = v => typeof v === 'string' && v.length <= 40 && /^\d{4}-\d{2}-\d{2}T/.test(v) && !Number.isNaN(Date.parse(v));
   const plain = o => o && typeof o === 'object' && !Array.isArray(o) ? o : {}, text = (v, max) => typeof v === 'string' ? [...v.trim()].slice(0, max).join('').trim() : '';
 
+  /* Reminders, as minutes before the event starts; whole days start at midnight. null: whatever is set in Google Calendar. []: none.
+     In My view they are a short text: 'none', '1440,60', or not there. */
+  const MAX_ALERT = 40320, isAlerts = v => Array.isArray(v) && v.length <= 5 && v.every((m, i) => Number.isInteger(m) && m >= 0 && m <= MAX_ALERT && v.indexOf(m) === i);
+  const alertIn = s => s === undefined ? null : s === 'none' ? [] : s.split(',').map(Number), alertOut = l => !l ? undefined : l.length ? l.join(',') : 'none', isAlertText = s => typeof s === 'string' && (s === 'none' || (/^\d+(,\d+)*$/.test(s) && isAlerts(alertIn(s))));
+  /* What is offered. For whole days these are hours of a day before: 360 is 18:00 and 900 is 09:00 of the day before, 2340 is 09:00 two days before. */
+  const ALERTS = [10, 30, 60, 120, 1440, 2880], ALERTS_DAY = [360, 900, 2340];
+  /* An hour before midnight wakes somebody up: less than a day becomes the evening before, more becomes that morning at nine. */
+  const alertsWhole = l => l && [...new Set(l.map(m => m < 1440 ? 360 : Math.min(Math.floor(m / 1440) * 1440 - 540, MAX_ALERT)))].sort((a, b) => a - b);
+
   function clean(raw) {
     const o = plain(raw), guests = [], place = {}, good = isTime(o.from) && isTime(o.to) && mins(o.to) > mins(o.from);
     for (const g of Array.isArray(o.guests) ? o.guests : []) { const id = g && typeof g.id === 'string' ? g.id.toLowerCase() : ''; if (isMail(id) && guests.length < MAX_GUESTS && !guests.some(x => x.id === id)) guests.push({ id }); }
     for (const [k, v] of Object.entries(plain(o.place))) { const t = text(v, MAX_PLACE); if (k && k.length <= 40 && t && Object.keys(place).length < MAX_PLACES) place[k] = t; }
-    return { guests, from: good ? o.from : DEFAULT.from, to: good ? o.to : DEFAULT.to, whole: o.whole === true, place, at: isStamp(o.at) ? o.at : '', since: isStamp(o.since) ? o.since : '' };
+    return { guests, from: good ? o.from : DEFAULT.from, to: good ? o.to : DEFAULT.to, whole: o.whole === true, place, ...(isAlertText(o.alert) ? { alert: o.alert } : {}), ...(isAlertText(o.alertDay) ? { alertDay: o.alertDay } : {}), at: isStamp(o.at) ? o.at : '', since: isStamp(o.since) ? o.since : '' };
   }
   /* Every change made by hand is stamped. */
   const touch = (cal, now) => ({ ...cal, at: now, since: cal.since || now });
@@ -33,7 +43,7 @@
   const apart = (a, b) => !!a.since && !!b.since && a.since !== b.since;
   function join(mine, theirs) {
     const last = (theirs.at || '') > (mine.at || '') ? theirs : mine, guests = mine.guests.slice(); for (const g of theirs.guests) if (guests.length < MAX_GUESTS && !guests.some(x => x.id === g.id)) guests.push(g);
-    return clean({ guests, from: last.from, to: last.to, whole: last.whole, place: { ...theirs.place, ...mine.place }, at: last.at, since: [mine.since, theirs.since].filter(Boolean).sort()[0] || '' });
+    return clean({ guests, from: last.from, to: last.to, whole: last.whole, alert: last.alert, alertDay: last.alertDay, place: { ...theirs.place, ...mine.place }, at: last.at, since: [mine.since, theirs.since].filter(Boolean).sort()[0] || '' });
   }
 
   /* ---------- guests ---------- */
@@ -104,5 +114,5 @@
   /* Our own events still to come that no shoot belongs to any more: somebody else deleted the shoot, or Notion did. */
   const strays = (events, dayOf, from) => events.filter(e => e.mine && !e.pending && e.day >= from && e.tasks.every(t => dayOf(t) === undefined)).sort((a, b) => a.day < b.day ? -1 : 1);
 
-  return { DEFAULT, ZONE, AHEAD, MAX_GUESTS, MAX_PLACE, MAX_TITLE, clean, touch, apart, join, isMail, isDay, isTime, find, add, drop, invited, times, placeOf, setPlace, what, notes, mark, after, when, span, match, orphans, strays };
+  return { DEFAULT, ZONE, AHEAD, MAX_GUESTS, MAX_PLACE, MAX_TITLE, MAX_NOTES, ALERTS, ALERTS_DAY, isAlerts, alertIn, alertOut, alertsWhole, clean, touch, apart, join, isMail, isDay, isTime, find, add, drop, invited, times, placeOf, setPlace, what, notes, mark, after, when, span, match, orphans, strays };
 });

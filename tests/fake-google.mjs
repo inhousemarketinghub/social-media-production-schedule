@@ -18,6 +18,7 @@ export function fakeGoogle() {
     const who = (init.headers.Authorization || '').replace('Bearer a:', ''); if (!who.includes('@')) return no(401, { message: 'Invalid Credentials' });
     const m = u.pathname.match(/^\/calendar\/v3\/calendars\/primary\/events(?:\/(\w+))?$/); if (!m || u.host !== 'www.googleapis.com') return no(404, { message: 'Not Found' });
     const mail = (kind, e) => { if (u.searchParams.get('sendUpdates') === 'all') (e.attendees || []).forEach(a => g.mails.push([kind, a.email])); }, key = who + '/' + (m[1] || body.id), e = g.events.get(key);
+    const rem = body && body.reminders; if (rem && ((rem.useDefault && (rem.overrides || []).length) || (rem.overrides || []).length > 5)) return no(400, { message: 'Invalid reminders' });
     if (method === 'POST') { if (e) return no(409, { message: 'The requested identifier already exists.' }); const n = { status: 'confirmed', ...body, attendees: (body.attendees || []).map(a => ({ responseStatus: 'needsAction', ...a })) }; g.events.set(key, n); mail('new', n); if (g.lose) { g.lose = false; throw new Error('lost'); } return out(n); }
     if (!e) return no(404, { message: 'Not Found' });
     if (method === 'GET') return out(e);

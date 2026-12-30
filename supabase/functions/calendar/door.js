@@ -17,7 +17,7 @@ const plain = (msg, o) => Object.assign(new Error(msg), { plain: true, ...o }), 
 /* What the page sent, or null when it is not an event. */
 function eventOf(b) {
   const good = (!b.id || isId(b.id)) && isId(b.fresh) && list(b.tasks, 1, 60, t => str(t, 1, 80)) && IR.isDay(b.day) && IR.isTime(b.from) && IR.isTime(b.to) && b.from < b.to && typeof b.whole === 'boolean'
-    && str(b.title, 1, 300) && str(b.place, 0, PLACE) && str(b.notes, 0, 8000) && list(b.guests, 0, 50, IR.isMail) && [b.drop, b.known].every(l => l === undefined || list(l, 0, 20, isId)) && (b.sig === undefined || str(b.sig, 0, 40)) && (b.until === undefined || (IR.isDay(b.until) && b.until > b.day && b.whole)); return good ? b : null;
+    && str(b.title, 1, 300) && str(b.place, 0, PLACE) && str(b.notes, 0, 8000) && list(b.guests, 0, 50, IR.isMail) && [b.drop, b.known].every(l => l === undefined || list(l, 0, 20, isId)) && (b.sig === undefined || str(b.sig, 0, 40)) && (b.remind === undefined || b.remind === null || IR.isAlerts(b.remind)) && (b.text === undefined || str(b.text, 0, IR.MAX_NOTES)) && (b.until === undefined || (IR.isDay(b.until) && b.until > b.day && b.whole)); return good ? b : null;
 }
 /* The date and the time are told apart by Google by which of the two is there: the other one is emptied, for an event that had it. */
 const at = (day, time) => time ? { dateTime: `${day}T${time}:00`, timeZone: IR.ZONE, date: null } : { date: day, dateTime: null, timeZone: null }, bare = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null));
@@ -28,9 +28,15 @@ const later = (t, ms) => t.date ? at(new Date(Date.parse(t.date) + ms).toISOStri
 const untilOf = r => { const { until, day0 } = r.value; return until ? { until: new Date(Date.parse(r.day) + Date.parse(until) - Date.parse(day0 || r.day)).toISOString().slice(0, 10) } : {}; };
 /* How many days after its first one it was asked to go on. */
 const long = (until, day) => until ? Math.round((Date.parse(until) - Date.parse(day)) / 864e5) : 0;
+/* The reminders of the person whose calendar it is; Google gives the guests their own. null: as set in Google Calendar. Those by mail are not
+   shown here, and stay. */
+const own = e => e && e.reminders && e.reminders.useDefault === false ? e.reminders.overrides || [] : null, remindOf = e => own(e) && own(e).filter(o => o.method === 'popup').map(o => o.minutes);
+const remindTo = (l, e) => ({ reminders: l ? { useDefault: false, overrides: [...(own(e) || []).filter(o => o.method !== 'popup'), ...l.map(minutes => ({ method: 'popup', minutes }))].slice(0, 5) } : { useDefault: true, overrides: [] } });
 /* How an event stands in Google now. An hour written for another place in the world is turned into ours. */
 function readOf(e, was) {
-  const s = e.start || {}, t = e.end || {}, here = v => new Date(Date.parse(v) + IR.AHEAD * 36e5).toISOString(), v = { ...was.value, whole: !!s.date, place: (e.location || '').slice(0, PLACE) }; delete v.pending; let day = was.day;
+  const s = e.start || {}, t = e.end || {}, here = v => new Date(Date.parse(v) + IR.AHEAD * 36e5).toISOString(), v = { ...was.value, whole: !!s.date, place: (e.location || '').slice(0, PLACE), remind: remindOf(e) }; delete v.pending; delete v.hand;
+  /* hand: its text was written over in Google. */
+  if (v.notes !== undefined && v.notes !== IR.mark(e.description || '')) v.hand = true; let day = was.day;
   if (s.date) day = s.date; else if (s.dateTime) { const a = here(s.dateTime), z = here(t.dateTime || s.dateTime); day = a.slice(0, 10); const from = a.slice(11, 16), to = z.slice(0, 10) === day ? z.slice(11, 16) : '23:59'; if (to > from) Object.assign(v, { from, to }); }
   /* Whose calendar it is, and rooms, are not guests. */
   v.guests = (e.attendees || []).filter(a => a.email && !a.self && !a.organizer && !a.resource).map(a => ({ id: low(a.email), said: ['accepted', 'declined', 'tentative'].includes(a.responseStatus) ? a.responseStatus : '' }));
@@ -55,8 +61,9 @@ export function makeDoor({ env, fetch }) {
   /* The calendar of one person. undefined: there is no such event, or not any more. */
   async function calendar(link) {
     const k = await key({ grant_type: 'refresh_token', refresh_token: link.refresh }); if (!k) { await cut(link); throw plain(AGAIN); }
-    return async (method, id, body) => {
-      const res = await reach(API + (id ? '/' + id : '') + (method === 'GET' ? '' : '?sendUpdates=all'), { method, headers: { Authorization: 'Bearer ' + k.access_token, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    /* quiet: about our own reminder only, which is nobody else's business. */
+    return async (method, id, body, quiet) => {
+      const res = await reach(API + (id ? '/' + id : '') + (method === 'GET' ? '' : '?sendUpdates=' + (quiet ? 'none' : 'all')), { method, headers: { Authorization: 'Bearer ' + k.access_token, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
       if (res.status === 404 || res.status === 410) return undefined; const d = res.status === 204 ? {} : await res.json().catch(() => ({})); if (res.ok) return d.status === 'cancelled' && method !== 'DELETE' ? undefined : d;
       throw plain(`Google said: ${String((d.error && d.error.message) || 'error ' + res.status).slice(0, 200)}`, { status: res.status });
     };
@@ -69,7 +76,7 @@ export function makeDoor({ env, fetch }) {
     /* Of an event of somebody else: whose it is, as their person in Notion, and how many come. Its name (id) only when it can be moved from here. */
     const far = rows.some(r => !mine(r)), [links, people] = far ? await Promise.all([ask('GET', LINKS, { select: 'email,google' }), ask('GET', 'sm_user_settings', { select: 'email,me:value->me' })]) : [[], []];
     const reached = r => !r.value.pending && links.some(l => l.email === r.email && l.google === r.google), by = r => String(((people.find(p => p.email === r.email) || {}).me || {}).notion || '');
-    return { ok: true, ready, google: link ? link.google : '', events: rows.map(r => mine(r) ? { id: r.id, mine: true, tasks: r.tasks, day: r.day, from: r.value.from, to: r.value.to, whole: r.value.whole, ...untilOf(r), place: r.value.place, guests: r.value.guests, title: r.value.title || '', sig: r.value.sig || '', note: !!r.value.note, ...(r.value.pending ? { pending: true } : {}) }
+    return { ok: true, ready, google: link ? link.google : '', events: rows.map(r => mine(r) ? { id: r.id, mine: true, tasks: r.tasks, day: r.day, from: r.value.from, to: r.value.to, whole: r.value.whole, ...untilOf(r), place: r.value.place, guests: r.value.guests, title: r.value.title || '', sig: r.value.sig || '', note: !!r.value.note, ...(r.value.remind ? { remind: r.value.remind } : {}), ...(r.value.text !== undefined ? { text: r.value.text } : {}), ...(r.value.hand ? { hand: true } : {}), ...(r.value.pending ? { pending: true } : {}) }
       : { mine: false, tasks: r.tasks, day: r.day, ...untilOf(r), ...(r.email === email ? { own: true } : {}), ...(reached(r) ? { id: r.id, by: by(r), n: (r.value.guests || []).length } : {}) }) };
   }
   const rowOf = async (link, id) => { if (!isId(id)) return null; const [r] = await ask('GET', EVENTS, { select: '*', id: eq(id) }); return r && r.email === link.email && r.google === link.google ? r : null; };
@@ -111,11 +118,13 @@ export function makeDoor({ env, fetch }) {
       /* The length is compared with what was asked the last time (until), not with what Google has: days that somebody added there by hand stay. */
       const change = async (id, e, w) => {
         const is = readOf(e, { day: b.day, value: clear }), p = {}, there = e.attendees || [], has = m => there.find(x => low(x.email) === m), knew = (w.guests || []).map(x => x.id), same = is.value.whole === b.whole && long(b.until, b.day) === long(w.until, w.day0 || b.day) && (b.whole || (is.value.from === b.from && is.value.to === b.to));
-        wrote.title = w.title; wrote.notes = w.notes; if (w.title === undefined || w.title === (e.summary || '')) { if (b.title !== e.summary) p.summary = b.title; } if (w.notes === undefined || w.notes === IR.mark(e.description || '')) { if (b.notes !== (e.description || '')) p.description = b.notes; }
+        wrote.title = w.title; wrote.notes = w.notes; if (w.title === undefined || w.title === (e.summary || '')) { if (b.title !== e.summary) p.summary = b.title; } if (b.rewrite === true || w.notes === undefined || w.notes === IR.mark(e.description || '')) { if (b.notes !== (e.description || '')) p.description = b.notes; }
         if (b.place !== is.value.place) p.location = b.place;
         if (!same) Object.assign(p, times(b)); else if (is.day !== b.day) { const by = Date.parse(b.day) - Date.parse(is.day); p.start = later(e.start, by); p.end = later(e.end, by); }
         const next = [...mails.map(m => has(m) || { email: m }), ...there.filter(x => !mails.includes(low(x.email)) && !knew.includes(low(x.email)))]; if (next.length !== there.length || next.some(x => !there.includes(x))) p.attendees = next;
-        const r = Object.keys(p).length ? await g('PATCH', id, p) : e; if (!r) throw plain('That event was deleted in Google meanwhile. Look again, then press once more.');
+        /* The reminder first and by itself, without a mail: when only that differs, no guest hears of it. */
+        const said = remindOf(e); if (b.remind !== undefined && JSON.stringify(b.remind) !== JSON.stringify(said)) e = await g('PATCH', id, remindTo(b.remind, e), true);
+        const r = e && Object.keys(p).length ? await g('PATCH', id, p) : e; if (!r) throw plain('That event was deleted in Google meanwhile. Look again, then press once more.');
         if (p.summary !== undefined || wrote.title === undefined) wrote.title = r.summary || ''; if (p.description !== undefined || wrote.notes === undefined) wrote.notes = IR.mark(r.description || ''); return r;
       };
       const row = (id, day, value) => ({ id, email, google: link.google, day, tasks: b.tasks, value, updated_at: new Date().toISOString() });
@@ -125,11 +134,11 @@ export function makeDoor({ env, fetch }) {
         /* Noted before Google is asked. When the answer gets lost on the way, there is still a trace of it and it is looked up (get). */
         id = b.fresh; const first = { ...clear, whole: b.whole, ...(b.until ? { until: b.until, day0: b.day } : {}), place: b.place, guests: mails.map(m => ({ id: m, said: '' })), pending: true }; await put(EVENTS, 'id', row(id, b.day, first)); try { await look(); } catch (x) { await gone(id); throw x; }
         const t = times(b);
-        try { e = await g('POST', '', { id, ...want, start: bare(t.start), end: bare(t.end), attendees: mails.map(m => ({ email: m })) }); if (e) { wrote.title = e.summary || ''; wrote.notes = IR.mark(e.description || ''); } }
+        try { e = await g('POST', '', { id, ...want, start: bare(t.start), end: bare(t.end), attendees: mails.map(m => ({ email: m })), ...(b.remind ? remindTo(b.remind) : {}) }); if (e) { wrote.title = e.summary || ''; wrote.notes = IR.mark(e.description || ''); } }
         catch (x) { if (x.status !== 409) { if (x.status < 500) await gone(id); throw x; } const there = await g('GET', id); if (!there) { await gone(id); throw plain('That did not work. Close the window and try again.'); } e = await change(id, there, was ? was.value : first); }
         if (!e) { await gone(id); throw plain('Google could not find your calendar.'); } if (was && was.id !== id) await gone(was.id);
       }
-      const now = readOf(e, { day: b.day, value: clear }); await put(EVENTS, 'id', row(id, now.day, { ...now.value, ...wrote, ...(b.until ? { until: b.until, day0: b.day } : { until: undefined, day0: undefined }), sig: b.sig || '', note: !!b.note }));
+      const now = readOf(e, { day: b.day, value: clear }); await put(EVENTS, 'id', row(id, now.day, { ...now.value, ...wrote, ...(b.until ? { until: b.until, day0: b.day } : { until: undefined, day0: undefined }), sig: b.sig || '', note: !!b.note, ...(b.text !== undefined ? { text: b.text } : {}) }));
       for (const x of b.drop || []) { const r = x !== id && await rowOf(link, x); if (r) { await g('DELETE', x); await gone(x); } }
       return { ...await state(email), id };
     },
@@ -144,6 +153,7 @@ export function makeDoor({ env, fetch }) {
       let g; try { g = await calendar(link); } catch (e) { throw far && e.message === AGAIN ? plain(shut) : e; }
       const e = await g('GET', id); if (!e) { await gone(id); throw plain('That event was deleted in Google, so there is nothing to move.'); }
       const is = readOf(e, r), same = long(until, day) === long(r.value.until, r.value.day0 || r.day), by = Date.parse(day) - Date.parse(is.day), p = !same ? times({ day, until, whole: is.value.whole || !!until, from: is.value.from, to: is.value.to }) : by ? { start: later(e.start, by), end: later(e.end, by) } : null;
+      if (until && !is.value.whole && is.value.remind && is.value.remind.length) Object.assign(p, remindTo(IR.alertsWhole(is.value.remind), e));
       const now = p ? await g('PATCH', id, p) : e; if (!now) throw plain('That event was deleted in Google, so there is nothing to move.');
       const n = readOf(now, r); await put(EVENTS, 'id', { ...r, day: n.day, value: { ...n.value, ...(until ? { until, day0: day } : { until: undefined, day0: undefined }) }, updated_at: new Date().toISOString() }); return state(email);
     },
