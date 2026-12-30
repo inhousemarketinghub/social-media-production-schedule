@@ -394,7 +394,7 @@ async function roleNow() {
 /* Taken off the list while the page was open: the schedule does not stay on the screen. Loading again leads to the sign-in and says why. */
 async function leaveIfOff() { if ((await sb.auth.getSession()).data.session) location.reload(); }
 /* Only here: signing out on the computer must not sign the phone out. */
-async function signOut() { await Reminders.leave(); await sb.auth.signOut({ scope: 'local' }); location.reload(); }
+async function signOut() { await Reminders.leave(); if (window.Backdrop) await Backdrop.out(); await sb.auth.signOut({ scope: 'local' }); location.reload(); }
 /* No answer is not a no: the sign-in stays, and it goes on by itself. */
 function tryLater() {
   showGate(true, true); gateMsg(_t('Could not reach the schedule. Check the internet. It tries again by itself.')); $('#gAgain').hidden = false; $('#gAgain').onclick = () => go();
@@ -417,7 +417,7 @@ async function loadAll(again) {
   if (!role) { $('#gAgain').hidden = true; showGate(true); gateMsg(_t('This email is not on the access list. Ask Josiah to add you.'), 'err'); await sb.auth.signOut({ scope: 'local' }); return; }
   Profile.use(Profile.cloud(sb));
   const gate = await gateNow(); if (gate && gate.must && !gate.known && !(await knownNow())) { needLink(role === 'admin'); if (role !== 'admin') return; }
-  const view = Look.use(Look.cloud(sb, email), session.user.id); Profile.look();
+  if (window.Backdrop) Backdrop.use(Backdrop.cloud(sb, session.user.id)); const view = Look.use(Look.cloud(sb, email), session.user.id); Profile.look();
   /* Everything below starts once, and only when the schedule is here: a page that shows it without hearing of changes would grow old unseen. */
   if (!await reload()) { tryLater(); return; }
   if (again) { gateMsg(''); $('#gAgain').hidden = true; showGate(false); }

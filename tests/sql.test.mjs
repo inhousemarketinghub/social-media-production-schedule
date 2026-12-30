@@ -14,7 +14,7 @@ test('the database files run in order on top of the live tables, and the open on
   db = await PGlite.create(); await db.exec(read('tests/base.sql'));
   const tasks = async () => (await db.query('select id, content_id, month, week, stage, brand, item, title, owner, days, post_date, updated_at from public.sm_tasks order by id')).rows, before = await tasks();
   await db.exec(read('migrations/20261221_sm_feedback.sql'));
-  for (const f of ['20261222_sm_tasks_foundation.sql', '20261223_sm_notion.sql', '20261224_sm_reminders.sql', '20261225_sm_user_settings.sql', '20261226_sm_people.sql', '20261227_sm_notion_look.sql', '20261228_sm_settings_admin.sql', '20261229_sm_calendar.sql', '20261230_sm_asset_date.sql', '20261231_sm_plan_log.sql', '20270101_sm_status_format.sql', '20270102_sm_team.sql', '20270103_sm_notion_tasks.sql', '20270104_sm_people_avatar.sql', '20270105_sm_social.sql']) { await db.exec(read('migrations/' + f)); await db.exec(read('migrations/' + f)); }
+  for (const f of ['20261222_sm_tasks_foundation.sql', '20261223_sm_notion.sql', '20261224_sm_reminders.sql', '20261225_sm_user_settings.sql', '20261226_sm_people.sql', '20261227_sm_notion_look.sql', '20261228_sm_settings_admin.sql', '20261229_sm_calendar.sql', '20261230_sm_asset_date.sql', '20261231_sm_plan_log.sql', '20270101_sm_status_format.sql', '20270102_sm_team.sql', '20270103_sm_notion_tasks.sql', '20270104_sm_people_avatar.sql', '20270105_sm_social.sql', '20270106_sm_backgrounds.sql']) { await db.exec(read('migrations/' + f)); await db.exec(read('migrations/' + f)); }
   assert.equal(before.length, 2); assert.deepEqual(await tasks(), before);
   assert.deepEqual((await db.query('select id, enabled, running_since from public.sm_notion_state')).rows, [{ id: 1, enabled: false, running_since: null }]);
 });
@@ -175,4 +175,14 @@ test('Insights: somebody who is no admin any more loses the way to their account
   await db.exec(`rollback; begin; insert into public.sm_allowed_users(email, role) values ('a@example.test', 'admin'); insert into public.sm_social_doors(email, token) values ('a@example.test', 's'); insert into public.sm_social_accounts(id, platform, brand) values ('fb:1', 'fb', 'ab'); insert into public.sm_social_keys(account, token, email) values ('fb:1', 's', 'a@example.test')`);
   const n = async t => (await db.query(`select count(*)::int as n from public.sm_social_${t}`)).rows[0].n; await db.exec("update public.sm_allowed_users set role = 'admin' where email = 'a@example.test'"); assert.equal(await n('doors'), 1);
   await db.exec("update public.sm_allowed_users set role = 'off' where email = 'a@example.test'"); assert.deepEqual([await n('doors'), await n('keys'), await n('accounts')], [0, 1, 1]); await db.exec('rollback');
+});
+
+test('a picture behind the page: everybody has a folder of their own, sees no other, not even an admin, and nobody outside the list can put anything there', { skip }, async () => {
+  const A = '00000000-0000-4000-8000-00000000000a', B = '00000000-0000-4000-8000-00000000000b', as = (id, email) => db.exec(`reset role; select set_config('request.jwt.claims', '{"sub":"${id}","email":"${email}","role":"authenticated"}', true); set local role authenticated`);
+  const add = async name => { await db.exec('savepoint s'); try { await db.query("insert into storage.objects(bucket_id, name) values ('sm-backgrounds', $1)", [name]); return true; } catch (e) { await db.exec('rollback to s'); return false; } }, seen = async () => (await db.query("select name from storage.objects where bucket_id = 'sm-backgrounds' order by name")).rows.map(r => r.name);
+  await db.exec("begin; insert into public.sm_allowed_users(email, role) values ('pic-a@example.test', 'editor'), ('pic-b@example.test', 'admin')");
+  await as(A, 'pic-a@example.test'); assert.equal(await add(`${A}/one.webp`), true); assert.equal(await add(`${B}/one.webp`), false); assert.equal(await add('one.webp'), false);
+  await as(B, 'pic-b@example.test'); assert.deepEqual(await seen(), []); await db.query("delete from storage.objects where bucket_id = 'sm-backgrounds'"); await as(A, 'pic-a@example.test'); assert.deepEqual(await seen(), [`${A}/one.webp`]);
+  await as('00000000-0000-4000-8000-00000000000c', 'stranger@example.test'); assert.equal(await add('00000000-0000-4000-8000-00000000000c/x.webp'), false);
+  await as(A, 'pic-a@example.test'); await db.query("delete from storage.objects where bucket_id = 'sm-backgrounds'"); assert.deepEqual(await seen(), []); await db.exec('rollback');
 });

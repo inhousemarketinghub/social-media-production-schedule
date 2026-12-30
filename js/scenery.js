@@ -1,13 +1,13 @@
-/* What moves on a festival: one thing, and nothing else. Snow at Christmas, gold dust that gathers into the animal of the year at Chinese New Year, fireworks that write the year at New Year, bats at Halloween.
+/* What moves on a festival: one thing, and nothing else. Snow at Christmas, gold dust that gathers into the animal of the year at Chinese New Year, fireworks at New Year, bats at Halloween.
    Kept as bare as it can be: no picture behind it, no colour laid over the page, no second motif for decoration. What makes it look good is depth: far ones small, slow and
    faint, near ones larger and out of focus, all in the same slow wind. Nothing is stored: where everything is follows from the time alone, so a picture at rest is just one
    moment of it. The sister product has the same (lib/scenery.ts there): change both. In the page this is window.Scenery. */
-(function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./numerals.js')); else root.Scenery = make(root.Numerals); })(globalThis, function ({ FIGURES, TALL, WIDE, figuresOf, room, styleOf }) {
+(function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./numerals.js')); else root.Scenery = make(root.Numerals); })(globalThis, function ({ styleOf }) {
   const SNOW = [["#9FBFE2", "#B1CBE8"], ["#EAF2FC"]], ICE = [["#7FA6D2", "#92B4DA", "#6F9ACB"], ["#EAF3FF", "#D6E6FA"]];
   /** Gold leaf, crumbled; red paper; and the light of a small oil lamp. */
   const GOLD = [["#CF9F45", "#DDB564"], ["#F2D391", "#E6BD6C"]], GOLD_LEAF = [["#B67E1E", "#C68F2C", "#A86F14"], ["#F6D995", "#EBC171", "#FFE9B8"]], PAPER = [["#C9252B", "#D8383A", "#B81D26"], ["#E8443F", "#F26156", "#D93A3B"]], LAMP = [["#E39A34", "#EDB04E"], ["#FFC766", "#FFDC94"]];
   const SCENES = {
-    /* Fireworks that write the year; before midnight the old one, whose last figure then bursts into the new one (`writeYear`). Between them round ones, now and then in the colour of that year. */
+    /* Round fireworks and golden willows, one after the other all over the upper sky; now and then in the colour of that year. (They wrote the year once: the owner took it out.) */
     newyear: { solo: "fireworks", air: [] },
     /* What lies in the street after the firecrackers: torn red paper, coming down like snow, with gold dust in it; between them a few red paper cuts from the window, turning. Now and then the
        gold gathers into the animal of the year (`figure`). */
@@ -553,20 +553,17 @@
   }
   /** How many can be on at once at the most, each with a rhythm of its own. */
   const SHELLS = 4;
-  /** Firework `s` at that moment: the how manieth it is (`n`), how long ago it went up (`u`, seconds), where it bursts and how far it reaches. Never over the figures: the place is settled as it goes up, so it cannot jump. */
-  function shell(s, year, t, w, h) {
-    const P = 6.8 + s * 1.1, at = t + s * 2.6, n = Math.floor(at / P), u = at - n * P, q = n * 7 + s * 131, x = w * mix(0.08, 0.92, rnd(q, 1)), R = mix(105, 190, rnd(q, 3)) * Math.max(0.66, Math.min(1.15, w / 1300)), y = h * mix(0.14, 0.5, rnd(q, 2)), at0 = yearPlace(year, t - u, w, h);
-    // One that would burst over the figures bursts above them or, where there is no room, below.
-    if ((at0.u > FALL + 2 && at0.u < YEAR_ROUND - 4.7) || Math.abs(x - at0.X) > at0.wide + R * 0.8 || Math.abs(y - at0.Y) > at0.tall + R * 0.8)
-      return { n, u, q, x, y, R };
-    const up = at0.Y - at0.tall - R * 0.8;
-    return { n, u, q, x, y: up > R * 0.5 ? up : at0.Y + at0.tall + R * 0.8, R };
+  /** Firework `s` at that moment: the how manieth it is (`n`), how long ago it went up (`u`, seconds), where it bursts and how far it reaches. Each has a part of the sky to itself, so they never heap up.
+    The scene starts at 40 seconds, and a picture at rest shows that moment: three of them are open then. */
+  function shell(s, t, w, h) {
+    const P = 6.8 + s * 1.1, at = t + [3.2, 2.8, 1.5, 2.3][s], n = Math.floor(at / P), u = at - n * P, q = n * 7 + s * 131;
+    return { n, u, q, x: (w * ([0, 2, 1, 3][s] + mix(0.22, 0.78, rnd(q, 1)))) / SHELLS, y: h * mix(0.15, 0.48, rnd(q, 2)), R: mix(105, 190, rnd(q, 3)) * Math.max(0.66, Math.min(1.15, w / 1300)) };
   }
   /** In several colours, each with a heart of gold; one of them is the colour of the year. */
   function fireworks(g, dark, t, w, h, year) {
     const own = styleOf(year).ink[dark ? 1 : 0][dark ? 0 : 1], INKS = dark ? ["#F6CF7E", "#FF9FB6", "#A9C6FF", own, "#D3B4FF"] : ["#C27F0C", "#D63A68", "#2F66D0", own, "#7F47C6"], gold = dark ? "#FFE3A6" : "#C98608";
     for (let s = 0; s < SHELLS; s++) {
-      const { n, u, q, x, y, R } = shell(s, year, t, w, h), i = wrap(n * 2 + s * 3, INKS.length), c = INKS[i], c2 = i ? gold : INKS[1 + wrap(n, 4)];
+      const { n, u, q, x, y, R } = shell(s, t, w, h), i = wrap(n * 2 + s * 3, INKS.length), c = INKS[i], c2 = i ? gold : INKS[1 + wrap(n, 4)];
       if (u < 1.1) {
         const v = 1 - (1 - u / 1.1) ** 2;
         thread(g, c, x, mix(y + R * 1.9, y, v), v);
@@ -588,462 +585,6 @@
     g.lineTo(x + 3 * (1 - v), y + 46 * (1 - v * 0.6));
     g.stroke();
   }
-  /* ---------- the year, written by fireworks ---------- */
-  /** A figure drawn as with a broad pen: full where it goes down, fine where it goes across, in gold with a soft light around it. Painted once, `CELL` px square with the figure in the middle; and places
-    on it for the sparks. (Five lines side by side were too heavy, a hairline too thin.) */
-  const CELL = 480, FINE = 2.4;
-  const written = new Map();
-  /** How wide the pen is on its way from `a` to `b`. */
-  const pen = (a, b) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return 2.1 + 5.2 * Math.abs((b[1] - a[1]) / d) ** 1.6; };
-  function figureOf(d, own, dark) {
-    const key = [d, own, dark].join(), old = written.get(key);
-    if (old)
-      return old;
-    const sheet = () => { const c = document.createElement("canvas"); c.width = c.height = CELL; return [c, c.getContext("2d", { willReadFrequently: true })]; }, [c, o] = sheet();
-    // The strokes in white; `less`: that much finer all along.
-    const write = (o, less) => {
-      o.translate(CELL / 2, CELL / 2);
-      o.scale(FINE, FINE);
-      o.translate(-WIDE / 2, -TALL / 2);
-      o.lineCap = o.lineJoin = "round";
-      o.strokeStyle = "#FFF";
-      for (const s of FIGURES[d]) {
-        const closed = Math.hypot(s[0][0] - s[s.length - 1][0], s[0][1] - s[s.length - 1][1]) < 1, wide = s.map((p, i) => (i ? pen(s[i - 1], p) : pen(p, s[1])));
-        // The width changes little by little, never from one point to the next.
-        const soft = wide.map((_, i) => { let sum = 0, n = 0; for (let j = -3; j <= 3; j++) {
-          const k = closed ? wrap(i + j, s.length) : i + j;
-          if (wide[k] !== undefined) {
-            sum += wide[k];
-            n++;
-          }
-        } return sum / n; });
-        for (let i = 1; i < s.length; i++)
-          for (let j = 0; j < 5; j++) {
-            const at = (u) => [mix(s[i - 1][0], s[i][0], u), mix(s[i - 1][1], s[i][1], u)];
-            o.lineWidth = mix(soft[i - 1], soft[i], (j + 0.5) / 5) - less;
-            o.beginPath();
-            o.moveTo(...at(j / 5));
-            o.lineTo(...at((j + 1) / 5));
-            o.stroke();
-          }
-      }
-      o.setTransform(1, 0, 0, 1, 0, 0);
-    };
-    write(o, 0);
-    const px = o.getImageData(0, 0, CELL, CELL).data, ink = new Uint8Array(CELL * CELL);
-    for (let i = 0; i < ink.length; i++)
-      ink[i] = px[i * 4 + 3];
-    const on = placesOn(ink, CELL, 230);
-    if (!dark) {
-      const it = foiled(c, o, sheet, write, on, ink, own);
-      written.set(key, it);
-      return it;
-    }
-    // Its metal: gold, or for the figure that is new this year the colour of the year; light and dark by turns, as on something polished, with a fine grain that glitters.
-    o.globalCompositeOperation = "source-in";
-    const f = o.createLinearGradient(CELL * 0.2, CELL * 0.06, CELL * 0.8, CELL * 0.94), l = own ? [own[1], own[0], own[1]] : ["#E2A744", "#FFF0C4", "#D9983A"];
-    [l[0], l[1], l[2], l[1], l[0]].forEach((s, i) => f.addColorStop([0, 0.28, 0.5, 0.74, 1][i], s));
-    o.fillStyle = f;
-    o.fillRect(0, 0, CELL, CELL);
-    o.globalCompositeOperation = "source-atop";
-    for (let i = 0; i < 1800; i++) {
-      o.globalAlpha = 0.15 + 0.45 * rnd(i, 61);
-      o.fillStyle = "#FFF9E4";
-      const s = 1 + 1.4 * rnd(i, 63);
-      o.fillRect(rnd(i, 64) * CELL, rnd(i, 65) * CELL, s, s);
-    }
-    const [out, p] = sheet();
-    p.shadowColor = own ? own[1] : "#F2B84C";
-    p.shadowBlur = 34;
-    p.globalAlpha = 0.75;
-    p.drawImage(c, 0, 0);
-    p.shadowBlur = 0;
-    p.globalAlpha = 1;
-    p.drawImage(c, 0, 0);
-    const it = { lines: out, ink, on };
-    written.set(key, it);
-    return it;
-  }
-  /** By day no light can be added to the page: it is bright already, and gold on it looks beige. There a figure is foil, stamped on paper: a bright breath around it, a soft shadow that lifts it, a fine
-    dark edge that makes what is inside look bright, and a face on which the light never stands still (`shine`). */
-  function foiled(c, o, sheet, write, on, ink, own) {
-    const [face, a] = sheet();
-    write(a, 0.95);
-    o.globalCompositeOperation = "source-in";
-    o.fillStyle = metal(own)[0];
-    o.fillRect(0, 0, CELL, CELL);
-    const [out, p] = sheet();
-    p.shadowColor = "#FFFDF4";
-    p.shadowBlur = 46;
-    p.drawImage(c, 0, 0);
-    p.drawImage(c, 0, 0);
-    p.shadowColor = `${metal(own)[0]}66`;
-    p.shadowBlur = 11;
-    p.shadowOffsetY = 6;
-    p.drawImage(c, 0, 0);
-    // Two sets of grains: while one glitters the other rests.
-    const grain = [0, 1].map((n) => { const [m, q] = sheet(); q.fillStyle = "#FFF"; for (let i = 0; i < 1500; i++) {
-      const z = i + n * 5000, s = 1 + 1.8 * rnd(z, 63);
-      q.globalAlpha = 0.3 + 0.7 * rnd(z, 61);
-      q.fillRect(rnd(z, 64) * CELL, rnd(z, 65) * CELL, s, s);
-    } return m; });
-    return { lines: out, ink, on, foil: { face, grain } };
-  }
-  /** From the dark places of the foil to where the light falls. */
-  const metal = (own) => (own ? [tone(own[1], -0.38), tone(own[1], -0.08), own[0], tone(own[0], 0.45), "#F6FFFB"] : ["#7A4A08", "#B8791A", "#E0A73A", "#F8D987", "#FFFCEE"]);
-  let plate = null;
-  /** The face of a figure at this moment. One light for the whole year: it passes over the figures as over one sheet (`from`: how far to the right this one stands, in its own px). */
-  function shine(it, own, t, from) {
-    if (!plate) {
-      plate = document.createElement("canvas");
-      plate.width = plate.height = CELL;
-    }
-    const o = plate.getContext("2d"), m = metal(own), LONG = 560, at = wrap(from - t * 36, LONG), f = o.createLinearGradient(-at - LONG, -(at + LONG) * 0.5, -at + 2 * LONG, (-at + 2 * LONG) * 0.5);
-    for (let n = 0; n < 3; n++)
-      [[0, 0], [0.2, 1], [0.38, 2], [0.47, 3], [0.52, 4], [0.57, 3], [0.68, 2], [0.86, 1]].forEach(([z, i]) => f.addColorStop((n + z) / 3, m[i]));
-    f.addColorStop(1, m[0]);
-    o.globalAlpha = 1;
-    o.globalCompositeOperation = "copy";
-    o.drawImage(it.foil.face, 0, 0);
-    o.globalCompositeOperation = "source-in";
-    o.fillStyle = f;
-    o.fillRect(0, 0, CELL, CELL);
-    o.globalCompositeOperation = "source-atop";
-    it.foil.grain.forEach((q, n) => { o.globalAlpha = 0.3 + 0.55 * (0.5 + 0.5 * Math.sin(t * 1.7 + n * Math.PI)); o.drawImage(q, 0, 0); });
-    return plate;
-  }
-  /** Seconds: one round, when the old year becomes the new one, when it falls. */
-  const YEAR_ROUND = 48, TURN = 10, FALL = 33;
-  /** Where the figures of that moment are, or will be: the middle, half as wide and half as tall; `k`: px for one unit of a figure; `u`: seconds into the round. */
-  function yearPlace(year, t, w, h) {
-    // Whoever opens a page finds the new year there (the scene starts at 40 seconds), and a picture at rest shows this moment.
-    const at = t - 40 + 16, full = figuresOf(year).reduce((s, d) => s + room(d), 0), phone = w < 700, k = Math.min(w * (phone ? 0.84 : 0.34), h * 0.62, 520) / full, spot = wrap(Math.floor(at / YEAR_ROUND), 3);
-    return { X: w * (phone ? 0.5 : [0.5, 0.68, 0.32][spot]), Y: h * (phone ? 0.5 : [0.42, 0.6, 0.52][spot]), wide: (full * k) / 2, tall: (TALL * k) / 2, k, u: wrap(at, YEAR_ROUND) };
-  }
-  /** By night. One firework for each figure: they go up one after the other, burst, and the sparks fly to their places and write the year. On the last days of the old year that is the old one: then the
-    figures that change burst again, and their sparks write the new. At the end all of it comes down like a willow. */
-  function yearByNight(g, year, eve, t, w, h) {
-    const dark = true, { X, Y: mid, wide, k, u } = yearPlace(year, t, w, h);
-    if (u > FALL + 4)
-      return;
-    const now = figuresOf(year), was = eve ? figuresOf(year - 1) : now, own = styleOf(year).ink[dark ? 1 : 0], side = (CELL / FINE) * k, Y = mid + 3 * Math.sin(t * 0.3), last = now.length - 1;
-    let left = X - wide;
-    now.forEach((d, i) => {
-      const cx = left + (room(d) * k) / 2;
-      left += room(d) * k;
-      const up = i * 0.42, turn = was.length === now.length && was[i] !== d ? TURN + (last - i) * 0.3 : Infinity, second = u >= turn, b = second ? turn : up + 1.2, e = u - b, it = figureOf(second || turn === Infinity ? d : was[i], i === last && (second || turn === Infinity) ? own : null, dark);
-      const mine = i === last && (second || turn === Infinity), c = mine ? own[0] : dark ? "#F3D08A" : "#B27E22", inks = mine ? own : GOLD_LEAF[dark ? 1 : 0];
-      if (e < 0) {
-        if (u > up) {
-          const v = 1 - (1 - (u - up) / 1.2) ** 2;
-          thread(g, c, cx, mix(Y + side * 1.5, Y, v), v);
-        }
-        return;
-      }
-      const f = u - FALL - i * 0.22, stay = f > 0 ? 1 - slow(f / 1.3) : 1, lit = slow((e - 1.5) / 1.3) * stay;
-      // The old figure goes out as it bursts, in a firework of the new year's colour.
-      if (second)
-        burst(g, own[dark ? 0 : 1], dark ? "#FFE3A6" : "#D09A30", dark, cx, Y, side * 0.95, e, 3);
-      if (second && e < 0.5) {
-        g.globalAlpha = 0.9 * (1 - e / 0.5);
-        g.drawImage(figureOf(was[i], null, dark).lines, cx - side / 2, Y - side / 2, side, side);
-      }
-      if (lit > 0.01) {
-        g.globalAlpha = (dark ? 0.92 : 0.84) * lit;
-        g.drawImage(it.lines, cx - side / 2, Y - side / 2, side, side);
-        // Now and then a light runs over them, from the first to the last.
-        const s = wrap(u - 13, 8) / 0.9 - i * 0.55;
-        if (s > 0 && s < 1 && u > 12) {
-          g.globalAlpha = 0.75 * lit * Math.sin(s * Math.PI);
-          if (dark)
-            g.globalCompositeOperation = "lighter";
-          g.drawImage(it.lines, cx - side / 2, Y - side / 2, side, side);
-          g.globalCompositeOperation = "source-over";
-        }
-      }
-      if (lit > 0.4) {
-        // Gold dust comes off it, slowly; and a small comet runs along each figure, one after the other.
-        for (let j = 0; j < 16; j++) {
-          const v = wrap(t * mix(0.16, 0.3, rnd(j + i * 50, 71)) + rnd(j + i * 50, 72), 1), p = it.on[Math.floor(rnd(j + i * 50, 73) * it.on.length)] ?? [0.5, 0.5], s = mix(1.4, 2.8, rnd(j + i * 50, 74));
-          g.globalAlpha = lit * Math.sin(v * Math.PI) * 0.8;
-          g.drawImage(sprite("ember", inks[j % inks.length], dark, 0, 0), cx + (p[0] - 0.5) * side + 9 * Math.sin(v * 4 + j) - s, Y + (p[1] - 0.5) * side + 46 * v ** 1.5 - s, s * 2, s * 2);
-        }
-        const c1 = wrap(u - 12.5, 9) - i * 0.75, way = FIGURES[second || turn === Infinity ? d : was[i]].flat();
-        if (u > 12.5 && c1 > 0 && c1 < 1.5)
-          for (let j = 0; j < 26; j++) {
-            const v = (c1 - j * 0.014) / 1.15;
-            if (v < 0 || v > 1)
-              continue;
-            const z = v * (way.length - 1), [a, b] = [way[Math.floor(z)], way[Math.ceil(z)]], s = (1 - j / 26) * 8 + 1.2;
-            g.globalAlpha = (1 - j / 26) ** 1.4 * lit;
-            g.drawImage(sprite("ember", dark ? "#FFF3CF" : "#F0B53A", dark, 0, 0), cx + (mix(a[0], b[0], z % 1) - WIDE / 2) * k - s, Y + (mix(a[1], b[1], z % 1) - TALL / 2) * k - s, s * 2, s * 2);
-          }
-      }
-      const from = second ? figureOf(was[i], null, dark).on : null, home = (p) => [cx + (p[0] - 0.5) * side, Y + (p[1] - 0.5) * side];
-      it.on.forEach((p, j) => {
-        const q = j + i * 400 + (second ? 7000 : 0), r = rnd(q, 41), a = rnd(q, 42) * TAU, far = side * mix(0.24, 0.62, rnd(q, 43)), alive = j % 4 === 0, to = home(p), o = from ? home(from[j % from.length]) : [cx, Y];
-        const place = (z) => { const v = Math.max(0, z), out = far * (1 - Math.exp(-3 * v)), s = slow((v - 0.45 - 0.5 * r) / 1.7); return [mix(o[0] + Math.sin(a) * out, to[0], s), mix(o[1] - Math.cos(a) * out + 7 * v * v, to[1], s)]; };
-        let [x, y] = place(e), al = 0.95, trail = e < 2.4 ? 0.09 : 0, [x0, y0] = [x, y];
-        const there = slow((e - 2.1) / 1.2);
-        if (f > 0) {
-          // Down it comes, each spark in a long bow.
-          const bow = (z) => [to[0] + Math.sin(a) * 16 * z, to[1] + (9 + 26 * r) * z * z - 10 * z * Math.cos(a)];
-          [x, y] = bow(f);
-          al = Math.max(0, 1 - f / mix(1.6, 3, r)) * 0.9;
-          trail = 0.22;
-          [x0, y0] = bow(Math.max(0, f - trail));
-        }
-        else if (trail)
-          [x0, y0] = place(e - trail);
-        if (f <= 0)
-          al *= alive ? mix(1, (0.5 + 0.5 * Math.sin(t * mix(1.1, 2.6, r) + a)) ** 3, there) : 1 - there;
-        if (al < 0.02)
-          return;
-        if (trail) {
-          g.globalAlpha = al * 0.7;
-          g.strokeStyle = c;
-          g.lineWidth = 1.1;
-          g.lineCap = "round";
-          g.beginPath();
-          g.moveTo(x0, y0);
-          g.lineTo(x, y);
-          g.stroke();
-        }
-        const s = alive && there > 0.9 && f <= 0 ? (j % 12 === 0 ? 5 + 7 * r : 1.5 + 2 * r) : mix(2.2, 4.4, r);
-        g.globalAlpha = al;
-        g.drawImage(sprite(alive && j % 12 === 0 ? "star" : "ember", inks[j % inks.length], dark, 0, 0), x - s, y - s, s * 2, s * 2);
-      });
-    });
-    g.globalAlpha = 1;
-  }
-  /* By day a spark on a bright page is a dark dot, and some hundred of them on their way to a figure looked like a swarm of ants. So there it is powder: tens of thousands of grains, each so fine that nobody
-     sees one, only the cloud and how it flows; and it takes shape along one front, from left to right, never everywhere at once. Drawn by the graphics card, because of the number. */
-  const GRAINS = 30000;
-  const POWDER_V = `
-  attribute vec4 a; attribute vec4 r;
-  uniform vec2 mid, box; uniform float side, z, t, mode, px; uniform vec3 deep, gold, pale, deep0, gold0, pale0;
-  varying vec4 c;
-  float ease(float v) { v = clamp(v, 0., 1.); return v * v * (3. - 2. * v); }
-  float hash(float v) { return fract(sin(v * 91.345) * 47453.5453); }
-  // Where the air goes: large slow bows with smaller ones in them.
-  vec2 air(vec2 p, float t) { return vec2(sin(p.y * 7. + t * .9 + sin(p.x * 5. - t * .5) * 1.3), cos(p.x * 6. - t * .7 + sin(p.y * 8. + t * .6) * 1.2)) + .45 * vec2(sin(p.y * 17. - t * 1.3 + p.x * 6.), cos(p.x * 15. + t * 1.1 - p.y * 7.)); }
-  float front(vec2 p) { return clamp(1.5 * p.x + .3125 * p.y + .5, 0., 1.); }
-  void main() {
-    vec2 home = a.xy, old = a.zw, p; float al = 1., fine = r.w, was = 0.;
-    if (mode < .5) {
-    // A firework: fine rays of powder, all of them full from the middle to the tip, so that nothing gathers in lumps where they slow down. They blur, hang in the air as smoke, and flow into the figure.
-    float ray = floor(r.x * 110.), an = (ray + .5 * hash(ray)) / 110. * 6.28318, far = mix(.36, .5, hash(ray + 3.)), way = sqrt(r.y);
-    float open = 1. - exp(-3.6 * z), loose = ease((z - .25) / 1.1); vec2 d = vec2(cos(an), sin(an)), side2 = vec2(-d.y, d.x);
-    p = d * far * open * way * mix(1., .55 + .95 * r.z, loose) + side2 * (r.z - .5) * (.004 + .16 * loose * loose) + d * (fine - .5) * .16 * loose; p.y += .03 * z * z;
-    p += air(p * .9, t) * .045 * loose;
-    float s = ease((z - .75 - front(home) * .8 - r.z * .35) / 1.35);
-    vec2 bow = air(mix(p, home, s) * 1.2, t * .8) * .05 * sin(s * 3.14159);
-    p = mix(p, home, s) + bow; al = ease(z / .12) * mix(mix(1., .42, loose), 1., s * s);
-    al *= 1. - ease((z - 2.35 - front(home) * .8) / .6);
-    } else if (mode < 1.5) {
-    // The old figure goes off as a firework, and in the same moment the new one draws together inside it: a third of the powder flies out with the rays, the rest is thrown up a little and falls into place.
-    float ray = floor(r.x * 110.), an = (ray + .5 * hash(ray)) / 110. * 6.28318; vec2 d = vec2(cos(an), sin(an)), side2 = vec2(-d.y, d.x);
-    if (r.z < .34) {
-      float open = 1. - exp(-3.2 * z), loose = ease((z - .5) / 1.2);
-      p = d * mix(.5, .68, hash(ray + 3.)) * open * sqrt(r.y) + side2 * (fine - .5) * (.004 + .12 * loose); p.y += .035 * z * z; p += air(p, t) * .03 * loose;
-      was = step(.5, hash(ray + 11.)); al = ease(z / .08) * (1. - ease((z - .55 - .5 * r.y) / .9));
-    } else {
-      float open = 1. - exp(-4. * z), s = ease((z - .3 - front(home) * .45 - (r.z - .34) * .35) / 1.2);
-      vec2 cloud = mix(old, d * sqrt(-log(1. - r.y * .97)) * .17, ease(z / .5)); cloud += d * .06 * open + air(cloud, t) * .035 * open;
-      p = mix(cloud, home, s) + air(mix(cloud, home, s) * 1.2, t * .8) * .04 * sin(s * 3.14159); was = 1. - ease((z - .15 - .3 * r.y) / .4);
-      al = ease(z / .1) * mix(.6, 1., s * s) * (1. - ease((z - 1.85 - front(home) * .45) / .5));
-    }
-    } else {
-    // The wind takes it along: finer and finer, until it is not there any more.
-    float go = front(home) * .9 + r.z * .35, v = max(0., z - go), an = r.x * 6.28318, wide = 1. - exp(-1.6 * v); p = home + vec2(cos(an), sin(an)) * r.y * .2 * wide + vec2(.13 * v * v + .04 * v, -.06 * v * v) + air(home * 1.1 + v * .15, t * .7) * .08 * wide;
-    al = smoothstep(0., .1, z - go) * mix(1., .4, ease(v / .5)) * (1. - ease(v / mix(1., 1.9, fine)));
-    }
-    vec2 at = (mid + p * side) / box; gl_Position = vec4(at.x * 2. - 1., 1. - at.y * 2., 0., 1.);
-    // Dark, golden and bright grains among each other, and each turns: that is what glitters.
-    float turn = .5 + .5 * sin(t * mix(3., 8., r.y) + r.x * 40.), m = fract(fine * 7.) * .75 + turn * .35;
-    vec3 d3 = mix(deep, deep0, was), g3 = mix(gold, gold0, was), p3 = mix(pale, pale0, was);
-    gl_PointSize = px * mix(.8, 1.5, fine * fine * fine); c = vec4(m < .5 ? mix(d3, g3, m * 2.) : mix(g3, p3, m * 2. - 1.), al * mix(.45, .9, fine));
-  }`;
-  const POWDER_F = `precision mediump float; varying vec4 c; void main() { float o = c.a * (1. - smoothstep(.32, .5, length(gl_PointCoord - .5))); gl_FragColor = vec4(c.rgb * o, o); }`;
-  let powder;
-  /** The graphics card, asked once. Without one the figures simply come and go along the front. */
-  function powderOf() {
-    if (powder !== undefined)
-      return powder && !powder.lost ? powder : null;
-    powder = null;
-    const cv = document.createElement("canvas"), gl = cv.getContext("webgl", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false });
-    if (!gl)
-      return null;
-    const pr = gl.createProgram();
-    for (const [kind, code] of [[gl.VERTEX_SHADER, POWDER_V], [gl.FRAGMENT_SHADER, POWDER_F]]) {
-      const sh = gl.createShader(kind);
-      gl.shaderSource(sh, code);
-      gl.compileShader(sh);
-      gl.attachShader(pr, sh);
-    }
-    gl.bindAttribLocation(pr, 0, "a");
-    gl.bindAttribLocation(pr, 1, "r");
-    gl.linkProgram(pr);
-    if (gl.getProgramParameter(pr, gl.LINK_STATUS) !== true)
-      return null;
-    gl.useProgram(pr);
-    gl.enableVertexAttribArray(0);
-    gl.enableVertexAttribArray(1);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    const it = { cv, gl, made: new Map(), lost: false, at: Object.fromEntries(["mid", "box", "side", "z", "t", "mode", "px", "deep", "gold", "pale", "deep0", "gold0", "pale0"].map((n) => [n, gl.getUniformLocation(pr, n)])) };
-    cv.addEventListener("webglcontextlost", () => { it.lost = true; });
-    return (powder = it);
-  }
-  /** `GRAINS` places in the strokes of a figure, -.5 to .5, from top to bottom: so the grains of two figures find each other without crossing. */
-  const strewn = new Map();
-  function strew(d) {
-    const old = strewn.get(d);
-    if (old)
-      return old;
-    const { ink } = figureOf(d, null, false), full = [];
-    for (let i = 0; i < ink.length; i++)
-      if (ink[i] > 130)
-        full.push(i);
-    const out = new Float32Array(GRAINS * 2);
-    for (let j = 0; j < GRAINS; j++) {
-      const i = full[Math.floor(((j + rnd(j, 91)) / GRAINS) * full.length)] ?? 0;
-      out[j * 2] = ((i % CELL) + rnd(j, 92)) / CELL - 0.5;
-      out[j * 2 + 1] = (Math.floor(i / CELL) + rnd(j, 93)) / CELL - 0.5;
-    }
-    strewn.set(d, out);
-    return out;
-  }
-  const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255);
-  /** All the powder of this moment, in one picture of the piece of the window where it can be. */
-  function drawPowder(g, clouds, side, t, left, top, wide, high) {
-    const P = clouds.length ? powderOf() : null;
-    if (!P)
-      return;
-    const { gl, cv, at } = P, k = g.getTransform().a || 1, W = Math.round(wide * k), H = Math.round(high * k);
-    if (cv.width !== W || cv.height !== H) {
-      cv.width = W;
-      cv.height = H;
-    }
-    gl.viewport(0, 0, W, H);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.uniform2f(at.box, wide, high);
-    gl.uniform1f(at.side, side);
-    gl.uniform1f(at.t, t % 600);
-    gl.uniform1f(at.px, k * Math.max(0.8, Math.min(1.15, side / 190)));
-    for (const c of clouds) {
-      const key = `${c.d},${c.was}`;
-      let b = P.made.get(key);
-      if (!b) {
-        const a = strew(c.d), o = strew(c.was), all = new Float32Array(GRAINS * 8);
-        for (let j = 0; j < GRAINS; j++)
-          all.set([a[j * 2], a[j * 2 + 1], o[j * 2], o[j * 2 + 1], rnd(j, 94), rnd(j, 95), rnd(j, 96), rnd(j, 97)], j * 8);
-        b = gl.createBuffer();
-        gl.bindBuffer(gl.ARRAY_BUFFER, b);
-        gl.bufferData(gl.ARRAY_BUFFER, all, gl.STATIC_DRAW);
-        P.made.set(key, b);
-      }
-      gl.bindBuffer(gl.ARRAY_BUFFER, b);
-      gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 32, 0);
-      gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 16);
-      const m = metal(c.own), m0 = metal(null);
-      [["deep", m[0]], ["gold", c.own ? m[2] : "#C9860F"], ["pale", m[3]], ["deep0", m0[0]], ["gold0", "#C9860F"], ["pale0", m0[3]]].forEach(([n, s]) => gl.uniform3f(at[n], ...rgb(s)));
-      gl.uniform2f(at.mid, c.x - left, c.y - top);
-      gl.uniform1f(at.z, c.z);
-      gl.uniform1f(at.mode, c.mode);
-      gl.drawArrays(gl.POINTS, 0, GRAINS);
-    }
-    g.globalAlpha = 1;
-    g.drawImage(cv, left, top, wide, high);
-  }
-  let slate = null;
-  /** The figure as far as the front has come (`laid`), and gone behind it where it goes (`gone`); 0 to 1 is the way over the figure, the same as `front` in the powder. */
-  function along(it, own, t, from, laid, gone) {
-    if (!slate) {
-      slate = document.createElement("canvas");
-      slate.width = slate.height = CELL;
-    }
-    const o = slate.getContext("2d"), soft = 0.34, sweep = (at, stops) => { const on = (v) => [CELL / 2 + (CELL * 1.5 * (v - 0.5)) / 2.348, CELL / 2 + (CELL * 0.3125 * (v - 0.5)) / 2.348], f = o.createLinearGradient(...on(at - soft), ...on(at)); f.addColorStop(0, stops[0]); f.addColorStop(1, stops[1]); o.fillStyle = f; o.fillRect(0, 0, CELL, CELL); };
-    o.globalCompositeOperation = "copy";
-    o.drawImage(it.lines, 0, 0);
-    o.globalCompositeOperation = "source-over";
-    o.drawImage(shine(it, own, t, from), 0, 0);
-    o.globalCompositeOperation = "destination-in";
-    if (laid < 1 + soft)
-      sweep(laid, ["#000", "#0000"]);
-    if (gone > 0)
-      sweep(gone, ["#0000", "#000"]);
-    return slate;
-  }
-  /** By day. A firework of gold powder for each figure: it opens, hangs in the air like smoke, and flows into the figure from left to right; behind the front the powder is foil. On the last days of the old
-    year that is the old one: then the figures that change turn to powder and flow into the new ones. At the end the wind takes them along. */
-  function yearByDay(g, year, eve, t, w, h) {
-    const { X, Y: mid, wide, k, u } = yearPlace(year, t, w, h);
-    if (u > FALL + 4)
-      return;
-    const now = figuresOf(year), was = eve ? figuresOf(year - 1) : now, own = styleOf(year).ink[0], side = (CELL / FINE) * k, Y = mid + 3 * Math.sin(t * 0.3), last = now.length - 1, clouds = [], RISE = 1.1, no = 2;
-    let left = X - wide;
-    now.forEach((d, i) => {
-      const cx = left + (room(d) * k) / 2;
-      left += room(d) * k;
-      const turn = was.length === now.length && was[i] !== d ? TURN + (last - i) * 0.3 : Infinity, e = u - i * 0.36 - RISE, z = u - turn, f = u - FALL - i * 0.3, first = turn === Infinity ? d : was[i], mineNow = i === last;
-      if (e < 0) {
-        if (e > -RISE) {
-          const v = 1 - (e / RISE) ** 2;
-          thread(g, "#B27E22", cx, mix(Y + side * 1.5, Y, v), v);
-        }
-        return;
-      }
-      const show = (n, own, laid, gone) => {
-        const it = figureOf(n, own, false);
-        if (laid <= 0 || gone >= 1.34)
-          return;
-        g.globalAlpha = 1;
-        const at = [cx - side / 2, Y - side / 2, side, side], from = (cx - X) * (CELL / side);
-        if (laid >= 1.34 && gone <= 0) {
-          g.drawImage(it.lines, ...at);
-          g.drawImage(shine(it, own, t, from), ...at);
-        }
-        else
-          g.drawImage(along(it, own, t, from, laid, gone), ...at);
-      };
-      // How far the front is, 0 to 1 over the figure and a little more until its soft edge is through.
-      const come = (e - 1.95) / 0.85, ink = turn === Infinity && mineNow ? own : null;
-      if (z < 3.4)
-        show(first, ink, come, turn === Infinity ? (f > 0 ? f / 0.9 : 0) : z / 0.22);
-      if (e < 4.4)
-        clouds.push({ d: first, was: first, mode: 0, z: e, x: cx, y: Y, own: ink });
-      if (z > 0) {
-        const mine = mineNow ? own : null;
-        show(d, mine, (z - 1.5) / 0.6, f > 0 ? f / 0.9 : 0);
-        if (z < 3.2)
-          clouds.push({ d, was: was[i], mode: 1, z, x: cx, y: Y, own: mine });
-      }
-      if (f > 0)
-        clouds.push({ d, was: d, mode: 2, z: f, x: cx, y: Y, own: mineNow ? own : null });
-      // The same firework as by night, in the colour of the new year.
-      if (z > 0)
-        burst(g, own[1], "#C98608", false, cx, Y, side * 0.95, z, 3);
-      // Gold dust comes off it, slowly and little of it: a little powder, and a few scraps of leaf that turn over as they fall and flash when they catch the light.
-      const lit = turn === Infinity ? slow((e - 3.2) / 0.8) * (1 - slow(f / 0.6)) : z < 0 ? slow((e - 3.2) / 0.8) * (1 - slow((z + 0.6) / 0.6)) : slow((z - 2.4) / 0.8) * (1 - slow(f / 0.6));
-      if (lit < 0.02)
-        return;
-      const n = z > 0 || turn === Infinity ? d : was[i], mine = mineNow && (z > 0 || turn === Infinity), it = figureOf(n, mine ? own : null, false);
-      for (let j = 0; j < 20; j++) {
-        const q = j + i * 120, big = j % 4 === 0, v = wrap(t * (big ? mix(0.08, 0.13, rnd(q, 71)) : mix(0.11, 0.19, rnd(q, 71))) + rnd(q, 72), 1), p = it.on[Math.floor(rnd(q, 73) * it.on.length)] ?? [0.5, 0.5], s = big ? mix(1.8, 3, rnd(q, 74)) : mix(0.8, 1.5, rnd(q, 74)), gold = mine ? own[j % 2] : ["#D08A0E", "#B9760A", "#E3A31C"][j % 3];
-        g.globalAlpha = lit * Math.min(1, v * 9, (1 - v) * 2.2);
-        g.drawImage(big ? sprite("flake", gold, false, Math.floor(wrap(t * mix(5, 9, rnd(q, 75)) + j, 8)), 0) : sprite("grain", gold, false, 0, 0), cx + (p[0] - 0.5) * side + (big ? 18 : 12) * Math.sin(v * 5 + q) * Math.min(1, v * 3) - s, Y + (p[1] - 0.5) * side + (big ? 110 : 70) * v ** 1.35 - s, s * 2, s * 2);
-      }
-      // It glitters: here and there a small star.
-      it.on.forEach((p, j) => { if (j % 24)
-        return; const q = j + i * 400, r = rnd(q, 41), al = 0.95 * lit * (0.5 + 0.5 * Math.sin(t * mix(1.1, 2.6, r) + rnd(q, 42) * TAU)) ** 3, s = 7 + 7 * r; if (al < 0.02)
-        return; g.globalAlpha = al; g.drawImage(sprite("star", mine ? own[j % 2] : "#D9920C", false, 0, 0), cx + (p[0] - 0.5) * side - s, Y + (p[1] - 0.5) * side - s, s * 2, s * 2); });
-    });
-    drawPowder(g, clouds, side, t, X - wide - side * 0.5, Y - side, 2 * wide + side * no * 0.75, side * 2);
-    g.globalAlpha = 1;
-  }
-  function writeYear(g, year, eve, dark, t, w, h) { (dark ? yearByNight : yearByDay)(g, year, eve, t, w, h); }
   /* ---------- the animal of the year ---------- */
   /** The twelve drawings: white lines on black, one small picture each, fetched only at Chinese New Year and only the one of this year. */
   /* V: the version this script was loaded with, so a drawing that is redrawn is fetched anew. */
@@ -1156,8 +697,8 @@
     g.globalAlpha = 1;
     return [X + S / 2, Y + S / 2, S * 0.5];
   }
-  /** One moment of it (`t`, seconds) on a window of `w` by `h` px. `animal`: Chinese New Year; `year`, and whether it has yet to begin (`eve`): New Year. */
-  function paintScene(g, fest, dark, t, w, h, animal, year, eve = false) {
+  /** One moment of it (`t`, seconds) on a window of `w` by `h` px. `animal`: Chinese New Year; `year`: New Year, for its colour. */
+  function paintScene(g, fest, dark, t, w, h, animal, year) {
     const S = SCENES[fest], wind = carried(t);
     g.imageSmoothingQuality = "high";
     g.globalAlpha = 1;
@@ -1167,7 +708,6 @@
     else if (S.solo === "crescent")
       crescent(g, dark, t, w, h);
     else if (S.solo === "fireworks" && year) {
-      writeYear(g, year, eve, dark, t, w, h);
       fireworks(g, dark, t, w, h, year);
     }
     S.air.forEach((d, k) => {
@@ -1251,5 +791,16 @@
     g.globalAlpha = 1;
   }
 
-  return { SCENES, SHELLS, shell, onDrawing, paintScene, placesOn };
+  /** The same on the small picture of the page in Settings, `w` by `h` px: the page at two fifths of its size, and of that the part where the most goes on. */
+  function paintSample(g, fest, dark, t, w, h, animal, year) {
+    const k = 0.4, W = w / k, H = W * 0.62, y = Math.max(0, H * (fest === "newyear" ? 0.33 : fest === "cny" ? 0.7 : 0.5) - h / k / 2);
+    g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip(); g.scale(k, k); g.translate(0, -y);
+    paintScene(g, fest, dark, t, W, H, animal, year);
+    // Between two fireworks the sky is empty for up to four seconds. Whoever has just switched this on would think that it does not work: here a second round fills in.
+    if (fest === "newyear")
+      paintScene(g, fest, dark, t + 17, W, H, animal, year);
+    g.restore();
+  }
+
+  return { SCENES, SHELLS, shell, onDrawing, paintScene, paintSample, placesOn };
 });

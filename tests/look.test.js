@@ -8,7 +8,7 @@ const turn = () => new Promise(r => setImmediate(r));
 const FE = require('../js/festival.js'); let DAY = null;
 function page(kept, broken) {
   const box = new Map(kept === undefined ? [] : [['sm-look', typeof kept === 'string' ? kept : JSON.stringify(kept)]]), timers = [], said = [], water = [], root = { dataset: {} }; let drawn = 0, sheet = null;
-  const ctx = { Festival: { ...FE, festivalOn: () => DAY }, location: { hostname: 'example.org', search: '' }, setInterval() {}, LookRules: LR, ScheduleRules: SR, Sea: { use: (w, moves, tempo) => { water.push([!!w, moves]); ctx.tempo = tempo; }, html: () => '', wake() {} }, Motion: { morph() {}, thumbs() {} }, Settings: { page: () => 'buddy', draw() {} }, toast: t => said.push(t), render: () => { drawn++; }, setTimeout: f => timers.push(f), clearTimeout: n => { timers[n - 1] = null; },
+  const ctx = { Festival: { ...FE, festivalOn: () => DAY }, location: { hostname: 'example.org', search: '' }, setInterval() {}, LookRules: LR, ScheduleRules: SR, Sea: { sample: of => `<canvas data-of="${of}"></canvas>`, use: (w, moves, tempo) => { water.push([!!w, moves]); ctx.tempo = tempo; }, html: () => '', wake() {} }, Motion: { morph() {}, thumbs() {} }, Settings: { page: () => 'buddy', draw() {} }, toast: t => said.push(t), render: () => { drawn++; }, setTimeout: f => timers.push(f), clearTimeout: n => { timers[n - 1] = null; },
     document: { documentElement: root, head: { appendChild: n => (sheet = n) }, createElement: () => ({}), querySelector: () => null }, localStorage: { getItem: k => { if (broken) throw new Error('private'); return box.get(k) ?? null; }, setItem: (k, v) => { if (broken) throw new Error('private'); box.set(k, v); } } };
   ctx.window = ctx; vm.runInNewContext(code, ctx); const L = ctx.Look;
   return { L, ctx, said, water, root, css: () => sheet.textContent, drawn: () => drawn, weeks: () => L.get().weeks, kept: () => JSON.parse(box.get('sm-look')), wait: async () => { timers.splice(0).forEach(f => f && f()); await turn(); await turn(); } };
@@ -159,13 +159,13 @@ function appearance(kept, theme = 'light') {
   return { ...p, themes, html: () => html, to: w => { where = w; p.L.panel(); }, press: dataset => heard.click({ target: { closest: () => ({ dataset }) } }), slide: target => heard.input({ target: Object.assign(target, { matches: () => false }) }), change: target => heard.change({ target: { matches: () => false, ...target } }) };
 }
 const heads = h => [...h.matchAll(/<h4 class="gh"([^>]*)>([^<]+)<\/h4>/g)].map(m => m[2]), order = (h, ...l) => l.map(x => { const i = h.indexOf(x); assert.ok(i >= 0, x); return i; }).every((n, i, a) => !i || a[i - 1] < n);
-test('Appearance is one page: Theme, Background and Cards under headings of the usual kind, in that order', () => {
-  const h = appearance().html(); assert.deepEqual(heads(h), ['Theme', 'Background', 'Cards'], 'three sections, and no heading that looks like a fourth');
-  assert.ok(order(h, '>Theme</h4>', 'data-thm="light"', '>Background</h4>', 'data-key="bgv"', 'data-bgm="waves"', 'id="lkSpeed"', 'data-bgs="0"', 'data-row="bg.c1"', 'Applies to the calendar, board, to-do and workload.', '>Calendar opacity</label>', 'id="lkOpacity"', '>Cards</h4>', 'class="lk-now"', 'data-by="type"', 'data-row="type.reels"', '>Stage icons</span>', 'data-irow="pre"'), 'each section holds what its page held');
+test('Appearance is one page: Theme, Page background, Calendar background and Cards under headings of the usual kind, in that order', () => {
+  const h = appearance().html(); assert.deepEqual(heads(h), ['Theme', 'Page background', 'Calendar background', 'Cards'], 'the two backgrounds have a name each');
+  assert.ok(order(h, '>Theme</h4>', 'data-thm="light"', '>Page background</h4>', 'data-key="pgv"', 'data-bgp=""', 'data-bgp="1"', 'id="lkFest"', '>Calendar background</h4>', 'data-key="bgv"', 'data-bgm="waves"', 'id="lkSpeed"', '>Calendar opacity</label>', 'id="lkOpacity"', 'data-bgs="0"', 'data-row="bg.c1"', 'Only inside the calendar, board, to-do and workload.', '>Cards</h4>', 'class="lk-now"', 'data-by="type"', 'data-row="type.reels"', '>Stage icons</span>', 'data-irow="pre"'), 'each section holds what its page held');
   /* The stage icons belong to Cards: named by a row at the top of their own group, the way every other row is named. */
   assert.match(h, /<div class="grp" data-key="ig"><div class="gr"><span class="gl">Stage icons<\/span><div class="gv"><\/div><\/div><div class="ict" role="group" aria-label="Stages">/); assert.doesNotMatch(h, /<h4[^>]*>Stage icons/);
   /* Where the old names of the two pages land (settings.js). */
-  assert.match(h, /<h4 class="gh" data-key="bh" data-sec="bg">Background<\/h4>/); assert.match(h, /<h4 class="gh" data-key="ch" data-sec="cards">Cards<\/h4>/);
+  assert.match(h, /<h4 class="gh" data-key="ph" data-sec="bg">Page background<\/h4>/); assert.match(h, /<h4 class="gh" data-key="ch" data-sec="cards">Cards<\/h4>/);
   /* Each piece is told apart by its own key, so nothing of one section is taken for a piece of the other when the page is drawn again. */
   const keys = [...h.matchAll(/<(?:h4|div|p)[^>]* data-key="([^"]+)"/g)].map(m => m[1]); assert.equal(new Set(keys).size, keys.length, keys.join());
 });
@@ -176,6 +176,15 @@ test('everything on it works as it did on the two pages: the style of the backgr
   assert.equal((p.html().match(/data-back/g) || []).length, 1); p.press({ back: '' }); assert.equal(p.L.get().stage.shoot, LR.DEFAULT.stage.shoot); assert.doesNotMatch(p.html(), /data-back/);
   p.press({ row: 'bg.c2' }); assert.match(p.html(), /data-key="p:bg\.c2"/); assert.doesNotMatch(p.html(), /data-key="p:stage/, 'one colour is open at a time, on the whole page');
   p.press({ irow: 'edit' }); p.press({ ic: 'wand' }); assert.equal(p.L.get().icon.edit, 'wand');
+});
+test('the two backgrounds do not touch each other: a picture behind the page leaves the colours of the calendar, and a style of the calendar leaves the picture', () => {
+  const p = appearance(), ID = '0b9f7c1e-1111-4222-8333-944445555666.webp'; p.ctx.window.BackdropRules = require('../js/backdrop-rules.js'); p.ctx.window.Backdrop = { active: x => !!x.on, look() {}, remove() {} }; p.L.set({ pic: { on: true, id: ID, low: .1, high: .8 } }); p.L.panel();
+  assert.equal(p.root.dataset.pic, 'on'); assert.equal(p.root.dataset.bg, 'waves'); assert.match(p.html(), /data-bgm="waves" class="on"/); assert.match(p.html(), /id="lkSpeed"/); assert.match(p.html(), /data-row="bg\.c1"/);
+  p.press({ bgm: 'still' }); assert.equal(p.L.get().pic.on, true); assert.equal(p.root.dataset.bg, 'still'); p.press({ bgp: '' }); assert.equal(p.L.get().pic.on, false); assert.equal(p.L.get().bg.mode, 'still'); assert.equal(p.L.get().pic.id, ID, 'kept, to be chosen again'); p.press({ bgp: '1' }); assert.equal(p.L.get().pic.on, true);
+});
+test('the sample of the page shows what a festival moves behind it, around the calendar and in it', () => {
+  const h = appearance().html(); assert.match(h, /class="lk-page"[^>]*><canvas data-of="page"><\/canvas><b>Page<\/b><span class="lk-mini"><canvas data-of="mini"><\/canvas>/);
+  const css = require('fs').readFileSync(require('path').join(__dirname, '../css/app.css'), 'utf8'); assert.match(css, /\.fest\[data-of\]\{width:100%;height:100%\}/); assert.match(css, /:root\[data-fest\]:not\(\[data-fest=""\]\) \.fest\{display:block\}/, 'nothing when it is switched off, or no festival is on');
 });
 test('Theme is the Dark mode of the account menu, as a choice of two: Light or Dark and nothing else, and it says where it is kept', () => {
   const p = appearance(), part = () => p.html().slice(0, p.html().indexOf('data-sec="bg"')), seg = on => `<div class="gr"><span class="gl">Theme</span><div class="gv"><div class="seg" role="group" aria-label="Theme"><i class="thumb" data-live></i><button type="button" data-thm="light" class="${on === 'light' ? 'on' : ''}" aria-pressed="${on === 'light'}">Light</button><button type="button" data-thm="dark" class="${on === 'dark' ? 'on' : ''}" aria-pressed="${on === 'dark'}">Dark</button></div></div></div>`;
@@ -203,9 +212,10 @@ test('at New Year more of the gold comes through a light panel; not in the dark,
   await on('newyear', () => { assert.ok(+day(css(70)) > LR.sheer(70).fest); assert.equal(+day(css(40)), 1); assert.equal(+day(css(100)), 0); });
   await on('christmas', () => assert.equal(day(css(70)), undefined));
 });
-test('it cannot be switched off, whatever was stored; with a clean background the motion is all there is', async () => {
+test('it moves for everybody until somebody switches the festival background off; the buddies keep the festival either way; with a clean background the motion is all there is', async () => {
   await on('cny', async () => {
     const p = page({ look: { fest: false } }); p.L.draw(); assert.equal(p.L.fest().id, 'cny'); assert.equal(p.root.dataset.fest, 'cny'); assert.ok(!('fest' in p.L.get()));
+    p.L.set({ festbg: false }); assert.equal(p.root.dataset.fest, ''); assert.equal(p.L.fest().id, 'cny'); p.L.set({ festbg: true }); assert.equal(p.root.dataset.fest, 'cny');
     const q = page(); q.L.set({ bg: { ...LR.DEFAULT.bg, mode: 'clean' } }); assert.equal(q.root.dataset.fest, 'cny'); assert.equal(q.root.dataset.bg, 'clean');
   });
 });

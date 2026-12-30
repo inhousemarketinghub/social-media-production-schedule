@@ -39,7 +39,7 @@ body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 var(--font);
 h1,h2,h3,h4,p{margin:0}
 /* The product's name. The one place this face is used: never a heading inside the page, never body text.
    The same face and the same family of mark as Lead Gen OS; the file is kept here, no other site is asked. */
-@font-face{font-family:"Unbounded";src:url("../fonts/unbounded-latin.woff2?v=27") format("woff2");font-weight:600;font-style:normal;font-display:swap}
+@font-face{font-family:"Unbounded";src:url("../fonts/unbounded-latin.woff2?v=28") format("woff2");font-weight:600;font-style:normal;font-display:swap}
 .wordmark{font-family:"Unbounded",var(--font);font-weight:600;letter-spacing:-.03em;line-height:1;white-space:nowrap}
 h1{font-size:28px;line-height:1.15;font-weight:700;letter-spacing:-.022em}
 h2,h3{font-size:20px;line-height:1.25;font-weight:700;letter-spacing:-.018em}
@@ -53,6 +53,17 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:.75}
 .hint{font-size:12px}
 .scene{position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(60% 50% at 0% 0%,rgb(255 232 150/.20),transparent),radial-gradient(50% 50% at 100% 0%,rgb(134 212 224/.22),transparent)}
 :root[data-theme="dark"] .scene{opacity:.35}
+/* A picture of one's own behind the page (js/backdrop.js), under as much paper as reading needs (--pv). Until it is here its colour is. */
+.lk-pic{position:fixed;inset:0;height:100lvh;z-index:-1;display:none;pointer-events:none;background-color:var(--pt)}.lk-pic::before,.lk-pic::after{content:"";position:absolute;inset:0}.lk-pic::before{background:var(--pic) center/cover no-repeat;opacity:0}.lk-pic.here::before{opacity:1;transition:opacity .5s ease-out}.lk-pic::after{background:var(--pv)}
+:root[data-pic=on] .lk-pic{display:block}
+/* The samples in Settings. The page with the calendar in it, so it is plain which background is which; and the calendar, over what lies behind the page. */
+.lk-page{position:relative;isolation:isolate;display:flex;align-items:center;gap:16px;height:104px;margin:2px 0 12px;padding:14px 16px;border-radius:20px;overflow:hidden;background:radial-gradient(60% 90% at 0% 0%,rgb(255 232 150/.32),transparent),radial-gradient(50% 90% at 100% 0%,rgb(134 212 224/.34),transparent),var(--bg);box-shadow:0 0 0 .5px rgb(var(--g)/.16)}
+.lk-page b{font-size:14px}.lk-mini{position:relative;isolation:isolate;flex:1;display:grid;place-items:center;height:100%;border-radius:14px;background:var(--scene);box-shadow:0 0 0 .5px rgb(var(--g)/.16);font-size:13px;font-weight:600}
+:root[data-pic=on] .lk-page{background:linear-gradient(var(--pv),var(--pv)),var(--pic,none) center/cover}:root[data-pic=on] .lk-page b{text-shadow:var(--halo)}
+:root[data-pic=on] .lk-bg{background:none}:root[data-pic=on] .lk-bg::before,:root[data-pic=on] .lk-bg::after{content:"";position:absolute;inset:0}:root[data-pic=on] .lk-bg::before{z-index:-3;background:linear-gradient(var(--pv),var(--pv)),var(--pic,none) center/cover}:root[data-pic=on] .lk-bg::after{z-index:-2;background:var(--scene)}
+:root[data-pic=on] :is(.wordmark,#subtitle,.sync,#navHint,#batchSum,#legend){text-shadow:var(--halo)}:root[data-pic=on] #batchSum .btn{text-shadow:none}
+:root[data-pic=on]{--muted:#344F4B;--halo:0 0 2px rgb(251 252 250/.9),0 0 7px rgb(251 252 250/.85),0 0 16px rgb(251 252 250/.7)}:root[data-pic=on][data-theme=dark]{--muted:#D3DEDB;--halo:0 0 2px rgb(8 24 22/.9),0 0 7px rgb(8 24 22/.8),0 0 16px rgb(8 24 22/.65)}
+@media print,(prefers-contrast:more){:root .lk-pic.lk-pic{display:none}}
 
 /* ---------- controls ---------- */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:34px;padding:6px 15px;border-radius:999px;background:rgb(var(--g)/.075);font-weight:600;font-size:13.5px;white-space:nowrap;transition:transform var(--bouncy-t) var(--bouncy),background-color .2s ease-out}
@@ -371,12 +382,13 @@ button.calb{cursor:pointer;font-family:inherit;text-align:left}button.calb:hover
 .sea{position:absolute;inset:0;z-index:-1;width:100%;height:100%;border-radius:inherit;pointer-events:none}
 /* A see-through panel: the page behind it shows. Settings > Appearance > Background > Calendar opacity (js/look.js sets both). */
 .sea{opacity:var(--sea,1)}
-:is(.mx-box,.cal,.agl,.wk,.lk-bg) .fest{opacity:var(--fest,1)}
+:is(.mx-box,.cal,.agl,.wk,.lk-bg,.lk-mini) .fest{opacity:var(--fest,1)}
+.fest[data-of]{width:100%;height:100%}
 /* On a festival: the one thing that moves then, in front of the water and behind the cards (js/scenery.js, drawn by js/sea.js). Behind the panels the page has one of its own. */
 .fest{position:absolute;left:0;top:0;z-index:-1;display:none;border-radius:inherit;pointer-events:none}
 .scene+.fest{position:fixed}
 :root[data-fest]:not([data-fest=""]) .fest{display:block}
-:root[data-panels=solid] :is(.mx-box,.cal,.agl,.wk,.lk-bg) .fest{display:none}
+:root[data-panels=solid] :is(.mx-box,.cal,.agl,.wk,.lk-bg,.lk-mini) .fest{display:none}
 @media (prefers-contrast:more),(prefers-reduced-transparency:reduce),print{:root .fest.fest{display:none}}
 
 /* ---------- matrix ---------- */

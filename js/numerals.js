@@ -1,28 +1,6 @@
-/* The figures of a year, and what makes every year its own: used on New Year by the sky (scenery.js); the buddies wear the form and the colour (buddy-wear.js). Drawn as the middle line of
-   each figure, so that light can run along it: no font is needed, and it looks the same everywhere. Every year has a form (the button on the buddies' hats) and a colour, taken from its last figure,
-   so nothing has to be added when a new year comes. The sister product has the same (lib/numerals.ts there): change both. In the page this is window.Numerals. */
+/* What makes every year its own at New Year: the form and the colour the buddies wear (buddy-wear.js), and the colour that is among the fireworks (scenery.js). Both follow from its last figure, so
+   nothing has to be added when a new year comes. The sister product has the same (lib/numerals.ts there): change both. In the page this is window.Numerals. */
 (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(); else root.Numerals = make(); })(globalThis, function () {
-  const WIDE = 100, TALL = 160;
-  const bow = (a, b, c, d, n = 22) => Array.from({ length: n }, (_, i) => { const t = (i + 1) / n, u = 1 - t; return [0, 1].map((k) => u * u * u * a[k] + 3 * u * u * t * b[k] + 3 * u * t * t * c[k] + t * t * t * d[k]); });
-  const line = (a, b) => { const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 6)); return Array.from({ length: n }, (_, i) => [a[0] + ((b[0] - a[0]) * (i + 1)) / n, a[1] + ((b[1] - a[1]) * (i + 1)) / n]); };
-  /** All the way around, from the top. */
-  const oval = (x, y, rx, ry) => Array.from({ length: 49 }, (_, i) => [x + rx * Math.sin((i / 48) * Math.PI * 2), y - ry * Math.cos((i / 48) * Math.PI * 2)]);
-  /** The strokes of 0 to 9, each a row of points close together. */
-  const FIGURES = [
-    [oval(50, 80, 40, 67)],
-    [[[26, 40], ...line([26, 40], [54, 13]), ...line([54, 13], [54, 147])]],
-    [[[12, 50], ...bow([12, 50], [14, 0], [88, 0], [88, 50]), ...bow([88, 50], [88, 84], [22, 112], [12, 147]), ...line([12, 147], [90, 147])]],
-    [[[14, 13], ...line([14, 13], [84, 13]), ...line([84, 13], [47, 63]), ...bow([47, 63], [104, 60], [104, 147], [47, 147]), ...bow([47, 147], [28, 147], [15, 138], [10, 120])]],
-    [[[70, 147], ...line([70, 147], [70, 13]), ...line([70, 13], [8, 106]), ...line([8, 106], [94, 106])]],
-    [[[84, 13], ...line([84, 13], [27, 13]), ...line([27, 13], [20, 71]), ...bow([20, 71], [44, 50], [90, 58], [90, 101]), ...bow([90, 101], [90, 156], [24, 160], [10, 124])]],
-    [[[74, 13], ...bow([74, 13], [44, 34], [10, 70], [10, 106])], oval(50, 106, 40, 41)],
-    [[[10, 13], ...line([10, 13], [90, 13]), ...bow([90, 13], [62, 52], [42, 96], [36, 147])]],
-    [oval(50, 45, 33, 32), oval(50, 112, 39, 35)],
-    [[[26, 147], ...bow([26, 147], [56, 126], [90, 90], [90, 54])], oval(50, 54, 40, 41)],
-  ];
-  /** The one is slender: it takes less room. */
-  const room = (d) => (d === 1 ? 82 : 122);
-  const figuresOf = (year) => [...String(year)].map(Number);
   /** By the last figure of the year. The form says the figure: a star of seven points in 2027, a lying eight in 2028, a willow of nine long branches in 2029, a ring in 2030. */
   const STYLES = [
     { form: "ring", ink: [["#8A6BC4", "#6B4DA8"], ["#D9C8FF", "#A98BE6"]], enamel: "#6B4DA8" },
@@ -58,5 +36,5 @@
     }
   }
 
-  return { WIDE, TALL, FIGURES, room, figuresOf, styleOf, reachOf };
+  return { styleOf, reachOf };
 });

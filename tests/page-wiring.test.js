@@ -9,7 +9,7 @@ const local = [...html.matchAll(/(?:src|href)="((?:js|css)\/[^"?]+)(?:\?v=(\w+))
 
 test('scripts load in the order they need each other, and the app starts last', () => {
   const order = local.map(m => m[1]).filter(f => f.endsWith('.js'));
-  assert.deepEqual(order, ['js/lang-zh.js', 'js/lang.js', 'js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/sea.js', 'js/buddy-rules.js', 'js/food-rules.js', 'js/profile-rules.js', 'js/invite-rules.js', 'js/numerals.js', 'js/festival.js', 'js/scenery.js', 'js/tutorial-rules.js', 'js/notice-rules.js', 'js/look-rules.js', 'js/look.js', 'js/dust.js', 'js/app.js', 'js/invite.js', 'js/profile.js', 'js/people.js', 'js/top.js', 'js/editor.js', 'js/notion.js', 'js/settings.js', 'js/calendar-rules.js', 'js/day-pick.js', 'js/moves.js', 'js/calendar.js', 'js/template-rules.js', 'js/template.js', 'js/reminders.js', 'js/dash-rules.js', 'js/dash.js', 'js/batch.js', 'js/find-rules.js', 'js/find.js', 'js/range-pick.js', 'js/insights-rules.js', 'js/insights-chart.js', 'js/insights.js', 'js/buddy-lines.js', 'js/buddy-moods.js', 'js/buddy-wear.js', 'js/buddy-chores.js', 'js/buddy-bodies.js', 'js/buddy-food.js', 'js/buddy.js', 'js/notice.js', 'js/tutorial.js', 'js/fresh.js']);
+  assert.deepEqual(order, ['js/lang-zh.js', 'js/lang.js', 'js/feedback-rules.js', 'js/feedback.js', 'js/schedule-rules.js', 'js/motion.js', 'js/sea.js', 'js/buddy-rules.js', 'js/food-rules.js', 'js/profile-rules.js', 'js/invite-rules.js', 'js/numerals.js', 'js/festival.js', 'js/scenery.js', 'js/tutorial-rules.js', 'js/notice-rules.js', 'js/backdrop-rules.js', 'js/look-rules.js', 'js/backdrop.js', 'js/look.js', 'js/dust.js', 'js/app.js', 'js/invite.js', 'js/profile.js', 'js/people.js', 'js/top.js', 'js/editor.js', 'js/notion.js', 'js/settings.js', 'js/calendar-rules.js', 'js/day-pick.js', 'js/moves.js', 'js/calendar.js', 'js/template-rules.js', 'js/template.js', 'js/reminders.js', 'js/dash-rules.js', 'js/dash.js', 'js/batch.js', 'js/find-rules.js', 'js/find.js', 'js/range-pick.js', 'js/insights-rules.js', 'js/insights-chart.js', 'js/insights.js', 'js/buddy-lines.js', 'js/buddy-moods.js', 'js/buddy-wear.js', 'js/buddy-chores.js', 'js/buddy-bodies.js', 'js/buddy-food.js', 'js/buddy.js', 'js/notice.js', 'js/tutorial.js', 'js/fresh.js']);
   assert.ok(html.indexOf('<script>boot()</script>') > html.indexOf('js/buddy.js'));
 });
 
@@ -103,7 +103,7 @@ test('from a Notion message to its place in Settings: the Notion page is in fron
   assert.match(notion, /openSettings\(\$\('#meBtn'\), 'notion'\)/); const part = (a, b) => html.match(new RegExp(`id="${a}"[\\s\\S]*?id="${b}"`))[0], n = part('setNotion', 'setFootMine'); ['nState', 'nIssues', 'nTrash'].forEach(id => assert.ok(n.includes(`id="${id}"`), id)); assert.match(part('setBrands', 'setPlan'), /id="projRows"/);
 });
 test('phone reminders: an app for the Home Screen, and the helper that shows a message', () => {
-  assert.match(html, /<link rel="manifest" href="manifest\.webmanifest\?v=\w+">/); assert.match(html, /<link rel="apple-touch-icon"[^>]*href="apple-touch-icon\.png(\?v=\w+)?">/); assert.match(reminders, /serviceWorker\.register\('sw\.js'\)/); assert.match(app, /async function signOut\(\) \{ await Reminders\.leave\(\); await sb\.auth\.signOut\(\{ scope: 'local' \}\)/);
+  assert.match(html, /<link rel="manifest" href="manifest\.webmanifest\?v=\w+">/); assert.match(html, /<link rel="apple-touch-icon"[^>]*href="apple-touch-icon\.png(\?v=\w+)?">/); assert.match(reminders, /serviceWorker\.register\('sw\.js'\)/); assert.match(app, /async function signOut\(\) \{ await Reminders\.leave\(\); if \(window\.Backdrop\) await Backdrop\.out\(\); await sb\.auth\.signOut\(\{ scope: 'local' \}\)/);
 });
 
 test('the profile: a page of Settings and no window of its own, who first in the filter, and Only my work leaves the template and the dashboard alone', () => {
@@ -164,7 +164,7 @@ test('an Assets card stays in its week: it cannot be dragged', () => {
 /* ---------- the background everyone picks ---------- */
 const css = read('css/app.css');
 test('the chosen background reaches the Board, Calendar, To-do, Workload and the glow behind the title', () => {
-  assert.match(look, /:is\(\.mx-box,\.cal,\.agl,\.wk,\.lk-bg\)/); assert.match(look, /Sea\.use\(/); assert.match(look, /\.scene\{background:/);
+  assert.match(look, /:is\(\.mx-box,\.cal,\.agl,\.wk,\.lk-bg,\.lk-mini\)/); assert.match(look, /Sea\.use\(/); assert.match(look, /\.scene\{background:/);
   assert.match(css, /:root:is\(\[data-bg=still\],\[data-bg=clean\]\) \.sea\{display:none\}/); ['data-bgm', 'data-bgs'].forEach(a => assert.ok(look.includes(a), a));
 });
 test('a message with a button is as wide as its words: on a phone they were cut off', () => { assert.match(css, /\.toast\.act\{[^}]*width:max-content/); });

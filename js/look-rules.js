@@ -2,7 +2,7 @@
    the calendar, when the phone reminds and of what, who keeps them company and what those have eaten, who they are, whom they
    invite to a shoot, what of the tutorial they have seen, and which notifications a buddy need not bring again.
    Pure functions, so Node can test them. In the page this is window.LookRules (LR). */
-(function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./buddy-rules.js'), require('./profile-rules.js'), require('./food-rules.js'), require('./invite-rules.js'), require('./tutorial-rules.js'), require('./notice-rules.js')); else root.LookRules = make(root.BuddyRules, root.ProfileRules, root.FoodRules, root.InviteRules, root.TutorialRules, root.NoticeRules); })(globalThis, function (BR, PR, FR, IR, TR, NR) {
+(function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./buddy-rules.js'), require('./profile-rules.js'), require('./food-rules.js'), require('./invite-rules.js'), require('./tutorial-rules.js'), require('./notice-rules.js'), require('./backdrop-rules.js')); else root.LookRules = make(root.BuddyRules, root.ProfileRules, root.FoodRules, root.InviteRules, root.TutorialRules, root.NoticeRules, root.BackdropRules); })(globalThis, function (BR, PR, FR, IR, TR, NR, BD) {
   /* No colour at all: the clear white glass of the Assets boxes. */
   const GLASS = 'glass', MAX_WEEKS = 8, MAX_ICON = 60000;
   const STAGES = ['pre', 'shoot', 'edit', 'design', 'post'], ICONS_FOR = [...STAGES, 'asset'];
@@ -10,10 +10,10 @@
     by: 'type', type: { reels: '#70D4E5', post: '#F692BE', general: GLASS },
     stage: { pre: '#F7D368', shoot: '#F39E84', edit: '#B2D26C', design: '#BCA8E6', post: '#76D0BC' },
     icon: { pre: 'list', shoot: 'camera', edit: 'scissors', design: 'picture', post: 'upload', asset: 'folder' },
-    weeks: 0, cover: false, remind: '08:00', bg: { mode: 'waves', c1: '#86D4E0', c2: '#F6AACC', c3: GLASS, speed: 10, opacity: 40 }, buddy: BR.DEFAULT, me: PR.DEFAULT, fed: [], cal: IR.DEFAULT, tour: TR.DEFAULT, lang: 'en', notify: { today: true, risk: true, late: true, week: true, plan: true, feedback: true }, bell: NR.DEFAULT,
+    weeks: 0, cover: false, remind: '08:00', bg: { mode: 'waves', c1: '#86D4E0', c2: '#F6AACC', c3: GLASS, speed: 10, opacity: 40 }, buddy: BR.DEFAULT, me: PR.DEFAULT, fed: [], cal: IR.DEFAULT, tour: TR.DEFAULT, lang: 'en', notify: { today: true, risk: true, late: true, week: true, plan: true, feedback: true }, bell: NR.DEFAULT, pic: BD.DEFAULT, festbg: true,
   };
   /* Behind the schedule. waves: it moves, still: the same colours at rest, clean: nothing at all. opacity: 0 to 100, how much the calendar and the other panels hide of what is behind them, a festival's snow included; at 100 nothing shows through.
-     On a festival (festival.js) one thing moves behind the schedule (scenery.js) and the buddies dress up, for everybody: it is no choice, and the colours never change. */
+     On a festival (festival.js) one thing moves behind the schedule (scenery.js), unless somebody switched that off (festbg), and the buddies dress up; the colours never change. */
   const BG_MODES = ['waves', 'still', 'clean'], SETS = [['Shoreline', '#86D4E0', '#F6AACC', GLASS], ['Peach', '#FFB08A', '#F9A3BC', GLASS], ['Matcha', '#A9D18E', '#E3E8A0', GLASS], ['Lavender', '#B9A8F2', '#9CCBF5', GLASS], ['Ocean', '#7FB2F0', '#7FDCC8', GLASS], ['Berry', '#EE92C2', '#B69CF0', GLASS], ['Latte', '#D9B08C', '#F0D3B4', GLASS], ['Candy', '#9DB4F5', '#F7A8C4', '#8FDCC0']];
   /* How fast the waves run, as a slider from 0 to FASTEST: 10 is the speed they always had, the ends are about three times slower and faster. */
   const FASTEST = 20, tempo = v => 3.5 ** ((v - 10) / 10), speedOf = v => { const n = v === '' || v === null || typeof v === 'object' ? NaN : Math.round(Number(v)); return n >= 0 && n <= FASTEST ? n : DEFAULT.bg.speed; };
@@ -92,6 +92,8 @@
       notify: each(DEFAULT.notify, o.notify, v => v !== false),
       /* Whether a buddy brings the notifications, which one, and what was opened or cleared (js/notice.js). */
       bell: NR.clean(o.bell),
+      /* A picture of one's own behind the page (js/backdrop.js), and whether a festival may move something there. */
+      pic: BD.clean(o.pic), festbg: o.festbg !== false,
     };
   }
 

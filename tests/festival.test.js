@@ -40,9 +40,20 @@ test('the words for it are there in both languages, short, and nobody says what 
   }
 });
 
-test('New Year writes its own year: the year that begins, on the last evening the old one too, in the sky, on their heads and in what they say', () => {
+test('New Year writes its own year: the year that begins, on the last evening the old one too, on their heads and in what they say', () => {
   const at = (y, m, d) => { const f = FE.festivalOn(new Date(y, m - 1, d, 12)); return [f.year, f.eve, f.hello]; }, NU = require('../js/numerals.js');
   assert.deepEqual([at(2026, 12, 27), at(2026, 12, 31), at(2027, 1, 1), at(2027, 1, 5)], [[2027, true, false], [2027, true, true], [2027, false, true], [2027, false, false]]);
   assert.deepEqual(BM.moodLines('zh', 'rat', 'fest', 'newyear', null, { year: 2027, eve: false }), ['2027，第一口芝士！']); assert.deepEqual(BM.moodLines('en', 'ox', 'fest', 'newyear', null, { year: 2027, eve: true }), ['Well done, 2026... moo.']);
-  const ten = Array.from({ length: 10 }, (_, i) => NU.styleOf(2027 + i)); assert.equal(new Set(ten.map(s => s.form)).size, 10); assert.equal(new Set(ten.map(s => s.enamel)).size, 10); assert.equal(NU.FIGURES.length, 10);
+  const ten = Array.from({ length: 10 }, (_, i) => NU.styleOf(2027 + i)); assert.equal(new Set(ten.map(s => s.form)).size, 10); assert.equal(new Set(ten.map(s => s.enamel)).size, 10);
+});
+
+test('at New Year only fireworks move behind the page: three are open when it opens, each in its own part of the sky, and no year is written', () => {
+  const SC = require('../js/scenery.js'), l = Array.from({ length: SC.SHELLS }, (_, s) => SC.shell(s, 40, 1280, 860)), open = l.filter(f => f.u - 1.1 > .5 && f.u - 1.1 < 2.4); assert.equal(open.length, 3); assert.equal(new Set(l.map(f => Math.floor(f.x / 320))).size, 4);
+  assert.doesNotMatch(require('node:fs').readFileSync(require('node:path').join(__dirname, '../js/scenery.js'), 'utf8'), /writeYear|figureOf|yearByDay/);
+});
+test('a festival is only what moves, never a ground: nothing in it fills the sheet, so it lies over any background, a picture of one\'s own too', () => {
+  const S = require('../js/scenery.js'), F = require('../js/festival.js'), filled = [], still = new Proxy({}, { get: (o, k) => k in o ? o[k] : k === 'measureText' ? () => ({ width: 1, actualBoundingBoxAscent: 1, actualBoundingBoxDescent: 0, actualBoundingBoxLeft: 0, actualBoundingBoxRight: 1 }) : k === 'createRadialGradient' || k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : k === 'getImageData' || k === 'createImageData' ? (a, b, w, h) => ({ data: new Uint8ClampedArray(4 * (w || a) * (h || b)) }) : () => {}, set: (o, k, v) => { o[k] = v; return true; } });
+  const g = new Proxy({}, { get: (o, k) => k in o ? o[k] : k === 'fillRect' ? (x, y, w, h) => { if (w >= 600 && h >= 400) filled.push([w, h]); } : still[k], set: (o, k, v) => { o[k] = v; return true; } }), had = globalThis.document, P = globalThis.Path2D;
+  globalThis.document = { createElement: () => ({ getContext: () => still }) }; globalThis.Path2D = class { constructor() { return new Proxy(this, { get: () => () => {} }); } };
+  try { for (const f of F.FESTS) for (const dark of [false, true]) S.paintScene(g, f, dark, 40, 1280, 800, undefined, 2027); } finally { globalThis.document = had; globalThis.Path2D = P; } assert.deepEqual(filled, []);
 });
