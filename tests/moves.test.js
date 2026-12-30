@@ -71,6 +71,6 @@ test('the small month of a card: an end can be chosen and taken away; a posting 
   const p = page([T('A', 'edit', { workDate: THU }), T('P', 'post', { date: '2026-12-29', week: 4 })]); p.M.pickDay('A', null); assert.deepEqual([p.picked().range, p.picked().end], [true, '']); p.picked().pick(THU, '', '2026-12-28'); assert.equal(SR.endOf(p.state.tasks.A), '2026-12-28'); p.M.pickDay('A', null); assert.equal(p.picked().end, '2026-12-28'); p.picked().pick(THU, '', ''); assert.equal(SR.endOf(p.state.tasks.A), THU); p.M.pickDay('P', null); assert.equal(p.picked().range, undefined);
 });
 test('a shoot whose event is behind is asked about, and the message keeps to Undo; another offer stays beside it, and Not now is not asked twice', () => {
-  const p = page([]); p.undoStack.push({ label: 'A' }); p.offer({ label: 'Move event', now: true }); p.M.undoToast('Saved'); assert.equal(p.toasts.at(-1).act.label, 'Undo'); assert.deepEqual(p.behind, ['A']);
+  const p = page([]); p.undoStack.push({ label: 'A' }); p.offer({ label: 'Update Calendar', now: true }); p.M.undoToast('Saved'); assert.equal(p.toasts.at(-1).act.label, 'Undo'); assert.deepEqual(p.behind, ['A']);
   p.offer({ label: 'Add to Calendar' }); p.M.undoToast('Saved'); assert.equal(p.toasts.at(-1).act.label, 'Add to Calendar'); const n = p.behind.length; p.M.undoToast('Saved', 1, p.M.mark(), null); assert.equal(p.behind.length, n); assert.equal(p.toasts.at(-1).act.label, 'Undo');
 });

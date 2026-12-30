@@ -58,7 +58,7 @@
     { id: 'calendar', group: 'link', name: _t('Shoots in your calendar'), about: _t('Shoot days in Google Calendar'), for: WRITE, needs: 'calendar', steps: [
       step('link', _t('Linking your calendar'), _t('Press Link Google Calendar in your Profile. You do this once.'), 'settings:profile', { at: '#proBody [data-p="cal"],#proBody [data-p="uncal"]', or: '#proBody' }),
       step('day', _t('Choosing the day'), _t('Open a Shooting card, choose the Shoot Date, then press Save.'), 'shoot', { at: '#taskSheet [data-key="r:day"]' }),
-      step('invite', _t('Adding it'), _t('After you save, Schedule asks whether to add the shoot to your calendar.'), 'show:invite', { do: [{ act: 'press', say: _t('Press Add to Calendar'), then: 'show:invited', done: _t('Next come the time, the place and the guests. If the day changes, change it in Schedule and press Update calendar.') }] }),
+      step('invite', _t('Adding it'), _t('After you save, Schedule asks whether to add the shoot to your calendar.'), 'show:invite', { do: [{ act: 'press', say: _t('Press Add to Calendar'), then: 'show:invited', done: _t('Next come the time, the place and the guests. If the day changes, change it in Schedule and press Update Calendar.') }] }),
     ] },
     { id: 'phone', group: 'link', name: _t('Notifications'), about: _t('What your phone tells you'), for: ALL, steps: [
       step('entry', _t('Where to find them'), _t('Each morning your phone can tell you what is planned for today, what is late and what is at risk. You set this up in Settings.'), 'settings:', { at: '#setHome [data-page="notify"]', or: '#setHome', do: [{ act: 'press', say: _t('Press Notifications') }] }),

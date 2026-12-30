@@ -76,7 +76,7 @@ window.Invite = (function () {
   const whose = b => { const p = !b.mine && b.e.by && state.people.find(x => x.id === b.e.by); return b.mine ? _t('Your calendar') : p ? _t`${p.name}’s calendar` : _t('A colleague’s calendar'); };
   /* The one question. n: how many guests get a mail from Google. named: say which shoot it is about; after a save that was just said. */
   function asks(t, b, named) {
-    const n = b.mine ? b.e.guests.length : b.e.n || 0, many = SR.spanOf(t) > 0, d = evDays(b.e); return { title: _t`Move the event to ${stepDays(t, true)} too?`, msg: [named ? _t`${whose(b)} still says ${d} for ${nameOf(t)}.` : _t`${whose(b)} still says ${d}.`,
+    const n = b.mine ? b.e.guests.length : b.e.n || 0, many = SR.spanOf(t) > 0, d = evDays(b.e); return { title: _t`Update the calendar to ${stepDays(t, true)} too?`, msg: [named ? _t`${whose(b)} still says ${d} for ${nameOf(t)}.` : _t`${whose(b)} still says ${d}.`,
       many === !!b.e.until ? _t('Time, place and guests stay.') : many ? _t('It becomes whole days; place and guests stay.') : _t('It becomes one whole day; place and guests stay.'), n === 1 ? _t('Google emails the guest.') : n ? _t`Google emails the ${n} guests.` : ''].filter(Boolean).join(window.Lang && window.Lang.zh ? '' : ' ') };
   }
   const NOTNOW = () => ({ label: _t('Not now'), value: null }); let asking = false;
@@ -84,10 +84,10 @@ window.Invite = (function () {
   async function along(id, sure) {
     const t0 = state.tasks[id], b = t0 && behind(t0); if (!b || !t0.workDate || asking) return false; if (!b.can) { if (b.mine) open(t0); else toast(b.apart ? _t`This event is for several shoots that are on different days now. Ask whoever made it to change it.` : _t`${whose(b)} cannot be reached from here. Ask them to change the event.`, 6000); return false; }
     asking = true; try {
-      const q = asks(t0, b, true); if (!sure && await ask(q.title, q.msg, [NOTNOW(), { label: _t('Move event'), value: 'yes', cls: 'ink' }]) !== 'yes') return false;
+      const q = asks(t0, b, true); if (!sure && await ask(q.title, q.msg, [NOTNOW(), { label: _t('Update Calendar'), value: 'yes', cls: 'ink' }]) !== 'yes') return false;
       /* The cloud looks up the day by itself, so what was just changed has to be there first. */
       await saveQueue; const t = state.tasks[id]; if (!t || !t.workDate) return false; const r = await call('move', { id: b.e.id, day: t.workDate, ...(SR.spanOf(t) ? { until: SR.endOf(t) } : {}) }), n = b.mine ? b.e.guests.length : b.e.n || 0;
-      toast(r.ok ? _t`Event moved · ${stepDays(t, true)}` + (n ? ` ${_t`· Google emails ${n === 1 ? _t('the guest') : _t`the ${n} guests`}`}` : '') : r.error, r.ok ? 5000 : 7000); return !!r.ok;
+      toast(r.ok ? _t`Calendar updated · ${stepDays(t, true)}` + (n ? ` ${_t`· Google emails ${n === 1 ? _t('the guest') : _t`the ${n} guests`}`}` : '') : r.error, r.ok ? 5000 : 7000); return !!r.ok;
     } finally { asking = false; }
   }
   const moves = step => step ? step.ops.filter(o => o.kind === 'task' && o.now && isShoot(o.now) && (o.was ? when(o.was) : '') !== when(o.now)) : [];
@@ -100,17 +100,17 @@ window.Invite = (function () {
   /* The editor's Calendar row. Only what is saved can be in a calendar: a day that is not saved yet shows nothing, the editor asks after Create or Save. */
   function row(r) {
     if (!on()) return ''; const t = state.tasks[r.id], b = l => `<button type="button" class="addb" data-e="cal">${l}</button>`, late = s => `<small class="late">${s}</small>`;
-    if (!t || when(t) !== when(r)) return ''; const m = fit(t), far = behind(t); if (far && !far.mine) return late(_t`${whose(far)}: still on ${evDays(far.e)}`) + (far.can && t.workDate ? `<button type="button" class="addb" data-e="along">${_t('Move event')}</button>` : ''); if (m.state === 'none') return !t.workDate ? '' : (m.away ? `<small>${_t('In your other Google Calendar')}</small>` : m.others ? `<small>${_t('A colleague has it')}</small>` : '') + b(m.away ? _t('Add here too') : m.others ? _t('Add to mine') : _t('Add to Calendar'));
+    if (!t || when(t) !== when(r)) return ''; const m = fit(t), far = behind(t); if (far && !far.mine) return late(_t`${whose(far)}: still on ${evDays(far.e)}`) + (far.can && t.workDate ? `<button type="button" class="addb" data-e="along">${_t('Update Calendar')}</button>` : ''); if (m.state === 'none') return !t.workDate ? '' : (m.away ? `<small>${_t('In your other Google Calendar')}</small>` : m.others ? `<small>${_t('A colleague has it')}</small>` : '') + b(m.away ? _t('Add here too') : m.others ? _t('Add to mine') : _t('Add to Calendar'));
     if (m.state === 'unsure') return `<small>${_t('No answer from Google yet')}</small>${b(_t('Look'))}`;
     return m.state === 'same' ? `<small>${_t`In your calendar · ${IR.when(m.main)}`}</small>${b(_t('Change'))}` : late(m.state === 'moved' ? _t`Still on ${evDays(oldDay(m))}` : m.words ? _t('Name or note changed') : _t('Contents changed')) + b(_t('Update'));
   }
   /* The line in a card's menu. */
-  function menu(t) { if (!on() || !isShoot(t)) return []; const m = fit(t), far = behind(t); if (far && !far.mine && t.workDate) return [{ v: 'cal', l: _t('Move the event too…') }]; return m.state === 'none' && !t.workDate ? [] : [{ v: 'cal', l: { none: _t('Add to Google Calendar…'), same: _t('In your calendar…'), unsure: _t('In your calendar…') }[m.state] || _t('Update Google Calendar…') }]; }
+  function menu(t) { if (!on() || !isShoot(t)) return []; const m = fit(t), far = behind(t); if (far && !far.mine && t.workDate) return [{ v: 'cal', l: _t('Update Calendar…') }]; return m.state === 'none' && !t.workDate ? [] : [{ v: 'cal', l: { none: _t('Add to Google Calendar…'), same: _t('In your calendar…'), unsure: _t('In your calendar…') }[m.state] || _t('Update Google Calendar…') }]; }
   /* From the menu of a card: the question when the event of a colleague is behind, else the window. */
   const act = (t, from) => { const b = behind(t); if (b && !b.mine && t.workDate) along(t.id); else open(t, from); };
   /* On the card itself only what is wrong: the guests were told another day. Everybody who can plan sees it, whoever made the event, and a press puts it right. */
   function tag(t) {
-    const b = behind(t); if (b && t.workDate) return `<button type="button" class="tg late calb" data-along="${esc(t.id)}" data-say="cal" title="${esc(_t`${whose(b)} still says ${evDays(b.e)}. Press to move the event`)}">${_t`Calendar: ${evDays(b.e, false)}`}</button>`; if (b && !b.mine) return `<span class="tg late" data-say="cal" title="${esc(_t`${whose(b)} still has it`)}">${_t`Calendar: ${evDays(b.e, false)}`}</span>`;
+    const b = behind(t); if (b && t.workDate) return `<button type="button" class="tg late calb" data-along="${esc(t.id)}" data-say="cal" title="${esc(_t`${whose(b)} still says ${evDays(b.e)}. Press to update it`)}">${_t`Calendar: ${evDays(b.e, false)}`}</button>`; if (b && !b.mine) return `<span class="tg late" data-say="cal" title="${esc(_t`${whose(b)} still has it`)}">${_t`Calendar: ${evDays(b.e, false)}`}</span>`;
     if (!linked() || !isShoot(t) || SR.isShot(t)) return ''; const m = fit(t); return m.state === 'moved' ? `<span class="tg late" data-say="cal" title="${_t('The event in your Google Calendar is still on that day')}">${_t`Calendar: ${evDays(oldDay(m), false)}`}</span>` : '';
   }
   /* Beside Undo, after a save, a move or a deletion. step: what was just done (pushUndo in app.js). A shoot the calendar has on another day
@@ -120,8 +120,8 @@ window.Invite = (function () {
     const lost = linked() && IR.orphans(st.events, out.map(o => o.id), dayNow)[0]; if (lost) return { label: _t('Delete event'), run: () => remove(lost) };
     const moved = ops.filter(o => o.now && day(o.was) !== day(o.now)).map(o => state.tasks[o.id]).filter(Boolean), to = (t, label, title, msg) => ({ label, ask: { title, msg }, run: () => { const x = state.tasks[t.id]; if (x) open(x); } });
     /* now: worth a question of its own, not only a button. yes: what it does once that was asked. */
-    const late1 = moved.find(t => { const b = behind(t); return b && b.can && t.workDate && SR.endOf(t) >= today(); }); if (late1) return { label: _t('Move event'), now: true, ask: asks(late1, behind(late1)), run: () => along(late1.id), yes: () => along(late1.id, true) };
-    if (!linked()) return null; const old = moved.find(t => fit(t).state === 'moved'); if (old) return to(old, _t('Update calendar'), _t('Update your calendar?'), _t`The shoot ${old.workDate ? _t`is on ${stepDays(old, true)} now` : _t('has no day now')}. Your calendar still says ${evDays(oldDay(fit(old)))}.`); const fresh = moved.find(t => { const m = fit(t); return m.state === 'none' && !m.others && !m.old.length && !m.away && t.workDate && SR.endOf(t) >= today() && !SR.isShot(t); }); return fresh ? to(fresh, _t('Add to Calendar'), _t('Add the shoot to your calendar?'), _t`The shoot is on ${stepDays(fresh, true)}.`) : null;
+    const late1 = moved.find(t => { const b = behind(t); return b && b.can && t.workDate && SR.endOf(t) >= today(); }); if (late1) return { label: _t('Update Calendar'), now: true, ask: asks(late1, behind(late1)), run: () => along(late1.id), yes: () => along(late1.id, true) };
+    if (!linked()) return null; const old = moved.find(t => fit(t).state === 'moved'); if (old) return to(old, _t('Update Calendar'), _t('Update your calendar?'), _t`The shoot ${old.workDate ? _t`is on ${stepDays(old, true)} now` : _t('has no day now')}. Your calendar still says ${evDays(oldDay(fit(old)))}.`); const fresh = moved.find(t => { const m = fit(t); return m.state === 'none' && !m.others && !m.old.length && !m.away && t.workDate && SR.endOf(t) >= today() && !SR.isShot(t); }); return fresh ? to(fresh, _t('Add to Calendar'), _t('Add the shoot to your calendar?'), _t`The shoot is on ${stepDays(fresh, true)}.`) : null;
   }
 
   /* ---------- the window ---------- */
